@@ -1,0 +1,142 @@
+from pathlib import Path
+
+import pytest
+import yaml
+from builders import as_user
+
+pytestmark = pytest.mark.postgres
+
+ROOT = Path(__file__).resolve().parents[1]
+API = "/api/v1/mandates"
+PROMPTS = yaml.safe_load((ROOT / "tests" / "fixtures" / "rovo" / "prompts.yaml").read_text("utf-8"))
+STRUCTURE = {
+    "severity": "mandatory",
+    "scope": {"projects": ["PSR"], "issue_types": ["Story"]},
+    "fields": ["description"],
+    "valid_from": "2026-01-01",
+    "owner": "arquitetura",
+}
+
+
+def call(api, method, path, user="ana", **kwargs):
+    return api.request(method, f"{API}{path}", headers=as_user(user), **kwargs)
+
+
+def code(response):
+    return response.status_code, response.json()["code"]
+
+
+def imported(api):
+    response = api.post(
+        f"{API}/import",
+        json=[{**p, "captured_at": str(p["captured_at"])} for p in PROMPTS],
+        headers=as_user("ana"),
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_rovo_import_creates_drafts_only_and_is_idempotent(api):
+    first = imported(api)
+    again = imported(api)
+
+    assert [(item["mandate_id"], item["result"]) for item in first] == [
+        ("ROVO-1", "created"),
+        ("ROVO-2", "created"),
+    ]
+    assert [item["result"] for item in again] == ["unchanged", "unchanged"]
+    approved = [r["id"] for r in call(api, "GET", "?status=approved").json()]
+    assert approved == ["ARQ-014", "ARQ-021"]
+    detail = call(api, "GET", "/ROVO-1").json()
+    [version] = detail["versions"]
+    assert version["status"] == "draft"
+    assert version["provenance"]["confluence_url"] == PROMPTS[0]["confluence_url"]
+    assert version["provenance"]["prompt"] == PROMPTS[0]["prompt"]
+    assert [(e["kind"], e["actor"]) for e in detail["events"]] == [("draft", "ana")]
+
+
+def test_imported_prompt_is_structured_reviewed_by_another_person_and_evaluates(api, work):
+    imported(api)
+    edit = call(api, "PATCH", "/ROVO-1/versions/1", json={**STRUCTURE, "owners": ["ana", "bia"]})
+    assert edit.status_code == 200, edit.text
+    assert call(api, "POST", "/ROVO-1/versions/1/submit", json={}).status_code == 200
+
+    assert code(call(api, "POST", "/ROVO-1/versions/1/approve", json={})) == (
+        409,
+        "same_editor_cannot_approve",
+    )
+    assert code(call(api, "POST", "/ROVO-1/versions/1/approve", "caio", json={})) == (
+        409,
+        "not_owner",
+    )
+    approved = call(api, "POST", "/ROVO-1/versions/1/approve", "bia", json={"note": "ok"})
+    assert (approved.status_code, approved.json()["status"]) == (200, "approved")
+
+    run = api.post(
+        "/api/v1/agents/solution_architect/runs",
+        json={"input": {"issue_key": "PSR-431"}, "idempotency_key": "k1"},
+        headers=as_user("ana"),
+    ).json()
+    work()
+    evaluation = api.get(f"/api/v1/runs/{run['run_id']}", headers=as_user("ana")).json()
+    assert ["ROVO-1", 1] in evaluation["evaluation"]["mandates_used"]
+
+
+def test_new_version_of_an_approved_rule_retires_the_old_one(api):
+    draft = call(api, "POST", "/ARQ-014/draft", "caio")
+    assert (draft.status_code, draft.json()["version"]) == (201, 4)
+    assert code(call(api, "POST", "/ARQ-014/draft", "caio")) == (409, "open_draft_exists")
+    text = {"text": "A descrição diz o porquê da mudança."}
+    assert call(api, "PATCH", "/ARQ-014/versions/4", "caio", json=text).status_code == 200
+    assert call(api, "POST", "/ARQ-014/versions/4/submit", "caio", json={}).status_code == 200
+
+    approved = call(api, "POST", "/ARQ-014/versions/4/approve", "arquitetura", json={})
+
+    assert approved.status_code == 200, approved.text
+    versions = call(api, "GET", "/ARQ-014").json()["versions"]
+    assert [(v["version"], v["status"], v["superseded_by"]) for v in versions] == [
+        (3, "retired", 4),
+        (4, "approved", None),
+    ]
+    changes = call(api, "GET", "/ARQ-014/diff?from=3&to=4").json()
+    assert [(c["field"], c["after"]) for c in changes] == [("text", text["text"])]
+
+
+def test_approved_version_is_immutable(api):
+    response = call(api, "PATCH", "/ARQ-014/versions/3", "arquitetura", json={"text": "outro"})
+
+    assert code(response) == (409, "invalid_transition")
+    assert call(api, "GET", "/ARQ-014/versions/3").json()["body"]["text"] != "outro"
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ({"title": "Só título", "text": "texto"}, "incomplete_mandate"),
+        (
+            {"title": "t", "text": "x", "source": "s", **STRUCTURE, "fields": ["riscos"]},
+            "unknown_field",
+        ),
+    ],
+)
+def test_submit_refuses_incomplete_or_unknown_field(api, body, expected):
+    created = call(api, "POST", "", json={"id": "ARQ-030", **body})
+    assert created.status_code == 201, created.text
+
+    assert code(call(api, "POST", "/ARQ-030/versions/1/submit", json={})) == (409, expected)
+
+
+def test_create_list_and_missing(api):
+    created = call(api, "POST", "", json={"id": "ARQ-030", "title": "Riscos", "text": "x"})
+
+    assert created.json()["owners"] == ["ana"]
+    assert code(call(api, "POST", "", json={"id": "ARQ-030", "title": "t", "text": "x"})) == (
+        409,
+        "domain_rule",
+    )
+    assert [r["id"] for r in call(api, "GET", "?q=riscos").json()] == ["ARQ-030"]
+    assert code(call(api, "GET", "/NADA")) == (404, "not_found")
+    assert code(call(api, "POST", "/ARQ-030/versions/1/publish", json={})) == (
+        422,
+        "validation_error",
+    )

@@ -9,10 +9,10 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from plataforma.auth import DEV_USER_HEADER, OidcVerifier, bearer_token, dev_principal
-from plataforma.evaluation.mandates import MandateCatalog
 from plataforma.gabarito.service import GabaritoService
 from plataforma.identity import Principal, User, ensure_user
 from plataforma.jira.connection import JiraConnections
+from plataforma.mandates.repository import Mandates
 from plataforma.proposals.service import ProposalService
 from plataforma.runs.service import RunService
 from plataforma.settings import Settings
@@ -32,7 +32,7 @@ class AppContext:
     settings: Settings
     engine: Engine
     authenticate: Authenticate
-    catalog: MandateCatalog
+    mandates: Mandates
     gabarito: GabaritoService
     runs: RunService
     proposals: ProposalService

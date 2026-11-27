@@ -5,13 +5,14 @@ from fastapi import APIRouter, FastAPI
 
 from plataforma.api.deps import AppContext, authenticator
 from plataforma.api.errors import ErrorBody, install_error_handlers, install_request_context
-from plataforma.api.routes import catalog, gabarito, health, identity, jira, proposals, runs
+from plataforma.api.routes import gabarito, health, identity, jira, mandates, proposals, runs
 from plataforma.auth import OidcVerifier
 from plataforma.config import PlatformConfig, load_platform_config
 from plataforma.db import make_engine
 from plataforma.gabarito.service import GabaritoService
 from plataforma.gabarito.store import Store
-from plataforma.mandates.repository import DbCatalog
+from plataforma.jira.fields import load_fields_config
+from plataforma.mandates.repository import DbCatalog, Mandates
 from plataforma.proposals.service import ProposalService
 from plataforma.runs.service import RunService
 from plataforma.runtime import clock, issue_gate, jira_connections, run_queue
@@ -39,7 +40,7 @@ def create_app(
     gate = issue_gate(settings, env or {}, jira_)
     app = FastAPI(
         title="Plataforma de agentes",
-        version="3",
+        version="4",
         description="Avaliação de issues Jira, curadoria de gabaritos e propostas de correção "
         "que só chegam ao Jira com aprovação.",
         separate_input_output_schemas=False,
@@ -48,7 +49,7 @@ def create_app(
         settings=settings,
         engine=engine,
         authenticate=authenticator(settings, verifier),
-        catalog=catalog_,
+        mandates=Mandates(engine, clock=clock, fields=load_fields_config(config.paths.jira_fields)),
         gabarito=gabarito_,
         runs=runs_,
         proposals=ProposalService(proposal_book(config, engine, queue), runs_, gate, catalog_),
@@ -57,7 +58,7 @@ def create_app(
         clock=clock,
     )
     api = APIRouter(prefix=API_PREFIX, responses={"default": {"model": ErrorBody}})
-    for module in (identity, runs, proposals, gabarito, catalog, jira, health):
+    for module in (identity, runs, proposals, gabarito, mandates, jira, health):
         api.include_router(module.router)
     app.include_router(api)
     install_error_handlers(app)
