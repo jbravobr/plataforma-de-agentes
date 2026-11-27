@@ -3,7 +3,6 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
-from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -14,13 +13,13 @@ from plataforma.agents import AgentRegistry
 from plataforma.config import ConfigError
 from plataforma.confluence.ports import ConfluenceError
 from plataforma.domain import DomainError
-from plataforma.evaluation.mandates import MandateCatalog
 from plataforma.evaluation.ports import Evaluator, IssueNotFoundError, IssueSource
 from plataforma.factory import build_agent_graph
 from plataforma.gabarito.service import GabaritoService
 from plataforma.generation.ports import Generator, GeneratorOutputError, GeneratorRefusedError
 from plataforma.jira.access import JiraError, JiraNotConnectedError, JiraReconnectRequiredError
 from plataforma.logs import bound
+from plataforma.ports import Ports, RunContext
 from plataforma.proposals.ports import ProposerOutputError, ProposerRefusedError
 from plataforma.runs.queue import RunQueue
 from plataforma.runs.types import AgentRunInput, Claim, ErrorCode, Failed, Outcome, Succeeded
@@ -83,34 +82,22 @@ class AgentRunner:
         self,
         *,
         agents: AgentRegistry,
-        sources: SourceFactory,
-        evaluators: Mapping[str, Evaluator],
-        catalog: MandateCatalog,
+        ports: Ports,
         checkpointer: BaseCheckpointSaver,
         queue: RunQueue,
-        today: Callable[[], date],
     ):
         self._agents = agents
-        self._sources = sources
-        self._evaluators = evaluators
-        self._catalog = catalog
+        self._ports = ports
         self._checkpointer = checkpointer
         self._queue = queue
-        self._today = today
 
     def __call__(self, claim: Claim) -> Outcome:
         run = claim.run
         assert isinstance(run.job, AgentRunInput)
         agent = self._agents.get(run.job.agent_id)
-        evaluator = self._evaluators[agent.id]
-        graph = build_agent_graph(
-            agent,
-            source=self._sources(run.requested_by),
-            evaluator=evaluator,
-            catalog=self._catalog,
-            today=self._today(),
-            checkpointer=self._checkpointer,
-        )
+        context = RunContext(agent, run, self._ports, self._ports.clock().date())
+        evaluator = context.evaluator
+        graph = build_agent_graph(agent, context, self._checkpointer)
         config = {"configurable": {"thread_id": str(run.thread_id)}}
         state = graph.get_state(config)
         if "evaluation" not in state.values:

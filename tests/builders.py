@@ -5,9 +5,11 @@ from uuid import UUID
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from plataforma.config import GenerationConfig
 from plataforma.db import make_engine, metadata
 from plataforma.evaluation.types import IssueSnapshot, Mandate, MandateScope
 from plataforma.identity import Principal, ensure_user
+from plataforma.ports import Ports
 
 FETCHED = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
 TODAY = date(2026, 11, 27)
@@ -74,3 +76,26 @@ def user_id(engine: Engine, subject: str) -> UUID:
 def as_user(subject: str) -> dict[str, str]:
     """Header do modo dev: a API trata a requisição como dessa pessoa."""
     return {"X-Dev-User": subject}
+
+
+def _unused(*_args, **_kwargs):
+    raise AssertionError("porta que o teste não monta")
+
+
+def ports(**given) -> Ports:
+    """Portas de teste: só as dadas; as outras falham se alguém as usa."""
+    defaults = {
+        "sources": _unused,
+        "workspaces": _unused,
+        "writers": _unused,
+        "evaluators": {},
+        "generators": {},
+        "proposer": None,
+        "catalog": None,
+        "proposals": None,
+        "runs": _unused,
+        "config": GenerationConfig(),
+        "clock": lambda: datetime(2026, 11, 27, 12, tzinfo=UTC),
+        "render": _unused,
+    }
+    return Ports(**(defaults | given))

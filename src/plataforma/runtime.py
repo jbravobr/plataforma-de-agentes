@@ -27,7 +27,6 @@ from plataforma.gabarito.service import GabaritoService
 from plataforma.gabarito.store import Store
 from plataforma.generation.comments import JiraComments, LocalComments, NoRemoteLinks
 from plataforma.generation.figures import render_figures
-from plataforma.generation.graph import GenerationDeps
 from plataforma.generation.ports import Generator, Workspace
 from plataforma.generation.publishing import WorkspaceFactory
 from plataforma.generation.runner import GenerationRunner
@@ -39,7 +38,7 @@ from plataforma.jira.oauth import AtlassianOAuth, ConnectionKeys
 from plataforma.jira.snapshots import load_snapshot_dir
 from plataforma.jira.source import JiraIssueSource, UserJiraIssueSource
 from plataforma.mandates.repository import DbCatalog
-from plataforma.proposals.graph import ProposalDeps
+from plataforma.ports import Ports
 from plataforma.proposals.heuristic import HeuristicProposer
 from plataforma.proposals.llm import build_llm_proposer
 from plataforma.proposals.ports import FieldWriter, Proposer
@@ -279,47 +278,31 @@ def open_worker(
         if agent.flow == "generation"
     }
     jira = jira_connections(settings, engine, atlassian_transport)
-    sources = SOURCES[settings.jira_access](settings, config, env, jira)
     book = proposals(config, engine, queue)
-    generation = GenerationDeps(
-        sources=sources,
+    ports = Ports(
+        sources=SOURCES[settings.jira_access](settings, config, env, jira),
         workspaces=WORKSPACES[settings.jira_access](settings, env, jira),
-        generators=generators,
+        writers=WRITERS[settings.jira_access](settings, config, env, jira),
         evaluators=evaluators,
+        generators=generators,
+        proposer=build_proposer(config, fake, env),
         catalog=catalog,
         proposals=book,
+        runs=queue.get,
         config=config.generation,
         clock=clock,
         render=render,
     )
-    deps = ProposalDeps(
-        runs=queue.get,
-        sources=sources,
-        writers=WRITERS[settings.jira_access](settings, config, env, jira),
-        proposer=build_proposer(config, fake, env),
-        catalog=catalog,
-        proposals=book,
-        clock=clock,
-    )
     try:
         with checkpointer(settings.database_url) as saver:
+            running = {"agents": agents, "ports": ports, "checkpointer": saver, "queue": queue}
             handlers = {
-                "agent_run": AgentRunner(
-                    agents=agents,
-                    sources=sources,
-                    evaluators=evaluators,
-                    catalog=catalog,
-                    checkpointer=saver,
-                    queue=queue,
-                    today=lambda: clock().date(),
-                ),
+                "agent_run": AgentRunner(**running),
                 "suite_eval": SuiteEvalRunner(
                     GabaritoService(Store(engine), catalog), agents, evaluators, generators
                 ),
-                "proposal": ProposalRunner(deps=deps, checkpointer=saver, queue=queue),
-                "generation": GenerationRunner(
-                    deps=generation, agents=agents, checkpointer=saver, queue=queue
-                ),
+                "proposal": ProposalRunner(**running),
+                "generation": GenerationRunner(**running),
             }
             yield Worker(
                 queue,

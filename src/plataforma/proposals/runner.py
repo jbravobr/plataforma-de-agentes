@@ -5,7 +5,9 @@ from uuid import UUID
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.types import Command
 
-from plataforma.proposals.graph import ProposalDeps, ProposalState, build_proposal_graph
+from plataforma.agents import AgentRegistry
+from plataforma.ports import Ports, RunContext
+from plataforma.proposals.graph import ProposalState, build_proposal_graph
 from plataforma.proposals.repository import Proposals
 from plataforma.runs.queue import RunQueue
 from plataforma.runs.types import Claim, Outcome, ProposalInput, Succeeded, Waiting
@@ -47,25 +49,35 @@ def drive_until_decision(
 class ProposalRunner:
     """Roda o grafo da proposta de correção no thread do run."""
 
-    def __init__(self, *, deps: ProposalDeps, checkpointer: BaseCheckpointSaver, queue: RunQueue):
-        self._deps = deps
+    def __init__(
+        self,
+        *,
+        agents: AgentRegistry,
+        ports: Ports,
+        checkpointer: BaseCheckpointSaver,
+        queue: RunQueue,
+    ):
+        self._agents = agents
+        self._ports = ports
         self._checkpointer = checkpointer
         self._queue = queue
 
     def _model(self, values: ProposalState) -> dict[str, Any]:
         drafted = values.get("drafted")
         return {
-            "model_alias": self._deps.proposer.model_alias,
-            "prompt_version": self._deps.proposer.prompt_version,
+            "model_alias": self._ports.proposer.model_alias,
+            "prompt_version": self._ports.proposer.prompt_version,
             "usage": drafted.usage if drafted else None,
         }
 
     def __call__(self, claim: Claim) -> Outcome:
         run = claim.run
         assert isinstance(run.job, ProposalInput)
-        graph = build_proposal_graph(self._deps, run, self._checkpointer)
+        agent = self._agents.get(run.job.agent_id)
+        context = RunContext(agent, run, self._ports, self._ports.clock().date())
+        graph = build_proposal_graph(context, self._checkpointer)
         config = {"configurable": {"thread_id": str(run.thread_id)}}
         start = {"source_run_id": str(run.job.source_run_id), "mandate_id": run.job.mandate_id}
         return drive_until_decision(
-            graph, config, start, claim, self._queue, self._deps.proposals, self._model
+            graph, config, start, claim, self._queue, self._ports.proposals, self._model
         )

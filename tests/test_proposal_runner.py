@@ -3,17 +3,17 @@
 from datetime import timedelta
 
 import pytest
-from builders import mandate, snapshot, user_id
+from builders import mandate, ports, snapshot, user_id
 from fake_jira import FakeJira, Put, WorkerKilled, adf
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 from test_run_queue import Clock
+from workers import CONFIG
 
 from plataforma.db import make_engine
 from plataforma.evaluation.mandates import StaticCatalog
 from plataforma.evaluation.ports import SnapshotIssueSource, Usage
 from plataforma.evaluation.types import Evaluation, Finding, Quote
-from plataforma.proposals.graph import ProposalDeps
 from plataforma.proposals.heuristic import HeuristicProposer
 from plataforma.proposals.ports import ProposerRefusedError
 from plataforma.proposals.repository import ProposalExpiredError, Proposals
@@ -24,6 +24,7 @@ from plataforma.runs.checkpoint import checkpointer
 from plataforma.runs.queue import RunQueue
 from plataforma.runs.types import AgentRunInput, ProposalInput, Succeeded
 from plataforma.runs.worker import Worker
+from plataforma.runtime import agent_registry
 
 pytestmark = pytest.mark.postgres
 
@@ -81,7 +82,7 @@ class Lab:
         self.bia = user_id(engine, "bia")
 
     def runner(self, proposer=None) -> ProposalRunner:
-        deps = ProposalDeps(
+        given = ports(
             runs=self.queue.get,
             sources=lambda _user: SnapshotIssueSource([SNAP]),
             writers=self.jira.writer,
@@ -90,7 +91,9 @@ class Lab:
             proposals=self.proposals,
             clock=self.clock,
         )
-        return ProposalRunner(deps=deps, checkpointer=self.saver, queue=self.queue)
+        return ProposalRunner(
+            agents=agent_registry(CONFIG), ports=given, checkpointer=self.saver, queue=self.queue
+        )
 
     def worker(self, proposer=None, sweep=True) -> Worker:
         return Worker(

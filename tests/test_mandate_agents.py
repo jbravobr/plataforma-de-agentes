@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 from alembic import command
-from builders import TODAY, mandate, snapshot
+from builders import TODAY, mandate, ports, snapshot
 from sqlalchemy import select, text
 from workers import AGENT_IDS, CONFIG
 
@@ -22,6 +22,7 @@ from plataforma.mandates.repository import Mandates
 from plataforma.mandates.rules import IncompleteMandateError, UnknownAgentError
 from plataforma.mandates.store import MandateRow
 from plataforma.mandates.types import MandateDraft
+from plataforma.ports import RunContext
 from plataforma.proposals.service import ProposalService
 
 T0 = datetime(2026, 11, 27, 12, tzinfo=UTC)
@@ -42,13 +43,14 @@ def agent(agent_id: str, proposals: bool = True) -> AgentDefinition:
 
 def used_by(agent_id: str, catalog: StaticCatalog) -> list[str]:
     issue = snapshot("PSR-1", description="Migrar porque o suporte acaba.", summary="Migrar")
-    graph = build_agent_graph(
-        agent(agent_id),
-        source=SnapshotIssueSource([issue]),
-        evaluator=HeuristicEvaluator(),
+    definition = agent(agent_id)
+    given = ports(
+        sources=lambda _user: SnapshotIssueSource([issue]),
+        evaluators={agent_id: HeuristicEvaluator()},
         catalog=catalog,
-        today=TODAY,
     )
+    run = SimpleNamespace(requested_by=uuid4())
+    graph = build_agent_graph(definition, RunContext(definition, run, given, TODAY), None)
     final = graph.invoke({"issue_key": "PSR-1"}, {"configurable": {"thread_id": agent_id}})
     return [mandate_id for mandate_id, _ in final["evaluation"].mandates_used]
 

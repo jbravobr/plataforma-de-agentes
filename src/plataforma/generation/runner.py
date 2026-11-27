@@ -3,7 +3,8 @@ from typing import Any
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from plataforma.agents import AgentRegistry
-from plataforma.generation.graph import GenerationDeps, build_generation_graph
+from plataforma.factory import build_agent_graph
+from plataforma.ports import Ports, RunContext
 from plataforma.proposals.runner import drive_until_decision
 from plataforma.runs.queue import RunQueue
 from plataforma.runs.types import Claim, GenerationInput, Outcome
@@ -16,12 +17,12 @@ class GenerationRunner:
     def __init__(
         self,
         *,
-        deps: GenerationDeps,
         agents: AgentRegistry,
+        ports: Ports,
         checkpointer: BaseCheckpointSaver,
         queue: RunQueue,
     ):
-        self._deps = deps
+        self._ports = ports
         self._agents = agents
         self._checkpointer = checkpointer
         self._queue = queue
@@ -30,8 +31,9 @@ class GenerationRunner:
         run = claim.run
         assert isinstance(run.job, GenerationInput)
         agent = self._agents.get(run.job.agent_id)
-        graph = build_generation_graph(self._deps, run, agent, self._checkpointer)
-        generator = self._deps.generators[agent.id]
+        context = RunContext(agent, run, self._ports, self._ports.clock().date())
+        graph = build_agent_graph(agent, context, self._checkpointer)
+        generator = self._ports.generators[agent.id]
 
         def model(values: dict[str, Any]) -> dict[str, Any]:
             return {
@@ -43,5 +45,5 @@ class GenerationRunner:
         config = {"configurable": {"thread_id": str(run.thread_id)}}
         start = {"issue_key": run.job.issue_key, "options": run.job.options}
         return drive_until_decision(
-            graph, config, start, claim, self._queue, self._deps.proposals, model
+            graph, config, start, claim, self._queue, self._ports.proposals, model
         )
