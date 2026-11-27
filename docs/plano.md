@@ -22,7 +22,7 @@ Atualize o estado de uma fase no mesmo commit que muda esse estado.
 | 1B | Validação do LiteLLM e do modelo real | Planejada | nenhuma |
 | 2 | API, worker, OAuth Jira e web | Concluída, com pendências | `fase-2/api-worker-web` |
 | 3 | Proposta, aprovação humana e escrita no Jira | Concluída, com pendências | `fase-3/proposta-aprovacao` |
-| 4 | Gestão de Mandates e migração dos prompts Rovo | Em andamento: 4A concluída; 4B e 4C pendentes | `fase-4/mandates` |
+| 4 | Gestão de Mandates e migração dos prompts Rovo | Em andamento: 4A e 4B concluídas; 4C bloqueada | `fase-4/mandates` |
 | 5 | Segundo agente | Planejada | nenhuma |
 | 6 | Endurecimento | Planejada | nenhuma |
 | 7 | Itens por demanda | Planejada, sem ordem entre os itens | nenhuma |
@@ -376,7 +376,9 @@ O console do navegador não mostrou erro. Os screenshots vão de `docs/evidencia
 
 ## Fase 4: gestão de Mandates e migração dos prompts Rovo
 
-Estado: em andamento, na branch `fase-4/mandates`. A unidade 4A está concluída. As unidades 4B e 4C estão pendentes.
+Estado: em andamento, na branch `fase-4/mandates`. As unidades 4A e 4B estão concluídas. A unidade 4C está bloqueada pelos prompts Rovo reais e pela baseline da fase 1B.
+
+O gate da parte desbloqueada passou inteiro. O item do eval com os Mandates migrados fica para a unidade 4C. As lacunas estão em [Pendências conhecidas](#pendências-conhecidas).
 
 Objetivo: os arquitetos mantêm os Mandates na plataforma, e os prompts Rovo em uso viram Mandates versionados.
 
@@ -410,7 +412,7 @@ A unidade entregou estas peças:
 
 Depois de `plataforma db upgrade`, rode `plataforma mandates load-yaml --author <subject>`. Sem esse comando, a API, o worker, a CLI `gabarito` e `plataforma evaluate` sem `--snapshot` não acham nenhum Mandate. `plataforma evaluate --snapshot` continua lendo os YAML de `mandates/`.
 
-#### Desvios do desenho
+#### Desvios do desenho na unidade 4A
 
 A unidade se afasta de `docs/desenho/fase-4.md` nestes pontos:
 
@@ -422,13 +424,113 @@ A unidade se afasta de `docs/desenho/fase-4.md` nestes pontos:
 - Só um owner troca os `owners` de um rascunho.
 - `load-yaml` entrou antes da troca do catálogo, para que cada commit ficasse verde.
 
+### Unidade 4B
+
+A unidade 4B tem os commits `188a57c`, `6ef5704`, `75f65d3`, `a21150f`, `fbfcf62`, `4684460` e `95f18c9`. O commit `95f18c9` só acrescenta as evidências da demo, e o código dele é o de `4684460`. No commit `95f18c9`, o backend passa 675 testes contra o Postgres de `TEST_DATABASE_URL`, e a web passa 83 testes em 10 arquivos. Na base da unidade, o commit `77e1d4d`, o backend passava 673 testes, e a web passava 64. Para listar os commits, rode `git log --oneline 77e1d4d..fase-4/mandates`. Para contar os testes de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida e `npm test` em `web/`.
+
+A unidade entregou estas peças:
+
+- Os tipos da web regerados por `npm run gen:api`, no commit `188a57c`. O commit corrige os 18 erros de tipo da pendência dos tipos desatualizados. As telas leem `body` do registro da versão, e o vocabulário mostra o status `discarded` como "Descartada". O consenso `stale` aparece como "Rotular de novo" na tela do caso e como "rotular de novo (rótulos da vN)" no relatório do eval. Os testes são "caso rotulado só para uma versão antiga da regra pede rotular de novo", em `web/src/test/curadoria.test.tsx`, e "roda o gabarito e mostra o relatório com gate, regressões e pendências", em `web/src/test/gabarito.test.tsx`. Este último agora confere o caso `sa-13`.
+- O filtro `GET /mandates?in_force=true`, no commit `6ef5704`. Ele corrige um risco que a unidade 4A apontou. `GET /mandates?status=approved` filtra pelo status da última versão, e uma regra aprovada com um rascunho aberto sumia da escolha de regras do gabarito. Com `in_force=true`, a rota devolve a versão em vigor hoje, aprovada e na vigência, no lugar da última. A regra de vigência é a mesma do catálogo, `active_mandates`. A web pede `in_force` no formulário do gabarito, na tela do caso e na execução. O filtro venceu um campo `approved_version`, porque o campo não diria se a versão aprovada está na vigência, e o gabarito recusa regra fora da vigência. Os testes, que falharam antes da correção, são `tests/test_api_mandates.py::test_in_force_lists_the_approved_version_even_with_a_draft_open` e, na web, "oferecem a versão em vigor de cada regra, mesmo com um rascunho aberto depois dela", em `web/src/test/gabarito.test.tsx`.
+- A rota `GET /api/v1/jira/fields`, no commit `75f65d3`. Ela devolve os campos lógicos de `config/jira_fields.toml`, cada um com os projetos que o mapeiam. `projects` nulo quer dizer todos os projetos. O formulário do rascunho oferece esses campos. `known_fields`, em `src/plataforma/mandates/rules.py`, passou a ser a regra única. `unknown_fields`, que gera o 409 `unknown_field` do submit, usa a mesma lista. O teste é `tests/test_api_mandates.py::test_logical_fields_come_from_the_toml_with_the_projects_that_map_them`, que falhou com 404 antes da rota.
+- As telas de regras, no commit `a21150f`, descritas em [Telas de regras](#telas-de-regras). Os testes delas entraram no commit `fbfcf62`. O commit `4684460` corrigiu dois textos que a demo achou: o resultado da importação e o rótulo da busca de regras.
+- A dependência `yaml` 2.9.1 na web. O navegador lê o YAML da importação, e a API recebe JSON.
+
+#### Telas de regras
+
+A web ganhou estas rotas:
+
+| Rota | O que mostra |
+| --- | --- |
+| `/regras` | A lista das regras, com a última versão, o status dela, a versão em vigor e a severidade. A lista filtra pelo status da última versão e busca por id ou por título. Os botões **Nova regra** e **Importar prompts Rovo** levam às duas rotas seguintes. |
+| `/regras/nova` | O formulário que cria o rascunho v1. Quem cria a regra é o primeiro owner. |
+| `/regras/importar` | A importação de prompts Rovo, por YAML colado ou por arquivo enviado. O navegador confere o YAML antes de chamar a API. O resultado lista os prompts criados e os ignorados. |
+| `/regras/:mandateId` | A regra, com as abas **Conteúdo**, **Versões**, **Histórico** e **Origem**. |
+
+As abas de `/regras/:mandateId` mostram estes dados:
+
+| Aba | O que mostra |
+| --- | --- |
+| **Conteúdo** | A última versão e a nota da revisão. Num rascunho, o formulário de edição tem título, texto, severidade, projetos, tipos, campos lógicos do TOML, vigência, fonte, área responsável e owners. A aba também tem as ações sobre a última versão. |
+| **Versões** | A tabela das versões e o diff por campo entre duas versões escolhidas. O texto aparece linha a linha. |
+| **Histórico** | As mudanças de status. |
+| **Origem** | A página do Confluence como link e o prompt original como texto. |
+
+As telas seguem estas regras:
+
+- Só um owner troca os owners de um rascunho. Para quem não é owner, o campo **Owners** fica só leitura, e o PATCH só manda `owners` quando o campo mudou.
+- A tabela `MANDATE_ACTIONS`, em `web/src/domain/vocab.ts`, diz quais ações cada status oferece: **Enviar para revisão**, **Aprovar**, **Pedir mudança**, **Aposentar** e **Descartar rascunho**. **Pedir mudança** exige uma nota. **Aposentar** e **Descartar rascunho** pedem confirmação. Uma versão aprovada também oferece **Criar nova versão**.
+- Os botões que só um owner usa, **Aprovar**, **Pedir mudança** e **Aposentar**, somem para quem não é owner. No lugar deles, a tela diz quem são os owners.
+- Cada 409 da API de regras tem uma explicação no título do aviso, na tabela `MANDATE_CONFLICT`. Os códigos são `invalid_transition`, `incomplete_mandate`, `unknown_field`, `open_draft_exists`, `same_editor_cannot_approve` e `not_owner`. Depois da recusa, a tela lê a regra de novo.
+- O diff da aba **Versões** usa `web/src/ui/DiffLines.tsx`, o componente que saiu da tela da proposta. As duas telas usam o mesmo componente.
+- A aba **Origem** só faz link de URL http ou https, pela função `safeHttpUrl`, em `web/src/domain/mandates.ts`.
+- Na execução, cada achado mostra "Regra X vN", com link para a regra. No relatório do eval, cada linha do resultado por regra mostra "X vN".
+
+#### Testes da web da unidade 4B
+
+O commit `fbfcf62` acrescentou 17 testes da web. Dezesseis estão em `web/src/test/regras.test.tsx`:
+
+- "cola o YAML, cria os rascunhos e, importado de novo, ignora os dois"
+- "lê o arquivo enviado e recusa YAML fora do formato antes de chamar a API"
+- "enviar incompleto é recusado; ana estrutura, põe bia como owner e envia para revisão", que cobre o 409 `incomplete_mandate` e o PATCH
+- "quem não é owner edita o rascunho sem mandar owners e não vê aprovar"
+- "ana, que fez a última edição, recebe a recusa; bia, owner, aprova e a regra entra em vigor", que cobre o 409 `same_editor_cannot_approve`
+- "pedir mudança, só com o teclado, exige uma nota, volta para rascunho e mostra a nota"
+- "quem não é owner não vê aprovar nem pedir mudança, e lê quem pode"
+- "409 $code explica a recusa e a tela relê a regra", nos casos `not_owner`, `invalid_transition`, `open_draft_exists` e `unknown_field`. Em cada caso, outra pessoa muda a regra depois que a tela abriu.
+- "caio cria a v4 de ARQ-014, o owner aprova, a v3 fica aposentada e o diff mostra o texto"
+- "o diff por campo mostra escopo, campos lógicos e owners como texto"
+- "mostra a última versão, a versão em vigor e filtra por status"
+- "Nova regra cria o rascunho v1 com quem cria como primeiro owner e abre a regra"
+- "o achado diz regra vN e leva à regra"
+
+O décimo sétimo teste é "só deixa virar link a URL http ou https de um prompt importado", no bloco `safeHttpUrl` de `web/src/domain/domain.test.ts`.
+
+#### Desvios do desenho na unidade 4B
+
+A unidade se afasta de `docs/desenho/fase-4.md` nestes pontos:
+
+- `GET /mandates` ganhou o filtro `in_force=true`. O desenho só lista os filtros `status` e `q`.
+- `GET /jira/fields` é uma rota nova, fora do desenho. Ela existe para o formulário do rascunho oferecer os campos lógicos do TOML.
+- A aba **Conteúdo** mostra a última versão e decide só sobre ela. Para aposentar a versão aprovada enquanto há um rascunho aberto depois dela, só a API serve.
+- Os botões de owner somem para quem não é owner. O 409 `not_owner` só aparece na tela quando os owners mudam depois que a tela abriu.
+
 ### Gate de saída da fase 4
 
-- Um teste prova que só Mandate aprovado e vigente entra na avaliação.
-- Outro teste prova que uma transição inválida do fluxo de aprovação falha.
-- Nenhum Mandate importado é criado como aprovado.
-- Cada Mandate migrado aponta para o prompt Rovo de origem.
-- O eval roda com os Mandates migrados, e o relatório compara o resultado com a baseline da fase 1B.
+O gate da parte desbloqueada foi cumprido no commit `95f18c9`. Os itens são os critérios de sucesso de `docs/desenho/fase-4.md` e os itens que este plano já listava. O último item fica bloqueado até a unidade 4C.
+
+| Item | Resultado | Evidência |
+| --- | --- | --- |
+| `uv run pytest` e `uv run ruff check` passam contra Postgres. Na web, `npm run check:api`, `npm run typecheck`, `npm run lint`, `npm test` e `npm run build` passam. | **Passou** | `uv run pytest`, com `TEST_DATABASE_URL` apontando para o Postgres 17 local, deu `675 passed`. `uv run ruff check` deu `All checks passed!`. Os cinco comandos da web saem com código 0, e `npm test` roda 83 testes em 10 arquivos. |
+| Só Mandate aprovado e vigente entra na avaliação. Rascunho, revisão, aposentado, descartado e fora da vigência ficam de fora, e só a maior versão aprovada entra. | **Passou** | `tests/test_mandate_repository.py::TestCatalog::test_only_approved_and_in_force_enter_and_only_the_highest_version` |
+| A tabela de transições inteira, com as transições válidas e as inválidas. | **Passou** | `tests/test_mandate_lifecycle.py::test_the_table_covers_every_status_and_transition`, `tests/test_mandate_lifecycle.py::test_every_pair_of_the_table` e `tests/test_mandate_lifecycle.py::test_final_statuses_accept_nothing` |
+| Aprovar a versão N aposenta a versão N-1 na mesma transação. | **Passou** | `tests/test_mandate_repository.py::TestApproval::test_approving_version_n_retires_n_minus_1` e `tests/test_mandate_repository.py::TestApproval::test_retiring_n_minus_1_rolls_back_with_a_failed_approval` |
+| Quem editou por último não aprova, e quem não é owner não aprova. | **Passou** | `tests/test_mandate_lifecycle.py::test_last_editor_does_not_approve_even_as_owner`, `tests/test_mandate_lifecycle.py::test_non_owner_does_not_decide`, `tests/test_mandate_repository.py::TestApproval::test_last_editor_does_not_approve` e `tests/test_mandate_repository.py::TestApproval::test_non_owner_does_not_approve_ask_changes_or_retire`. Pela API: `tests/test_api_mandates.py::test_imported_prompt_is_structured_reviewed_by_another_person_and_evaluates`. Na web: "ana, que fez a última edição, recebe a recusa; bia, owner, aprova e a regra entra em vigor", "quem não é owner não vê aprovar nem pedir mudança, e lê quem pode" e o caso `not_owner` de "409 $code explica a recusa e a tela relê a regra", em `web/src/test/regras.test.tsx`. |
+| Uma versão aprovada é imutável: o PATCH recebe 409. | **Passou** | `tests/test_api_mandates.py::test_approved_version_is_immutable` e `tests/test_mandate_repository.py::TestDrafts::test_approved_version_is_immutable` |
+| O submit de um rascunho incompleto ou com campo lógico desconhecido recebe 409. | **Passou** | `tests/test_api_mandates.py::test_submit_refuses_incomplete_or_unknown_field`, `tests/test_mandate_repository.py::TestDrafts::test_draft_accepts_missing_fields_and_submit_refuses_them` e `tests/test_mandate_repository.py::TestDrafts::test_submit_refuses_a_logical_field_outside_the_toml` |
+| Nenhum Mandate importado do Rovo nasce aprovado. Cada um guarda a URL e o prompt de origem, e reimportar o mesmo prompt não duplica. | **Passou** | `tests/test_api_mandates.py::test_rovo_import_creates_drafts_only_and_is_idempotent` e os testes de `tests/test_mandate_repository.py::TestRovoImport`. Na web: "cola o YAML, cria os rascunhos e, importado de novo, ignora os dois", em `web/src/test/regras.test.tsx`. Na demo: os passos 1 e 2. |
+| Uma aprovação vale no worker sem reinício. | **Passou** | `tests/test_worker.py::test_an_approval_after_the_worker_started_enters_the_next_evaluation`. Na demo, ROVO-1 v1 e ARQ-014 v4 entraram nas avaliações seguintes sem reiniciar o worker. |
+| Um rótulo de versão antiga não conta como esperado para a versão nova. | **Passou** | `tests/test_gabarito_metrics.py::test_label_for_an_old_version_is_not_expected_for_the_new_one` |
+| Uma demo no navegador importa dois prompts Rovo de exemplo, estrutura um, envia para revisão e aprova com outra pessoa. A regra nova entra numa avaliação. Depois, a demo cria uma versão nova de uma regra e vê a anterior aposentada. | **Passou** | Em 2026-11-27, com o roteiro de [Demo local da fase 4](#demo-local-da-fase-4). A versão nova foi a v4 de ARQ-014, e a v3 ficou aposentada. |
+| O eval roda com os Mandates migrados, e o relatório compara o resultado com a baseline da fase 1B. | **Bloqueado** | Unidade 4C. Faltam os prompts Rovo reais, uma decisão aberta da fase 0, e a baseline da fase 1B. |
+
+#### Demo local da fase 4
+
+A demo rodou API, worker e web (Vite) em modo dev, com o avaliador fake e `JIRA_ACCESS=snapshot`. A API ficou na porta 8000, e o Vite na porta 5173. O banco foi um Postgres criado só para a demo, `plataforma_demo_fase4`, e apagado no fim. Antes da demo, o banco recebeu `plataforma db upgrade` e `plataforma mandates load-yaml --author arquitetura`. O Chrome instalado, dirigido por Playwright, fez estes passos:
+
+1. `ana` importou `tests/fixtures/rovo/prompts.yaml` enviando o arquivo. ROVO-1 e ROVO-2 nasceram como rascunho v1. A segunda importação do mesmo arquivo deu "0 criados e 2 ignorados".
+2. A aba **Origem** de ROVO-1 mostrou o link da página do Confluence e o prompt original.
+3. `ana` enviou ROVO-1 para revisão sem estruturar a regra e recebeu 409 `incomplete_mandate`. Ela estruturou a regra e a enviou para revisão. A regra ficou com severidade Obrigatória, projeto PSR, tipo Story, campo lógico Descrição, vigência desde 2026-01-01, a URL da página do Confluence como fonte, área arquitetura e owners `ana` e `bia`.
+4. `ana` tentou aprovar e recebeu 409 `same_editor_cannot_approve`.
+5. `bia` aprovou, e ROVO-1 v1 entrou em vigor. O histórico mostrou o rascunho criado por `ana` com a nota "importado do Rovo", o envio para revisão por `ana` e a aprovação por `bia`.
+6. `bia` avaliou PSR-431. A avaliação usou ARQ-014 v3, ARQ-021 v2 e ROVO-1 v1.
+7. `ana` criou a v4 de ARQ-014, mudou o texto e enviou para revisão. `arquitetura`, owner da regra, aprovou. A v3 ficou `retired`, com `superseded_by` igual a 4. O diff da v3 para a v4 mostrou 1 campo mudado, o texto, com uma linha adicionada.
+8. `arquitetura` avaliou PSR-431. A avaliação usou ARQ-014 v4.
+9. A lista de regras mostrou ARQ-014 v4, ARQ-021 v2 e ROVO-1 v1 aprovadas e em vigor. ROVO-2 v1 ficou em rascunho, sem versão em vigor.
+
+O console do navegador mostrou 2 erros, os dois `Failed to load resource ... 409`. Os dois são as recusas provocadas de propósito nos passos 3 e 4. A primeira rodada da demo achou o texto "2 criados e 0 ignorados, porque já estavam importados" no resultado da importação. O commit `4684460` corrigiu o texto, e a demo rodou de novo no código final. No fim, as portas 8000 e 5173 ficaram livres.
+
+Os screenshots vão de `docs/evidencias/fase-4/01-importacao-rovo.png` a `docs/evidencias/fase-4/10-lista-de-regras.png`. A saída do roteiro está em `docs/evidencias/fase-4/demo-output.txt`. A linha `demo` de `.audit/fase-4b.tsv` registra o roteiro. Os scripts da demo ficaram fora do repositório, porque levam a senha de dev.
 
 ## Fase 5: segundo agente
 
@@ -529,5 +631,8 @@ Estes itens ficaram sem verificação ou sem correção:
 | Modo de acesso fora de `GET /jira/connection` | A resposta de `GET /jira/connection` não diz se o acesso ao Jira é `snapshot` ou `oauth`. A web esconde **Aprovar** só quando a conexão existe e `can_write` é false. | No modo snapshot, o status da conexão é `not_connected`, mas a aprovação funciona. Sem o modo na resposta, a web não distingue os dois casos. A unidade 3C não mudou o backend. | Sem fase definida |
 | Janela de uma proposta por achado | A regra de uma proposta em andamento por achado olha o status do run. Entre o fim do run e a varredura seguinte do worker, a proposta antiga pode seguir `pending` ou `approved`, e um pedido novo para o mesmo achado já é aceito. A proposta antiga não pode mais ser escrita, e a varredura a leva a `failed` com `run_ended`. | Comportamento conhecido. A janela dura até a varredura seguinte, que roda no intervalo de poll do worker. | Sem fase definida |
 | `jira-fields check` com ID fixado | O `check` confere só se o ID fixado existe no Jira. Ele não confere o nome nem o tipo do campo. O exemplo antigo fixava o Epic em `customfield_10042`, que no site de teste é **Status pages**, um array do Service Management, e o `check` passava. | `_resolve_ref`, em `src/plataforma/jira/fields.py`, compara só o ID. O commit `096e01b` corrigiu a config, mas não a checagem. | Sem fase definida |
-| Tipos da web desatualizados | `web/openapi.json` foi reexportado, mas `web/src/api/schema.d.ts` não. O teste "estão em dia com openapi.json", em `web/src/api/schema.test.ts`, falha desde o commit `f6cb21c`. Com os tipos regerados por `npm run gen:api`, aparecem 18 erros de tipo: 14 em `web/src/pages/MandatesPage.tsx`, 1 em `web/src/pages/CasePage.tsx`, 1 em `web/src/pages/RunPage.tsx`, 1 em `web/src/pages/SuiteForm.tsx` e 1 em `web/src/domain/vocab.ts`, pelo status `discarded`. Os erros vêm de `GET /mandates`, que agora devolve o registro da versão. | A unidade 4A não muda `web/`. | Unidade 4B |
-| Edição de rascunho sem evento | `mandate_events` grava só as mudanças de status, como pede o desenho. O PATCH de um rascunho não aparece no histórico do Mandate. | Desenho da fase 4. | Sem fase definida |
+| Tipos da web desatualizados | Resolvido em 2026-11-27. `web/src/api/schema.d.ts` está em dia com `web/openapi.json`, e `npm run check:api` passa. Os 18 erros de tipo foram corrigidos. As telas leem `body` do registro da versão, e o vocabulário ganhou o status `discarded`. | Antes, `web/openapi.json` foi reexportado na unidade 4A, mas `web/src/api/schema.d.ts` não, porque a unidade 4A não mudava `web/`. O teste "estão em dia com openapi.json", em `web/src/api/schema.test.ts`, falhava desde o commit `f6cb21c`. Os tipos regerados davam 18 erros, porque `GET /mandates` passou a devolver o registro da versão. O commit `188a57c` regerou os tipos com `npm run gen:api` e corrigiu os erros. | Unidade 4B |
+| Edição de rascunho sem evento | `mandate_events` grava só as mudanças de status, como pede o desenho. O PATCH de um rascunho não aparece no histórico do Mandate. A aba **Histórico** avisa que a edição de um rascunho não entra nela. | Desenho da fase 4. | Sem fase definida |
+| Aposentar com rascunho aberto | A tela não oferece aposentar a versão aprovada enquanto há um rascunho aberto depois dela. Só a API faz essa transição. | A aba **Conteúdo** age só sobre a última versão. | Sem fase definida |
+| Detalhe do 409 `incomplete_mandate` em inglês | O título do aviso explica a recusa em português. O detalhe vem do Pydantic, em inglês, como "severity: Input should be 'mandatory' or 'guidance'". | `complete`, em `src/plataforma/mandates/rules.py`, monta o detalhe com as mensagens de erro do Pydantic. | Sem fase definida |
+| Busca de regras sem espera | A busca da lista de regras faz uma requisição a cada tecla, sem esperar a pessoa parar de digitar. A busca só foi medida com 4 regras. | `useMandateList`, em `web/src/api/queries.ts`, pede a lista a cada mudança do texto da busca. | Quando o catálogo crescer, sem fase definida |
