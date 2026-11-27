@@ -7,7 +7,7 @@ from builders import mandate, snapshot
 
 from plataforma.config import ConfigError, ModelsConfig, load_platform_config
 from plataforma.evaluation.llm import LlmEvaluator, build_llm_evaluator, resolve_model
-from plataforma.evaluation.ports import Claims, EvaluatorFailure
+from plataforma.evaluation.ports import Claims, EvaluatorFailure, Usage
 from plataforma.evaluation.prompt import (
     OutputError,
     build_user_message,
@@ -36,7 +36,8 @@ def response(text="", stop_reason="end_turn"):
         SimpleNamespace(type="thinking", thinking=""),
         SimpleNamespace(type="text", text=text),
     ]
-    return SimpleNamespace(stop_reason=stop_reason, content=content)
+    usage = SimpleNamespace(input_tokens=100, output_tokens=20)
+    return SimpleNamespace(stop_reason=stop_reason, content=content, usage=usage)
 
 
 class FakeClient:
@@ -63,6 +64,7 @@ def test_valid_json_on_first_try():
 
     assert isinstance(result, Claims)
     assert result.findings[0].status == "fail"
+    assert result.usage == Usage(input_tokens=100, output_tokens=20)
     call = client.calls[0]
     assert call["model"] == "m"
     assert call["output_config"] == {"effort": "medium"}
@@ -85,6 +87,7 @@ def test_invalid_then_repaired_uses_one_repair_turn_ending_in_user():
     result = evaluator(client).evaluate(SNAP, MANDATES)
 
     assert isinstance(result, Claims)
+    assert result.usage == Usage(input_tokens=200, output_tokens=40)
     repair = client.calls[1]["messages"]
     assert [m["role"] for m in repair] == ["user", "assistant", "user"]
     assert repair[1]["content"] is first.content
@@ -98,6 +101,7 @@ def test_invalid_twice_is_invalid_llm_output():
 
     assert isinstance(result, EvaluatorFailure)
     assert result.reason == "invalid_llm_output"
+    assert result.usage == Usage(input_tokens=200, output_tokens=40)
     assert len(client.calls) == 2
 
 
@@ -108,7 +112,11 @@ def test_refusal_is_llm_refusal(calls):
 
     result = evaluator(client).evaluate(SNAP, MANDATES)
 
-    assert result == EvaluatorFailure(reason="llm_refusal", detail="o modelo recusou a avaliação")
+    assert result == EvaluatorFailure(
+        reason="llm_refusal",
+        detail="o modelo recusou a avaliação",
+        usage=Usage(input_tokens=100 * calls, output_tokens=20 * calls),
+    )
     assert len(client.calls) == calls
 
 

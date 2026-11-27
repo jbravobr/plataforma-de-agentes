@@ -1,0 +1,196 @@
+import logging
+import threading
+import time
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from datetime import date
+from uuid import UUID
+
+import anthropic
+from langgraph.checkpoint.base import BaseCheckpointSaver
+
+from plataforma.config import ConfigError
+from plataforma.domain import DomainError
+from plataforma.evaluation.graph import build_graph
+from plataforma.evaluation.ports import Evaluator, IssueNotFoundError, IssueSource
+from plataforma.evaluation.types import Mandate
+from plataforma.gabarito.service import GabaritoService
+from plataforma.jira.access import JiraError, JiraNotConnectedError
+from plataforma.runs.queue import RunQueue
+from plataforma.runs.types import AgentRunInput, Claim, ErrorCode, Failed, Outcome, Succeeded
+
+logger = logging.getLogger(__name__)
+
+Handler = Callable[[Claim], Outcome]
+SourceFactory = Callable[[UUID], IssueSource]
+
+ERROR_CODES: dict[type[Exception], ErrorCode] = {
+    IssueNotFoundError: "issue_not_found",
+    JiraNotConnectedError: "jira_not_connected",
+    JiraError: "jira_error",
+    anthropic.APIError: "llm_error",
+    ConfigError: "config_error",
+    DomainError: "domain_rule",
+}
+
+
+def error_code(exc: Exception) -> ErrorCode:
+    for cls in type(exc).__mro__:
+        if cls in ERROR_CODES:
+            return ERROR_CODES[cls]
+    return "internal_error"
+
+
+class AgentRunner:
+    """Roda o grafo da avaliação com checkpoint no thread do run.
+
+    Se um worker anterior morreu no meio, o grafo continua do último nó gravado.
+    """
+
+    def __init__(
+        self,
+        *,
+        sources: SourceFactory,
+        evaluator: Evaluator,
+        catalog: list[Mandate],
+        checkpointer: BaseCheckpointSaver,
+        queue: RunQueue,
+        today: Callable[[], date],
+    ):
+        self._sources = sources
+        self._evaluator = evaluator
+        self._catalog = catalog
+        self._checkpointer = checkpointer
+        self._queue = queue
+        self._today = today
+
+    def __call__(self, claim: Claim) -> Outcome:
+        run = claim.run
+        assert isinstance(run.job, AgentRunInput)
+        graph = build_graph(
+            self._sources(run.requested_by),
+            self._evaluator,
+            self._catalog,
+            self._today(),
+            checkpointer=self._checkpointer,
+        )
+        config = {"configurable": {"thread_id": str(run.thread_id)}}
+        state = graph.get_state(config)
+        if "evaluation" not in state.values:
+            payload = None if state.next else {"issue_key": run.job.issue_key}
+            started = time.monotonic()
+            updates = graph.stream(payload, config, stream_mode="updates", durability="sync")
+            for update in updates:
+                for node in update:
+                    finished = time.monotonic()
+                    self._queue.record_node(claim, node, round((finished - started) * 1000))
+                    started = finished
+            state = graph.get_state(config)
+        values = state.values
+        result = values.get("result")
+        return Succeeded(
+            evaluation=values["evaluation"],
+            snapshot=values["snapshot"],
+            model_alias=self._evaluator.model_alias,
+            prompt_version=self._evaluator.prompt_version,
+            usage=result.usage if result else None,
+        )
+
+
+class SuiteEvalRunner:
+    """Roda o gabarito da fase 1; o EvalRun gravado tem o id do run da fila."""
+
+    def __init__(self, service: GabaritoService, evaluator: Evaluator):
+        self._service = service
+        self._evaluator = evaluator
+
+    def __call__(self, claim: Claim) -> Outcome:
+        self._service.run_suite(
+            claim.run.job.suite_id, self._evaluator, git_sha=None, run_id=str(claim.run.id)
+        )
+        return Succeeded(
+            model_alias=self._evaluator.model_alias,
+            prompt_version=self._evaluator.prompt_version,
+        )
+
+
+@contextmanager
+def _heartbeat(queue: RunQueue, claim: Claim, every: float) -> Iterator[None]:
+    stop = threading.Event()
+
+    def beat() -> None:
+        while not stop.wait(every):
+            try:
+                if not queue.heartbeat(claim):
+                    logger.warning("lease perdido", extra={"run_id": str(claim.run.id)})
+                    return
+            except Exception:
+                logger.exception("heartbeat falhou", extra={"run_id": str(claim.run.id)})
+
+    thread = threading.Thread(target=beat, name=f"heartbeat-{claim.run.id}", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join()
+
+
+class Worker:
+    def __init__(self, queue: RunQueue, handlers: Mapping[str, Handler], *, heartbeat_every: float):
+        self._queue = queue
+        self._handlers = handlers
+        self._heartbeat_every = heartbeat_every
+
+    def _execute(self, claim: Claim) -> Outcome:
+        try:
+            return self._handlers[claim.run.job.kind](claim)
+        except Exception as exc:
+            code = error_code(exc)
+            log = logger.exception if code == "internal_error" else logger.warning
+            log(
+                "execução falhou",
+                extra={
+                    "run_id": str(claim.run.id),
+                    "error_code": code,
+                    "error": type(exc).__name__,
+                },
+            )
+            return Failed(error_code=code)
+
+    def run_once(self) -> bool:
+        """Devolve lease vencido à fila, pega um run e o executa. False se a fila está vazia."""
+        self._queue.reap_expired()
+        claim = self._queue.claim()
+        if claim is None:
+            return False
+        context = {
+            "run_id": str(claim.run.id),
+            "thread_id": str(claim.run.thread_id),
+            "attempt": claim.attempt,
+        }
+        logger.info("execução iniciada", extra=context)
+        started = time.monotonic()
+        with _heartbeat(self._queue, claim, self._heartbeat_every):
+            outcome = self._execute(claim)
+        recorded = self._queue.finish(claim, outcome)
+        logger.info(
+            "execução terminada" if recorded else "resultado descartado: lease perdido",
+            extra={
+                **context,
+                "result": outcome.kind,
+                "error_code": getattr(outcome, "error_code", None),
+                "duration_ms": round((time.monotonic() - started) * 1000),
+            },
+        )
+        return True
+
+    def run_forever(self, stop: threading.Event, poll_seconds: float) -> None:
+        while not stop.is_set():
+            try:
+                busy = self.run_once()
+            except Exception:
+                logger.exception("ciclo do worker falhou; tentando de novo")
+                busy = False
+            if not busy:
+                stop.wait(poll_seconds)

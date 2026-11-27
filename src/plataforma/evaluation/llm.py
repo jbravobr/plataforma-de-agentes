@@ -4,7 +4,7 @@ from typing import Any
 import anthropic
 
 from plataforma.config import ConfigError, Effort, ModelsConfig, PlatformConfig
-from plataforma.evaluation.ports import Claims, EvaluatorFailure, EvaluatorResult
+from plataforma.evaluation.ports import Claims, EvaluatorFailure, EvaluatorResult, Usage
 from plataforma.evaluation.prompt import (
     PROMPT_VERSION,
     SYSTEM_PROMPT,
@@ -31,6 +31,16 @@ def resolve_model(models: ModelsConfig, base_url: str) -> str:
 
 def _text(response: Any) -> str:
     return "".join(block.text for block in response.content if block.type == "text")
+
+
+def _usage(*responses: Any) -> Usage:
+    return sum(
+        (
+            Usage(input_tokens=r.usage.input_tokens, output_tokens=r.usage.output_tokens)
+            for r in responses
+        ),
+        Usage(input_tokens=0, output_tokens=0),
+    )
 
 
 class LlmEvaluator:
@@ -75,16 +85,18 @@ class LlmEvaluator:
         response = self._create([question])
         first = self._interpret(response)
         if not isinstance(first, OutputError):
-            return first
+            return first.model_copy(update={"usage": _usage(response)})
         repair = [
             question,
             {"role": "assistant", "content": response.content},
             {"role": "user", "content": repair_message(first)},
         ]
-        second = self._interpret(self._create(repair))
+        retry = self._create(repair)
+        second = self._interpret(retry)
+        usage = _usage(response, retry)
         if isinstance(second, OutputError):
-            return EvaluatorFailure(reason="invalid_llm_output", detail=str(second))
-        return second
+            return EvaluatorFailure(reason="invalid_llm_output", detail=str(second), usage=usage)
+        return second.model_copy(update={"usage": usage})
 
 
 def build_llm_evaluator(config: PlatformConfig, env: Mapping[str, str]) -> LlmEvaluator:

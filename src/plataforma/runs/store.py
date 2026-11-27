@@ -15,6 +15,8 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from plataforma.db import Base, UtcDateTime
+from plataforma.gabarito.store import CaseRow, SuiteRow
+from plataforma.identity import UserRow
 
 
 class RunRow(Base):
@@ -31,8 +33,8 @@ class RunRow(Base):
     thread_id: Mapped[UUID] = mapped_column(Uuid, unique=True)
     agent_id: Mapped[str] = mapped_column(String(100))
     issue_key: Mapped[str | None] = mapped_column(String(50))
-    suite_id: Mapped[str | None] = mapped_column(ForeignKey("suites.id"))
-    requested_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    suite_id: Mapped[str | None] = mapped_column(ForeignKey(SuiteRow.id))
+    requested_by: Mapped[UUID] = mapped_column(ForeignKey(UserRow.id))
     idempotency_key: Mapped[str | None] = mapped_column(String(200))
     request_hash: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(20))
@@ -65,10 +67,10 @@ class FindingFeedbackRow(Base):
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
     run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.id"), index=True)
     mandate_id: Mapped[str] = mapped_column(String(50))
-    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    user_id: Mapped[UUID] = mapped_column(ForeignKey(UserRow.id))
     agree: Mapped[bool] = mapped_column(Boolean)
     verdict: Mapped[str | None] = mapped_column(String(20))
     comment: Mapped[str] = mapped_column(Text)
     suite_id: Mapped[str | None] = mapped_column(String(100))
-    case_id: Mapped[str | None] = mapped_column(ForeignKey("cases.id"))
+    case_id: Mapped[str | None] = mapped_column(ForeignKey(CaseRow.id))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime())

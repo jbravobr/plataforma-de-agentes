@@ -1,29 +1,16 @@
 import os
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
-from plataforma.cli.common import boundary, jira_client
-from plataforma.config import PlatformConfig, load_platform_config
+from plataforma.cli.common import boundary
+from plataforma.config import load_platform_config
 from plataforma.evaluation.graph import run_evaluation
-from plataforma.evaluation.heuristic import HeuristicEvaluator
-from plataforma.evaluation.llm import build_llm_evaluator
 from plataforma.evaluation.mandates import load_mandates
-from plataforma.evaluation.ports import Evaluator, IssueSource, SnapshotIssueSource, load_snapshot
-from plataforma.jira.fields import load_fields_config, resolve_fields
-from plataforma.jira.source import JiraIssueSource
-
-
-def build_evaluator(config: PlatformConfig, fake: bool) -> Evaluator:
-    return HeuristicEvaluator() if fake else build_llm_evaluator(config, os.environ)
-
-
-def _jira_source(config: PlatformConfig) -> IssueSource:
-    jira = jira_client()
-    layers = resolve_fields(load_fields_config(config.paths.jira_fields), jira.list_fields())
-    return JiraIssueSource(jira, layers, clock=lambda: datetime.now(UTC))
+from plataforma.evaluation.ports import IssueSource, SnapshotIssueSource, load_snapshot
+from plataforma.runtime import build_evaluator, jira_api_token_source
 
 
 def evaluate(
@@ -41,11 +28,11 @@ def evaluate(
         if snapshot:
             source: IssueSource = SnapshotIssueSource([load_snapshot(snapshot)])
         else:
-            source = _jira_source(config)
+            source = jira_api_token_source(config, os.environ)
         evaluation = run_evaluation(
             issue_key,
             source=source,
-            evaluator=build_evaluator(config, fake),
+            evaluator=build_evaluator(config, fake, os.environ),
             catalog=load_mandates(config.paths.mandates_dir),
             today=date.today(),
         )

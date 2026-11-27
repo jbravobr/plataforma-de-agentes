@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import create_engine, text
 
-from plataforma.db import upgrade
+from plataforma.runtime import migrate
 
 TEMPLATE = "plataforma_template"
 
@@ -50,7 +50,7 @@ def pg_template(pg_server):
     with admin.connect() as connection:
         connection.execute(text(f'CREATE DATABASE "{TEMPLATE}"'))
     admin.dispose()
-    upgrade(_sqlalchemy_url(pg_server.get_uri(TEMPLATE)))
+    migrate(_sqlalchemy_url(pg_server.get_uri(TEMPLATE)))
     return TEMPLATE
 
 

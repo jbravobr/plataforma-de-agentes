@@ -14,15 +14,28 @@ class IssueNotFoundError(DomainError):
     pass
 
 
+class Usage(Frozen):
+    input_tokens: int
+    output_tokens: int
+
+    def __add__(self, other: "Usage") -> "Usage":
+        return Usage(
+            input_tokens=self.input_tokens + other.input_tokens,
+            output_tokens=self.output_tokens + other.output_tokens,
+        )
+
+
 class Claims(Frozen):
     kind: Literal["claims"] = "claims"
     findings: list[ClaimedFinding]
+    usage: Usage | None = None
 
 
 class EvaluatorFailure(Frozen):
     kind: Literal["failure"] = "failure"
     reason: Literal["invalid_llm_output", "llm_refusal"]
     detail: str
+    usage: Usage | None = None
 
 
 EvaluatorResult = Annotated[Claims | EvaluatorFailure, Field(discriminator="kind")]

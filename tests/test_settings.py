@@ -41,3 +41,34 @@ def test_api_and_worker_need_postgres():
         load_settings(OIDC)
     with pytest.raises(ConfigError, match="deve apontar para Postgres"):
         load_settings({**OIDC, "PLATAFORMA_DATABASE_URL": "sqlite:///var/plataforma.db"})
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        {"PLATAFORMA_EVALUATOR": "fake"},
+        {"JIRA_ACCESS": "snapshot"},
+        {"JIRA_ACCESS": "api_token"},
+    ],
+)
+def test_fake_evaluator_and_shared_jira_access_are_local_only(option):
+    base = {**OIDC, "PLATAFORMA_DATABASE_URL": PG, **option}
+    with pytest.raises(ConfigError, match="só é aceito com PLATAFORMA_ENV=local"):
+        load_settings(base)
+
+    assert load_settings({**base, "PLATAFORMA_ENV": "local"})
+
+
+def test_worker_numbers_come_from_the_environment():
+    settings = load_settings(
+        {
+            **OIDC,
+            "PLATAFORMA_DATABASE_URL": PG,
+            "PLATAFORMA_RUN_MAX_ATTEMPTS": "5",
+            "PLATAFORMA_RUN_LEASE_SECONDS": "2.5",
+        }
+    )
+
+    assert (settings.run_max_attempts, settings.run_lease_seconds) == (5, 2.5)
+    with pytest.raises(ConfigError, match="PLATAFORMA_RUN_MAX_ATTEMPTS"):
+        load_settings({**OIDC, "PLATAFORMA_DATABASE_URL": PG, "PLATAFORMA_RUN_MAX_ATTEMPTS": "0"})

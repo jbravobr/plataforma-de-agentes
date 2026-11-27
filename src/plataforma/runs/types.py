@@ -1,0 +1,116 @@
+import hashlib
+import json
+from datetime import datetime
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import Field
+
+from plataforma.domain import Frozen
+from plataforma.evaluation.ports import Usage
+from plataforma.evaluation.types import Evaluation, FindingStatus, IssueSnapshot
+
+RunStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
+RunEventKind = Literal[
+    "queued", "started", "node_finished", "succeeded", "failed", "requeued", "cancelled"
+]
+ErrorCode = Literal[
+    "worker_lost",
+    "issue_not_found",
+    "jira_not_connected",
+    "jira_reconnect_required",
+    "jira_error",
+    "llm_error",
+    "config_error",
+    "domain_rule",
+    "internal_error",
+]
+IssueKey = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]*-[1-9][0-9]*$", max_length=50)]
+
+
+class AgentRunInput(Frozen):
+    kind: Literal["agent_run"] = "agent_run"
+    agent_id: str
+    issue_key: IssueKey
+
+
+class SuiteEvalInput(Frozen):
+    kind: Literal["suite_eval"] = "suite_eval"
+    agent_id: str
+    suite_id: str
+
+
+Job = Annotated[AgentRunInput | SuiteEvalInput, Field(discriminator="kind")]
+
+
+def request_hash(job: AgentRunInput | SuiteEvalInput) -> str:
+    canonical = json.dumps(job.model_dump(mode="json"), sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+class Run(Frozen):
+    id: UUID
+    thread_id: UUID
+    job: Job
+    requested_by: UUID
+    idempotency_key: str | None
+    request_hash: str
+    status: RunStatus
+    attempts: int
+    lease_until: datetime | None
+    error_code: ErrorCode | None
+    evaluation: Evaluation | None
+    snapshot: IssueSnapshot | None
+    model_alias: str | None
+    prompt_version: str | None
+    usage: Usage | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class RunEvent(Frozen):
+    id: int
+    run_id: UUID
+    at: datetime
+    kind: RunEventKind
+    node: str | None
+    detail: dict[str, str | int | float | None]
+
+
+class Claim(Frozen):
+    """Um run reivindicado por um worker. `attempt` é o token de cerca: só quem tem o
+    número atual de tentativas grava o resultado."""
+
+    run: Run
+    attempt: int
+
+
+class Succeeded(Frozen):
+    kind: Literal["succeeded"] = "succeeded"
+    evaluation: Evaluation | None = None
+    snapshot: IssueSnapshot | None = None
+    model_alias: str
+    prompt_version: str
+    usage: Usage | None = None
+
+
+class Failed(Frozen):
+    kind: Literal["failed"] = "failed"
+    error_code: ErrorCode
+
+
+Outcome = Annotated[Succeeded | Failed, Field(discriminator="kind")]
+
+
+class FindingFeedback(Frozen):
+    id: UUID
+    run_id: UUID
+    mandate_id: str
+    user_id: UUID
+    agree: bool
+    verdict: FindingStatus | None
+    comment: str
+    suite_id: str | None
+    case_id: str | None
+    created_at: datetime

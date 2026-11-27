@@ -3,6 +3,7 @@ from datetime import date
 from typing import TypedDict
 from uuid import uuid4
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
@@ -15,6 +16,7 @@ from plataforma.evaluation.ports import (
     EvaluatorFailure,
     EvaluatorResult,
     IssueSource,
+    Usage,
 )
 from plataforma.evaluation.rules import (
     check_evidence,
@@ -38,7 +40,15 @@ _STATE_TYPES = (
     types.Evaluation,
     Claims,
     EvaluatorFailure,
+    Usage,
 )
+
+
+def graph_serde() -> JsonPlusSerializer:
+    """Serializador do estado: só os tipos de domínio listados voltam do checkpoint."""
+    return JsonPlusSerializer(
+        allowed_msgpack_modules=[(cls.__module__, cls.__name__) for cls in _STATE_TYPES]
+    )
 
 
 class EvaluationState(TypedDict, total=False):
@@ -71,7 +81,11 @@ def _judged(state: EvaluationState) -> list[Finding]:
 
 
 def build_graph(
-    source: IssueSource, evaluator: Evaluator, catalog: list[Mandate], today: date
+    source: IssueSource,
+    evaluator: Evaluator,
+    catalog: list[Mandate],
+    today: date,
+    checkpointer: BaseCheckpointSaver | None = None,
 ):
     def load_issue(state: EvaluationState) -> EvaluationState:
         return {"snapshot": source.load(state["issue_key"])}
@@ -115,10 +129,7 @@ def build_graph(
     graph.add_edge("select_mandates", "evaluate")
     graph.add_edge("evaluate", "validate")
     graph.add_edge("validate", END)
-    serde = JsonPlusSerializer(
-        allowed_msgpack_modules=[(cls.__module__, cls.__name__) for cls in _STATE_TYPES]
-    )
-    return graph.compile(checkpointer=MemorySaver(serde=serde))
+    return graph.compile(checkpointer=checkpointer or MemorySaver(serde=graph_serde()))
 
 
 def run_evaluation(

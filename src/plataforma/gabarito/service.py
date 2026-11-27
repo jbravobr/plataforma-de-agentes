@@ -359,7 +359,13 @@ class GabaritoService:
             _, labels_by_case = self._accepted_with_labels(repo, suite_id)
         return agreement(suite_id, suite.mandate_ids, labels_by_case)
 
-    def run_suite(self, suite_id: str, evaluator: Evaluator, git_sha: str | None) -> EvalRun:
+    def run_suite(
+        self,
+        suite_id: str,
+        evaluator: Evaluator,
+        git_sha: str | None,
+        run_id: str | None = None,
+    ) -> EvalRun:
         with self._store.transaction() as repo:
             suite = self._suite(repo, suite_id)
             if suite.status != "active":
@@ -381,7 +387,7 @@ class GabaritoService:
             )
             results += case_results(case.id, evaluation, versions, labels_by_case[case.id])
         run = EvalRun(
-            id=self._new_id(),
+            id=run_id or self._new_id(),
             suite_id=suite_id,
             started_at=started,
             model_alias=evaluator.model_alias,

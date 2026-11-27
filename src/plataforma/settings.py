@@ -1,24 +1,37 @@
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Literal
 
-from pydantic import ValidationError, model_validator
+from pydantic import Field, ValidationError, model_validator
 
 from plataforma.config import ConfigError
 from plataforma.domain import Frozen
 
 AuthMode = Literal["oidc", "dev"]
+JiraAccessMode = Literal["oauth", "api_token", "snapshot"]
+EvaluatorMode = Literal["llm", "fake"]
 
 ENV_NAMES = {
     "env": "PLATAFORMA_ENV",
     "auth_mode": "PLATAFORMA_AUTH_MODE",
     "database_url": "PLATAFORMA_DATABASE_URL",
+    "jira_access": "JIRA_ACCESS",
+    "snapshot_dir": "PLATAFORMA_SNAPSHOT_DIR",
+    "evaluator": "PLATAFORMA_EVALUATOR",
+    "run_max_attempts": "PLATAFORMA_RUN_MAX_ATTEMPTS",
+    "run_lease_seconds": "PLATAFORMA_RUN_LEASE_SECONDS",
+    "worker_poll_seconds": "PLATAFORMA_WORKER_POLL_SECONDS",
 }
 OIDC_ENV_NAMES = {
     "issuer": "OIDC_ISSUER",
     "audience": "OIDC_AUDIENCE",
     "jwks_url": "OIDC_JWKS_URL",
 }
-LOCAL_ONLY: dict[str, set[str]] = {"auth_mode": {"dev"}}
+LOCAL_ONLY: dict[str, set[str]] = {
+    "auth_mode": {"dev"},
+    "evaluator": {"fake"},
+    "jira_access": {"snapshot", "api_token"},
+}
 
 
 class OidcSettings(Frozen):
@@ -34,6 +47,12 @@ class Settings(Frozen):
     auth_mode: AuthMode = "oidc"
     oidc: OidcSettings | None = None
     database_url: str
+    jira_access: JiraAccessMode = "oauth"
+    snapshot_dir: Path = Path("eval/seed")
+    evaluator: EvaluatorMode = "llm"
+    run_max_attempts: int = Field(default=3, ge=1)
+    run_lease_seconds: float = Field(default=60.0, gt=0)
+    worker_poll_seconds: float = Field(default=1.0, gt=0)
 
     @property
     def local(self) -> bool:

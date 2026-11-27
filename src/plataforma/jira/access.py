@@ -13,6 +13,10 @@ class JiraError(Exception):
     pass
 
 
+class JiraNotConnectedError(JiraError):
+    """A pessoa não tem conexão OAuth com o Jira (ou ela ainda não existe nesta versão)."""
+
+
 class JiraAccess(Protocol):
     """Como a plataforma fala com o Jira em nome de alguém. Fase 1: API token; fase 2: OAuth 3LO."""
 

@@ -1,10 +1,13 @@
 from datetime import UTC, date, datetime
 from pathlib import Path
+from uuid import UUID
 
 from sqlalchemy import Engine
+from sqlalchemy.orm import Session
 
 from plataforma.db import make_engine, metadata
 from plataforma.evaluation.types import IssueSnapshot, Mandate, MandateScope
+from plataforma.identity import Principal, ensure_user
 
 FETCHED = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
 TODAY = date(2026, 11, 27)
@@ -58,3 +61,9 @@ def sqlite_engine(path: Path) -> Engine:
     engine = make_engine(f"sqlite:///{path.as_posix()}")
     metadata().create_all(engine)
     return engine
+
+
+def user_id(engine: Engine, subject: str) -> UUID:
+    with Session(engine) as session, session.begin():
+        principal = Principal(subject=subject, display_name=subject)
+        return ensure_user(session, principal, FETCHED).id
