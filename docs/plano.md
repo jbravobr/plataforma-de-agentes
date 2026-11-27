@@ -37,7 +37,7 @@ Atualize o estado de uma fase no mesmo commit que muda esse estado.
 
 ## Fase 0: decisões
 
-Estado: em andamento. As decisões que bloqueavam a fase 1 estão fechadas. Três decisões continuam abertas.
+Estado: em andamento. As decisões que bloqueavam a fase 1 estão fechadas. Duas decisões continuam abertas.
 
 Objetivo: fechar as decisões de produto e de infraestrutura que mudam o código antes de o código existir.
 
@@ -53,13 +53,13 @@ Dependências: nenhuma.
 | Mapeamento de campos do Jira em TOML, pelo nome visível do campo. | `config/jira_fields.toml` guarda nomes de campo. A plataforma resolve o `customfield_ID` no boot, e `plataforma jira-fields scan` gera um rascunho do arquivo. | `2026-11-27T04:43:04Z` |
 | Alias `avaliacao-padrao` no LiteLLM. | O código só conhece o alias. O LiteLLM local aponta o alias para `claude-opus-5-5` em `infra/litellm.yaml`. | `2026-11-27T04:45:23Z` |
 | Postgres local via `wslc`. | Postgres 17 roda no container `plataforma-pg`, só em `127.0.0.1:5432`. Os testes de Postgres leem `TEST_DATABASE_URL`. | `2026-11-27T06:15:10Z` |
+| Mapeamento de campos real, no site de teste `jbravobr.atlassian.net`. | `plataforma jira-fields scan --project PSR` e `plataforma jira-fields check` rodaram contra o Jira real. `config/jira_fields.toml` reflete o site desde o commit `096e01b`, e **Critérios de aceite** resolve para `customfield_10046` no projeto `PSR`. O Jira da organização precisa do mesmo `check` no primeiro acesso. A prova está em `docs/evidencias/atlassian-real/README.md`. | `2026-11-27T15:37:11Z` |
 
 ### Decisões abertas
 
 | Decisão | O que ela bloqueia | Como fecha |
 | --- | --- | --- |
 | Alias real da infra | O uso do gateway LiteLLM da infra no lugar do gateway local. | A infra cria o alias `avaliacao-padrao`. A troca de gateway não muda código. |
-| Mapeamento de campos real | A avaliação de issues reais. | Alguém com credencial roda `plataforma jira-fields scan --project <PROJETO>` e `plataforma jira-fields check` contra o Jira real. |
 | Prompts Rovo reais para os Mandates | A fase 4. Hoje só existem os Mandates ARQ-014 e ARQ-021, exemplos tirados da especificação e marcados com `example: true`. | O time entrega os prompts Rovo em uso. |
 
 ### Gate de saída da fase 0
@@ -175,7 +175,7 @@ O primeiro eval real da suite roda com `uv run plataforma gabarito run --suite s
 
 Estado: concluída, com pendências, na branch `fase-2/api-worker-web`. O último commit de código é `34616ee`. Nesse commit, o backend passa 376 testes contra o Postgres 17 de `TEST_DATABASE_URL`, e a web passa 35 testes. Para contar de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida. Para contar os testes da web, rode `npm test` em `web/`.
 
-O gate escrito passou inteiro. A autenticação OIDC e o OAuth da Atlassian, porém, nunca falaram com um provedor real. As duas lacunas estão em [Pendências conhecidas](#pendências-conhecidas).
+O gate escrito passou inteiro. Em 2026-11-27, o OAuth da Atlassian rodou contra o site de teste `jbravobr.atlassian.net`, com uma conta só. A autenticação OIDC nunca falou com um provedor real. As lacunas estão em [Pendências conhecidas](#pendências-conhecidas).
 
 Objetivo: as pessoas usam a avaliação read-only e a curadoria de gabaritos pelo navegador. As execuções sobrevivem a reinício. Cada pessoa lê o Jira com a própria permissão. Discordar de um achado cria um caso proposto no gabarito. A fase não escreve no Jira.
 
@@ -234,6 +234,8 @@ O schema `JiraCallbackErrorBody` lista em enum os códigos de recusa do callback
 
 O 503 `jira_oauth_not_configured` continua igual, fora desse enum.
 
+Em dev, o callback cadastrado no app OAuth é `http://localhost:5173/api/v1/jira/callback`, na porta do Vite, e não na porta 8000 da API. A API redireciona o callback para a página `/jira/retorno` da web. Essa página precisa do usuário dev, que fica no `sessionStorage` da origem 5173. O Vite repassa `/api` para a API.
+
 Para listar os commits atuais da fase, rode `git log --oneline fase-1/nucleo-avaliacao..fase-2/api-worker-web`.
 
 ### Gate de saída da fase 2
@@ -250,10 +252,16 @@ O gate foi cumprido no commit `34616ee`:
 | Na web, `npm run build`, `npm run lint`, `npm run typecheck` e `npm test` passam. | **Passou** | Os quatro comandos passam em `web/`. `npm test` roda 35 testes em 7 arquivos. `npm run check:api` também passa: `web/src/api/schema.d.ts` está em dia com `web/openapi.json`. |
 | Uma demo local roda API, worker e web em modo dev com o avaliador fake. Na demo, uma pessoa executa uma avaliação de snapshot e discorda de um achado. Depois, ela vê o caso proposto no gabarito, aceita o caso como owner, roda o eval do gabarito e lê o relatório. | **Passou** | Em 2026-11-27, com o roteiro de [Demo local da fase 2](#demo-local-da-fase-2). |
 
-Dois pontos do objetivo da fase ficam **Não verificados**, porque não há provedor real:
+Depois do gate, a prova contra a Atlassian real cobriu mais um ponto do objetivo da fase:
 
-- O login OIDC nunca rodou contra um provedor de identidade real. Os testes assinam JWT próprios, e a demo usou o modo dev.
-- A frase "cada pessoa lê o Jira com a própria permissão" nunca rodou contra um site Atlassian real. O OAuth 3LO só rodou contra `httpx.MockTransport`, em `tests/atlassian.py`, e a demo usou `JIRA_ACCESS=snapshot`.
+| Item | Resultado | Evidência |
+| --- | --- | --- |
+| Uma pessoa conecta o Jira pelo OAuth 3LO real e lê as issues com a própria permissão. | **Verificado** | Em 2026-11-27, `ana` conectou o site `jbravobr.atlassian.net` pelo consentimento real. A conexão ficou `connected`, os escopos foram gravados, e o refresh com rotação rodou várias vezes. A avaliação de PSR-2 leu o Jira com o token dela. Veja `docs/evidencias/atlassian-real/README.md`. |
+
+Dois pontos do objetivo da fase ficam **Não verificados**:
+
+- O login OIDC nunca rodou contra um provedor de identidade real. Os testes assinam JWT próprios, e as demos usaram o modo dev.
+- Uma segunda pessoa nunca leu o Jira real com a própria permissão. O site de teste tem uma conta só. Leitores com permissões diferentes só rodaram contra `httpx.MockTransport`, em `tests/atlassian.py`.
 
 #### Demo local da fase 2
 
@@ -272,7 +280,7 @@ A linha `demo` de `.audit/fase-2-integracao.tsv` registra o roteiro e os screens
 
 Estado: concluída, com pendências, na branch `fase-3/proposta-aprovacao`. O último commit de código é `6aebc9b`. Nesse commit, o backend passa 596 testes contra o Postgres 17 de `TEST_DATABASE_URL`, e a web passa 63 testes em 9 arquivos. Para contar de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida. Para contar os testes da web, rode `npm test` em `web/`.
 
-O gate escrito passou inteiro. A escrita, porém, nunca falou com um Jira Cloud real, e o `LlmProposer` nunca chamou o modelo real. As duas lacunas estão em [Pendências conhecidas](#pendências-conhecidas).
+O gate escrito passou inteiro. Em 2026-11-27, o fluxo da fase rodou contra o site Jira Cloud de teste `jbravobr.atlassian.net`, com uma conta só. A aprovação por uma segunda pessoa não rodou no Jira real, e o `LlmProposer` nunca chamou o modelo real. As lacunas estão em [Pendências conhecidas](#pendências-conhecidas).
 
 Objetivo: a partir de um achado `fail`, o agente propõe um texto novo para um campo da issue. Uma pessoa vê o diff e aprova. A plataforma escreve no Jira com o token de quem aprovou, e só escreve se o payload aprovado e o valor-base continuam os mesmos. Nada chega ao Jira sem aprovação.
 
@@ -335,10 +343,20 @@ O gate de `docs/desenho/fase-3.md` foi cumprido no commit `6aebc9b`:
 | Na web, a tela de diff mostra o valor atual e o valor proposto antes da aprovação. | **Passou** | O teste "mostra cabeçalho, justificativa e o diff legível sem cor, com o texto do Jira como texto", em `web/src/test/proposta.test.tsx` |
 | Uma demo local roda API, worker e web em modo dev, com o avaliador e o proponente fake e o Jira em snapshot com overlay. O roteiro propõe a correção de um achado `fail`, mostra o diff, aprova e chega a `applied`. A avaliação seguinte lê o campo novo. Uma segunda proposta, com o valor-base mudado à mão no overlay, termina `stale`. | **Passou** | Em 2026-11-27, com o roteiro de [Demo local da fase 3](#demo-local-da-fase-3). |
 
-Dois pontos do objetivo da fase ficam **Não verificados**, porque não há site Jira Cloud de teste nem `ANTHROPIC_API_KEY`:
+Depois do gate, a prova contra o Jira Cloud real cobriu estes itens, com a evidência em `docs/evidencias/atlassian-real/README.md`:
 
-- A escrita nunca falou com um Jira Cloud real. Ela só rodou contra a Atlassian falsa de `tests/atlassian.py` e contra o modo snapshot.
-- O `LlmProposer` nunca chamou o modelo real, assim como o `LlmEvaluator`. Os testes e a demo usam proponentes fake.
+| Item | Resultado | Evidência |
+| --- | --- | --- |
+| A escrita chega ao Jira real só depois da aprovação, e a avaliação seguinte lê o campo novo. | **Verificado** | A proposta de ARQ-014 para PSR-2 ficou `pending` com o run em `waiting`. Aprovada, ela foi a `applied` em cerca de 3 segundos. O changelog de PSR-2 mostra a alteração de `description` às 15:39:33Z, pela conta de quem aprovou. A reavaliação deu `pass` em ARQ-014. |
+| `approve` com um `payload_hash` diferente do exibido recebe 409. | **Verificado** | A aprovação com o hash `000…` recebeu 409 `payload_mismatch`. |
+| Uma issue alterada no Jira depois da proposta deixa a proposta `stale`, sem PUT. | **Verificado** | O campo **Critérios de aceite** de PSR-2 foi editado à mão no Jira antes da aprovação da proposta de ARQ-021. A proposta terminou `stale`, e o Jira manteve a edição manual. |
+| As suposições de `tests/atlassian.py` valem no Jira real: o formato do editmeta, o ADF em `description` e nos textarea, o ADF estável entre leituras, e as respostas 204, 400 e 404 do PUT. | **Verificado** | A tabela de suposições da página de evidência. O 403 do PUT ficou sem teste. |
+| A escrita usa o token de quem aprovou. | **Verificado em parte** | No Jira real, só rodou o caso em que a solicitante aprova a própria proposta. |
+
+Dois pontos do objetivo da fase ficam **Não verificados**:
+
+- A aprovação por uma segunda pessoa nunca rodou no Jira real, porque o site de teste tem uma conta só. O PUT com o token de outra pessoa só rodou contra `httpx.MockTransport`, em `tests/atlassian.py`.
+- O `LlmProposer` nunca chamou o modelo real, assim como o `LlmEvaluator`. Os testes e as demos usam proponentes fake.
 
 #### Demo local da fase 3
 
@@ -463,14 +481,14 @@ Estes itens ficaram sem verificação ou sem correção:
 | Item | O que ficou de fora | Motivo | Fecha em |
 | --- | --- | --- | --- |
 | LLM real | Nenhuma avaliação e nenhuma proposta chamaram o modelo real. O `LlmEvaluator`, o `LlmProposer`, o reparo de JSON, a recusa e o `output_config` só rodaram com fakes. | Não há `ANTHROPIC_API_KEY`. | Fase 1B |
-| Jira real | `ApiTokenAccess`, `plataforma jira-fields scan` e `plataforma jira-fields check` nunca falaram com um Jira. O formato da resposta do createmeta é suposição: `fields_of_type`, em `src/plataforma/jira/access.py`, aceita a lista de campos em `fields` ou em `values`. | Não há credencial de Jira. Jira Data Center em container não substitui o Jira Cloud, porque a API dele é diferente: não tem ADF nem OAuth 3LO. | Primeiro acesso a um Jira Cloud real |
-| Escrita no Jira Cloud real | A escrita só rodou contra a Atlassian falsa de `tests/atlassian.py` e contra o modo snapshot. Quatro suposições sobre a API do Jira ficaram sem conferência, como registra a linha `suposicoes` de `.audit/fase-3b.tsv`. O editmeta traz `type`, `system` e `custom` em `fields.<id>.schema`. Os campos textarea, `description` e `environment` só aceitam ADF na API v3. O PUT responde 204, responde 400 para valor inválido ou campo fora da tela, e responde 403 sem permissão. O GET da issue devolve o mesmo ADF entre leituras sem edição. O `base_hash` depende dessa última suposição: se o Jira normalizar o ADF entre leituras, toda proposta termina `stale`. | Não há site Jira Cloud de teste. `FakeJiraApi` e `EDITMETA`, em `tests/atlassian.py`, codificam as suposições e são o lugar a ajustar. `field_kind`, em `src/plataforma/proposals/writers.py`, decide o formato do valor no PUT. | Primeiro acesso a um Jira Cloud real |
+| Jira real | Resolvido em parte em 2026-11-27, no site de teste `jbravobr.atlassian.net`. `ApiTokenAccess`, `plataforma jira-fields scan` e `plataforma jira-fields check` rodaram contra o Jira real, e a resposta do createmeta foi lida por `fields_of_type`. Os 36 campos lidos de 12 issues batem com os snapshots do gabarito. Falta rodar o `check` no Jira da organização. | O site de teste não é o Jira da organização. A prova está em `docs/evidencias/atlassian-real/README.md`. | Primeiro acesso ao Jira da organização |
+| Escrita no Jira Cloud real | Resolvido em parte em 2026-11-27. As suposições de `tests/atlassian.py` valem no site de teste: o formato do editmeta, o ADF em `description` e nos textarea, o ADF idêntico entre leituras com e sem escrita no meio, e as respostas 204, 400 e 404 do PUT. Uma proposta chegou a `applied` e outra a `stale`. Faltam o 403 do PUT e a aprovação por uma segunda pessoa, porque o site tem uma conta só. | Testar o 403 e a segunda pessoa precisa de outro usuário no site, sem permissão de edição para o 403. A prova está em `docs/evidencias/atlassian-real/README.md`. | Segundo usuário no site de teste |
 | Compose | `infra/docker-compose.yml` nunca subiu. | A máquina não tem Docker, e o `wslc` não suporta compose. | Fase 1B |
 | Imagem do LiteLLM | A imagem usa `ghcr.io/berriai/litellm:main-stable`, uma tag móvel. Cada pull pode trazer outra versão. | O LiteLLM nunca subiu, então nenhuma versão foi testada para ser fixada. | Fase 1B |
 | Acento no stderr | Mensagens de erro da CLI saem com acento quebrado no console do Windows, como `vari�vel`. | `src/plataforma/cli/__init__.py` reconfigura só `sys.stdout` para UTF-8. Os erros saem por `sys.stderr`, em `src/plataforma/cli/common.py`. Não há correção ainda. | Sem fase definida |
 | Rótulo de versão antiga de Mandate | Um rótulo dado para uma versão antiga de um Mandate conta como esperado para a versão atual. | `case_results`, em `src/plataforma/gabarito/metrics.py`, filtra os rótulos só por `mandate_id` e ignora `mandate_version`. Hoje o defeito não aparece, porque cada Mandate tem uma única versão no catálogo YAML. | Antes da fase 4 |
 | OIDC real | A autenticação OIDC nunca validou um token de um provedor real. Os testes assinam JWT próprios, e a demo usou o modo dev. | Não há provedor de identidade configurado. | Primeiro ambiente com provedor de identidade |
-| Atlassian real | Nenhuma parte do OAuth 3LO falou com a Atlassian: o connect, o callback, o refresh com rotação, o estado `needs_reconnect` e a gravação dos escopos concedidos. Duas suposições da linha `suposicoes` de `.audit/fase-3b.tsv` tratam dos escopos: a resposta de token traz `scope` separado por espaço, e `accessible-resources` lista os escopos por site. | Não há app OAuth registrado nem site Jira Cloud de teste. | Primeiro acesso a um Jira Cloud real |
+| Atlassian real | Resolvido em parte em 2026-11-27. O connect, o callback, a gravação dos escopos e o refresh com rotação rodaram contra a Atlassian real, com uma conta só. Os escopos gravados foram `offline_access`, `read:jira-work` e `write:jira-work`. O estado `needs_reconnect` não rodou, porque a Atlassian não recusou nenhum refresh. | Provocar a recusa exige revogar o app na conta, e ninguém fez isso. | Revogação manual do app, sem fase definida |
 | `account_id` nulo | A conexão grava `account_id` nulo, e a tela do Jira mostra `—`. | O `account_id` vem de `/me`, que exige o escopo `read:me`. Esse escopo fica fora dos escopos fixos, `read:jira-work` e `offline_access`. | Decisão de pedir `read:me`, sem fase definida |
 | 429 sem retry | Um 429 do Jira numa leitura vira `JiraError`, e o run falha sem nova tentativa e sem espera. A conexão continua válida, como prova `tests/test_jira_oauth.py::test_jira_429_is_a_jira_error_that_keeps_the_connection`. Na escrita, um 429 no PUT leva a uma releitura. Se o valor proposto não está no campo, a proposta termina `failed` com `jira_error`, sem nova tentativa. | Os desenhos das fases 2 e 3 não pedem retry. | Fase 6 |
 | Troca de `PLATAFORMA_SECRET_KEY` | Depois da troca, as conexões gravadas continuam com status `connected`. `ConnectionKeys.decrypt`, em `src/plataforma/jira/oauth.py`, não decifra o refresh token delas. Cada run de uma pessoa conectada falha com `config_error`, e ela não recebe o aviso de reconectar. | A troca de chave não marca as conexões como `needs_reconnect`. | Sem fase definida |
@@ -479,3 +497,4 @@ Estes itens ficaram sem verificação ou sem correção:
 | Modo de acesso fora de `GET /jira/connection` | A resposta de `GET /jira/connection` não diz se o acesso ao Jira é `snapshot` ou `oauth`. A web esconde **Aprovar** só quando a conexão existe e `can_write` é false. | No modo snapshot, o status da conexão é `not_connected`, mas a aprovação funciona. Sem o modo na resposta, a web não distingue os dois casos. A unidade 3C não mudou o backend. | Sem fase definida |
 | Janela de uma proposta por achado | A regra de uma proposta em andamento por achado olha o status do run. Entre o fim do run e a varredura seguinte do worker, a proposta antiga pode seguir `pending` ou `approved`, e um pedido novo para o mesmo achado já é aceito. A proposta antiga não pode mais ser escrita, e a varredura a leva a `failed` com `run_ended`. | Comportamento conhecido. A janela dura até a varredura seguinte, que roda no intervalo de poll do worker. | Sem fase definida |
 | Cancelar o run de uma proposta aprovada | A API permite cancelar um run de proposta que voltou à fila depois da aprovação. A proposta termina `failed` com `run_ended` na varredura. Com o run em `waiting`, a API recusa o cancelamento. | Comportamento conhecido. A decisão de produto está aberta: talvez o cancelamento depois da aprovação devesse ser recusado, como já é em `waiting`. | Decisão de produto, sem fase definida |
+| `jira-fields check` com ID fixado | O `check` confere só se o ID fixado existe no Jira. Ele não confere o nome nem o tipo do campo. O exemplo antigo fixava o Epic em `customfield_10042`, que no site de teste é **Status pages**, um array do Service Management, e o `check` passava. | `_resolve_ref`, em `src/plataforma/jira/fields.py`, compara só o ID. O commit `096e01b` corrigiu a config, mas não a checagem. | Sem fase definida |
