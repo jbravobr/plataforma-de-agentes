@@ -6,6 +6,9 @@ from uuid import uuid4
 import pytest
 from builders import mandate
 
+from plataforma.domain import DomainError
+from plataforma.evaluation.types import Evaluation, Finding
+from plataforma.gabarito.service import NotFoundError
 from plataforma.proposals.lifecycle import (
     FINAL,
     PROPOSAL_TRANSITIONS,
@@ -15,6 +18,7 @@ from plataforma.proposals.lifecycle import (
 from plataforma.proposals.rules import (
     DraftRefusedError,
     check_draft,
+    failed_finding,
     next_write_step,
     raw_hash,
     same_text,
@@ -27,6 +31,7 @@ from plataforma.proposals.types import (
     ProposalStatus,
     ProposalTransition,
 )
+from plataforma.runs.types import AgentRunInput, Run, SuiteEvalInput
 
 EVERY_PAIR = list(product(get_args(ProposalStatus), get_args(ProposalTransition)))
 NOW = datetime(2026, 11, 27, 12, tzinfo=UTC)
@@ -175,3 +180,70 @@ ADF_PROPOSED = {
 )
 def test_reconciliation_decides_from_the_current_value(current, now, step):
     assert next_write_step(current, proposal(), now) == step
+
+
+def source_run(status="succeeded", finding_status="fail", kind="agent_run", owner=None):
+    job = (
+        AgentRunInput(agent_id="solution_architect", issue_key="PSR-431")
+        if kind == "agent_run"
+        else SuiteEvalInput(agent_id="solution_architect", suite_id="s")
+    )
+    reason = "missing_finding" if finding_status == "inconclusive" else None
+    finding = Finding(
+        mandate_id="ARQ-014", mandate_version=3, status=finding_status, rationale="r", reason=reason
+    )
+    evaluation = Evaluation(
+        issue_key="PSR-431",
+        overall=finding_status,
+        overall_reason=reason,
+        findings=[finding],
+        mandates_used=[("ARQ-014", 3)],
+        model_alias="m",
+        prompt_version="v",
+        snapshot_hash="h",
+    )
+    return Run(
+        id=uuid4(),
+        thread_id=uuid4(),
+        job=job,
+        requested_by=owner or REQUESTER,
+        idempotency_key="k",
+        request_hash="h",
+        status=status,
+        attempts=1,
+        lease_until=None,
+        error_code=None,
+        evaluation=evaluation if status == "succeeded" else None,
+        snapshot=None,
+        model_alias=None,
+        prompt_version=None,
+        usage=None,
+        proposal_id=None,
+        created_at=NOW,
+        started_at=NOW,
+        finished_at=NOW,
+    )
+
+
+REQUESTER = uuid4()
+
+
+def test_the_failed_finding_of_my_finished_evaluation_is_the_one_to_fix():
+    assert failed_finding(source_run(), REQUESTER, "ARQ-014").status == "fail"
+
+
+@pytest.mark.parametrize(
+    ("run", "mandate_id", "error"),
+    [
+        (None, "ARQ-014", NotFoundError),
+        (source_run(owner=uuid4()), "ARQ-014", NotFoundError),
+        (source_run(kind="suite_eval"), "ARQ-014", NotFoundError),
+        (source_run(), "ARQ-999", NotFoundError),
+        (source_run(status="running"), "ARQ-014", DomainError),
+        (source_run(finding_status="pass"), "ARQ-014", DomainError),
+        (source_run(finding_status="inconclusive"), "ARQ-014", DomainError),
+    ],
+)
+def test_only_a_fail_finding_of_my_finished_evaluation_gets_a_proposal(run, mandate_id, error):
+    with pytest.raises(error):
+        failed_finding(run, REQUESTER, mandate_id)

@@ -4,6 +4,7 @@ import time
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import date
+from typing import Any
 from uuid import UUID
 
 import anthropic
@@ -17,15 +18,19 @@ from plataforma.evaluation.types import Mandate
 from plataforma.gabarito.service import GabaritoService
 from plataforma.jira.access import JiraError, JiraNotConnectedError, JiraReconnectRequiredError
 from plataforma.logs import bound
+from plataforma.proposals.ports import ProposerOutputError, ProposerRefusedError
 from plataforma.runs.queue import RunQueue
 from plataforma.runs.types import AgentRunInput, Claim, ErrorCode, Failed, Outcome, Succeeded
 
 logger = logging.getLogger(__name__)
 
 Handler = Callable[[Claim], Outcome]
+Sweep = Callable[[], list[UUID]]
 SourceFactory = Callable[[UUID], IssueSource]
 
 ERROR_CODES: dict[type[Exception], ErrorCode] = {
+    ProposerRefusedError: "llm_refusal",
+    ProposerOutputError: "invalid_llm_output",
     IssueNotFoundError: "issue_not_found",
     JiraNotConnectedError: "jira_not_connected",
     JiraReconnectRequiredError: "jira_reconnect_required",
@@ -41,6 +46,21 @@ def error_code(exc: Exception) -> ErrorCode:
         if cls in ERROR_CODES:
             return ERROR_CODES[cls]
     return "internal_error"
+
+
+def run_graph(graph: Any, payload: Any, config: dict, queue: RunQueue, claim: Claim) -> None:
+    """Roda o grafo até o fim ou até um interrupt, gravando um evento por nó concluído."""
+    started = time.perf_counter()
+    updates = graph.stream(payload, config, stream_mode="updates", durability="sync")
+    for update in updates:
+        for node in update:
+            if node.startswith("__"):
+                continue
+            finished = time.perf_counter()
+            duration_ms = round((finished - started) * 1000)
+            queue.record_node(claim, node, duration_ms)
+            logger.info("nó concluído", extra={"node": node, "duration_ms": duration_ms})
+            started = finished
 
 
 class AgentRunner:
@@ -80,15 +100,7 @@ class AgentRunner:
         state = graph.get_state(config)
         if "evaluation" not in state.values:
             payload = None if state.next else {"issue_key": run.job.issue_key}
-            started = time.perf_counter()
-            updates = graph.stream(payload, config, stream_mode="updates", durability="sync")
-            for update in updates:
-                for node in update:
-                    finished = time.perf_counter()
-                    duration_ms = round((finished - started) * 1000)
-                    self._queue.record_node(claim, node, duration_ms)
-                    logger.info("nó concluído", extra={"node": node, "duration_ms": duration_ms})
-                    started = finished
+            run_graph(graph, payload, config, self._queue, claim)
             state = graph.get_state(config)
         values = state.values
         result = values.get("result")
@@ -141,10 +153,18 @@ def _heartbeat(queue: RunQueue, claim: Claim, every: float) -> Iterator[None]:
 
 
 class Worker:
-    def __init__(self, queue: RunQueue, handlers: Mapping[str, Handler], *, heartbeat_every: float):
+    def __init__(
+        self,
+        queue: RunQueue,
+        handlers: Mapping[str, Handler],
+        *,
+        heartbeat_every: float,
+        sweep: Sweep = list,
+    ):
         self._queue = queue
         self._handlers = handlers
         self._heartbeat_every = heartbeat_every
+        self._sweep = sweep
 
     def _execute(self, claim: Claim) -> Outcome:
         try:
@@ -156,9 +176,12 @@ class Worker:
             return Failed(error_code=code)
 
     def run_once(self) -> bool:
-        """Devolve lease vencido à fila, pega um run e o executa. False se a fila está vazia."""
+        """Devolve lease vencido à fila, vence propostas, pega um run e o executa. False se a
+        fila está vazia."""
         for run_id, status in self._queue.reap_expired():
             logger.warning("lease vencido", extra={"run_id": str(run_id), "result": status})
+        for proposal_id in self._sweep():
+            logger.info("proposta vencida", extra={"proposal_id": str(proposal_id)})
         claim = self._queue.claim()
         if claim is None:
             return False

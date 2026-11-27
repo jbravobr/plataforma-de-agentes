@@ -44,10 +44,12 @@ _STATE_TYPES = (
 )
 
 
-def graph_serde() -> JsonPlusSerializer:
+def graph_serde(*extra: type) -> JsonPlusSerializer:
     """Serializador do estado: só os tipos de domínio listados voltam do checkpoint."""
     return JsonPlusSerializer(
-        allowed_msgpack_modules=[(cls.__module__, cls.__name__) for cls in _STATE_TYPES]
+        allowed_msgpack_modules=[
+            (cls.__module__, cls.__name__) for cls in (*_STATE_TYPES, *extra)
+        ]
     )
 
 

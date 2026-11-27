@@ -2,11 +2,13 @@
 
 from datetime import datetime
 from typing import Literal
+from uuid import UUID
 
 from pydantic import JsonValue
 
 from plataforma.domain import DomainError, canonical_hash
-from plataforma.evaluation.types import LogicalField, Mandate
+from plataforma.evaluation.types import Finding, LogicalField, Mandate
+from plataforma.gabarito.service import NotFoundError
 from plataforma.jira.adf import jira_value_to_text
 from plataforma.proposals.types import (
     MAX_VALUE_LENGTH,
@@ -15,6 +17,7 @@ from plataforma.proposals.types import (
     Proposal,
     ProposalPayload,
 )
+from plataforma.runs.types import Run
 
 DraftRefusal = Literal[
     "field_not_allowed",
@@ -39,6 +42,24 @@ def same_text(a: str | None, b: str | None) -> bool:
 
 def raw_hash(raw: JsonValue) -> str:
     return canonical_hash(raw)
+
+
+def failed_finding(source: Run | None, requester: UUID, mandate_id: str) -> Finding:
+    """O achado que a proposta corrige: `fail`, numa avaliação concluída de quem pede."""
+    if source is None or source.requested_by != requester or source.job.kind != "agent_run":
+        raise NotFoundError("execução de origem não encontrada")
+    if source.status != "succeeded":
+        raise DomainError(
+            f"a execução de origem está {source.status}; só concluída recebe proposta"
+        )
+    finding = next((f for f in source.evaluation.findings if f.mandate_id == mandate_id), None)
+    if finding is None:
+        raise NotFoundError(f"a execução de origem não tem achado para {mandate_id}")
+    if finding.status != "fail":
+        raise DomainError(
+            f"o achado de {mandate_id} está {finding.status}; só fail recebe proposta"
+        )
+    return finding
 
 
 def check_draft(

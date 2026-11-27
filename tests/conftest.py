@@ -58,18 +58,26 @@ def db_url(pg_admin, pg_template):
 
 
 @pytest.fixture
-def api(db_url):
-    """API em modo dev (local), com o mesmo banco do worker de teste."""
-    with TestClient(create_app(worker_settings(db_url), config=CONFIG)) as client:
+def overlay_dir(tmp_path):
+    """Overlay local do Jira snapshot deste teste: onde as propostas aplicadas escrevem."""
+    return tmp_path / "jira-local"
+
+
+@pytest.fixture
+def api(db_url, overlay_dir):
+    """API em modo dev (local), com o mesmo banco e o mesmo overlay do worker de teste."""
+    settings = worker_settings(db_url, snapshot_write_dir=overlay_dir)
+    with TestClient(create_app(settings, config=CONFIG)) as client:
         yield client
 
 
 @pytest.fixture
-def work(db_url):
+def work(db_url, overlay_dir):
     """Roda o worker até a fila esvaziar."""
 
     def drain() -> None:
-        with open_worker(worker_settings(db_url), CONFIG, {}) as worker:
+        settings = worker_settings(db_url, snapshot_write_dir=overlay_dir)
+        with open_worker(settings, CONFIG, {}) as worker:
             while worker.run_once():
                 pass
 

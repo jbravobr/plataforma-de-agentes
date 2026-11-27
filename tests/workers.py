@@ -1,14 +1,24 @@
-"""Montagem de worker para testes e o processo de worker que trava no meio da avaliação."""
+"""Montagem de worker para testes e o processo de worker que trava num ponto escolhido.
+
+O processo condenado avisa por arquivo que chegou ao ponto e fica parado até ser morto:
+- `evaluate`: no nó evaluate da avaliação;
+- `open`: depois de gravar a proposta, antes do checkpoint de open_proposal;
+- `write`: depois do PUT no overlay local, antes de gravar `applied`.
+"""
 
 import sys
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import NoReturn
 
 from cryptography.fernet import Fernet
 
 from plataforma.config import ModelsConfig, PathsConfig, PlatformConfig
 from plataforma.evaluation.heuristic import HeuristicEvaluator
+from plataforma.proposals.repository import Proposals
+from plataforma.proposals.writers import SnapshotFieldWriter
 from plataforma.runtime import open_worker
 from plataforma.settings import Settings
 
@@ -21,6 +31,8 @@ CONFIG = PlatformConfig(
         database=ROOT / "var" / "unused.db",
     ),
 )
+NO_OVERLAY = ROOT / "tests" / "sem-overlay"
+"""Overlay padrão dos testes que não escrevem: um arquivo aqui aparece no git status."""
 
 OAUTH = {
     "secret_key": Fernet.generate_key().decode(),
@@ -39,6 +51,7 @@ def worker_settings(database_url: str, **overrides) -> Settings:
         "database_url": database_url,
         "jira_access": "snapshot",
         "snapshot_dir": ROOT / "eval" / "seed",
+        "snapshot_write_dir": NO_OVERLAY,
         "evaluator": "fake",
         "run_lease_seconds": 1.0,
         **overrides,
@@ -46,21 +59,50 @@ def worker_settings(database_url: str, **overrides) -> Settings:
     return Settings(**values)
 
 
-class HangingEvaluator(HeuristicEvaluator):
-    """Avisa por arquivo que o nó evaluate começou e fica parado até o processo morrer."""
+def hang(marker: Path, stage: str) -> NoReturn:
+    marker.write_text(stage, "utf-8")
+    while True:
+        time.sleep(1)
 
+
+def counting_write(log: Path, after: Callable[[], None] = lambda: None) -> Callable:
+    """SnapshotFieldWriter.write que anota cada PUT em `log`, compartilhado entre processos."""
+    original = SnapshotFieldWriter.write
+
+    def write(self, issue_key, field_id, text):
+        original(self, issue_key, field_id, text)
+        with log.open("a", encoding="utf-8") as handle:
+            handle.write(f"PUT {issue_key} {field_id}\n")
+        after()
+
+    return write
+
+
+class HangingEvaluator(HeuristicEvaluator):
     def __init__(self, marker: Path):
         self._marker = marker
 
     def evaluate(self, snapshot, mandates):
-        self._marker.write_text("evaluate", "utf-8")
-        while True:
-            time.sleep(1)
+        hang(self._marker, "evaluate")
 
 
-def main(database_url: str, marker: str) -> None:
-    settings = worker_settings(database_url)
-    with open_worker(settings, CONFIG, {}, evaluator=HangingEvaluator(Path(marker))) as worker:
+def main(database_url: str, marker: str, stage: str = "evaluate", overlay: str = "") -> None:
+    signal = Path(marker)
+    overrides = {"snapshot_write_dir": Path(overlay)} if overlay else {}
+    evaluator = HangingEvaluator(signal) if stage == "evaluate" else None
+    if stage == "write":
+        log = signal.parent / "puts.log"
+        SnapshotFieldWriter.write = counting_write(log, after=lambda: hang(signal, stage))
+    if stage == "open":
+        original = Proposals.open
+
+        def open_then_hang(self, *args):
+            original(self, *args)
+            hang(signal, stage)
+
+        Proposals.open = open_then_hang
+    settings = worker_settings(database_url, **overrides)
+    with open_worker(settings, CONFIG, {}, evaluator=evaluator) as worker:
         worker.run_forever(threading.Event(), poll_seconds=0.1)
 
 

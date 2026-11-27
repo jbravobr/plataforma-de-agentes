@@ -12,6 +12,7 @@ FIELDS = (
     "request_id",
     "run_id",
     "thread_id",
+    "proposal_id",
     "attempt",
     "node",
     "duration_ms",

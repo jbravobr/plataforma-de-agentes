@@ -3,6 +3,7 @@
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from typing import TypeVar
 from uuid import UUID
 
 import httpx
@@ -13,7 +14,12 @@ from plataforma.db import make_engine, sqlalchemy_url, upgrade
 from plataforma.evaluation.heuristic import HeuristicEvaluator
 from plataforma.evaluation.llm import build_llm_evaluator
 from plataforma.evaluation.mandates import load_mandates
-from plataforma.evaluation.ports import Evaluator, IssueSource, SnapshotIssueSource
+from plataforma.evaluation.ports import (
+    Evaluator,
+    IssueSource,
+    SnapshotIssueSource,
+    SnapshotOverlay,
+)
 from plataforma.gabarito.service import GabaritoService
 from plataforma.gabarito.store import Store
 from plataforma.jira.access import ApiTokenAccess, JiraClient
@@ -22,12 +28,21 @@ from plataforma.jira.fields import FieldLayer, load_fields_config, resolve_field
 from plataforma.jira.oauth import AtlassianOAuth, ConnectionKeys
 from plataforma.jira.snapshots import load_snapshot_dir
 from plataforma.jira.source import JiraIssueSource, UserJiraIssueSource
+from plataforma.proposals.graph import ProposalDeps
+from plataforma.proposals.heuristic import HeuristicProposer
+from plataforma.proposals.llm import build_llm_proposer
+from plataforma.proposals.ports import FieldWriter, Proposer
+from plataforma.proposals.repository import Proposals
+from plataforma.proposals.runner import ProposalRunner
+from plataforma.proposals.writers import JiraFieldWriter, SnapshotFieldWriter
+from plataforma.proposals.writing import WriterFactory
 from plataforma.runs.checkpoint import checkpointer, setup_checkpointer
 from plataforma.runs.queue import RunQueue
 from plataforma.runs.worker import AgentRunner, SourceFactory, SuiteEvalRunner, Worker
 from plataforma.settings import JiraAccessMode, Settings
 
 Env = Mapping[str, str]
+T = TypeVar("T")
 
 
 def clock() -> datetime:
@@ -45,10 +60,21 @@ def build_evaluator(config: PlatformConfig, fake: bool, env: Env) -> Evaluator:
     return HeuristicEvaluator() if fake else build_llm_evaluator(config, env)
 
 
+def build_proposer(config: PlatformConfig, fake: bool, env: Env) -> Proposer:
+    return HeuristicProposer() if fake else build_llm_proposer(config, env)
+
+
 def jira_api_token_source(config: PlatformConfig, env: Env) -> IssueSource:
     jira = JiraClient(ApiTokenAccess.from_env(env))
     layers = resolve_fields(load_fields_config(config.paths.jira_fields), jira.list_fields())
     return JiraIssueSource(jira, layers, clock=clock)
+
+
+def snapshot_source(settings: Settings) -> SnapshotIssueSource:
+    """JIRA_ACCESS=snapshot: os YAML de PLATAFORMA_SNAPSHOT_DIR com o overlay das propostas
+    aplicadas por cima."""
+    overlay = SnapshotOverlay(settings.snapshot_write_dir)
+    return SnapshotIssueSource(load_snapshot_dir(settings.snapshot_dir), overlay)
 
 
 def jira_connections(
@@ -61,8 +87,8 @@ def jira_connections(
     return JiraConnections(engine, clock, oauth, ConnectionKeys(settings.secret_key))
 
 
-def _shared(source: IssueSource) -> SourceFactory:
-    return lambda _user_id: source
+def _shared(value: T) -> Callable[[UUID], T]:
+    return lambda _user_id: value
 
 
 def _per_user(connections: JiraConnections, fields: list[FieldLayer]) -> SourceFactory:
@@ -72,15 +98,30 @@ def _per_user(connections: JiraConnections, fields: list[FieldLayer]) -> SourceF
     return source
 
 
+def _oauth_writers(connections: JiraConnections) -> WriterFactory:
+    def writer(user_id: UUID) -> FieldWriter:
+        return JiraFieldWriter(connections.access_for(user_id))
+
+    return writer
+
+
 SourceBuilder = Callable[[Settings, PlatformConfig, Env, JiraConnections], SourceFactory]
 SOURCES: dict[JiraAccessMode, SourceBuilder] = {
-    "snapshot": lambda settings, _config, _env, _jira: _shared(
-        SnapshotIssueSource(load_snapshot_dir(settings.snapshot_dir))
-    ),
+    "snapshot": lambda settings, _config, _env, _jira: _shared(snapshot_source(settings)),
     "api_token": lambda _settings, config, env, _jira: _shared(jira_api_token_source(config, env)),
     "oauth": lambda _settings, config, _env, jira: _per_user(
         jira, load_fields_config(config.paths.jira_fields)
     ),
+}
+WriterBuilder = Callable[[Settings, Env, JiraConnections], WriterFactory]
+WRITERS: dict[JiraAccessMode, WriterBuilder] = {
+    "snapshot": lambda settings, _env, _jira: _shared(
+        SnapshotFieldWriter(snapshot_source(settings), SnapshotOverlay(settings.snapshot_write_dir))
+    ),
+    "api_token": lambda _settings, env, _jira: _shared(
+        JiraFieldWriter(ApiTokenAccess.from_env(env))
+    ),
+    "oauth": lambda _settings, _env, jira: _oauth_writers(jira),
 }
 
 
@@ -91,6 +132,10 @@ def run_queue(settings: Settings, engine) -> RunQueue:
         lease=timedelta(seconds=settings.run_lease_seconds),
         max_attempts=settings.run_max_attempts,
     )
+
+
+def proposals(config: PlatformConfig, engine: Engine, queue: RunQueue) -> Proposals:
+    return Proposals(engine, queue, clock=clock, ttl=timedelta(hours=config.approvals.ttl_hours))
 
 
 @contextmanager
@@ -104,9 +149,20 @@ def open_worker(
     engine = make_engine(settings.database_url)
     queue = run_queue(settings, engine)
     catalog = load_mandates(config.paths.mandates_dir)
-    evaluator = evaluator or build_evaluator(config, settings.evaluator == "fake", env)
+    fake = settings.evaluator == "fake"
+    evaluator = evaluator or build_evaluator(config, fake, env)
     jira = jira_connections(settings, engine, atlassian_transport)
     sources = SOURCES[settings.jira_access](settings, config, env, jira)
+    book = proposals(config, engine, queue)
+    deps = ProposalDeps(
+        runs=queue.get,
+        sources=sources,
+        writers=WRITERS[settings.jira_access](settings, env, jira),
+        proposer=build_proposer(config, fake, env),
+        catalog=catalog,
+        proposals=book,
+        clock=clock,
+    )
     try:
         with checkpointer(settings.database_url) as saver:
             handlers = {
@@ -119,7 +175,13 @@ def open_worker(
                     today=lambda: clock().date(),
                 ),
                 "suite_eval": SuiteEvalRunner(GabaritoService(Store(engine), catalog), evaluator),
+                "proposal": ProposalRunner(deps=deps, checkpointer=saver, queue=queue),
             }
-            yield Worker(queue, handlers, heartbeat_every=settings.run_lease_seconds / 3)
+            yield Worker(
+                queue,
+                handlers,
+                heartbeat_every=settings.run_lease_seconds / 3,
+                sweep=book.expire_overdue,
+            )
     finally:
         engine.dispose()
