@@ -1,0 +1,181 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import type { components } from "../api/schema";
+import { FakeApi } from "./fakeApi";
+import * as fx from "./fixtures";
+import { renderApp } from "./render";
+
+type S = components["schemas"];
+
+const HASH = fx.fakeHash(1);
+
+function withProposal(overrides: Partial<S["ProposalDetail"]> = {}): FakeApi {
+  const api = new FakeApi();
+  api.proposals.set("prop-1", fx.proposal({ id: "prop-1", ...overrides }));
+  return api;
+}
+
+function openProposal(api: FakeApi, user = "ana") {
+  return renderApp("/propostas/prop-1", { user, api });
+}
+
+const diffLines = async () =>
+  within(await screen.findByRole("list", { name: /^Diferenças/ }))
+    .getAllByRole("listitem")
+    .map((item) => item.textContent);
+
+const approveBodies = (api: FakeApi) => api.requestsTo("POST", "/api/v1/proposals/prop-1/approve").map((r) => r.body);
+
+describe("tela da proposta", () => {
+  it("mostra cabeçalho, justificativa e o diff legível sem cor, com o texto do Jira como texto", async () => {
+    openProposal(withProposal());
+
+    expect(await screen.findByRole("heading", { name: "Proposta · PSR-431" })).toBeInTheDocument();
+    const facts = screen.getByText("Regra", { selector: "dt" }).parentElement!;
+    expect(facts).toHaveTextContent("ARQ-014 v3 · A descrição explica contexto e motivação");
+    expect(within(facts).getByText("Descrição")).toBeInTheDocument();
+    expect(within(facts).getByText("Aguardando decisão")).toBeInTheDocument();
+    expect(within(facts).getByText(HASH.slice(0, 12))).toHaveAttribute("title", HASH);
+    expect(within(facts).getByText("28/11/2026", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("A descrição não diz por que migrar; a proposta acrescenta o motivo.")).toBeInTheDocument();
+
+    expect(await diffLines()).toEqual([
+      "−Removida: Contexto curto.",
+      "+Adicionada: Contexto: o banco atual sai de suporte em março.",
+      " Sem mudança: Precisamos   migrar o banco.",
+      "+Adicionada: (linha vazia)",
+      "+Adicionada: Motivação: <img src=x onerror=alert(1)> evita perder o suporte.",
+    ]);
+    expect(screen.getByText("1 linha removida e 3 linhas adicionadas.")).toBeInTheDocument();
+    expect(screen.getByText(/^Legenda:/)).toBeInTheDocument();
+    for (const sign of document.querySelectorAll(".diff .diff-sign")) expect(sign).toHaveAttribute("aria-hidden", "true");
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("aprovar envia o payload_hash exibido e acompanha por polling até aplicada", async () => {
+    const api = withProposal();
+    const { events } = openProposal(api);
+
+    await events.click(await screen.findByRole("button", { name: "Aprovar" }));
+
+    expect(await screen.findByText("Aplicada no Jira", { selector: ".facts .badge" })).toBeInTheDocument();
+    expect(approveBodies(api)).toEqual([{ payload_hash: HASH }]);
+    expect(api.requestsTo("GET", "/api/v1/proposals/prop-1").length).toBeGreaterThanOrEqual(3);
+    expect(screen.getByText("O Jira tem o valor aprovado.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aprovar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Rejeitar" })).not.toBeInTheDocument();
+    const record = screen.getByRole("heading", { name: "Decisão registrada" }).parentElement!;
+    expect(within(record).getByText("você")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["payload_mismatch", "A proposta mudou desde que esta tela a mostrou."],
+    ["proposal_expired", "A proposta venceu e não pode mais ser aprovada."],
+    ["jira_write_scope_missing", "A sua conexão com o Jira não permite escrita."],
+    ["invalid_transition", "A proposta já foi decidida."],
+  ])("aprovar recusado com 409 %s explica o motivo e relê a proposta", async (code, message) => {
+    const api = withProposal();
+    api.fail("POST /api/v1/proposals/prop-1/approve", 409, code, "recusado pelo servidor");
+    const { events } = openProposal(api);
+
+    await events.click(await screen.findByRole("button", { name: "Aprovar" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(message);
+    expect(alert).toHaveTextContent(`Código ${code}`);
+    await waitFor(() => expect(api.requestsTo("GET", "/api/v1/proposals/prop-1")).toHaveLength(2));
+    expect(api.proposals.get("prop-1")!.status).toBe("pending");
+    const reconnect = within(alert).queryByRole("link", { name: "Reconectar o Jira" });
+    if (code === "jira_write_scope_missing") expect(reconnect).toHaveAttribute("href", "/jira");
+    else expect(reconnect).toBeNull();
+  });
+
+  it("conteúdo trocado depois de exibido: 409 payload_mismatch, a tela mostra o novo diff e aprova o novo hash", async () => {
+    const api = withProposal();
+    const { events } = openProposal(api);
+    await screen.findByRole("list", { name: /^Diferenças/ });
+
+    const changed = fx.fakeHash(9);
+    const stored = api.proposals.get("prop-1")!;
+    api.proposals.set("prop-1", { ...stored, payload: { ...stored.payload, value: "Outro texto." }, payload_hash: changed });
+    await events.click(screen.getByRole("button", { name: "Aprovar" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("A proposta mudou desde que esta tela a mostrou.");
+    await waitFor(async () => expect(await diffLines()).toContain("+Adicionada: Outro texto."));
+    expect(screen.getAllByText(changed.slice(0, 12)).length).toBeGreaterThan(0);
+    expect(api.proposals.get("prop-1")!.status).toBe("pending");
+
+    await events.click(screen.getByRole("button", { name: "Aprovar" }));
+    expect(await screen.findByText("Aplicada no Jira", { selector: ".facts .badge" })).toBeInTheDocument();
+    expect(approveBodies(api)).toEqual([{ payload_hash: HASH }, { payload_hash: changed }]);
+  });
+
+  it("vencida antes de aprovar: 409 proposal_expired, status Vencida e as ações somem", async () => {
+    const api = withProposal({ expires_at: "2026-11-27T09:00:00Z" });
+    const { events } = openProposal(api);
+
+    await events.click(await screen.findByRole("button", { name: "Aprovar" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("A proposta venceu e não pode mais ser aprovada.");
+    expect(await screen.findByText("Vencida", { selector: ".facts .badge" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aprovar" })).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Código proposal_expired");
+  });
+
+  it("rejeitar pede uma nota e a envia", async () => {
+    const api = withProposal();
+    const { events } = openProposal(api);
+
+    await events.click(await screen.findByRole("button", { name: "Rejeitar" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rejeitar a proposta" });
+    const send = within(dialog).getByRole("button", { name: "Rejeitar proposta" });
+    expect(send).toBeDisabled();
+    await events.type(within(dialog).getByLabelText(/Nota/), "  O motivo citado não é o real.  ");
+    await events.click(send);
+
+    expect(await screen.findByText("Rejeitada", { selector: ".facts .badge" })).toBeInTheDocument();
+    expect(api.requestsTo("POST", "/api/v1/proposals/prop-1/reject").map((r) => r.body)).toEqual([
+      { note: "O motivo citado não é o real." },
+    ]);
+    expect(screen.getByText("O motivo citado não é o real.", { selector: "dd" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aprovar" })).not.toBeInTheDocument();
+    expect(approveBodies(api)).toHaveLength(0);
+  });
+
+  it("rejeitar recusado com 409 invalid_transition explica e mostra o status novo", async () => {
+    const api = withProposal();
+    const { events } = openProposal(api);
+    await events.click(await screen.findByRole("button", { name: "Rejeitar" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rejeitar a proposta" });
+    await events.type(within(dialog).getByLabelText(/Nota/), "Não serve.");
+    const stored = api.proposals.get("prop-1")!;
+    api.proposals.set("prop-1", { ...stored, status: "approved", decided_by: fx.userId("bia"), decided_at: fx.T0 });
+    await events.click(within(dialog).getByRole("button", { name: "Rejeitar proposta" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("A proposta já foi decidida.");
+    expect(alert).toHaveTextContent("Código invalid_transition");
+    expect(await screen.findByText("Aplicada no Jira", { selector: ".facts .badge" })).toBeInTheDocument();
+  });
+
+  it("conexão só de leitura esconde Aprovar e aponta para reconectar; Rejeitar continua", async () => {
+    const api = withProposal();
+    api.jira = { status: "connected", account_id: "acc-1", cloud_id: "cloud-1", can_write: false, updated_at: fx.T0 };
+    openProposal(api);
+
+    const notice = await screen.findByText(/só permite leitura/);
+    expect(within(notice).getByRole("link", { name: "Reconectar o Jira" })).toHaveAttribute("href", "/jira");
+    expect(screen.queryByRole("button", { name: "Aprovar" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rejeitar" })).toBeInTheDocument();
+  });
+
+  it("proposta que falhou não oferece ações e explica o código", async () => {
+    openProposal(withProposal({ status: "failed", error_code: "jira_rejected" }), "bia");
+
+    expect(await screen.findByText("A escrita no Jira não foi concluída.")).toBeInTheDocument();
+    expect(screen.getByText("O Jira recusou o valor proposto.", { exact: false })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aprovar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Rejeitar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Execução que encontrou o achado" })).not.toBeInTheDocument();
+  });
+});

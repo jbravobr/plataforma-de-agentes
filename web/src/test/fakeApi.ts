@@ -8,6 +8,13 @@ type S = components["schemas"];
 type RunStatus = S["RunSummary"]["status"];
 /** `page`: a URL que a aba mostrava quando a requisição saiu. */
 type Recorded = { method: string; path: string; headers: Headers; body: unknown; page: string };
+/** `proposalFor`: run de proposta, pedido a partir de um achado de outro run. */
+type FakeRun = {
+  detail: S["RunDetail"];
+  requestedBy: string;
+  events: S["RunEvent"][];
+  proposalFor?: { sourceRunId: string; mandateId: string };
+};
 
 const API = "*/api/v1";
 
@@ -30,8 +37,11 @@ export class FakeApi {
   labels: S["Label"][] = [];
   /** Como o servidor grava: sem case_id, que sai derivado em shown(). */
   critiques: Omit<S["Critique"], "case_id">[] = [];
-  runs = new Map<string, { detail: S["RunDetail"]; requestedBy: string; events: S["RunEvent"][] }>();
+  runs = new Map<string, FakeRun>();
   evalRuns = new Map<string, S["EvalRunDetail"]>();
+  proposals = new Map<string, S["ProposalDetail"]>();
+  /** Como a escrita do worker falso termina depois da aprovação. */
+  writeOutcome: Pick<S["ProposalDetail"], "status" | "error_code"> = { status: "applied", error_code: null };
   private keys = new Map<string, string>();
   private seq = 0;
 
@@ -118,15 +128,110 @@ export class FakeApi {
     return label;
   }
 
+  private newRun(id: string, requestedBy: string, detail: Partial<S["RunDetail"]>): FakeRun {
+    const run: FakeRun = {
+      requestedBy,
+      events: [{ id: 1, run_id: id, at: this.now(), kind: "queued", node: null, detail: {} }],
+      detail: {
+        id,
+        agent_id: "solution_architect",
+        issue_key: "PSR-431",
+        status: "queued",
+        overall: null,
+        error: null,
+        created_at: this.now(),
+        finished_at: null,
+        attempts: 0,
+        evaluation: null,
+        snapshot: null,
+        model_alias: null,
+        prompt_version: null,
+        usage: null,
+        started_at: null,
+        feedback: [],
+        proposal_id: null,
+        ...detail,
+      },
+    };
+    this.runs.set(id, run);
+    return run;
+  }
+
+  /** Avaliação já concluída de `user`, com os achados do fixture (ou os dados). */
+  addFinishedRun(id: string, user: string, findings?: S["Finding"][]): void {
+    const evaluation = fx.evaluation("PSR-431");
+    if (findings) evaluation.findings = findings;
+    const run = this.newRun(id, user, {
+      status: "succeeded",
+      overall: evaluation.overall,
+      evaluation,
+      snapshot: fx.snapshot("PSR-431"),
+      finished_at: this.now(),
+    });
+    this.runEvent(run, "succeeded");
+  }
+
+  private runEvent(run: FakeRun, kind: S["RunEvent"]["kind"], node: string | null = null): void {
+    run.events.push({ id: run.events.length + 1, run_id: run.detail.id, at: this.now(), kind, node, detail: {} });
+  }
+
+  /** Run de proposta: na fila, rodando, e esperando decisão com a proposta aberta. */
+  private advanceProposalRun(run: FakeRun, proposalFor: NonNullable<FakeRun["proposalFor"]>): void {
+    if (run.detail.status === "queued") {
+      this.runEvent(run, "started");
+      this.runEvent(run, "node_finished", "load_base");
+      run.detail = { ...run.detail, status: "running", started_at: this.now(), attempts: 1 };
+    } else if (run.detail.status === "running") {
+      const id = this.next("prop");
+      this.proposals.set(
+        id,
+        fx.proposal({
+          id,
+          run_id: run.detail.id,
+          source_run_id: proposalFor.sourceRunId,
+          mandate_id: proposalFor.mandateId,
+          requested_by: fx.userId(run.requestedBy),
+          created_at: this.now(),
+        }),
+      );
+      this.runEvent(run, "node_finished", "open_proposal");
+      this.runEvent(run, "waiting");
+      run.detail = { ...run.detail, status: "waiting", proposal_id: id };
+    }
+  }
+
+  /** Depois da aprovação, o worker falso escreve: aprovada, escrevendo, `writeOutcome`. */
+  private advanceProposal(id: string): void {
+    const proposal = this.proposals.get(id);
+    if (proposal?.status !== "approved" && proposal?.status !== "writing") return;
+    const writing = proposal.status === "approved";
+    const status = writing ? "writing" : this.writeOutcome.status;
+    this.proposals.set(id, {
+      ...proposal,
+      status,
+      error_code: writing ? null : this.writeOutcome.error_code,
+      applied_at: status === "applied" ? this.now() : null,
+      events: [...proposal.events, this.proposalEvent(proposal, status, null)],
+    });
+  }
+
+  private proposalEvent(
+    proposal: S["ProposalDetail"],
+    kind: S["ProposalEvent"]["kind"],
+    actor: string | null,
+  ): S["ProposalEvent"] {
+    return { id: proposal.events.length + 1, proposal_id: proposal.id, at: this.now(), kind, actor, detail: {} };
+  }
+
   private advanceRun(id: string): void {
     const run = this.runs.get(id);
     if (!run) return;
+    if (run.proposalFor) return this.advanceProposalRun(run, run.proposalFor);
     const order: RunStatus[] = ["queued", "running", "succeeded"];
     const at = order.indexOf(run.detail.status);
     if (at < 0 || at === order.length - 1) return;
     const status = order[at + 1];
-    const event = (kind: S["RunEvent"]["kind"], node: string | null = null) =>
-      run.events.push({ id: run.events.length + 1, run_id: id, at: this.now(), kind, node, detail: {} });
+    const event = (kind: S["RunEvent"]["kind"], node: string | null = null) => this.runEvent(run, kind, node);
     if (status === "running") {
       event("started");
       event("node_finished", "load_issue");
@@ -217,7 +322,7 @@ export class FakeApi {
     return [
       route("get", "/auth/config", () => HttpResponse.json({ mode: "dev", oidc: null }), true),
       route("get", "/me", ({ user }) =>
-        HttpResponse.json({ id: "u-1", subject: user, display_name: user, email: null, created_at: fx.T0 }),
+        HttpResponse.json({ id: fx.userId(user), subject: user, display_name: user, email: null, created_at: fx.T0 }),
       ),
       route("get", "/agents", () => HttpResponse.json(fx.agents)),
       route("get", "/mandates", () => HttpResponse.json(fx.mandates)),
@@ -231,29 +336,25 @@ export class FakeApi {
         }
         const id = `run-${this.runs.size + 1}`;
         this.keys.set(key, id);
-        this.runs.set(id, {
-          requestedBy: ctx.user,
-          events: [{ id: 1, run_id: id, at: this.now(), kind: "queued", node: null, detail: {} }],
-          detail: {
-            id,
-            agent_id: p(ctx, "agentId"),
-            issue_key: body.input.issue_key,
-            status: "queued",
-            overall: null,
-            error: null,
-            created_at: this.now(),
-            finished_at: null,
-            attempts: 0,
-            evaluation: null,
-            snapshot: null,
-            model_alias: null,
-            prompt_version: null,
-            usage: null,
-            started_at: null,
-            feedback: [],
-            proposal_id: null,
-          },
-        });
+        this.newRun(id, ctx.user, { agent_id: p(ctx, "agentId"), issue_key: body.input.issue_key });
+        return HttpResponse.json({ run_id: id, status: "queued" }, { status: 202 });
+      }),
+      route("post", "/runs/:runId/findings/:mandateId/proposals", (ctx) => {
+        const source = this.runs.get(p(ctx, "runId"));
+        if (!source || source.requestedBy !== ctx.user) return this.error(404, "not_found", "execução não encontrada");
+        const mandateId = p(ctx, "mandateId");
+        const finding = source.detail.evaluation?.findings.find((item) => item.mandate_id === mandateId);
+        if (!finding) return this.error(404, "not_found", `achado ${mandateId} não encontrado`);
+        if (source.detail.status !== "succeeded" || finding.status !== "fail") {
+          return this.error(409, "domain_rule", "só achado fail de execução concluída recebe proposta");
+        }
+        const key = `${ctx.user}:proposal:${(ctx.body as S["CreateProposal"]).idempotency_key}`;
+        const existing = this.keys.get(key);
+        if (existing) return HttpResponse.json({ run_id: existing, status: this.runs.get(existing)!.detail.status });
+        const id = `run-${this.runs.size + 1}`;
+        this.keys.set(key, id);
+        const run = this.newRun(id, ctx.user, { agent_id: source.detail.agent_id, issue_key: source.detail.issue_key });
+        run.proposalFor = { sourceRunId: source.detail.id, mandateId };
         return HttpResponse.json({ run_id: id, status: "queued" }, { status: 202 });
       }),
       route("get", "/runs", (ctx) => {
@@ -513,6 +614,89 @@ export class FakeApi {
       route("get", "/jira/connect", () =>
         HttpResponse.json({ authorization_url: "https://auth.atlassian.com/authorize?state=s" }),
       ),
+
+      route("get", "/proposals", (ctx) => {
+        const me = fx.userId(ctx.user);
+        const status = q(ctx, "status");
+        const mine = [...this.proposals.values()]
+          .filter((item) => (item.requested_by === me || item.decided_by === me) && (!status || item.status === status))
+          .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
+        const start = Number(q(ctx, "cursor") ?? 0);
+        const end = start + Number(q(ctx, "limit") ?? 50);
+        return HttpResponse.json({
+          items: mine.slice(start, end).map(({ payload, ...item }) => ({
+            id: item.id,
+            run_id: item.run_id,
+            issue_key: payload.issue_key,
+            mandate_id: item.mandate_id,
+            logical_field: payload.logical_field,
+            field_name: item.field_name,
+            status: item.status,
+            error_code: item.error_code,
+            requested_by: item.requested_by,
+            decided_by: item.decided_by,
+            created_at: item.created_at,
+            expires_at: item.expires_at,
+          })),
+          next_cursor: end < mine.length ? String(end) : null,
+        });
+      }),
+      route("get", "/proposals/:proposalId", (ctx) => {
+        const proposal = this.proposals.get(p(ctx, "proposalId"));
+        if (!proposal) return this.error(404, "not_found", "proposta não encontrada");
+        this.advanceProposal(proposal.id);
+        return HttpResponse.json(proposal);
+      }),
+      route("post", "/proposals/:proposalId/approve", (ctx) => {
+        const proposal = this.proposals.get(p(ctx, "proposalId"));
+        if (!proposal) return this.error(404, "not_found", "proposta não encontrada");
+        if (this.jira.status !== "not_connected" && !this.jira.can_write) {
+          return this.error(409, "jira_write_scope_missing", "reconecte o Jira para permitir escrita");
+        }
+        const me = fx.userId(ctx.user);
+        if (proposal.status === "pending" && Date.parse(proposal.expires_at) <= Date.parse(this.now())) {
+          this.proposals.set(proposal.id, {
+            ...proposal,
+            status: "expired",
+            events: [...proposal.events, this.proposalEvent(proposal, "expired", null)],
+          });
+        }
+        const current = this.proposals.get(proposal.id)!;
+        if (current.status === "expired") {
+          return this.error(409, "proposal_expired", `a proposta venceu em ${current.expires_at}`);
+        }
+        if (current.status !== "pending") return this.error(409, "invalid_transition", `proposta em ${current.status}`);
+        const shown = (ctx.body as S["ApproveProposal"]).payload_hash;
+        if (shown !== current.payload_hash) {
+          return this.error(409, "payload_mismatch", "o payload mudou desde que a proposta foi exibida");
+        }
+        const approved: S["ProposalDetail"] = {
+          ...current,
+          status: "approved",
+          decided_by: me,
+          decided_at: this.now(),
+          approved_payload_hash: shown,
+          events: [...current.events, this.proposalEvent(current, "approved", me)],
+        };
+        this.proposals.set(current.id, approved);
+        return HttpResponse.json(approved);
+      }),
+      route("post", "/proposals/:proposalId/reject", (ctx) => {
+        const proposal = this.proposals.get(p(ctx, "proposalId"));
+        if (!proposal) return this.error(404, "not_found", "proposta não encontrada");
+        if (proposal.status !== "pending") return this.error(409, "invalid_transition", `proposta em ${proposal.status}`);
+        const me = fx.userId(ctx.user);
+        const rejected: S["ProposalDetail"] = {
+          ...proposal,
+          status: "rejected",
+          decided_by: me,
+          decided_at: this.now(),
+          decision_note: (ctx.body as S["RejectProposal"]).note,
+          events: [...proposal.events, this.proposalEvent(proposal, "rejected", me)],
+        };
+        this.proposals.set(proposal.id, rejected);
+        return HttpResponse.json(rejected);
+      }),
     ];
   }
 }

@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { useApi } from "../app/context";
 import { backoff, usePolling } from "../domain/polling";
-import { RUN_STATUS, type Phase } from "../domain/vocab";
+import { PROPOSAL_STATUS, RUN_STATUS, type Phase } from "../domain/vocab";
 import { unwrap, unwrapCreated } from "./client";
 import type {
   CaseCreate,
@@ -16,6 +16,8 @@ import type {
   CritiqueStatus,
   FeedbackRequest,
   JiraCallback,
+  ProposalDetail,
+  ProposalStatus,
   RunStatus,
   SuiteCreate,
   SuitePatch,
@@ -51,6 +53,10 @@ export const qk = {
   evalRun: (id: string) => ["eval-run", id],
   mandates: ["mandates"],
   jira: ["jira", "connection"],
+  proposals: ["proposals"],
+  proposalList: (status: ProposalStatus | null) => ["proposals", "list", status],
+  pendingProposals: ["proposals", "pending"],
+  proposal: (id: string) => ["proposal", id],
 } as const;
 
 const phase = (status: RunStatus | undefined) => (status === undefined ? undefined : RUN_STATUS[status].phase);
@@ -437,4 +443,99 @@ export function useJiraDisconnect() {
     mutationFn: () => unwrap(api.DELETE("/api/v1/jira/connection")),
     onSuccess: () => client.invalidateQueries({ queryKey: qk.jira }),
   });
+}
+
+// -- propostas ------------------------------------------------------------------
+
+export function useRequestProposal(runId: string) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ mandateId, idempotencyKey }: { mandateId: string; idempotencyKey: string }) =>
+      unwrapCreated(
+        api.POST("/api/v1/runs/{run_id}/findings/{mandate_id}/proposals", {
+          params: { path: { run_id: runId, mandate_id: mandateId } },
+          body: { idempotency_key: idempotencyKey },
+        }),
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: qk.runs }),
+  });
+}
+
+export function useProposalList(status: ProposalStatus | null) {
+  const api = useApi();
+  return useInfiniteQuery({
+    queryKey: qk.proposalList(status),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET("/api/v1/proposals", {
+          params: { query: { status, cursor: pageParam, limit: PAGE_SIZE } },
+        }),
+      ),
+    getNextPageParam: (page) => page.next_cursor,
+  });
+}
+
+/** Pendentes da lista "pedidas ou decididas por mim": pendente ninguém decidiu, então são as
+ * que eu pedi. */
+export function usePendingProposals() {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.pendingProposals,
+    queryFn: () =>
+      unwrap(api.GET("/api/v1/proposals", { params: { query: { status: "pending", limit: PAGE_SIZE } } })),
+  });
+}
+
+/** Consulta de novo só enquanto o worker trabalha (aprovada ou escrevendo); pendente espera
+ * uma pessoa e final não muda. */
+export function useProposal(id: string) {
+  const api = useApi();
+  const polling = usePolling();
+  return useQuery({
+    queryKey: qk.proposal(id),
+    queryFn: () =>
+      unwrap(api.GET("/api/v1/proposals/{proposal_id}", { params: { path: { proposal_id: id } } })),
+    refetchInterval: (query) =>
+      query.state.data && PROPOSAL_STATUS[query.state.data.status].phase === "active"
+        ? backoff(polling, query.state.dataUpdateCount)
+        : false,
+  });
+}
+
+/** Aprovar e rejeitar: sucesso troca a proposta no cache; erro (409) relê a proposta, que pode
+ * ter mudado de conteúdo ou de status. */
+function useDecision<V>(id: string, decide: (value: V) => Promise<ProposalDetail>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: decide,
+    onSuccess: (proposal) => client.setQueryData(qk.proposal(id), proposal),
+    onError: () => client.invalidateQueries({ queryKey: qk.proposal(id) }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: qk.proposals });
+      void client.invalidateQueries({ queryKey: qk.runs });
+    },
+  });
+}
+
+export function useApproveProposal(id: string) {
+  const api = useApi();
+  return useDecision(id, (payloadHash: string) =>
+    unwrap(
+      api.POST("/api/v1/proposals/{proposal_id}/approve", {
+        params: { path: { proposal_id: id } },
+        body: { payload_hash: payloadHash },
+      }),
+    ),
+  );
+}
+
+export function useRejectProposal(id: string) {
+  const api = useApi();
+  return useDecision(id, (note: string) =>
+    unwrap(
+      api.POST("/api/v1/proposals/{proposal_id}/reject", { params: { path: { proposal_id: id } }, body: { note } }),
+    ),
+  );
 }

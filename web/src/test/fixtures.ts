@@ -6,6 +6,14 @@ export const SUITE_ID = "solution_architect-smoke";
 export const OWNER = "arquitetura";
 export const T0 = "2026-11-27T10:00:00Z";
 
+/** O id que /me devolve para um subject. */
+export const userId = (subject: string) => `u-${subject}`;
+
+/** sha256 de mentira: 64 dígitos hex que mudam com a semente. */
+export function fakeHash(seed: number): string {
+  return Array.from({ length: 64 }, (_, index) => ((seed * 7 + index * 5) % 16).toString(16)).join("");
+}
+
 export const mandates: S["Mandate"][] = [
   {
     id: "ARQ-014",
@@ -78,6 +86,45 @@ export function snapshot(issueKey: string): S["IssueSnapshot"] {
       description: "Contexto curto.\nPrecisamos   migrar o banco.",
       acceptance_criteria: null,
     },
+  };
+}
+
+/** Proposta pendente de ana para a descrição de PSR-431. O valor proposto traz HTML como texto. */
+export function proposal(overrides: Partial<S["ProposalDetail"]> & { id: string }): S["ProposalDetail"] {
+  return {
+    run_id: "run-p",
+    source_run_id: "run-1",
+    mandate_id: "ARQ-014",
+    mandate_version: 3,
+    payload: {
+      issue_key: "PSR-431",
+      field_id: "description",
+      logical_field: "description",
+      value: [
+        "Contexto: o banco atual sai de suporte em março.",
+        "Precisamos   migrar o banco.",
+        "",
+        "Motivação: <img src=x onerror=alert(1)> evita perder o suporte.",
+      ].join("\n"),
+    },
+    field_name: "Descrição",
+    payload_hash: fakeHash(1),
+    base_hash: fakeHash(2),
+    base_text: snapshot("PSR-431").fields.description ?? null,
+    rationale: "A descrição não diz por que migrar; a proposta acrescenta o motivo.",
+    status: "pending",
+    error_code: null,
+    requested_by: userId("ana"),
+    decided_by: null,
+    decided_at: null,
+    decision_note: null,
+    approved_payload_hash: null,
+    created_at: T0,
+    expires_at: "2026-11-28T10:00:00Z",
+    applied_at: null,
+    mandate: mandates[0],
+    events: [{ id: 1, proposal_id: overrides.id, at: T0, kind: "pending", actor: null, detail: {} }],
+    ...overrides,
   };
 }
 
