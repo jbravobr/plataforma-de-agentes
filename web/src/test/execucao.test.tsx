@@ -1,0 +1,121 @@
+import { screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import type { components } from "../api/schema";
+import { FakeApi } from "./fakeApi";
+import { SUITE_ID } from "./fixtures";
+import { renderApp } from "./render";
+
+type CreateRun = components["schemas"]["CreateRun"];
+
+function findingCard(mandateId: string): HTMLElement {
+  return screen.getByRole("heading", { name: new RegExp(`^Regra ${mandateId} v\\d`) }).closest("li")!;
+}
+
+describe("executar agente", () => {
+  it("executa, acompanha por polling, mostra achados e discordar cria caso proposto", async () => {
+    const { api, where, events } = renderApp("/executar", { user: "ana" });
+
+    await events.type(await screen.findByLabelText(/Issue do Jira/), "psr-431");
+    await events.click(screen.getByRole("button", { name: "Executar" }));
+
+    expect(await screen.findByRole("heading", { name: "Execução · PSR-431" })).toBeInTheDocument();
+    expect(where.pathname).toBe("/execucoes/run-1");
+    expect(await screen.findByText("Concluída", { selector: ".run-status .badge" })).toBeInTheDocument();
+    expect(api.requestsTo("GET", "/api/v1/runs/run-1").length).toBeGreaterThanOrEqual(3);
+    expect((api.requestsTo("POST", "/api/v1/agents/solution_architect/runs")[0].body as CreateRun).input).toEqual({
+      issue_key: "PSR-431",
+    });
+
+    const timeline = screen.getByRole("heading", { name: "Linha do tempo" }).parentElement!;
+    expect(await within(timeline).findByText("Concluída")).toBeInTheDocument();
+    expect(within(timeline).getByText("Entrou na fila")).toBeInTheDocument();
+
+    const arq014 = findingCard("ARQ-014");
+    expect(within(arq014).getByText("A descrição explica contexto e motivação", { exact: false })).toBeInTheDocument();
+    expect(within(arq014).getByText("Não atende")).toBeInTheDocument();
+    expect(arq014.querySelector("mark")).toHaveTextContent("Precisamos migrar o banco.");
+    expect(within(findingCard("ARQ-021")).getByText(/ausente ou vazio na issue/)).toBeInTheDocument();
+
+    await events.click(within(findingCard("ARQ-021")).getByRole("button", { name: /Concordo/ }));
+    expect(await within(findingCard("ARQ-021")).findByText("Você concordou com este achado.")).toBeInTheDocument();
+
+    await events.click(within(arq014).getByRole("button", { name: /Discordo/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Discordar do achado da regra ARQ-014" });
+    expect(within(dialog).getByText(/fica visível a todos os arquitetos/)).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Gabarito")).toHaveValue(SUITE_ID);
+    const send = within(dialog).getByRole("button", { name: "Enviar discordância" });
+    expect(send).toBeDisabled();
+
+    await events.click(within(dialog).getByLabelText("Atende"));
+    await events.type(within(dialog).getByLabelText(/Comentário/), "  A descrição explica o motivo no fim.  ");
+    await events.click(send);
+
+    const given = await within(findingCard("ARQ-014")).findByText(/Você discordou deste achado/);
+    expect(given).toHaveTextContent("veredito correto: Atende");
+    expect(within(given).getByRole("link", { name: /Caso proposto case-\d+/ })).toBeInTheDocument();
+
+    const [feedback] = api.requestsTo("POST", "/api/v1/runs/run-1/findings/ARQ-014/feedback");
+    expect(feedback.body).toEqual({
+      agree: false,
+      verdict: "pass",
+      comment: "A descrição explica o motivo no fim.",
+      suite_id: SUITE_ID,
+    });
+    const proposed = [...api.cases.values()].find((item) => item.source.ref === "run-1")!;
+    expect(proposed).toMatchObject({ status: "proposed", created_by: "ana", suite_id: SUITE_ID });
+
+    await events.click(within(given).getByRole("link"));
+    expect(await screen.findByRole("heading", { name: `Caso ${proposed.id}` })).toBeInTheDocument();
+    expect(screen.getByText("A descrição explica o motivo no fim.")).toBeInTheDocument();
+  });
+
+  it("um clique repetido depois de erro reaproveita a idempotency_key", async () => {
+    const api = new FakeApi();
+    api.fail("POST /api/v1/agents/solution_architect/runs", 503, "internal_error", "fila indisponível");
+    const { events } = renderApp("/executar", { user: "ana", api });
+
+    await events.type(await screen.findByLabelText(/Issue do Jira/), "PSR-501");
+    await events.click(screen.getByRole("button", { name: "Executar" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("fila indisponível");
+    expect(alert).toHaveTextContent(/request_id req-\d+/);
+
+    await events.click(screen.getByRole("button", { name: "Executar" }));
+    expect(await screen.findByRole("heading", { name: "Execução · PSR-501" })).toBeInTheDocument();
+
+    const keys = api
+      .requestsTo("POST", "/api/v1/agents/solution_architect/runs")
+      .map((request) => (request.body as CreateRun).idempotency_key);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBe(keys[1]);
+  });
+
+  it("jira_not_connected ao criar a execução aponta para Conectar Jira", async () => {
+    const api = new FakeApi();
+    api.fail("POST /api/v1/agents/solution_architect/runs", 409, "jira_not_connected", "conecte sua conta do Jira");
+    const { events } = renderApp("/executar", { user: "ana", api });
+
+    await events.type(await screen.findByLabelText(/Issue do Jira/), "PSR-431");
+    await events.click(screen.getByRole("button", { name: "Executar" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("conecte sua conta do Jira");
+    expect(within(alert).getByRole("link", { name: "Conectar o Jira" })).toHaveAttribute("href", "/jira");
+  });
+});
+
+describe("Conectar Jira", () => {
+  it("explica quando a API ainda responde 501", async () => {
+    renderApp("/jira", { user: "ana" });
+    expect(await screen.findByText("A conexão com o Jira ainda não está disponível neste servidor.")).toBeInTheDocument();
+    expect(screen.getByText("not_implemented")).toBeInTheDocument();
+  });
+
+  it("oferece reconectar quando a conexão precisa ser refeita", async () => {
+    const api = new FakeApi();
+    api.jira = { status: "needs_reconnect", account_id: "acc-1", cloud_id: "cloud-1", updated_at: "2026-11-27T10:00:00Z" };
+    renderApp("/jira", { user: "ana", api });
+    expect(await screen.findByRole("button", { name: "Reconectar o Jira" })).toBeInTheDocument();
+    expect(screen.getByText("Precisa reconectar")).toBeInTheDocument();
+  });
+});
