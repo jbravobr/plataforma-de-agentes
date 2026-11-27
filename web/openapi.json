@@ -171,6 +171,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "idempotency_conflict, ou Jira sem conexão utilizável: jira_not_connected ou jira_reconnect_required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -1610,7 +1620,7 @@
           "jira"
         ],
         "summary": "Connect",
-        "description": "Começa o OAuth 3LO. Devolve a URL de autorização da Atlassian (com `state` assinado e\nPKCE) em JSON, e o navegador navega até ela: o token da API fica em memória e não\nacompanha uma navegação de página inteira.",
+        "description": "Começa o OAuth 3LO. Devolve em JSON a URL de autorização da Atlassian, com `state`\nassinado, de uso único e válido por 10 minutos. O navegador navega até ela: o token da\nAPI fica em memória e não acompanha uma navegação de página inteira.",
         "operationId": "connect_api_v1_jira_connect_get",
         "responses": {
           "200": {
@@ -1633,8 +1643,8 @@
               }
             }
           },
-          "501": {
-            "description": "Ainda não implementado (unidade 2B).",
+          "503": {
+            "description": "jira_oauth_not_configured: sem app OAuth.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1657,15 +1667,22 @@
           "jira"
         ],
         "summary": "Callback",
-        "description": "Retorno da Atlassian. Sem token: a pessoa vem do `state` assinado. Redireciona para a\nweb com o resultado.",
+        "description": "Retorno da Atlassian. Sem token: a pessoa vem do `state` assinado. Redireciona para\n`/jira?status=connected` ou para `/jira?error=<código>` na mesma origem. Códigos:\n`invalid_state` (state adulterado, vencido ou já usado), `access_denied` (a pessoa\nrecusou), `jira_site_not_allowed` (sem acesso ao site da organização) e\n`jira_oauth_failed` (a Atlassian recusou a troca ou não respondeu).",
         "operationId": "callback_api_v1_jira_callback_get",
         "parameters": [
           {
             "name": "code",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": "string",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
               "title": "Code"
             }
           },
@@ -1677,16 +1694,27 @@
               "type": "string",
               "title": "State"
             }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Error"
+            }
           }
         ],
         "responses": {
           "302": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
+            "description": "Successful Response"
           },
           "default": {
             "content": {
@@ -1698,8 +1726,8 @@
             },
             "description": "Default Response"
           },
-          "501": {
-            "description": "Ainda não implementado (unidade 2B).",
+          "503": {
+            "description": "jira_oauth_not_configured: sem app OAuth.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1738,16 +1766,6 @@
                 }
               }
             }
-          },
-          "501": {
-            "description": "Ainda não implementado (unidade 2B).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -1761,6 +1779,7 @@
           "jira"
         ],
         "summary": "Disconnect",
+        "description": "Apaga a conexão e o refresh token. Responde 204 também sem conexão.",
         "operationId": "disconnect_api_v1_jira_connection_delete",
         "responses": {
           "204": {
@@ -1768,16 +1787,6 @@
           },
           "default": {
             "description": "Default Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Ainda não implementado (unidade 2B).",
             "content": {
               "application/json": {
                 "schema": {

@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from plataforma.agents import AGENTS, SolutionArchitectInput
 from plataforma.api.deps import Context, CurrentUser
+from plataforma.api.errors import ErrorBody
 from plataforma.api.pagination import Page, decode_cursor, encode_cursor
 from plataforma.domain import Frozen
 from plataforma.evaluation.ports import Usage
@@ -134,13 +135,22 @@ def list_agents() -> list[AgentView]:
 @router.post(
     "/agents/{agent_id}/runs",
     status_code=202,
-    responses={200: {"model": RunAccepted, "description": "Pedido repetido: a mesma execução"}},
+    responses={
+        200: {"model": RunAccepted, "description": "Pedido repetido: a mesma execução"},
+        409: {
+            "model": ErrorBody,
+            "description": "idempotency_conflict, ou Jira sem conexão utilizável: "
+            "jira_not_connected ou jira_reconnect_required",
+        },
+    },
 )
 def create_run(
     agent_id: str, body: CreateRun, user: CurrentUser, ctx: Context, response: Response
 ) -> RunAccepted:
     if agent_id not in AGENTS:
         raise NotFoundError(f"agente {agent_id} não encontrado")
+    if ctx.settings.jira_access == "oauth":
+        ctx.jira.require_usable(user.id)
     job = AgentRunInput(agent_id=agent_id, issue_key=body.input.issue_key)
     run, created = ctx.runs.request(user, job, body.idempotency_key)
     response.status_code = 202 if created else 200

@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 
+import httpx
 from fastapi import APIRouter, FastAPI
 
 from plataforma.api.deps import AppContext, authenticator
@@ -12,7 +13,7 @@ from plataforma.evaluation.mandates import load_mandates
 from plataforma.gabarito.service import GabaritoService
 from plataforma.gabarito.store import Store
 from plataforma.runs.service import RunService
-from plataforma.runtime import clock, run_queue
+from plataforma.runtime import clock, jira_connections, run_queue
 from plataforma.settings import Settings
 
 API_PREFIX = "/api/v1"
@@ -24,6 +25,7 @@ def create_app(
     config: PlatformConfig | None = None,
     env: Mapping[str, str] | None = None,
     verifier: OidcVerifier | None = None,
+    atlassian_transport: httpx.BaseTransport | None = None,
 ) -> FastAPI:
     config = config or load_platform_config()
     engine = make_engine(settings.database_url)
@@ -42,6 +44,7 @@ def create_app(
         catalog=catalog_,
         gabarito=gabarito_,
         runs=RunService(engine, run_queue(settings, engine), gabarito_, clock),
+        jira=jira_connections(settings, engine, atlassian_transport),
         integrations=health.integrations(settings, env or {}),
         clock=clock,
     )

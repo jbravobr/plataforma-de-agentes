@@ -1,24 +1,222 @@
+from datetime import timedelta
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
+from atlassian import CLOUD, OTHER_CLOUD, FakeAtlassian, site, state_of
 from builders import as_user
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from workers import CONFIG, OAUTH, worker_settings
+
+from plataforma.api.app import create_app
+from plataforma.db import make_engine
+from plataforma.jira.connection import JiraConnectionRow
+from plataforma.jira.oauth import ConnectionKeys
+from plataforma.runtime import clock
 
 pytestmark = pytest.mark.postgres
 
+KEYS = ConnectionKeys(SecretStr(OAUTH["secret_key"]))
+
+
+@pytest.fixture
+def atlassian():
+    return FakeAtlassian()
+
+
+def oauth_client(db_url, atlassian, **overrides) -> TestClient:
+    settings = worker_settings(db_url, jira_access="oauth", **OAUTH, **overrides)
+    app = create_app(settings, config=CONFIG, atlassian_transport=atlassian.transport)
+    return TestClient(app, follow_redirects=False)
+
+
+@pytest.fixture
+def oauth_api(db_url, atlassian):
+    with oauth_client(db_url, atlassian) as client:
+        yield client
+
+
+@pytest.fixture
+def rows(db_url):
+    engine = make_engine(db_url)
+
+    def read() -> list[JiraConnectionRow]:
+        with Session(engine) as session:
+            return list(session.scalars(select(JiraConnectionRow)))
+
+    yield read
+    engine.dispose()
+
+
+def start(api, user="ana") -> str:
+    response = api.get("/api/v1/jira/connect", headers=as_user(user))
+    assert response.status_code == 200, response.text
+    return state_of(response.json()["authorization_url"])
+
+
+def callback(api, state: str, **params: str):
+    return api.get("/api/v1/jira/callback", params={"state": state, **params})
+
+
+def error_of(response) -> str:
+    assert response.status_code == 302
+    location = urlsplit(response.headers["location"])
+    assert location.path == "/jira"
+    return parse_qs(location.query)["error"][0]
+
+
+def test_connect_gives_the_atlassian_url_with_a_signed_state(oauth_api):
+    response = oauth_api.get("/api/v1/jira/connect", headers=as_user("ana"))
+
+    url = urlsplit(response.json()["authorization_url"])
+    query = parse_qs(url.query)
+    assert url.netloc == "auth.atlassian.com"
+    assert query["scope"] == ["read:jira-work offline_access"]
+    assert KEYS.read_state(query["state"][0], clock()).subject == "ana"
+
+
+def test_callback_connects_and_redirects_to_the_web(oauth_api, atlassian, rows):
+    response = callback(oauth_api, start(oauth_api), code=atlassian.authorize())
+
+    assert response.status_code == 302
+    assert response.headers["location"] == "/jira?status=connected"
+    status = oauth_api.get("/api/v1/jira/connection", headers=as_user("ana")).json()
+    assert (status["status"], status["cloud_id"], status["account_id"]) == (
+        "connected",
+        CLOUD,
+        None,
+    )
+    [row] = rows()
+    refresh = atlassian.issued[1]
+    assert refresh not in row.refresh_token_cipher
+    assert KEYS.decrypt(row.refresh_token_cipher).get_secret_value() == refresh
+
+
+def test_callback_refuses_a_reused_state(oauth_api, atlassian, rows):
+    state = start(oauth_api)
+    first = callback(oauth_api, state, code=atlassian.authorize())
+
+    again = callback(oauth_api, state, code=atlassian.authorize())
+
+    assert first.headers["location"] == "/jira?status=connected"
+    assert error_of(again) == "invalid_state"
+    assert len(atlassian.issued) == 2, "o state reusado não chega à Atlassian"
+    assert len(rows()) == 1
+
+
+def test_callback_refuses_a_tampered_or_expired_state(oauth_api, atlassian, rows):
+    valid = start(oauth_api)
+    header, payload, signature = valid.split(".")
+    expired = KEYS.sign_state("ana", clock() - timedelta(minutes=11))
+
+    for state in (f"{header}.{payload}.{signature[::-1]}", "lixo", expired):
+        assert error_of(callback(oauth_api, state, code=atlassian.authorize())) == "invalid_state"
+
+    assert atlassian.issued == []
+    assert rows() == []
+
+
+def test_callback_refuses_a_state_of_someone_who_never_logged_in(oauth_api, atlassian, rows):
+    state = KEYS.sign_state("fantasma", clock())
+
+    assert error_of(callback(oauth_api, state, code=atlassian.authorize())) == "invalid_state"
+    assert rows() == []
+
+
+def test_callback_when_the_person_declines_consent(oauth_api, atlassian, rows):
+    response = callback(oauth_api, start(oauth_api), error="access_denied")
+
+    assert error_of(response) == "access_denied"
+    assert atlassian.issued == []
+    assert rows() == []
+
+
+def test_callback_with_a_code_the_atlassian_refuses(oauth_api, rows):
+    assert error_of(callback(oauth_api, start(oauth_api), code="inventado")) == "jira_oauth_failed"
+    assert rows() == []
+
+
+def test_callback_refuses_a_cloud_outside_the_configured_one(db_url, rows):
+    atlassian = FakeAtlassian(sites=[site(OTHER_CLOUD)])
+    with oauth_client(db_url, atlassian, jira_cloud_id=CLOUD) as api:
+        response = callback(api, start(api), code=atlassian.authorize())
+
+    assert error_of(response) == "jira_site_not_allowed"
+    assert rows() == []
+
+
+def test_connection_status_and_disconnect(oauth_api, atlassian, rows):
+    headers = as_user("ana")
+    assert oauth_api.get("/api/v1/jira/connection", headers=headers).json() == {
+        "status": "not_connected",
+        "account_id": None,
+        "cloud_id": None,
+        "updated_at": None,
+    }
+    callback(oauth_api, start(oauth_api), code=atlassian.authorize())
+
+    deleted = oauth_api.delete("/api/v1/jira/connection", headers=headers)
+    again = oauth_api.delete("/api/v1/jira/connection", headers=headers)
+
+    assert (deleted.status_code, again.status_code) == (204, 204)
+    assert rows() == []
+    status = oauth_api.get("/api/v1/jira/connection", headers=headers).json()
+    assert status["status"] == "not_connected"
+
+
+def test_each_person_sees_only_their_own_connection(oauth_api, atlassian):
+    callback(oauth_api, start(oauth_api, "ana"), code=atlassian.authorize())
+
+    bia = oauth_api.get("/api/v1/jira/connection", headers=as_user("bia")).json()
+
+    assert bia["status"] == "not_connected"
+
+
+def run_request(api, key="k1"):
+    return api.post(
+        "/api/v1/agents/solution_architect/runs",
+        json={"input": {"issue_key": "PSR-431"}, "idempotency_key": key},
+        headers=as_user("ana"),
+    )
+
+
+def test_runs_need_a_usable_jira_connection_before_queueing(oauth_api, atlassian, db_url):
+    without = run_request(oauth_api, "k1")
+    callback(oauth_api, start(oauth_api), code=atlassian.authorize())
+    connected = run_request(oauth_api, "k2")
+    engine = make_engine(db_url)
+    with Session(engine) as session, session.begin():
+        session.scalar(select(JiraConnectionRow)).status = "needs_reconnect"
+    engine.dispose()
+    broken = run_request(oauth_api, "k3")
+
+    assert (without.status_code, without.json()["code"]) == (409, "jira_not_connected")
+    assert connected.status_code == 202
+    assert (broken.status_code, broken.json()["code"]) == (409, "jira_reconnect_required")
+    runs = oauth_api.get("/api/v1/runs", headers=as_user("ana")).json()["items"]
+    assert [run["id"] for run in runs] == [connected.json()["run_id"]]
+
+
+def test_runs_skip_the_jira_check_when_the_worker_reads_snapshots(api):
+    assert run_request(api).status_code == 202
+
+
+def test_connect_without_the_atlassian_app_is_unavailable(api):
+    response = api.get("/api/v1/jira/connect", headers=as_user("ana"))
+
+    assert (response.status_code, response.json()["code"]) == (503, "jira_oauth_not_configured")
+    assert api.get("/api/v1/jira/connection", headers=as_user("ana")).status_code == 200
+
 
 @pytest.mark.parametrize(
-    ("method", "path", "headers"),
+    ("method", "path"),
     [
-        ("GET", "/api/v1/jira/connect", as_user("ana")),
-        ("GET", "/api/v1/jira/connection", as_user("ana")),
-        ("DELETE", "/api/v1/jira/connection", as_user("ana")),
-        ("GET", "/api/v1/jira/callback?code=c&state=s", {}),
+        ("GET", "/api/v1/jira/connect"),
+        ("GET", "/api/v1/jira/connection"),
+        ("DELETE", "/api/v1/jira/connection"),
     ],
 )
-def test_jira_routes_are_a_contract_that_answers_501(api, method, path, headers):
-    response = api.request(method, path, headers=headers)
-
-    assert response.status_code == 501
-    assert response.json()["code"] == "not_implemented"
-
-
-def test_jira_routes_other_than_callback_need_login(api):
-    assert api.get("/api/v1/jira/connection").status_code == 401
+def test_jira_routes_other_than_callback_need_login(oauth_api, method, path):
+    assert oauth_api.request(method, path).status_code == 401

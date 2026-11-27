@@ -12,6 +12,8 @@ from starlette.exceptions import HTTPException
 from plataforma.auth import AuthError, AuthUnavailableError
 from plataforma.domain import DomainError
 from plataforma.gabarito.service import NotFoundError, PermissionDeniedError
+from plataforma.jira.access import JiraNotConnectedError, JiraReconnectRequiredError
+from plataforma.jira.connection import OAuthNotConfiguredError
 from plataforma.logs import bound
 from plataforma.runs.queue import IdempotencyConflictError
 from plataforma.runs.service import FeedbackExistsError
@@ -44,6 +46,9 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     NotFoundError: (404, "not_found"),
     IdempotencyConflictError: (409, "idempotency_conflict"),
     FeedbackExistsError: (409, "feedback_exists"),
+    JiraNotConnectedError: (409, "jira_not_connected"),
+    JiraReconnectRequiredError: (409, "jira_reconnect_required"),
+    OAuthNotConfiguredError: (503, "jira_oauth_not_configured"),
     DomainError: (409, "domain_rule"),
     ValidationError: (422, "validation_error"),
 }
