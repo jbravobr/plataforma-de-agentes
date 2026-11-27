@@ -23,6 +23,11 @@ SETTINGS_ENV = (
     "OIDC_ISSUER",
     "OIDC_AUDIENCE",
     "OIDC_JWKS_URL",
+    "PLATAFORMA_SECRET_KEY",
+    "ATLASSIAN_CLIENT_ID",
+    "ATLASSIAN_CLIENT_SECRET",
+    "ATLASSIAN_REDIRECT_URI",
+    "JIRA_CLOUD_ID",
 )
 
 
@@ -65,6 +70,7 @@ def test_api_starts_in_dev_mode_when_local(monkeypatch):
         "PLATAFORMA_AUTH_MODE": "dev",
         "PLATAFORMA_ENV": "local",
         "DATABASE_URL": "postgresql://u@h/db",
+        "JIRA_ACCESS": "snapshot",
     }
 
     result = invoke("api", "--port", "8123", env=env)

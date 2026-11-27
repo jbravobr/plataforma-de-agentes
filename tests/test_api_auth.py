@@ -10,6 +10,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, func, select
+from workers import OAUTH
 
 from plataforma.api.app import create_app
 from plataforma.auth import OidcVerifier
@@ -46,7 +47,7 @@ def token(key=KEY, algorithm="RS256", **overrides) -> str:
 
 @pytest.fixture
 def dev_client(db_url):
-    settings = Settings(env="local", auth_mode="dev", database_url=db_url)
+    settings = Settings(env="local", auth_mode="dev", database_url=db_url, **OAUTH)
     with TestClient(create_app(settings)) as client:
         yield client
 
@@ -55,7 +56,7 @@ def dev_client(db_url):
 def oidc_client(db_url, monkeypatch):
     monkeypatch.setattr(jwt.PyJWKClient, "fetch_data", lambda self: jwks())
     oidc = OidcSettings(issuer=ISSUER, audience=AUDIENCE, jwks_url="https://idp.example/jwks")
-    settings = Settings(oidc=oidc, database_url=db_url)
+    settings = Settings(oidc=oidc, database_url=db_url, **OAUTH)
     with TestClient(create_app(settings, verifier=OidcVerifier.from_settings(oidc))) as client:
         yield client
 

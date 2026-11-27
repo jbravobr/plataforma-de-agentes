@@ -32,7 +32,7 @@ def integrations(settings: Settings, env: Mapping[str, str]) -> Integrations:
     jira: dict[JiraAccessMode, Configured] = {
         "snapshot": "configured",
         "api_token": present(*ApiTokenAccess.ENV),
-        "oauth": "not_configured",
+        "oauth": "configured" if settings.atlassian else "not_configured",
     }
     return Integrations(
         evaluator=settings.evaluator,

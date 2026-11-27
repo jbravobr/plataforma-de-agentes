@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from builders import user_id
-from workers import CONFIG, ROOT, worker_settings
+from workers import CONFIG, OAUTH, ROOT, worker_settings
 
 from plataforma.db import make_engine
 from plataforma.evaluation.mandates import load_mandates
@@ -76,7 +76,7 @@ def test_worker_runs_the_graph_and_records_each_node(db_url, queue, ana):
     ("overrides", "issue_key", "code"),
     [
         ({}, "PSR-999", "issue_not_found"),
-        ({"jira_access": "oauth"}, "PSR-431", "jira_not_connected"),
+        ({"jira_access": "oauth", **OAUTH}, "PSR-431", "jira_not_connected"),
     ],
 )
 def test_failures_end_the_run_with_a_stable_code(db_url, queue, ana, overrides, issue_key, code):

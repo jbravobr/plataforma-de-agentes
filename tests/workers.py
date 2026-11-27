@@ -5,6 +5,8 @@ import threading
 import time
 from pathlib import Path
 
+from cryptography.fernet import Fernet
+
 from plataforma.config import ModelsConfig, PathsConfig, PlatformConfig
 from plataforma.evaluation.heuristic import HeuristicEvaluator
 from plataforma.runtime import open_worker
@@ -19,6 +21,15 @@ CONFIG = PlatformConfig(
         database=ROOT / "var" / "unused.db",
     ),
 )
+
+OAUTH = {
+    "secret_key": Fernet.generate_key().decode(),
+    "atlassian": {
+        "client_id": "app-id",
+        "client_secret": "app-secret",
+        "redirect_uri": "http://localhost:5173/api/v1/jira/callback",
+    },
+}
 
 
 def worker_settings(database_url: str, **overrides) -> Settings:

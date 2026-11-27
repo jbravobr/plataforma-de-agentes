@@ -57,7 +57,12 @@ def openapi(
 ) -> None:
     """Grava o OpenAPI da API, que a web usa para gerar os tipos (npm run gen:api)."""
     with boundary():
-        settings = Settings(env="local", auth_mode="dev", database_url="postgresql://openapi@-/-")
+        settings = Settings(
+            env="local",
+            auth_mode="dev",
+            database_url="postgresql://openapi@-/-",
+            jira_access="snapshot",
+        )
         spec = create_app(settings).openapi()
     output.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(spec, indent=2, ensure_ascii=False) + "\n"

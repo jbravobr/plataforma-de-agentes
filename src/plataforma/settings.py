@@ -2,7 +2,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, ValidationError, model_validator
+from cryptography.fernet import Fernet
+from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 
 from plataforma.config import ConfigError
 from plataforma.domain import Frozen
@@ -15,17 +16,26 @@ ENV_NAMES = {
     "env": "PLATAFORMA_ENV",
     "auth_mode": "PLATAFORMA_AUTH_MODE",
     "database_url": "DATABASE_URL",
+    "secret_key": "PLATAFORMA_SECRET_KEY",
     "jira_access": "JIRA_ACCESS",
+    "jira_cloud_id": "JIRA_CLOUD_ID",
     "snapshot_dir": "PLATAFORMA_SNAPSHOT_DIR",
     "evaluator": "PLATAFORMA_EVALUATOR",
     "run_max_attempts": "PLATAFORMA_RUN_MAX_ATTEMPTS",
     "run_lease_seconds": "PLATAFORMA_RUN_LEASE_SECONDS",
     "worker_poll_seconds": "PLATAFORMA_WORKER_POLL_SECONDS",
 }
-OIDC_ENV_NAMES = {
-    "issuer": "OIDC_ISSUER",
-    "audience": "OIDC_AUDIENCE",
-    "jwks_url": "OIDC_JWKS_URL",
+GROUP_ENV_NAMES = {
+    "oidc": {
+        "issuer": "OIDC_ISSUER",
+        "audience": "OIDC_AUDIENCE",
+        "jwks_url": "OIDC_JWKS_URL",
+    },
+    "atlassian": {
+        "client_id": "ATLASSIAN_CLIENT_ID",
+        "client_secret": "ATLASSIAN_CLIENT_SECRET",
+        "redirect_uri": "ATLASSIAN_REDIRECT_URI",
+    },
 }
 LOCAL_ONLY: dict[str, set[str]] = {
     "auth_mode": {"dev"},
@@ -40,6 +50,14 @@ class OidcSettings(Frozen):
     jwks_url: str
 
 
+class AtlassianSettings(Frozen):
+    """App OAuth 2.0 (3LO) registrado no console de desenvolvedor da Atlassian."""
+
+    client_id: str
+    client_secret: SecretStr
+    redirect_uri: str = Field(pattern=r"^https?://\S+$")
+
+
 class Settings(Frozen):
     """Configuração de API e worker, lida das variáveis de ambiente e validada no boot."""
 
@@ -47,7 +65,10 @@ class Settings(Frozen):
     auth_mode: AuthMode = "oidc"
     oidc: OidcSettings | None = None
     database_url: str
+    secret_key: SecretStr | None = None
     jira_access: JiraAccessMode = "oauth"
+    atlassian: AtlassianSettings | None = None
+    jira_cloud_id: str | None = None
     snapshot_dir: Path = Path("eval/seed")
     evaluator: EvaluatorMode = "llm"
     run_max_attempts: int = Field(default=3, ge=1)
@@ -57,6 +78,19 @@ class Settings(Frozen):
     @property
     def local(self) -> bool:
         return self.env == "local"
+
+    @field_validator("secret_key")
+    @classmethod
+    def _fernet_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None:
+            try:
+                Fernet(value.get_secret_value())
+            except ValueError:
+                raise ValueError(
+                    "use uma chave Fernet (32 bytes em base64 url-safe); gere com "
+                    "Fernet.generate_key()"
+                ) from None
+        return value
 
     @model_validator(mode="after")
     def _consistent(self) -> "Settings":
@@ -68,9 +102,14 @@ class Settings(Frozen):
                     f"(atual: {self.env})"
                 )
         if self.auth_mode == "oidc" and self.oidc is None:
-            raise ValueError(f"modo oidc exige {', '.join(OIDC_ENV_NAMES.values())}")
+            raise ValueError(f"modo oidc exige {', '.join(GROUP_ENV_NAMES['oidc'].values())}")
         if not self.database_url.startswith("postgres"):
             raise ValueError("DATABASE_URL deve apontar para Postgres")
+        if self.jira_access == "oauth" and self.atlassian is None:
+            names = ", ".join(GROUP_ENV_NAMES["atlassian"].values())
+            raise ValueError(f"JIRA_ACCESS=oauth exige {names}")
+        if self.atlassian is not None and self.secret_key is None:
+            raise ValueError("o OAuth da Atlassian exige PLATAFORMA_SECRET_KEY")
         return self
 
 
@@ -79,9 +118,9 @@ def load_settings(env: Mapping[str, str]) -> Settings:
         return {field: env[name].strip() for field, name in names.items() if env.get(name, "")}
 
     values: dict = read(ENV_NAMES)
-    oidc = read(OIDC_ENV_NAMES)
-    if oidc:
-        values["oidc"] = oidc
+    for group, names in GROUP_ENV_NAMES.items():
+        if found := read(names):
+            values[group] = found
     try:
         return Settings.model_validate(values)
     except ValidationError as exc:
@@ -92,8 +131,8 @@ def load_settings(env: Mapping[str, str]) -> Settings:
 def _problem(error: dict) -> str:
     message = error["msg"].removeprefix("Value error, ")
     match error["loc"]:
-        case ("oidc", field, *_):
-            return f"{OIDC_ENV_NAMES[field]}: {message}"
+        case (group, field, *_) if group in GROUP_ENV_NAMES:
+            return f"{GROUP_ENV_NAMES[group][field]}: {message}"
         case (field, *_) if field in ENV_NAMES:
             return f"{ENV_NAMES[field]}: {message}"
         case _:
