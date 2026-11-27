@@ -1,0 +1,423 @@
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useApi } from "../app/context";
+import { backoff, usePolling } from "../domain/polling";
+import { RUN_STATUS } from "../domain/vocab";
+import { unwrap, unwrapCreated } from "./client";
+import type {
+  CaseCreate,
+  CaseStatus,
+  CritiqueCreate,
+  CritiqueStatus,
+  FeedbackRequest,
+  RunStatus,
+  SuiteCreate,
+  SuitePatch,
+  Verdict,
+} from "./types";
+import type { CaseAction } from "../domain/vocab";
+
+export const PAGE_SIZE = 20;
+
+export const qk = {
+  me: ["me"],
+  agents: ["agents"],
+  runs: ["runs"],
+  runList: (status: RunStatus | null) => ["runs", "list", status],
+  recentRuns: ["runs", "recent"],
+  run: (id: string) => ["run", id],
+  runEvents: (id: string, final: boolean) => ["run", id, "events", final],
+  suites: ["suites"],
+  suite: (id: string) => ["suite", id],
+  cases: (suiteId: string, status: CaseStatus | null, tag: string | null) => [
+    "suite",
+    suiteId,
+    "cases",
+    status,
+    tag,
+  ],
+  critiques: (suiteId: string, status: CritiqueStatus | null) => ["suite", suiteId, "critiques", status],
+  agreement: (suiteId: string) => ["suite", suiteId, "agreement"],
+  evalRuns: (suiteId: string) => ["suite", suiteId, "eval-runs"],
+  case: (id: string) => ["case", id],
+  consensus: (id: string) => ["case", id, "consensus"],
+  evalRun: (id: string) => ["eval-run", id],
+  mandates: ["mandates"],
+  jira: ["jira", "connection"],
+} as const;
+
+const terminal = (status: RunStatus | undefined) => status !== undefined && RUN_STATUS[status].terminal;
+
+// -- identidade e catálogo ----------------------------------------------------
+
+export function useMe() {
+  const api = useApi();
+  return useQuery({ queryKey: qk.me, queryFn: () => unwrap(api.GET("/api/v1/me")), staleTime: Infinity });
+}
+
+export function useAgents() {
+  const api = useApi();
+  return useQuery({ queryKey: qk.agents, queryFn: () => unwrap(api.GET("/api/v1/agents")), staleTime: Infinity });
+}
+
+export function useMandates() {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.mandates,
+    queryFn: () => unwrap(api.GET("/api/v1/mandates")),
+    staleTime: Infinity,
+  });
+}
+
+// -- execuções ----------------------------------------------------------------
+
+export function useRunList(status: RunStatus | null) {
+  const api = useApi();
+  return useInfiniteQuery({
+    queryKey: qk.runList(status),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET("/api/v1/runs", {
+          params: { query: { status, cursor: pageParam, limit: PAGE_SIZE } },
+        }),
+      ),
+    getNextPageParam: (page) => page.next_cursor,
+  });
+}
+
+export function useRecentRuns(limit = 5) {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.recentRuns,
+    queryFn: () => unwrap(api.GET("/api/v1/runs", { params: { query: { limit } } })),
+  });
+}
+
+export function useRun(id: string) {
+  const api = useApi();
+  const polling = usePolling();
+  return useQuery({
+    queryKey: qk.run(id),
+    queryFn: () => unwrap(api.GET("/api/v1/runs/{run_id}", { params: { path: { run_id: id } } })),
+    refetchInterval: (query) =>
+      query.state.data && !terminal(query.state.data.status)
+        ? backoff(polling, query.state.dataUpdateCount)
+        : false,
+  });
+}
+
+/** Eventos acompanham o polling da execução; quando ela termina, a chave muda e a
+ * linha do tempo é lida uma última vez. */
+export function useRunEvents(id: string, status: RunStatus | undefined) {
+  const api = useApi();
+  const polling = usePolling();
+  const final = terminal(status);
+  return useQuery({
+    queryKey: qk.runEvents(id, final),
+    queryFn: () => unwrap(api.GET("/api/v1/runs/{run_id}/events", { params: { path: { run_id: id } } })),
+    enabled: status !== undefined,
+    placeholderData: keepPreviousData,
+    refetchInterval: final ? false : (query) => backoff(polling, query.state.dataUpdateCount),
+  });
+}
+
+export function useCreateRun() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: { agentId: string; issueKey: string; idempotencyKey: string }) =>
+      unwrapCreated(
+        api.POST("/api/v1/agents/{agent_id}/runs", {
+          params: { path: { agent_id: request.agentId } },
+          body: { input: { issue_key: request.issueKey }, idempotency_key: request.idempotencyKey },
+        }),
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: qk.runs }),
+  });
+}
+
+export function useCancelRun(id: string) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => unwrap(api.POST("/api/v1/runs/{run_id}/cancel", { params: { path: { run_id: id } } })),
+    onSuccess: () => client.invalidateQueries({ queryKey: qk.run(id) }),
+  });
+}
+
+export function useGiveFeedback(runId: string) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ mandateId, body }: { mandateId: string; body: FeedbackRequest }) =>
+      unwrap(
+        api.POST("/api/v1/runs/{run_id}/findings/{mandate_id}/feedback", {
+          params: { path: { run_id: runId, mandate_id: mandateId } },
+          body,
+        }),
+      ),
+    onSettled: (feedback) => {
+      void client.invalidateQueries({ queryKey: qk.run(runId) });
+      if (feedback?.suite_id) void client.invalidateQueries({ queryKey: qk.suite(feedback.suite_id) });
+    },
+  });
+}
+
+// -- gabaritos: configurar ------------------------------------------------------
+
+export function useSuites() {
+  const api = useApi();
+  return useQuery({ queryKey: qk.suites, queryFn: () => unwrap(api.GET("/api/v1/suites")) });
+}
+
+export function useSuite(id: string | undefined) {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.suite(id ?? ""),
+    queryFn: () => unwrap(api.GET("/api/v1/suites/{suite_id}", { params: { path: { suite_id: id ?? "" } } })),
+    enabled: id !== undefined,
+  });
+}
+
+export function useCreateSuite() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SuiteCreate) => unwrap(api.POST("/api/v1/suites", { body })),
+    onSuccess: () => client.invalidateQueries({ queryKey: qk.suites }),
+  });
+}
+
+export function useUpdateSuite(id: string) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SuitePatch) =>
+      unwrap(api.PATCH("/api/v1/suites/{suite_id}", { params: { path: { suite_id: id } }, body })),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: qk.suite(id) });
+      void client.invalidateQueries({ queryKey: qk.suites });
+    },
+  });
+}
+
+// -- gabaritos: incrementar -----------------------------------------------------
+
+export function useCaseList(suiteId: string, status: CaseStatus | null, tag: string | null) {
+  const api = useApi();
+  return useInfiniteQuery({
+    queryKey: qk.cases(suiteId, status, tag),
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) =>
+      unwrap(
+        api.GET("/api/v1/suites/{suite_id}/cases", {
+          params: {
+            path: { suite_id: suiteId },
+            query: { status, tag: tag || null, cursor: pageParam, limit: PAGE_SIZE },
+          },
+        }),
+      ),
+    getNextPageParam: (page) => page.next_cursor,
+  });
+}
+
+/** Primeira página de casos num status, para o painel. */
+export function caseQuery(api: ReturnType<typeof useApi>, suiteId: string, status: CaseStatus) {
+  return {
+    queryKey: [...qk.cases(suiteId, status, null), "first"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/suites/{suite_id}/cases", {
+          params: { path: { suite_id: suiteId }, query: { status, limit: PAGE_SIZE } },
+        }),
+      ),
+  };
+}
+
+export function useAddCase(suiteId: string) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CaseCreate) =>
+      unwrap(api.POST("/api/v1/suites/{suite_id}/cases", { params: { path: { suite_id: suiteId } }, body })),
+    onSuccess: () => client.invalidateQueries({ queryKey: qk.suite(suiteId) }),
+  });
+}
+
+export function useCase(id: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.case(id),
+    queryFn: () => unwrap(api.GET("/api/v1/cases/{case_id}", { params: { path: { case_id: id } } })),
+  });
+}
+
+export function useConsensus(id: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.consensus(id),
+    queryFn: () => unwrap(api.GET("/api/v1/cases/{case_id}/consensus", { params: { path: { case_id: id } } })),
+  });
+}
+
+const CASE_ACTION_PATH = {
+  accept: "/api/v1/cases/{case_id}/accept",
+  reject: "/api/v1/cases/{case_id}/reject",
+  retire: "/api/v1/cases/{case_id}/retire",
+} as const;
+
+export function useCaseAction(caseId: string, suiteId: string) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (action: CaseAction) =>
+      unwrap(api.POST(CASE_ACTION_PATH[action], { params: { path: { case_id: caseId } } })),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: qk.case(caseId) });
+      void client.invalidateQueries({ queryKey: qk.suite(suiteId) });
+    },
+  });
+}
+
+export function useAddLabel(caseId: string, suiteId: string) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { mandate_id: string; verdict: Verdict; rationale: string }) =>
+      unwrap(api.POST("/api/v1/cases/{case_id}/labels", { params: { path: { case_id: caseId } }, body })),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: qk.case(caseId) });
+      void client.invalidateQueries({ queryKey: qk.agreement(suiteId) });
+    },
+  });
+}
+
+// -- gabaritos: criticar --------------------------------------------------------
+
+export function useCritiques(suiteId: string | undefined, status: CritiqueStatus | null) {
+  const api = useApi();
+  return useQuery({ ...critiqueQuery(api, suiteId ?? "", status), enabled: suiteId !== undefined });
+}
+
+export function critiqueQuery(api: ReturnType<typeof useApi>, suiteId: string, status: CritiqueStatus | null) {
+  return {
+    queryKey: qk.critiques(suiteId, status),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/suites/{suite_id}/critiques", {
+          params: { path: { suite_id: suiteId }, query: { status } },
+        }),
+      ),
+  };
+}
+
+export function useOpenCritique(suiteId: string) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CritiqueCreate) => unwrap(api.POST("/api/v1/critiques", { body })),
+    onSuccess: () => client.invalidateQueries({ queryKey: qk.suite(suiteId) }),
+  });
+}
+
+export function useResolveCritique(suiteId: string) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, accept, note }: { id: string; accept: boolean; note: string }) =>
+      unwrap(
+        api.POST("/api/v1/critiques/{critique_id}/resolve", {
+          params: { path: { critique_id: id } },
+          body: { accept, note },
+        }),
+      ),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: qk.suite(suiteId) });
+      void client.invalidateQueries({ queryKey: ["case"] });
+    },
+  });
+}
+
+// -- gabaritos: medir -----------------------------------------------------------
+
+export function useAgreement(suiteId: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.agreement(suiteId),
+    queryFn: () =>
+      unwrap(api.GET("/api/v1/suites/{suite_id}/agreement", { params: { path: { suite_id: suiteId } } })),
+  });
+}
+
+export function useEvalRuns(suiteId: string) {
+  const api = useApi();
+  const polling = usePolling();
+  return useQuery({
+    queryKey: qk.evalRuns(suiteId),
+    queryFn: () =>
+      unwrap(api.GET("/api/v1/suites/{suite_id}/eval-runs", { params: { path: { suite_id: suiteId } } })),
+    refetchInterval: (query) =>
+      query.state.data?.some((run) => !terminal(run.status))
+        ? backoff(polling, query.state.dataUpdateCount)
+        : false,
+  });
+}
+
+export function useEvalRun(id: string) {
+  const api = useApi();
+  const polling = usePolling();
+  return useQuery({
+    queryKey: qk.evalRun(id),
+    queryFn: () => unwrap(api.GET("/api/v1/eval-runs/{run_id}", { params: { path: { run_id: id } } })),
+    refetchInterval: (query) =>
+      query.state.data && !terminal(query.state.data.status)
+        ? backoff(polling, query.state.dataUpdateCount)
+        : false,
+  });
+}
+
+export function useRequestEval(suiteId: string) {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (idempotencyKey: string) =>
+      unwrapCreated(
+        api.POST("/api/v1/suites/{suite_id}/eval-runs", {
+          params: { path: { suite_id: suiteId } },
+          body: { idempotency_key: idempotencyKey },
+        }),
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: qk.evalRuns(suiteId) }),
+  });
+}
+
+// -- Jira -----------------------------------------------------------------------
+
+export function useJiraConnection() {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.jira,
+    queryFn: () => unwrap(api.GET("/api/v1/jira/connection")),
+    retry: false,
+  });
+}
+
+export function useJiraConnect() {
+  const api = useApi();
+  return useMutation({ mutationFn: () => unwrap(api.GET("/api/v1/jira/connect")) });
+}
+
+export function useJiraDisconnect() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => unwrap(api.DELETE("/api/v1/jira/connection")),
+    onSuccess: () => client.invalidateQueries({ queryKey: qk.jira }),
+  });
+}

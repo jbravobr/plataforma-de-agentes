@@ -1,0 +1,57 @@
+import { useRoutes, type RouteObject } from "react-router";
+import { OIDC_CALLBACK_PATH } from "../auth/oidc";
+import { CasePage } from "../pages/CasePage";
+import { CritiquePage } from "../pages/CritiquePage";
+import { DashboardPage } from "../pages/DashboardPage";
+import { EvalRunPage } from "../pages/EvalRunPage";
+import { JiraPage } from "../pages/JiraPage";
+import { LoginPage, OidcCallbackPage } from "../pages/LoginPage";
+import { MandatesPage, NotFoundPage } from "../pages/MandatesPage";
+import { RunAgentPage } from "../pages/RunAgentPage";
+import { RunPage } from "../pages/RunPage";
+import { RunsPage } from "../pages/RunsPage";
+import {
+  SuiteAgreementTab,
+  SuiteCasesTab,
+  SuiteCritiquesTab,
+  SuiteEvalRunsTab,
+  SuitePage,
+} from "../pages/SuitePage";
+import { NewSuitePage, SuitesPage } from "../pages/SuitesPage";
+import { RequireSession } from "./Shell";
+
+export const routes: RouteObject[] = [
+  { path: "/entrar", element: <LoginPage /> },
+  { path: OIDC_CALLBACK_PATH, element: <OidcCallbackPage /> },
+  {
+    element: <RequireSession />,
+    children: [
+      { index: true, element: <DashboardPage /> },
+      { path: "executar", element: <RunAgentPage /> },
+      { path: "execucoes", element: <RunsPage /> },
+      { path: "execucoes/:runId", element: <RunPage /> },
+      { path: "jira", element: <JiraPage /> },
+      { path: "gabaritos", element: <SuitesPage /> },
+      { path: "gabaritos/novo", element: <NewSuitePage /> },
+      {
+        path: "gabaritos/:suiteId",
+        element: <SuitePage />,
+        children: [
+          { index: true, element: <SuiteCasesTab /> },
+          { path: "criticas", element: <SuiteCritiquesTab /> },
+          { path: "execucoes", element: <SuiteEvalRunsTab /> },
+          { path: "concordancia", element: <SuiteAgreementTab /> },
+        ],
+      },
+      { path: "gabaritos/:suiteId/criticas/:critiqueId", element: <CritiquePage /> },
+      { path: "casos/:caseId", element: <CasePage /> },
+      { path: "execucoes-gabarito/:evalRunId", element: <EvalRunPage /> },
+      { path: "regras", element: <MandatesPage /> },
+      { path: "*", element: <NotFoundPage /> },
+    ],
+  },
+];
+
+export function AppRoutes() {
+  return useRoutes(routes);
+}

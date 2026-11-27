@@ -1,0 +1,65 @@
+// Nomes curtos para os tipos gerados de openapi.json. Nenhum tipo de API é escrito à mão.
+// Respostas passam por Readable, a mesma transformação que o openapi-fetch aplica.
+import type { Readable } from "openapi-typescript-helpers";
+import type { components } from "./schema";
+
+type S = components["schemas"];
+type R<K extends keyof S> = Readable<S[K]>;
+
+export type ErrorBody = R<"ErrorBody">;
+export type AuthConfig = R<"AuthConfig">;
+export type OidcInfo = R<"OidcInfo">;
+export type User = R<"User">;
+export type AgentView = R<"AgentView">;
+
+export type RunSummary = R<"RunSummary">;
+export type RunDetail = R<"RunDetail">;
+export type RunEvent = R<"RunEvent">;
+export type RunEventKind = RunEvent["kind"];
+export type RunStatus = RunSummary["status"];
+export type RunErrorCode = R<"RunError">["code"];
+export type Evaluation = R<"Evaluation">;
+export type Finding = R<"Finding">;
+export type Verdict = Finding["status"];
+export type InconclusiveReason = NonNullable<Finding["reason"]>;
+export type Evidence = NonNullable<Finding["evidence"]>[number];
+export type IssueSnapshot = R<"IssueSnapshot">;
+export type FindingFeedback = R<"FindingFeedback">;
+export type FeedbackRequest = S["FeedbackRequest"];
+
+export type Suite = R<"Suite">;
+export type SuiteStatus = NonNullable<Suite["status"]>;
+export type SuiteDetail = R<"SuiteDetail">;
+export type SuiteCreate = S["SuiteCreate"];
+export type SuitePatch = S["SuitePatch"];
+export type Thresholds = S["Thresholds"];
+
+export type Case = R<"Case">;
+export type CaseSummary = R<"CaseSummary">;
+export type CaseStatus = Case["status"];
+export type CaseDetail = R<"CaseDetail">;
+export type CaseCreate = S["CaseCreate"];
+export type Label = R<"Label">;
+export type CaseConsensus = R<"CaseConsensus">;
+export type Consensus = CaseConsensus["mandates"][string];
+
+export type Critique = R<"Critique">;
+export type CritiqueCreate = S["CritiqueCreate"];
+export type CritiqueKind = Critique["kind"];
+export type CritiqueTarget = Critique["target"];
+export type CritiqueStatus = NonNullable<Critique["status"]>;
+
+export type AgreementReport = R<"AgreementReport">;
+export type EvalRunSummary = R<"EvalRunSummary">;
+export type EvalRunDetail = R<"EvalRunDetail">;
+export type EvalReport = R<"EvalRun">;
+export type CaseResult = R<"CaseResult">;
+export type Outcome = CaseResult["outcome"];
+export type OutcomeStats = R<"OutcomeStats">;
+
+export type Mandate = R<"Mandate">;
+export type Severity = Mandate["severity"];
+export type MandateStatus = Mandate["status"];
+
+export type JiraConnectionStatus = R<"JiraConnectionStatus">;
+export type JiraStatus = JiraConnectionStatus["status"];
