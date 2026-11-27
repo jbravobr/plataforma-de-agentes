@@ -37,8 +37,9 @@ def bound(**fields: Any) -> Iterator[None]:
 
 
 class JsonFormatter(logging.Formatter):
-    """Uma linha JSON por log. Erros levam tipo e pilha, nunca a mensagem da exceção,
-    que pode trazer conteúdo de issue ou de prompt."""
+    """Uma linha JSON por log, só ASCII: acentos saem escapados e não dependem da codificação
+    do stderr. Erros levam tipo e pilha, nunca a mensagem da exceção, que pode trazer
+    conteúdo de issue ou de prompt."""
 
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, Any] = {
@@ -54,7 +55,7 @@ class JsonFormatter(logging.Formatter):
         if record.exc_info and record.exc_info[1] is not None:
             payload["error"] = type(record.exc_info[1]).__name__
             payload["stack"] = "".join(traceback.format_tb(record.exc_info[2]))
-        return json.dumps(payload, ensure_ascii=False, default=str)
+        return json.dumps(payload, default=str)
 
 
 def configure_logging(level: str = "INFO") -> None:

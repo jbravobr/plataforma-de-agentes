@@ -15,6 +15,7 @@ def test_log_line_is_json_with_bound_context_and_extras():
         line = JsonFormatter().format(record("nó concluído", node="evaluate", duration_ms=12))
 
     payload = json.loads(line)
+    assert line.isascii()
     assert payload["msg"] == "nó concluído"
     assert (payload["request_id"], payload["run_id"]) == ("r1", "run-1")
     assert (payload["node"], payload["duration_ms"]) == ("evaluate", 12)
