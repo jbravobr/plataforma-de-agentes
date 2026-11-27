@@ -42,8 +42,9 @@ def render_run(run: EvalRun) -> str:
     ]
     for check in metrics.gate.checks:
         mark = "ok  " if check.passed else "FALHA"
-        operator = ">=" if check.name == "min_cases" else "<="
-        lines.append(f"  [{mark}] {check.name:<22} {check.value:.3f} {operator} {check.limit:.3f}")
+        lines.append(
+            f"  [{mark}] {check.name:<22} {check.value:.3g} {check.operator} {check.limit:.3g}"
+        )
     lines += ["", "regressões vs run anterior:"]
     lines += [
         f"  {item.case_id} {item.mandate_id}: {item.before} -> {item.after}"

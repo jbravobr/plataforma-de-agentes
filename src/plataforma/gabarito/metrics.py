@@ -111,13 +111,20 @@ def gate(stats: OutcomeStats, cases_scored: int, thresholds: Thresholds) -> Gate
         ("invalid_evidence_rate", "invalid_evidence", thresholds.max_invalid_evidence_rate),
     ]
     checks = [
-        GateCheck(name=name, value=stats.rates[key], limit=limit, passed=stats.rates[key] <= limit)
+        GateCheck(
+            name=name,
+            value=stats.rates[key],
+            operator="<=",
+            limit=limit,
+            passed=stats.rates[key] <= limit,
+        )
         for name, key, limit in limits
     ]
     checks.append(
         GateCheck(
             name="min_cases",
             value=cases_scored,
+            operator=">=",
             limit=thresholds.min_cases,
             passed=cases_scored >= thresholds.min_cases,
         )

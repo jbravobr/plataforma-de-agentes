@@ -141,6 +141,7 @@ class OutcomeStats(Frozen):
 class GateCheck(Frozen):
     name: str
     value: float
+    operator: Literal["<=", ">="]
     limit: float
     passed: bool
 
