@@ -83,7 +83,9 @@ export type JiraCallback = S["JiraCallback"];
 export type JiraCallbackError = R<"JiraCallbackErrorBody">["code"];
 
 export type ProposalSummary = R<"ProposalSummary">;
-export type ProposalDetail = R<"ProposalDetail">;
+export type FieldProposalDetail = R<"FieldProposalDetail">;
+export type PageProposalDetail = R<"PageProposalDetail">;
+export type ProposalDetail = FieldProposalDetail | PageProposalDetail;
 export type ProposalEvent = R<"ProposalEventView">;
 export type Person = R<"Person">;
 export type ProposalStatus = ProposalSummary["status"];

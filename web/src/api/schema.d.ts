@@ -64,7 +64,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create Run */
+        /**
+         * Create Run
+         * @description Avaliação (agent_run) ou geração (generation), pelo `flow` do agente. A geração para
+         *     em `waiting` com a proposta de publicação em `proposal_id`.
+         */
         post: operations["create_run_api_v1_agents__agent_id__runs_post"];
         delete?: never;
         options?: never;
@@ -231,7 +235,8 @@ export interface paths {
         put?: never;
         /**
          * Approve Proposal
-         * @description Aprova o payload exibido. A escrita sai depois, no worker, com o seu acesso ao Jira.
+         * @description Aprova o payload exibido. A escrita sai depois, no worker, com o seu acesso: o PUT do
+         *     campo no Jira, ou a página no Confluence e o comentário com o link na issue.
          */
         post: operations["approve_proposal_api_v1_proposals__proposal_id__approve_post"];
         delete?: never;
@@ -858,6 +863,12 @@ export interface components {
             name: string;
             /** Description */
             description: string;
+            /**
+             * Flow
+             * @description evaluation: avalia a issue; generation: gera um artefato e propõe publicá-lo no Confluence.
+             * @enum {string}
+             */
+            flow: "evaluation" | "generation";
             /** Input Schema */
             input_schema: {
                 [key: string]: unknown;
@@ -902,6 +913,30 @@ export interface components {
             payload_hash: string;
         };
         /**
+         * Attachment
+         * @description Um arquivo derivado do artefato (`.mmd`, `.drawio`, `.svg`), sempre texto.
+         */
+        Attachment: {
+            /** Name */
+            name: string;
+            /** Media Type */
+            media_type: string;
+            /** Content */
+            content: string;
+        };
+        /**
+         * AttachmentDigest
+         * @description O que do anexo entra no payload aprovado: o nome, o tipo e o sha256 do conteúdo.
+         */
+        AttachmentDigest: {
+            /** Name */
+            name: string;
+            /** Media Type */
+            media_type: string;
+            /** Sha256 */
+            sha256: string;
+        };
+        /**
          * AuthConfig
          * @description O que o navegador precisa para entrar. `dev`: tela de login dev, header X-Dev-User.
          */
@@ -920,6 +955,7 @@ export interface components {
             /** Suite Id */
             suite_id: string;
             snapshot: components["schemas"]["IssueSnapshot"];
+            generation?: components["schemas"]["GenerationCase"] | null;
             source: components["schemas"]["CaseSource"];
             /** Tags */
             tags?: string[];
@@ -1009,14 +1045,33 @@ export interface components {
              */
             created_at: string;
         };
+        /** ContextPage */
+        ContextPage: {
+            /** Page Id */
+            page_id: string;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+            /** Text */
+            text: string;
+            /**
+             * Truncated
+             * @description O texto foi cortado pelo limite da página ou do total.
+             */
+            truncated: boolean;
+        };
         /** CreateProposal */
         CreateProposal: {
             /** Idempotency Key */
             idempotency_key: string;
         };
-        /** CreateRun */
+        /**
+         * CreateRun
+         * @description `input.options` só para agente cujo `input_schema` as aceita.
+         */
         CreateRun: {
-            input: components["schemas"]["IssueInput"];
+            input: components["schemas"]["IssueWithOptionsInput"];
             /** Idempotency Key */
             idempotency_key: string;
         };
@@ -1276,6 +1331,78 @@ export interface components {
             /** After */
             after: unknown;
         };
+        /**
+         * FieldProposalDetail
+         * @description `payload.value` é o valor inteiro proposto e `base_text` o valor do campo quando a
+         *     proposta foi aberta: o diff é entre os dois.
+         */
+        FieldProposalDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Payload Hash */
+            payload_hash: string;
+            /** Base Text */
+            base_text: string | null;
+            /** Rationale */
+            rationale: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "writing" | "applied" | "rejected" | "expired" | "stale" | "failed";
+            /** Error Code */
+            error_code: ("payload_mismatch" | "jira_write_scope_missing" | "jira_forbidden" | "jira_rejected" | "jira_error" | "write_unconfirmed" | "run_ended" | "confluence_forbidden" | "confluence_rejected" | "confluence_error") | null;
+            requested_by: components["schemas"]["Person"];
+            decided_by: components["schemas"]["Person"] | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decision Note */
+            decision_note: string | null;
+            /** Approved Payload Hash */
+            approved_payload_hash: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Applied At */
+            applied_at: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "field_update";
+            /**
+             * Source Run Id
+             * Format: uuid
+             */
+            source_run_id: string;
+            /** Mandate Id */
+            mandate_id: string;
+            /** Mandate Version */
+            mandate_version: number;
+            payload: components["schemas"]["ProposalPayload"];
+            /** Field Name */
+            field_name: string;
+            /** Base Hash */
+            base_hash: string;
+            mandate: components["schemas"]["Mandate"] | null;
+            /** Events */
+            events: components["schemas"]["ProposalEventView"][];
+        };
         /** Finding */
         Finding: {
             /** Mandate Id */
@@ -1376,6 +1503,19 @@ export interface components {
             passed: boolean;
         };
         /**
+         * GenerationCase
+         * @description O resto da entrada de um agente gerador: as páginas do Confluence em texto e as
+         *     opções. Os rótulos do caso são sobre o artefato gerado a partir disso e da issue.
+         */
+        GenerationCase: {
+            /** Pages */
+            pages?: components["schemas"]["ContextPage"][];
+            /** Options */
+            options?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+        };
+        /**
          * Integrations
          * @description Só lê a configuração; não chama LiteLLM nem Jira.
          */
@@ -1401,11 +1541,6 @@ export interface components {
              */
             jira: "configured" | "not_configured";
         };
-        /** IssueInput */
-        IssueInput: {
-            /** Issue Key */
-            issue_key: string;
-        };
         /**
          * IssueSnapshot
          * @description Campos já convertidos para texto plano.
@@ -1429,6 +1564,18 @@ export interface components {
              * Format: date-time
              */
             fetched_at: string;
+        };
+        /**
+         * IssueWithOptionsInput
+         * @description A issue e as opções que o agente aceita (ex.: `diagram_kinds`).
+         */
+        IssueWithOptionsInput: {
+            /** Issue Key */
+            issue_key: string;
+            /** Options */
+            options?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
         };
         /**
          * JiraCallback
@@ -1462,7 +1609,9 @@ export interface components {
         };
         /**
          * JiraConnectionStatus
-         * @description `can_write`: a conexão tem o escopo write:jira-work, que aprovar uma proposta exige.
+         * @description `can_write`: a conexão tem o escopo write:jira-work, que aprovar uma proposta de campo
+         *     exige. `can_publish`: tem os escopos de publicar no Confluence e comentar o link na
+         *     issue, que aprovar uma proposta de página exige.
          */
         JiraConnectionStatus: {
             /**
@@ -1476,9 +1625,12 @@ export interface components {
             cloud_id: string | null;
             /** Can Write */
             can_write: boolean;
+            /** Can Publish */
+            can_publish: boolean;
             /** Updated At */
             updated_at: string | null;
         };
+        JsonValue: unknown;
         /**
          * KnownField
          * @description Um campo lógico de config/jira_fields.toml e os projetos que o mapeiam; `projects`
@@ -1828,6 +1980,100 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /**
+         * PagePayload
+         * @description O que vai para o Confluence. A aprovação fica presa ao hash destes valores; cada anexo
+         *     entra pelo sha256 do conteúdo. `base_version` é a versão da página quando a proposta foi
+         *     aberta, ou None se ela ainda não existia: a publicação só escreve se continua igual.
+         */
+        PagePayload: {
+            /** Issue Key */
+            issue_key: string;
+            /** Artifact Id */
+            artifact_id: string;
+            /** Space Key */
+            space_key: string;
+            /** Parent Id */
+            parent_id: string;
+            /** Title */
+            title: string;
+            /** Body */
+            body: string;
+            /** Attachments */
+            attachments: components["schemas"]["AttachmentDigest"][];
+            /** Base Version */
+            base_version: number | null;
+        };
+        /**
+         * PageProposalDetail
+         * @description Para a tela de diff da publicação: `base_text` é a página atual em texto quando a
+         *     proposta foi aberta (None se ela ainda não existia) e `new_text` a página proposta em
+         *     texto; `attachments` traz o conteúdo de cada anexo; `findings` é o que as regras do
+         *     agente acharam do artefato (fail não bloqueia), com as regras em `mandates`.
+         */
+        PageProposalDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Payload Hash */
+            payload_hash: string;
+            /** Base Text */
+            base_text: string | null;
+            /** Rationale */
+            rationale: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "writing" | "applied" | "rejected" | "expired" | "stale" | "failed";
+            /** Error Code */
+            error_code: ("payload_mismatch" | "jira_write_scope_missing" | "jira_forbidden" | "jira_rejected" | "jira_error" | "write_unconfirmed" | "run_ended" | "confluence_forbidden" | "confluence_rejected" | "confluence_error") | null;
+            requested_by: components["schemas"]["Person"];
+            decided_by: components["schemas"]["Person"] | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decision Note */
+            decision_note: string | null;
+            /** Approved Payload Hash */
+            approved_payload_hash: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Applied At */
+            applied_at: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "page_publish";
+            payload: components["schemas"]["PagePayload"];
+            /** Attachments */
+            attachments: components["schemas"]["Attachment"][];
+            /** Findings */
+            findings: components["schemas"]["Finding"][];
+            /** Page Url */
+            page_url: string | null;
+            /** New Text */
+            new_text: string;
+            /** Mandates */
+            mandates: components["schemas"]["Mandate"][];
+            /** Events */
+            events: components["schemas"]["ProposalEventView"][];
+        };
         /** Page[CaseSummary] */
         Page_CaseSummary_: {
             /** Items */
@@ -1862,73 +2108,6 @@ export interface components {
             id: string;
             /** Display Name */
             display_name: string;
-        };
-        /**
-         * ProposalDetail
-         * @description `payload.value` é o valor inteiro proposto e `base_text` o valor do campo quando a
-         *     proposta foi aberta: o diff é entre os dois.
-         */
-        ProposalDetail: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * Run Id
-             * Format: uuid
-             */
-            run_id: string;
-            /**
-             * Source Run Id
-             * Format: uuid
-             */
-            source_run_id: string;
-            /** Mandate Id */
-            mandate_id: string;
-            /** Mandate Version */
-            mandate_version: number;
-            payload: components["schemas"]["ProposalPayload"];
-            /** Field Name */
-            field_name: string;
-            /** Payload Hash */
-            payload_hash: string;
-            /** Base Hash */
-            base_hash: string;
-            /** Base Text */
-            base_text: string | null;
-            /** Rationale */
-            rationale: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "pending" | "approved" | "writing" | "applied" | "rejected" | "expired" | "stale" | "failed";
-            /** Error Code */
-            error_code: ("payload_mismatch" | "jira_write_scope_missing" | "jira_forbidden" | "jira_rejected" | "jira_error" | "write_unconfirmed" | "run_ended") | null;
-            requested_by: components["schemas"]["Person"];
-            decided_by: components["schemas"]["Person"] | null;
-            /** Decided At */
-            decided_at: string | null;
-            /** Decision Note */
-            decision_note: string | null;
-            /** Approved Payload Hash */
-            approved_payload_hash: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-            /** Applied At */
-            applied_at: string | null;
-            mandate: components["schemas"]["Mandate"] | null;
-            /** Events */
-            events: components["schemas"]["ProposalEventView"][];
         };
         /** ProposalEventView */
         ProposalEventView: {
@@ -1969,7 +2148,11 @@ export interface components {
             /** Value */
             value: string;
         };
-        /** ProposalSummary */
+        /**
+         * ProposalSummary
+         * @description `mandate_id`, `logical_field` e `field_name`: só em field_update; `title` (o da
+         *     página): só em page_publish.
+         */
         ProposalSummary: {
             /**
              * Id
@@ -1981,21 +2164,28 @@ export interface components {
              * Format: uuid
              */
             run_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "field_update" | "page_publish";
             /** Issue Key */
             issue_key: string;
             /** Mandate Id */
-            mandate_id: string;
+            mandate_id: string | null;
             /** Logical Field */
-            logical_field: string;
+            logical_field: string | null;
             /** Field Name */
-            field_name: string;
+            field_name: string | null;
+            /** Title */
+            title: string | null;
             /**
              * Status
              * @enum {string}
              */
             status: "pending" | "approved" | "writing" | "applied" | "rejected" | "expired" | "stale" | "failed";
             /** Error Code */
-            error_code: ("payload_mismatch" | "jira_write_scope_missing" | "jira_forbidden" | "jira_rejected" | "jira_error" | "write_unconfirmed" | "run_ended") | null;
+            error_code: ("payload_mismatch" | "jira_write_scope_missing" | "jira_forbidden" | "jira_rejected" | "jira_error" | "write_unconfirmed" | "run_ended" | "confluence_forbidden" | "confluence_rejected" | "confluence_error") | null;
             requested_by: components["schemas"]["Person"];
             decided_by: components["schemas"]["Person"] | null;
             /**
@@ -2130,7 +2320,7 @@ export interface components {
              * @description agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito.
              * @enum {string}
              */
-            kind: "agent_run" | "suite_eval" | "proposal";
+            kind: "agent_run" | "suite_eval" | "proposal" | "generation";
             /**
              * Source Run Id
              * @description Proposta: a avaliação que achou o fail.
@@ -2187,7 +2377,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "worker_lost" | "issue_not_found" | "jira_not_connected" | "jira_reconnect_required" | "jira_error" | "llm_error" | "llm_refusal" | "invalid_llm_output" | "config_error" | "domain_rule" | "internal_error";
+            code: "worker_lost" | "issue_not_found" | "jira_not_connected" | "jira_reconnect_required" | "jira_error" | "confluence_error" | "llm_error" | "llm_refusal" | "invalid_llm_output" | "config_error" | "domain_rule" | "internal_error";
             /** Message */
             message: string;
         };
@@ -2229,7 +2419,7 @@ export interface components {
              * @description agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito.
              * @enum {string}
              */
-            kind: "agent_run" | "suite_eval" | "proposal";
+            kind: "agent_run" | "suite_eval" | "proposal" | "generation";
             /**
              * Source Run Id
              * @description Proposta: a avaliação que achou o fail.
@@ -2546,6 +2736,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description validation_error: opção que o agente não aceita */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Default Response */
             default: {
                 headers: {
@@ -2832,7 +3031,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProposalDetail"];
+                    "application/json": components["schemas"]["FieldProposalDetail"] | components["schemas"]["PageProposalDetail"];
                 };
             };
             /** @description Não existe, ou você não lê a issue */
@@ -2876,7 +3075,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProposalDetail"];
+                    "application/json": components["schemas"]["FieldProposalDetail"] | components["schemas"]["PageProposalDetail"];
                 };
             };
             /** @description Não existe, ou você não lê a issue */
@@ -2888,7 +3087,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description payload_mismatch, proposal_expired, jira_write_scope_missing ou invalid_transition */
+            /** @description payload_mismatch, proposal_expired, jira_write_scope_missing (field_update), confluence_scope_missing (page_publish) ou invalid_transition */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2929,7 +3128,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProposalDetail"];
+                    "application/json": components["schemas"]["FieldProposalDetail"] | components["schemas"]["PageProposalDetail"];
                 };
             };
             /** @description Não existe, ou você não lê a issue */

@@ -176,6 +176,7 @@ describe("Conectar Jira", () => {
       account_id: "acc-1",
       cloud_id: "cloud-1",
       can_write: true,
+      can_publish: false,
       updated_at: "2026-11-27T10:00:00Z",
     };
     renderApp("/jira", { user: "ana", api });

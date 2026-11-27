@@ -39,6 +39,7 @@ export const JOB_KIND: Record<JobKind, string> = {
   agent_run: "Avaliação",
   proposal: "Proposta de correção",
   suite_eval: "Eval de gabarito",
+  generation: "Geração de artefato",
 };
 
 /** Em que pé está algo que a tela acompanha: `active` muda sozinho (a tela consulta de novo),
@@ -85,6 +86,7 @@ export const RUN_ERROR: Record<RunErrorCode, string> = {
   jira_not_connected: "Jira não conectado",
   jira_reconnect_required: "Reconexão com o Jira necessária",
   jira_error: "Erro do Jira",
+  confluence_error: "Erro do Confluence",
   llm_error: "Erro do modelo de linguagem",
   llm_refusal: "O modelo recusou responder",
   invalid_llm_output: "Resposta do modelo inválida",
@@ -142,6 +144,9 @@ export const PROPOSAL_ERROR: Record<ProposalErrorCode, string> = {
   jira_rejected: "O Jira recusou o valor proposto.",
   jira_error: "O Jira falhou e o valor não foi escrito.",
   write_unconfirmed: "Não deu para confirmar a escrita. Confira a issue no Jira.",
+  confluence_error: "O Confluence falhou e a página não foi publicada.",
+  confluence_forbidden: "O Confluence não deixa quem aprovou publicar neste espaço.",
+  confluence_rejected: "O Confluence recusou a página proposta.",
   run_ended:
     "A execução da proposta terminou antes da escrita; nada foi escrito no Jira. Peça outra proposta na execução de origem.",
 };

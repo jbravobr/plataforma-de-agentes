@@ -96,6 +96,7 @@ export const agents: S["AgentView"][] = [
     id: "solution_architect",
     name: "Arquiteto de Soluções",
     description: "Avalia uma issue do Jira contra os Mandates aplicáveis, sem escrever no Jira.",
+    flow: "evaluation",
     input_schema: {},
     proposals: true,
     suite: "solution_architect-smoke",
@@ -104,6 +105,7 @@ export const agents: S["AgentView"][] = [
     id: "definition_of_ready",
     name: "Definition of Ready",
     description: "Avalia se a Story está pronta para entrar na sprint.",
+    flow: "evaluation",
     input_schema: {},
     proposals: true,
     suite: "definition_of_ready-smoke",
@@ -144,8 +146,9 @@ export function snapshot(issueKey: string): S["IssueSnapshot"] {
 }
 
 /** Proposta pendente de ana para a descrição de PSR-431. O valor proposto traz HTML como texto. */
-export function proposal(overrides: Partial<S["ProposalDetail"]> & { id: string }): S["ProposalDetail"] {
+export function proposal(overrides: Partial<S["FieldProposalDetail"]> & { id: string }): S["FieldProposalDetail"] {
   return {
+    kind: "field_update",
     run_id: "run-p",
     source_run_id: "run-1",
     mandate_id: "ARQ-014",

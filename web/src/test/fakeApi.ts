@@ -38,6 +38,7 @@ export class FakeApi {
     account_id: null,
     cloud_id: null,
     can_write: false,
+    can_publish: false,
     updated_at: null,
   };
   requests: Recorded[] = [];
@@ -51,7 +52,7 @@ export class FakeApi {
   critiques: Omit<S["Critique"], "case_id">[] = [];
   runs = new Map<string, FakeRun>();
   evalRuns = new Map<string, S["EvalRunDetail"]>();
-  proposals = new Map<string, S["ProposalDetail"]>();
+  proposals = new Map<string, S["FieldProposalDetail"]>();
   /** Todas as versões de todas as regras, em ordem de id e versão. */
   mandateVersions: S["MandateRecord"][] = fx.mandates.map(fx.mandateRecord);
   mandateEvents: S["MandateEvent"][] = this.mandateVersions.map((record, index) => ({
@@ -70,7 +71,7 @@ export class FakeApi {
     { field: "summary", projects: null },
   ];
   /** Como a escrita do worker falso termina depois da aprovação. */
-  writeOutcome: Pick<S["ProposalDetail"], "status" | "error_code"> = { status: "applied", error_code: null };
+  writeOutcome: Pick<S["FieldProposalDetail"], "status" | "error_code"> = { status: "applied", error_code: null };
   private keys = new Map<string, string>();
   private seq = 0;
 
@@ -218,7 +219,7 @@ export class FakeApi {
     id: string,
     user: string,
     proposalFor: ProposalFor,
-    status: S["ProposalDetail"]["status"],
+    status: S["FieldProposalDetail"]["status"],
   ): void {
     const proposalId = `prop-${id}`;
     const runStatus: RunStatus =
@@ -303,7 +304,7 @@ export class FakeApi {
   }
 
   private proposalEvent(
-    proposal: S["ProposalDetail"],
+    proposal: S["FieldProposalDetail"],
     kind: S["ProposalEventView"]["kind"],
     actor: S["Person"] | null,
   ): S["ProposalEventView"] {
@@ -976,7 +977,7 @@ export class FakeApi {
 
       route("get", "/jira/connection", () => HttpResponse.json(this.jira)),
       route("post", "/jira/callback", () => {
-        this.jira = { status: "connected", account_id: null, cloud_id: "cloud-1", can_write: true, updated_at: this.now() };
+        this.jira = { status: "connected", account_id: null, cloud_id: "cloud-1", can_write: true, can_publish: true, updated_at: this.now() };
         return HttpResponse.json(this.jira);
       }),
       route("get", "/jira/connect", () =>
@@ -1040,7 +1041,7 @@ export class FakeApi {
         if (shown !== current.payload_hash) {
           return this.error(409, "payload_mismatch", "o payload mudou desde que a proposta foi exibida");
         }
-        const approved: S["ProposalDetail"] = {
+        const approved: S["FieldProposalDetail"] = {
           ...current,
           status: "approved",
           decided_by: me,
@@ -1056,7 +1057,7 @@ export class FakeApi {
         if (!proposal) return this.error(404, "not_found", "proposta não encontrada");
         if (proposal.status !== "pending") return this.error(409, "invalid_transition", `proposta em ${proposal.status}`);
         const me = fx.person(ctx.user);
-        const rejected: S["ProposalDetail"] = {
+        const rejected: S["FieldProposalDetail"] = {
           ...proposal,
           status: "rejected",
           decided_by: me,

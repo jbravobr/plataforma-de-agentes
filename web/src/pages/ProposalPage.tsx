@@ -2,7 +2,13 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { isApiError } from "../api/errors";
 import { useApproveProposal, useJiraConnection, useMe, useProposal, useRejectProposal } from "../api/queries";
-import type { Person as PersonT, ProposalDetail, ProposalEvent, ProposalStatus } from "../api/types";
+import type {
+  PageProposalDetail,
+  Person as PersonT,
+  ProposalDetail,
+  ProposalEvent,
+  ProposalStatus,
+} from "../api/types";
 import { lineDiff } from "../domain/diff";
 import { jiraReadOnly } from "../domain/roles";
 import { DECISION_CONFLICT, PROPOSAL_ERROR, PROPOSAL_STATUS } from "../domain/vocab";
@@ -30,6 +36,7 @@ export function ProposalPage() {
   if (proposal.isPending) return <Loading />;
   if (proposal.isError) return <ErrorNotice title="Não foi possível abrir a proposta" error={proposal.error} />;
   const data = proposal.data;
+  if (data.kind === "page_publish") return <PageProposalNotice proposal={data} />;
   const term = PROPOSAL_STATUS[data.status];
   const decisionError = approve.error ?? reject.error;
 
@@ -122,6 +129,23 @@ export function ProposalPage() {
           <Link to={`/execucoes/${data.run_id}`}>Execução da proposta</Link>
         </p>
       )}
+    </>
+  );
+}
+
+/** Publicação de página no Confluence: a revisão dela ainda não tem tela; aqui, só o que a
+ * proposta publica e em que pé está. */
+function PageProposalNotice({ proposal }: { proposal: PageProposalDetail }) {
+  return (
+    <>
+      <PageHeader title={`Proposta · ${proposal.payload.issue_key}`} subtitle={proposal.payload.title} />
+      <dl className="facts">
+        <dt>Status</dt>
+        <dd aria-live="polite">
+          <ProposalStatusBadge status={proposal.status} />
+        </dd>
+      </dl>
+      <Notice>Esta proposta publica uma página no Confluence. A revisão de páginas ainda não tem tela.</Notice>
     </>
   );
 }

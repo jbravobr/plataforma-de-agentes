@@ -9,7 +9,7 @@ type S = components["schemas"];
 
 const HASH = fx.fakeHash(1);
 
-function withProposal(overrides: Partial<S["ProposalDetail"]> = {}): FakeApi {
+function withProposal(overrides: Partial<S["FieldProposalDetail"]> = {}): FakeApi {
   const api = new FakeApi();
   api.proposals.set("prop-1", fx.proposal({ id: "prop-1", ...overrides }));
   return api;
@@ -287,7 +287,7 @@ describe("tela da proposta", () => {
 
   it("conexão só de leitura esconde Aprovar e aponta para reconectar; Rejeitar continua", async () => {
     const api = withProposal();
-    api.jira = { status: "connected", account_id: "acc-1", cloud_id: "cloud-1", can_write: false, updated_at: fx.T0 };
+    api.jira = { status: "connected", account_id: "acc-1", cloud_id: "cloud-1", can_write: false, can_publish: false, updated_at: fx.T0 };
     openProposal(api);
 
     const notice = await screen.findByText(/só permite leitura/);
@@ -317,7 +317,7 @@ describe("tela da proposta", () => {
 });
 
 /** `count` propostas de `user` em `status`, de PSR-1 em diante, a mais nova com o maior número. */
-function seedProposals(api: FakeApi, user: string, status: S["ProposalDetail"]["status"], count: number, from = 1) {
+function seedProposals(api: FakeApi, user: string, status: S["FieldProposalDetail"]["status"], count: number, from = 1) {
   for (let n = from; n < from + count; n += 1) {
     const id = `prop-${user}-${n}`;
     const at = new Date(Date.parse(fx.T0) - (100 - n) * 60_000).toISOString();
@@ -379,7 +379,7 @@ describe("Jira e escrita", () => {
     [false, "Não permitida", true],
   ])("can_write=%s mostra %s e oferece reconectar só sem escrita", async (canWrite, shown, offers) => {
     const api = new FakeApi();
-    api.jira = { status: "connected", account_id: "acc-1", cloud_id: "cloud-1", can_write: canWrite, updated_at: fx.T0 };
+    api.jira = { status: "connected", account_id: "acc-1", cloud_id: "cloud-1", can_write: canWrite, can_publish: false, updated_at: fx.T0 };
     renderApp("/jira", { user: "ana", api });
 
     const write = await screen.findByText("Escrita no Jira", { selector: "dt" });
