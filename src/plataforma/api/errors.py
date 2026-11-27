@@ -112,7 +112,7 @@ def install_request_context(app: FastAPI) -> None:
         incoming = request.headers.get(REQUEST_ID_HEADER, "")
         value = incoming if _CLIENT_REQUEST_ID.match(incoming) else uuid4().hex
         request.state.request_id = value
-        started = time.monotonic()
+        started = time.perf_counter()
         with bound(request_id=value):
             response = await call_next(request)
             route = request.scope.get("route")
@@ -122,7 +122,7 @@ def install_request_context(app: FastAPI) -> None:
                     "method": request.method,
                     "route": getattr(route, "path", "sem rota"),
                     "status": response.status_code,
-                    "duration_ms": round((time.monotonic() - started) * 1000),
+                    "duration_ms": round((time.perf_counter() - started) * 1000),
                 },
             )
         response.headers[REQUEST_ID_HEADER] = value

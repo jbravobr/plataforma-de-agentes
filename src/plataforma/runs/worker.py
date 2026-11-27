@@ -79,11 +79,11 @@ class AgentRunner:
         state = graph.get_state(config)
         if "evaluation" not in state.values:
             payload = None if state.next else {"issue_key": run.job.issue_key}
-            started = time.monotonic()
+            started = time.perf_counter()
             updates = graph.stream(payload, config, stream_mode="updates", durability="sync")
             for update in updates:
                 for node in update:
-                    finished = time.monotonic()
+                    finished = time.perf_counter()
                     duration_ms = round((finished - started) * 1000)
                     self._queue.record_node(claim, node, duration_ms)
                     logger.info("nó concluído", extra={"node": node, "duration_ms": duration_ms})
@@ -164,7 +164,7 @@ class Worker:
         run = claim.run
         with bound(run_id=str(run.id), thread_id=str(run.thread_id), attempt=claim.attempt):
             logger.info("execução iniciada")
-            started = time.monotonic()
+            started = time.perf_counter()
             with _heartbeat(self._queue, claim, self._heartbeat_every):
                 outcome = self._execute(claim)
             recorded = self._queue.finish(claim, outcome)
@@ -173,7 +173,7 @@ class Worker:
                 extra={
                     "result": outcome.kind,
                     "error_code": getattr(outcome, "error_code", None),
-                    "duration_ms": round((time.monotonic() - started) * 1000),
+                    "duration_ms": round((time.perf_counter() - started) * 1000),
                 },
             )
         return True
