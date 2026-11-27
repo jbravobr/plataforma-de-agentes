@@ -1,0 +1,59 @@
+1. ana executa o Definition of Ready em PSR-603
+  agentes oferecidos: Definition of Ready; Arquiteto de Soluções
+  execução /execucoes/73914ef7-ea28-4714-84b7-efeef19b691d: Avaliação · pedida em 27/11/2026, 15:42:03 · agente Definition of Ready
+  achados: DOR-001 v1=Não atende, DOR-002 v1=Não atende, DOR-003 v1=Atende, DOR-004 v1=Atende
+shot 01-dor-avaliacao-psr-603
+2. ana pede a correção do achado DOR-002
+  proposta /propostas/3cc895ad-afd7-49bf-98fe-2e3b3e81ad2d: 0 linhas removidas e 2 linhas adicionadas.Legenda: − linha do valor atual que sai; + linha do valor proposto que entra; sem marcador, linha que fica.
+shot 02-proposta-do-achado
+3. bia aprova a proposta
+  status: Aplicada no Jira
+  overlay PSR-603.yaml: description: 'Criar a tela de cadastro de fornecedores no portal. Não há dependências externas. Ajuste para DOR-002 (Quem se beneficia e o valor esperado): objetivo e motivação a detalhar.'
+shot 03-proposta-aplicada
+  a avaliação de origem aponta para a proposta: true
+4. arquitetura roda o eval das duas suites
+  gabarito: Definition of Ready (smoke) definition_of_ready-smoke · você é owner Ativo Definition of Ready DOR-001, DOR-002, DOR-003, DOR-004 arquitetura
+  gabarito: Arquiteto de Soluções (smoke) solution_architect-smoke · você é owner Ativo Arquiteto de Soluções ARQ-014, ARQ-021 arquitetura
+shot 04-gabaritos-dos-dois-agentes
+  solution_architect-smoke: /execucoes-gabarito/0956a6ef-bb23-438c-88a4-599eae1035e5 · Gate: Passou
+    Máx. de reprovação indevida 4,2% <= 25% ok
+    Máx. de aprovação indevida 0% <= 25% ok
+    Máx. de inconclusivos 0% <= 25% ok
+    Máx. de evidência inválida 0% <= 0% ok
+    Mín. de casos pontuados 12 >= 10 ok
+shot 05-eval-solution_architect-smoke
+  definition_of_ready-smoke: /execucoes-gabarito/1b04ba6f-a7df-445a-9b75-7d965d4983cb · Gate: Passou
+    Máx. de reprovação indevida 0% <= 25% ok
+    Máx. de aprovação indevida 4,2% <= 25% ok
+    Máx. de inconclusivos 0% <= 25% ok
+    Máx. de evidência inválida 0% <= 0% ok
+    Mín. de casos pontuados 12 >= 10 ok
+shot 06-eval-definition_of_ready-smoke
+5. ana cria DOR-005, ligada só ao Definition of Ready
+  agentes marcados no rascunho: 1
+  Versão v1 · Em revisão · agentes: Definition of Ready
+shot 07-regra-nova-em-revisao
+6. bia aprova DOR-005
+  Última versão v1 · Aprovada · em vigor: v1 · todas as regras
+shot 08-regra-nova-aprovada
+7. lista de regras filtrada pelo Definition of Ready
+  regra: DOR-001 Critérios de aceite verificáveis Definition of Ready v1 Aprovada v1 Obrigatória 27/11/2026, 15:41:45
+  regra: DOR-002 Quem se beneficia e o valor esperado Definition of Ready v1 Aprovada v1 Obrigatória 27/11/2026, 15:41:45
+  regra: DOR-003 Dependências externas declaradas Definition of Ready v1 Aprovada v1 Obrigatória 27/11/2026, 15:41:45
+  regra: DOR-004 Título descreve um resultado Definition of Ready v1 Aprovada v1 Orientação 27/11/2026, 15:41:45
+  regra: DOR-005 A descrição diz como a entrega será demonstrada Definition of Ready v1 Aprovada v1 Orientação 27/11/2026, 15:42:13
+shot 09-regras-do-definition-of-ready
+8. bia avalia PSR-603 com os dois agentes
+  execução /execucoes/208b1a01-0d82-48a0-a2b2-3b6822c26f31: Avaliação · pedida em 27/11/2026, 15:42:13 · agente Definition of Ready
+  achados: DOR-001 v1=Não atende, DOR-002 v1=Atende, DOR-003 v1=Atende, DOR-004 v1=Atende, DOR-005 v1=Atende
+  DOR-005 na avaliação do Definition of Ready: true
+shot 10-dor-avaliacao-com-dor-005
+  execução /execucoes/10db5c9a-3943-4e86-b85b-66ffc0fdaf30: Avaliação · pedida em 27/11/2026, 15:42:14 · agente Arquiteto de Soluções
+  achados: ARQ-014 v3=Atende, ARQ-021 v2=Não atende
+  DOR-005 na avaliação do Arquiteto de Soluções: false
+shot 11-sa-avaliacao-sem-dor-005
+9. lista de execuções de bia
+  execução: PSR-603 Arquiteto de Soluções Avaliação Concluída Não atende 27/11/2026, 15:42:14
+  execução: PSR-603 Definition of Ready Avaliação Concluída Não atende 27/11/2026, 15:42:13
+shot 12-execucoes-com-agente
+erros de console: 0
