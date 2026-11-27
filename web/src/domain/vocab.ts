@@ -140,6 +140,8 @@ export const PROPOSAL_ERROR: Record<ProposalErrorCode, string> = {
   jira_rejected: "O Jira recusou o valor proposto.",
   jira_error: "O Jira falhou e o valor não foi escrito.",
   write_unconfirmed: "Não deu para confirmar a escrita. Confira a issue no Jira.",
+  run_ended:
+    "A execução da proposta terminou antes da escrita; nada foi escrito no Jira. Peça outra proposta na execução de origem.",
 };
 
 /** Por que o Jira recusou a decisão (409), no título do aviso. */

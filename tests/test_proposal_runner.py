@@ -414,3 +414,58 @@ def test_a_write_whose_requeued_run_is_cancelled_fails_as_unconfirmed(lab):
     failed = lab.proposals.get(proposal.id)
     assert (failed.status, failed.error_code) == ("failed", "write_unconfirmed")
     assert len(lab.jira.puts) == 1
+
+
+def die_until_given_up(lab, attempts=3) -> None:
+    """Cada worker pega o run e morre sem gravar resultado, até o reaper desistir."""
+    for _ in range(attempts):
+        claim = lab.queue.claim()
+        if claim.run.proposal_id is None:
+            lab.runner()(claim)
+        lab.clock.advance(LEASE + timedelta(seconds=1))
+        lab.queue.reap_expired()
+
+
+def proposal_of_run(lab, run_id):
+    with Session(lab.engine) as session:
+        proposal_id = session.scalar(select(ProposalRow.id).where(ProposalRow.run_id == run_id))
+    return lab.proposals.get(proposal_id)
+
+
+def test_a_pending_proposal_whose_run_gives_up_before_waiting_fails_in_the_sweep(lab):
+    """Os workers morrem depois de abrir a proposta e antes de o run chegar a waiting, até o
+    reaper desistir. Decidir e vencer exigem o run em waiting: sem a varredura, a proposta
+    ficaria pending para sempre e prenderia o achado."""
+    run = lab.request()
+    die_until_given_up(lab)
+    assert (lab.queue.get(run.id).status, proposal_of_run(lab, run.id).status) == (
+        "failed",
+        "pending",
+    )
+
+    assert not lab.worker().run_once()
+
+    ended = proposal_of_run(lab, run.id)
+    assert (ended.status, ended.error_code) == ("failed", "run_ended")
+    assert [e.kind for e in lab.proposals.events(ended.id)] == ["pending", "failed"]
+    assert lab.jira.puts == []
+
+
+@pytest.mark.parametrize("end", ["cancel", "give_up"])
+def test_an_approved_proposal_whose_run_ends_before_writing_fails_in_the_sweep(lab, end):
+    """Depois da aprovação o run volta à fila; se ele termina antes de begin_write (cancelado
+    na fila ou worker_lost), a proposta só sairia de approved no fim do prazo."""
+    run_id, proposal = lab.waiting()
+    lab.approve(proposal, lab.bia)
+    if end == "cancel":
+        lab.queue.cancel(run_id)
+    else:
+        die_until_given_up(lab)
+    assert lab.queue.get(run_id).status in ("cancelled", "failed")
+
+    assert not lab.worker().run_once()
+
+    ended = lab.proposals.get(proposal.id)
+    assert (ended.status, ended.error_code) == ("failed", "run_ended")
+    assert [e.kind for e in lab.proposals.events(proposal.id)] == ["pending", "approved", "failed"]
+    assert lab.jira.puts == []

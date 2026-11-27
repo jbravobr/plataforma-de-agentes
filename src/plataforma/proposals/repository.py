@@ -29,6 +29,13 @@ from plataforma.runs.store import RunRow
 from plataforma.runs.types import Run
 
 PAYLOAD_COLUMNS = tuple(ProposalPayload.model_fields)
+ABANDONED: dict[ProposalStatus, ProposalErrorCode] = {
+    "pending": "run_ended",
+    "approved": "run_ended",
+    "writing": "write_unconfirmed",
+}
+"""Proposta viva cujo run já terminou: ninguém mais a leva adiante. Antes de `writing` nada
+chegou ao Jira; em `writing` um PUT pode ter chegado."""
 PROPOSAL_COLUMNS = tuple(field for field in Proposal.model_fields if field != "payload")
 Position = tuple[datetime, UUID]
 
@@ -207,24 +214,25 @@ class Proposals:
         return expired
 
     def fail_abandoned(self) -> list[UUID]:
-        """Proposta em `writing` cujo run já terminou (worker_lost, falha ou cancelamento) não
-        tem mais quem a reconcilie. Um PUT pode ter chegado ao Jira: `failed` com
-        write_unconfirmed. Run final não volta, então basta travar a proposta."""
+        """Proposta viva cujo run já terminou (worker_lost, falha ou cancelamento) não tem mais
+        quem a decida, escreva ou reconcilie: `failed`, com o código de ABANDONED. Decidir e
+        vencer uma `pending` exigem o run em waiting, então sem isto ela ficaria `pending` para
+        sempre. Run final não volta, então basta travar a proposta."""
         now = self._clock()
         with Session(self._engine) as session, session.begin():
             rows = session.scalars(
                 select(ProposalRow)
                 .join(RunRow, RunRow.id == ProposalRow.run_id)
-                .where(ProposalRow.status == "writing", RunRow.status.in_(FINAL))
+                .where(ProposalRow.status.in_(ABANDONED), RunRow.status.in_(FINAL))
                 .with_for_update(of=ProposalRow, skip_locked=True)
             ).all()
             for row in rows:
-                self._apply(session, row, "fail", now, error_code="write_unconfirmed")
+                self._apply(session, row, "fail", now, error_code=ABANDONED[row.status])
             return [row.id for row in rows]
 
     def sweep(self) -> list[UUID]:
         """Varredura do worker, no ciclo do reaper: vence o que passou do prazo e encerra a
-        escrita que perdeu o run."""
+        proposta que perdeu o run."""
         return self.expire_overdue() + self.fail_abandoned()
 
     # -- pessoas: decidir --------------------------------------------------

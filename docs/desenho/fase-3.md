@@ -21,7 +21,7 @@ Base: fase 2 na branch `fase-2/api-worker-web` (desenho em `docs/desenho/fase-2.
   3. Senão, se `hash(atual) == base_hash` → PUT; depois do PUT `2xx` → `applied`.
   4. Senão → `stale` (a issue mudou desde a proposta), sem PUT.
   `normalize` aqui = colapsar espaços em branco, sem casefold. Se o PUT falhar (exceção, timeout, 5xx, 429), relê uma vez: se o valor já é o proposto → `applied`; senão → `failed` com `jira_error`; se a releitura também falhar → `failed` com `write_unconfirmed`. 4xx do PUT (400 valor inválido, 403 sem permissão) → `failed` com `jira_rejected`/`jira_forbidden`.
-- Expiração: `expires_at = created_at + approval_ttl`. Config `[approvals] ttl_hours = 24` em `config/platform.toml`. `approve` depois de `expires_at` → 409 `proposal_expired` e a proposta vira `expired`. O nó `write` depois de `expires_at` → `expired`, sem PUT. O worker varre propostas `pending`/`approved` vencidas no mesmo ciclo do reaper.
+- Expiração: `expires_at = created_at + approval_ttl`. Config `[approvals] ttl_hours = 24` em `config/platform.toml`. `approve` depois de `expires_at` → 409 `proposal_expired` e a proposta vira `expired`. O nó `write` depois de `expires_at` → `expired`, sem PUT. O worker varre propostas `pending`/`approved` vencidas no mesmo ciclo do reaper. Na mesma varredura, proposta viva cujo run já terminou (worker_lost, falha ou cancelamento na fila) vira `failed`: `pending` e `approved` com `run_ended` (nada chegou ao Jira), `writing` com `write_unconfirmed` (um PUT pode ter chegado).
 - Quem aprova: qualquer pessoa autenticada que (a) consegue ler a issue no Jira com o próprio acesso (`can_read`) e (b) tem conexão com escopo de escrita. Inclui o solicitante (decisão da fase 0). Quem não lê a issue recebe 404 no detalhe e na aprovação. A escrita usa o acesso de `approved_by`, nunca o de `requested_by`.
 - Lista de propostas: `GET /proposals` mostra as que a pessoa pediu ou decidiu. Outras pessoas chegam pelo link do detalhe. (Fila de aprovação por grupo fica para depois.)
 - OAuth: `SCOPES` passa a `read:jira-work write:jira-work offline_access`. A conexão grava os escopos concedidos do site (vêm em `accessible-resources`), coluna nova `scopes`. Conexão antiga sem `write:jira-work` → `approve` devolve 409 `jira_write_scope_missing`, e a tela do Jira mostra "reconecte para permitir escrita". O site exige só `read:jira-work` para conectar (ler continua funcionando sem escrita).
@@ -37,12 +37,13 @@ ProposalStatus = Literal["pending","approved","writing","applied","rejected","ex
 ProposalEvent  = Literal["approve","reject","expire","start_write","applied","stale","fail"]
 PROPOSAL_TRANSITIONS (tabela, como RUN_TRANSITIONS):
   (pending,approve)->approved  (pending,reject)->rejected  (pending,expire)->expired
-  (approved,start_write)->writing  (approved,expire)->expired
+  (pending,fail)->failed
+  (approved,start_write)->writing  (approved,expire)->expired  (approved,fail)->failed
   (writing,applied)->applied  (writing,stale)->stale  (writing,fail)->failed  (writing,expire)->expired
 FINAL = {applied, rejected, expired, stale, failed}
 
 ProposalErrorCode = Literal["payload_mismatch","jira_write_scope_missing","jira_forbidden",
-                            "jira_rejected","jira_error","write_unconfirmed"]
+                            "jira_rejected","jira_error","write_unconfirmed","run_ended"]
 
 ProposalPayload(Frozen): issue_key, field_id, logical_field, value      # payload_hash() aqui
 Proposal(Frozen): id, run_id (UNIQUE), source_run_id, mandate_id, mandate_version,

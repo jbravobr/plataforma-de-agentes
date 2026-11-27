@@ -176,8 +176,8 @@ class Worker:
             return Failed(error_code=code)
 
     def run_once(self) -> bool:
-        """Devolve lease vencido à fila, encerra propostas vencidas ou sem run, pega um run e
-        o executa. False se a fila está vazia."""
+        """Devolve lease vencido à fila, encerra propostas vencidas ou cujo run terminou, pega
+        um run e o executa. False se a fila está vazia."""
         for run_id, status in self._queue.reap_expired():
             logger.warning("lease vencido", extra={"run_id": str(run_id), "result": status})
         for proposal_id in self._sweep():

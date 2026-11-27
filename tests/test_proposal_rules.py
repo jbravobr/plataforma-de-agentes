@@ -52,8 +52,10 @@ def test_every_pair_of_the_table_is_either_a_transition_or_refused(current, even
             transition_proposal(current, event)
 
 
-def test_the_table_has_the_nine_transitions_of_the_design_and_finals_are_dead_ends():
-    assert len(PROPOSAL_TRANSITIONS) == 9
+def test_the_table_has_the_eleven_transitions_of_the_design_and_finals_are_dead_ends():
+    assert len(PROPOSAL_TRANSITIONS) == 11
+    assert PROPOSAL_TRANSITIONS[("pending", "fail")] == "failed"
+    assert PROPOSAL_TRANSITIONS[("approved", "fail")] == "failed"
     assert {"applied", "rejected", "expired", "stale", "failed"} == FINAL
     assert not {current for current, _ in PROPOSAL_TRANSITIONS} & FINAL
 

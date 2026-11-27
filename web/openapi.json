@@ -4669,7 +4669,8 @@
                   "jira_forbidden",
                   "jira_rejected",
                   "jira_error",
-                  "write_unconfirmed"
+                  "write_unconfirmed",
+                  "run_ended"
                 ]
               },
               {
@@ -4947,7 +4948,8 @@
                   "jira_forbidden",
                   "jira_rejected",
                   "jira_error",
-                  "write_unconfirmed"
+                  "write_unconfirmed",
+                  "run_ended"
                 ]
               },
               {

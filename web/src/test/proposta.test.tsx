@@ -286,6 +286,15 @@ describe("tela da proposta", () => {
     expect(screen.getByRole("button", { name: "Rejeitar" })).toBeInTheDocument();
   });
 
+  it("proposta cujo run terminou antes da escrita diz que nada foi escrito e convida a pedir outra", async () => {
+    openProposal(withProposal({ status: "failed", error_code: "run_ended" }));
+
+    expect(await screen.findByText(/A execução da proposta terminou antes da escrita/)).toHaveTextContent(
+      "nada foi escrito no Jira. Peça outra proposta na execução de origem.",
+    );
+    expect(screen.queryByRole("button", { name: "Aprovar" })).not.toBeInTheDocument();
+  });
+
   it("proposta que falhou não oferece ações e explica o código", async () => {
     openProposal(withProposal({ status: "failed", error_code: "jira_rejected" }), "bia");
 

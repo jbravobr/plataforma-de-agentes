@@ -1521,7 +1521,7 @@ export interface components {
              */
             status: "pending" | "approved" | "writing" | "applied" | "rejected" | "expired" | "stale" | "failed";
             /** Error Code */
-            error_code: ("payload_mismatch" | "jira_write_scope_missing" | "jira_forbidden" | "jira_rejected" | "jira_error" | "write_unconfirmed") | null;
+            error_code: ("payload_mismatch" | "jira_write_scope_missing" | "jira_forbidden" | "jira_rejected" | "jira_error" | "write_unconfirmed" | "run_ended") | null;
             requested_by: components["schemas"]["Person"];
             decided_by: components["schemas"]["Person"] | null;
             /** Decided At */
@@ -1611,7 +1611,7 @@ export interface components {
              */
             status: "pending" | "approved" | "writing" | "applied" | "rejected" | "expired" | "stale" | "failed";
             /** Error Code */
-            error_code: ("payload_mismatch" | "jira_write_scope_missing" | "jira_forbidden" | "jira_rejected" | "jira_error" | "write_unconfirmed") | null;
+            error_code: ("payload_mismatch" | "jira_write_scope_missing" | "jira_forbidden" | "jira_rejected" | "jira_error" | "write_unconfirmed" | "run_ended") | null;
             requested_by: components["schemas"]["Person"];
             decided_by: components["schemas"]["Person"] | null;
             /**

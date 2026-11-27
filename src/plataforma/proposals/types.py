@@ -22,6 +22,7 @@ ProposalErrorCode = Literal[
     "jira_rejected",
     "jira_error",
     "write_unconfirmed",
+    "run_ended",
 ]
 FieldKind = Literal["rich_text", "plain_text", "unsupported"]
 """Como o campo aceita escrita, pelo editmeta: ADF, string, ou um tipo que a plataforma não
