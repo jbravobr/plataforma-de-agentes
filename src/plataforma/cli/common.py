@@ -1,6 +1,7 @@
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Annotated
 
 import anthropic
 import typer
@@ -11,6 +12,17 @@ from plataforma.domain import DomainError
 from plataforma.jira.access import ApiTokenAccess, JiraClient, JiraError
 
 EXIT_ERROR = 2
+
+Author = Annotated[
+    str | None,
+    typer.Option("--author", envvar="PLATAFORMA_USER", help="Quem age; padrão: PLATAFORMA_USER."),
+]
+
+
+def actor_from(author: str | None) -> str:
+    if not author or not author.strip():
+        raise DomainError("informe --author ou a variável PLATAFORMA_USER")
+    return author.strip()
 
 
 @contextmanager

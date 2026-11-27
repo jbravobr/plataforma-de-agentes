@@ -6,7 +6,7 @@ from typing import Annotated, get_args
 import typer
 import yaml
 
-from plataforma.cli.common import boundary
+from plataforma.cli.common import Author, actor_from, boundary
 from plataforma.config import PlatformConfig, load_platform_config
 from plataforma.db import database_url, open_database
 from plataforma.domain import DomainError
@@ -41,17 +41,7 @@ gabarito_app.add_typer(case_app, name="case")
 gabarito_app.add_typer(critique_app, name="critique")
 
 
-Author = Annotated[
-    str | None,
-    typer.Option("--author", envvar="PLATAFORMA_USER", help="Quem age; padrão: PLATAFORMA_USER."),
-]
 Verdict = Annotated[FindingStatus, typer.Option()]
-
-
-def _actor(author: str | None) -> str:
-    if not author or not author.strip():
-        raise DomainError("informe --author ou a variável PLATAFORMA_USER")
-    return author.strip()
 
 
 def _service() -> tuple[GabaritoService, PlatformConfig]:
@@ -106,7 +96,7 @@ def suite_create(
                 min_cases=min_cases,
             ),
         )
-        service.create_suite(_actor(author), suite)
+        service.create_suite(actor_from(author), suite)
     typer.echo(f"suite {suite.id} criada (draft)")
 
 
@@ -144,7 +134,7 @@ def suite_update(
     changes["thresholds"] = {key: value for key, value in limits.items() if value is not None}
     with boundary():
         service, _ = _service()
-        suite = service.update_suite(_actor(author), suite_id, changes)
+        suite = service.update_suite(actor_from(author), suite_id, changes)
     typer.echo(f"suite {suite.id} atualizada ({suite.status})")
 
 
@@ -153,7 +143,7 @@ def suite_archive(suite_id: Annotated[str, typer.Argument()], author: Author = N
     """Arquiva a suite; ela deixa de rodar."""
     with boundary():
         service, _ = _service()
-        service.archive_suite(_actor(author), suite_id)
+        service.archive_suite(actor_from(author), suite_id)
     typer.echo(f"suite {suite_id} arquivada")
 
 
@@ -191,7 +181,7 @@ def case_add(
     """Propõe um caso (status proposed)."""
     with boundary():
         service, _ = _service()
-        case = service.add_case(_actor(author), suite, load_snapshot(snapshot), tag or [])
+        case = service.add_case(actor_from(author), suite, load_snapshot(snapshot), tag or [])
     typer.echo(f"caso {case.id} proposto em {suite}")
 
 
@@ -199,7 +189,7 @@ def _case_event(event: CaseEvent):
     def command(case_id: Annotated[str, typer.Argument()], author: Author = None) -> None:
         with boundary():
             service, _ = _service()
-            case = service.transition_case(_actor(author), case_id, event)
+            case = service.transition_case(actor_from(author), case_id, event)
         typer.echo(f"caso {case.id}: {case.status}")
 
     command.__doc__ = f"Aplica '{event}' ao caso (owners da suite)."
@@ -224,7 +214,7 @@ def label(
     """Rotula um caso para um Mandate; rotular de novo substitui o seu rótulo anterior."""
     with boundary():
         service, _ = _service()
-        created = service.label(_actor(author), case_id, mandate, verdict, rationale)
+        created = service.label(actor_from(author), case_id, mandate, verdict, rationale)
     replaced = f" (substitui {created.supersedes})" if created.supersedes else ""
     typer.echo(f"rótulo {created.id}: {case_id} {mandate} = {verdict}{replaced}")
 
@@ -248,7 +238,7 @@ def critique_open(
             raise DomainError("--target deve ser suite:ID, case:ID, label:ID ou mandate:ID")
         service, _ = _service()
         critique = service.open_critique(
-            _actor(author), target_kind, target_id, kind, body, proposed, suite
+            actor_from(author), target_kind, target_id, kind, body, proposed, suite
         )
     typer.echo(f"crítica {critique.id} aberta em {critique.suite_id}")
 
@@ -263,7 +253,7 @@ def critique_resolve(
     """Aceita ou rejeita uma crítica (owners da suite; nota obrigatória)."""
     with boundary():
         service, _ = _service()
-        critique = service.resolve_critique(_actor(author), critique_id, accept, note)
+        critique = service.resolve_critique(actor_from(author), critique_id, accept, note)
     typer.echo(f"crítica {critique.id}: {critique.status}")
 
 
@@ -341,7 +331,7 @@ def import_command(
     próprio, como nos comandos case add, label e critique open.
     """
     with boundary():
-        actor = _actor(author)
+        actor = actor_from(author)
         service, _ = _service()
         summary = service.import_bundle(actor, load_bundle(path))
     created = "criada" if summary.suite_created else "já existia"
