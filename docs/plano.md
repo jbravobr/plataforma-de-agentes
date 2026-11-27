@@ -9,7 +9,7 @@ As fontes são estas:
 - os logs de verificação de cada execução, em `.audit/`
 - o histórico do Git, que `git log --oneline --all` mostra
 
-Os desenhos detalhados das fases 1 e 2 estão em `docs/desenho/fase-1.md` e `docs/desenho/fase-2.md` desde o commit `ae97e90`. O desenho da fase 3 está em `docs/desenho/fase-3.md` desde o commit `b11b9f1`, e o da fase 4 está em `docs/desenho/fase-4.md` desde o commit `a2c5090`. Esta página resume o que eles fixam. As fases 5 a 7 ainda não têm desenho, e as entregas e os gates delas mudam quando o desenho de cada uma for escrito.
+Os desenhos detalhados das fases 1 e 2 estão em `docs/desenho/fase-1.md` e `docs/desenho/fase-2.md` desde o commit `ae97e90`. O desenho da fase 3 está em `docs/desenho/fase-3.md` desde o commit `b11b9f1`, e o da fase 4 está em `docs/desenho/fase-4.md` desde o commit `a2c5090`. O desenho da fase 5 está em `docs/desenho/fase-5.md` desde o commit `9cf10f6`. Esta página resume o que eles fixam. As fases 6 e 7 ainda não têm desenho no repositório, e as entregas e os gates delas mudam quando o desenho de cada uma for escrito.
 
 Atualize o estado de uma fase no mesmo commit que muda esse estado.
 
@@ -23,7 +23,7 @@ Atualize o estado de uma fase no mesmo commit que muda esse estado.
 | 2 | API, worker, OAuth Jira e web | Concluída, com pendências | `fase-2/api-worker-web` |
 | 3 | Proposta, aprovação humana e escrita no Jira | Concluída, com pendências | `fase-3/proposta-aprovacao` |
 | 4 | Gestão de Mandates e migração dos prompts Rovo | Em andamento: 4A e 4B concluídas; 4C bloqueada | `fase-4/mandates` |
-| 5 | Segundo agente | Planejada | nenhuma |
+| 5 | Segundo agente | Concluída, com pendências | `fase-5/segundo-agente` |
 | 6 | Endurecimento | Planejada | nenhuma |
 | 7 | Itens por demanda | Planejada, sem ordem entre os itens | nenhuma |
 
@@ -61,7 +61,7 @@ Dependências: nenhuma.
 | Decisão | O que ela bloqueia | Como fecha |
 | --- | --- | --- |
 | Alias real da infra | O uso do gateway LiteLLM da infra no lugar do gateway local. | A infra cria o alias `avaliacao-padrao`. A troca de gateway não muda código. |
-| Prompts Rovo reais para os Mandates | A fase 4. Hoje só existem os Mandates ARQ-014 e ARQ-021, exemplos tirados da especificação e marcados com `example: true`. | O time entrega os prompts Rovo em uso. |
+| Prompts Rovo reais para os Mandates | A fase 4. Hoje o agente `solution_architect` só tem os Mandates ARQ-014 e ARQ-021, exemplos tirados da especificação e marcados com `example: true`. | O time entrega os prompts Rovo em uso. |
 
 ### Gate de saída da fase 0
 
@@ -534,27 +534,125 @@ Os screenshots vão de `docs/evidencias/fase-4/01-importacao-rovo.png` a `docs/e
 
 ## Fase 5: segundo agente
 
-Estado: planejada.
+Estado: concluída, com pendências, na branch `fase-5/segundo-agente`. O último commit de código é `13a3dae`. No commit `8fb14fa`, o backend passa 710 testes contra o Postgres 17 de `TEST_DATABASE_URL`. Depois desse commit, o backend não mudou. No commit `13a3dae`, a web passa 91 testes em 11 arquivos. Para contar de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida e `npm test` em `web/`. Para listar os commits da fase, rode `git log --oneline 9cf10f6^..fase-5/segundo-agente`.
 
-Objetivo: rodar um segundo agente na plataforma. Registry, factory e TOML de agente entram só nesta fase. Até a fase 4, o grafo do agente `solution_architect` fica fixo em código.
+O gate de `docs/desenho/fase-5.md` passou, menos um item: o workflow de CI nunca rodou no GitHub, porque o repositório não tem remoto. As regras e o gabarito do Definition of Ready são de exemplo, e o time ainda não os validou. As lacunas estão em [Pendências conhecidas](#pendências-conhecidas).
 
-Dependências: as fases 3 e 4.
+Objetivo: a plataforma roda mais de um agente. Um TOML define cada agente, um registry carrega os TOML, e uma factory monta o grafo de cada agente. O segundo agente, `definition_of_ready`, avalia se uma Story está pronta para entrar na sprint, com regras e gabarito próprios.
+
+Dependências: as fases 3 e 4. A fase partiu da branch `fase-4/mandates`, com as unidades 4A e 4B concluídas e a unidade 4C bloqueada.
 
 ### Entregas da fase 5
 
-A fase entrega estas peças:
+A fase entregou estas peças:
 
-- O registry de agentes, que lista os agentes disponíveis.
-- A factory, que monta o grafo de um agente a partir do TOML dele.
-- O TOML de agente, com template de fluxo.
-- Uma CLI que valida o TOML de agente e roda no CI.
-- O segundo agente, com o próprio gabarito.
+- O TOML de agente, em `agents/<id>.toml`. O modelo Pydantic `AgentDefinition`, em `src/plataforma/agents.py`, valida o TOML. O formato é fechado: `flow` só aceita `evaluation`, e `input` só aceita `issue`. Os dois agentes são `agents/solution_architect.toml` e `agents/definition_of_ready.toml`.
+- O registry, `AgentRegistry`, que `GET /agents` e o worker leem.
+- A factory, `build_agent_graph`, em `src/plataforma/factory.py`. Ela escolhe o template pela tabela `FLOWS` e monta o avaliador com o papel, o alias e o effort do TOML.
+- A CLI `plataforma agents check`, que valida os TOML. O workflow `.github/workflows/ci.yml` roda a CLI, mas nunca rodou no GitHub.
+- A ligação entre regra e agente. Cada Mandate lista em `agents` os agentes em que vale. A avaliação de um agente só usa as regras que o listam.
+- O segundo agente, `definition_of_ready`, com as regras de exemplo DOR-001 a DOR-004 e o gabarito de exemplo `definition_of_ready-smoke`.
+- A web com mais de um agente. A execução, as regras e os gabaritos mostram o agente. As regras e os gabaritos também escolhem o agente.
+
+### Unidade 5A
+
+A unidade 5A tem os commits `e5e8964`, `9905a30`, `e21c3ba`, `f67caee`, `9956947`, `851ed53`, `13793db` e `464c13b`. O commit `e5019c8` só registra o fechamento da unidade no log. No commit `464c13b`, o backend passa 710 testes contra o Postgres de `TEST_DATABASE_URL`, `uv run ruff check` não acha problema, e `uv run plataforma agents check` sai com código 0. A web passa 83 testes, como na base. A base da fase, o commit `9cf10f6`, tem o código de `95f18c9`: o backend passava 675 testes, e a web passava 83. Para listar os commits, rode `git log --oneline 9cf10f6..e5019c8`.
+
+A unidade entregou estas peças:
+
+- `e5e8964`: `AgentDefinition`, `AgentRegistry` e `plataforma agents check [dir]`. O registry recusa id duplicado e id diferente do nome do arquivo. O `check` valida o schema, os ids, os templates e o alias, e sai com código diferente de 0 e uma mensagem por arquivo e campo. Uma `suite` que não está em `eval/seed/` só gera aviso, porque o `check` roda no CI sem banco. O `solution_architect` sai do dicionário fixo de `src/plataforma/agents.py` e vira `agents/solution_architect.toml`, com o nome e a descrição de antes.
+- `9905a30`: a factory. O `role` do TOML abre o system prompt. O papel do `solution_architect` é a primeira frase do prompt antigo, então o system prompt dele não muda, byte a byte. `prompt_version` passa a ser `<agente>@avaliacao-v1`. O run de um agente fora do registry falha com `domain_rule`, como prova `tests/test_worker.py::test_run_of_an_agent_missing_from_the_registry_fails_as_domain_rule`.
+- `e21c3ba`: o campo `Mandate.agents` e a migração `0006`, que dá `["solution_architect"]` a toda regra existente. O catálogo devolve as regras em vigor de um agente, e a factory, o gabarito e `plataforma evaluate` usam esse filtro. `plataforma mandates load-yaml` lê o campo `agents`, e `plataforma mandates import-rovo` ganha `--agent`. Uma suite só cobre regras do agente dela, como prova `tests/test_gabarito_service.py::TestConfigure::test_suite_covers_only_rules_of_its_agent`.
+- `f67caee`: o mapa `HEURISTICS_BY_MANDATE`, em `src/plataforma/evaluation/heuristic.py`. O avaliador fake passa a ter pistas por regra, com o mapa por campo como padrão. Só DOR-002, DOR-003 e DOR-004 têm pista própria. Antes da mudança, DOR-002 e DOR-003 na mesma descrição davam `pass` e `pass`. Depois, dão `pass` e `fail`.
+- `9956947`: `agents/definition_of_ready.toml`, as regras de `mandates/DOR-001.yaml` a `mandates/DOR-004.yaml` e a semente `eval/seed/definition_of_ready.yaml`. As regras levam `example: true`. A semente cria a suite `definition_of_ready-smoke`, com 12 casos escritos à mão, de PSR-601 a PSR-612. Com o fake, o gate passa com 46 de 48 pares corretos. Os 2 erros são `false_pass` em casos limítrofes.
+- `851ed53`: o teste de ponta a ponta do `definition_of_ready`, em `tests/test_dor_end_to_end.py`. O teste vai da API ao worker, à avaliação, à proposta aprovada e à escrita. Outro teste do mesmo arquivo falha se algum arquivo de `src/plataforma` citar o id do agente.
+- `13793db`: o workflow `.github/workflows/ci.yml`, com `uv run plataforma agents check`, `uv run ruff check`, `uv run pytest` e os gates da web. O pytest usa um serviço `postgres:17` com autenticação `trust`, para que nenhuma senha fique no arquivo. O workflow só foi validado como YAML e por teste.
+- `464c13b`: o agente padrão da CLI e da importação passa a vir de `FIRST_AGENT`.
+
+A verificação final da unidade usou um banco Postgres temporário. O código da base carregou o banco na migração `0005`, e o código novo subiu o banco para `0006`. `load-yaml` rodou de novo sem duplicar as regras ARQ e gravou as DOR. A suite `solution_architect-smoke` teve 23 de 24 pares corretos na base e no head.
+
+#### Desvios do desenho na unidade 5A
+
+A unidade se afasta de `docs/desenho/fase-5.md` nestes pontos:
+
+- `agents` fica no corpo JSON da versão, em `mandates.body`, e não numa coluna nova. A migração `0006` só preenche o corpo. O corpo já é o que a pessoa edita, aprova e vê no diff. Numa coluna, a edição, o diff, a cópia do rascunho e a importação precisariam de código à parte.
+- O submit recusa com 409 `unknown_agent` a regra que lista um agente fora de `agents/`. `plataforma mandates load-yaml` recusa o mesmo caso. A checagem segue o precedente do 409 `unknown_field` e evita uma regra que nunca vale por causa de um erro de digitação.
+- Um agente com `proposals = false` recusa o pedido de proposta. O desenho só dizia que o campo decide se o agente oferece **Propor correção**.
+- `prompt_version` é `<agente>@avaliacao-v1`. O exemplo do desenho era `definition_of_ready@v1`.
+- O agente padrão vem de uma constante só, `FIRST_AGENT`, em `src/plataforma/evaluation/mandates.py`, que vale `solution_architect`. A constante vale para `plataforma evaluate`, para `plataforma mandates import-rovo`, para `POST /mandates/import` e para o YAML sem `agents` em `load-yaml`.
+- `GET /mandates?agent=` deixa só as regras que listam o agente. `POST /mandates/import?agent=` escolhe o agente das regras novas. O desenho não lista esses parâmetros.
+- `AgentView`, a resposta de `GET /agents`, ganha `proposals` e `suite`.
+
+### Unidade 5B
+
+A unidade 5B tem os commits `d914dd9`, `4f6882d`, `8fb14fa` e `13a3dae`. O commit `2022721` só acrescenta as evidências da demo. A unidade só mudou `web/`, porque a API da unidade 5A já tinha o que as telas usam: o agente no run e na suite, `agents` na regra, `?agent=` na lista e na importação, e `proposals` e `suite` em `AgentView`. No commit `8fb14fa`, o backend passa 710 testes contra o Postgres 17 de `TEST_DATABASE_URL`, `uv run ruff check` não acha problema, e `uv run plataforma agents check` sai com código 0, com os dois agentes ok. No commit `13a3dae`, a web passa 91 testes em 11 arquivos. Na base da unidade, o commit `e5019c8`, a web passava 83 testes. Para listar os commits, rode `git log --oneline e5019c8..fase-5/segundo-agente`.
+
+A unidade entregou estas peças:
+
+- `d914dd9`: a coluna **Agente** na lista de execuções e no painel, e o agente no subtítulo da execução. O componente `AgentNames` lê `GET /agents` e troca o id do agente pelo nome. **Propor correção** só aparece quando o agente da execução tem `proposals = true`. A escolha do agente em **Executar agente** já existia, em `web/src/pages/RunAgentPage.tsx`.
+- `4f6882d`: o componente `AgentChoice`, com uma caixa por agente de `GET /agents`, na nova regra e no rascunho. A lista de regras ganha a coluna **Agentes** e o filtro `?agent=`, e o detalhe da regra mostra **Agentes**. A importação Rovo ganha a escolha do agente. A tabela `MANDATE_CONFLICT` ganha o texto do 409 `unknown_agent`. No rascunho, um agente que saiu do registry continua visível e pode ser desmarcado. O commit fecha uma pendência da unidade 5A: a regra criada pela web nascia sem agentes e só passava no submit depois de ganhar agentes pela API.
+- `8fb14fa`: a lista e a página do gabarito mostram o agente pelo nome. O formulário do gabarito, `SuiteForm`, só oferece as regras em vigor do agente escolhido. Trocar o agente tira as regras do agente anterior.
+- `13a3dae`: a importação Rovo começa sem agente escolhido, e **Importar** só habilita depois da escolha. Antes, a tela escolhia o primeiro agente da lista. A API lista os agentes em ordem de arquivo, e `definition_of_ready` vem antes de `solution_architect`. Um prompt Rovo importado sem a pessoa mexer no campo viraria regra do Definition of Ready, enquanto a CLI usa `solution_architect`. A demo mostrou essa ordem no passo 1.
+
+#### Testes da web da unidade 5B
+
+A unidade acrescentou 8 testes, em `web/src/test/agentes.test.tsx`:
+
+- "escolhe o Definition of Ready pela lista do registry; a execução e a lista mostram o agente"
+- "Propor correção só aparece quando o agente da execução propõe"
+- "Nova regra marca os agentes pela lista do registry, manda agents e o detalhe mostra o agente"
+- "a lista mostra os agentes de cada regra e filtra por agente com ?agent="
+- "409 unknown_agent explica a recusa; o rascunho troca o agente que saiu do registry e vai para revisão"
+- "a importação Rovo pede a escolha do agente das regras novas, sem pré-escolher um"
+- "a lista e a página do gabarito mostram o agente pelo nome"
+- "o formulário só oferece as regras do agente escolhido e trocar o agente tira as de outro"
+
+Cada teste falha numa asserção com as telas de `e5019c8`, a base da unidade.
+
+#### Desvios do desenho na unidade 5B
+
+A unidade se afasta de `docs/desenho/fase-5.md` nestes pontos:
+
+- A nova regra exige pelo menos um agente, e nenhum agente vem marcado. A API aceita rascunho sem agente, como o desenho pede, e só recusa no submit.
+- A importação Rovo exige a escolha do agente, desde o commit `13a3dae`. A API e a CLI continuam com o padrão `FIRST_AGENT`.
+- O formulário do gabarito filtra as regras no cliente, por `body.agents`, sobre a mesma consulta `in_force` que a tela já fazia. A tela não faz pedido novo à API. `POST /suites` continua recusando a regra que não vale para o agente da suite.
 
 ### Gate de saída da fase 5
 
-- O segundo agente roda de ponta a ponta, definido só pelo TOML dele.
-- O `solution_architect` passa a carregar pelo registry, e o gate da suite `solution_architect-smoke` continua passando.
-- A CLI de validação roda no CI e recusa um TOML inválido.
+O gate de `docs/desenho/fase-5.md` passou, menos o item do CI. Os itens são os critérios de sucesso do desenho e os itens que este plano já listava. Os gates do backend foram medidos no commit `8fb14fa`, e os da web no commit `13a3dae`.
+
+| Item | Resultado | Evidência |
+| --- | --- | --- |
+| `uv run pytest`, `uv run ruff check` e `uv run plataforma agents check` passam. Na web, `npm run check:api`, `npm run typecheck`, `npm run lint`, `npm test` e `npm run build` passam. | **Passou** | No commit `8fb14fa`, `uv run pytest`, com `TEST_DATABASE_URL` apontando para o Postgres 17 local, deu `710 passed`. `uv run ruff check` deu `All checks passed!`. `uv run plataforma agents check` saiu com código 0, com os dois agentes ok. No commit `13a3dae`, os cinco comandos da web saem com código 0, e `npm test` roda 91 testes em 11 arquivos. |
+| O `definition_of_ready` roda de ponta a ponta, da API ao worker, à avaliação e à proposta, definido só pelo TOML dele e pelas regras ligadas a ele. | **Passou** | `tests/test_dor_end_to_end.py::test_definition_of_ready_evaluates_proposes_and_writes_with_its_own_rules` e `tests/test_dor_end_to_end.py::test_no_platform_code_names_the_second_agent`. Na demo: os passos 1 a 3. |
+| O `solution_architect` carrega pelo registry, e o gate da suite `solution_architect-smoke` passa como antes. | **Passou** | `tests/test_agents.py::test_registry_loads_solution_architect_with_the_same_name_and_description_as_before`, `tests/test_llm_evaluator.py::test_solution_architect_system_prompt_is_byte_for_byte_the_one_before_the_toml`, `tests/test_seed.py::test_seed_runs_end_to_end_with_the_fake_evaluator` e `tests/test_gabarito_cli.py::test_import_new_suite_requires_owner_and_existing_accepts_proposals`. A verificação final da unidade 5A mediu 23 de 24 pares corretos na base e no head, como registra `.audit/fase-5a.tsv`. Na demo: o passo 4. |
+| Uma regra só entra na avaliação dos agentes listados em `agents`. Uma regra sem agente não passa no submit. | **Passou** | `tests/test_mandate_agents.py::test_a_rule_enters_only_the_evaluation_of_the_agents_it_lists`, `tests/test_mandate_agents.py::TestRepository::test_submit_refuses_a_rule_without_agents_or_with_an_unknown_one`, `tests/test_api_mandates.py::test_submit_refuses_incomplete_unknown_field_or_agent` e `tests/test_dor_end_to_end.py::test_a_new_rule_for_the_dor_enters_only_the_dor_evaluation`. Na demo: os passos 5 a 8. |
+| `plataforma agents check` recusa um TOML inválido com uma mensagem que aponta o arquivo e o campo. | **Passou** | `tests/test_agents.py::test_check_refuses_invalid_toml_naming_file_and_field`, nos casos `[campo-desconhecido]`, `[flow-desconhecido]`, `[id-diferente]`, `[id-duplicado]` e `[alias]` |
+| O gate da suite `definition_of_ready-smoke` passa com o avaliador fake. | **Passou** | `tests/test_seed.py::test_dor_seed_gate_passes_with_the_fake_evaluator` e `tests/test_gabarito_cli.py::test_dor_seed_gate_passes_from_the_cli_with_the_fake`. Na demo: o passo 4. |
+| O avaliador fake distingue duas regras no mesmo campo. | **Passou** | `tests/test_heuristic_and_cli.py::test_fake_gives_two_rules_on_the_same_field_their_own_verdict` |
+| A CLI de validação roda no CI. | **Pendente** | `.github/workflows/ci.yml` está escrito, e `tests/test_agents.py::test_ci_runs_the_agents_check_before_lint_and_tests` confere os passos dele. O repositório não tem remoto, e o workflow nunca rodou no GitHub. Por causa deste item, a fase fica concluída com pendências. |
+| Na web, a execução, as regras e os gabaritos escolhem e mostram o agente. | **Passou** | Os 8 testes de [Testes da web da unidade 5B](#testes-da-web-da-unidade-5b). Cada um falha com as telas da base da unidade. |
+| Uma demo no navegador executa o `definition_of_ready` numa Story, mostra os achados DOR-*, propõe a correção de um e a aprova. Depois, ela roda o eval das duas suites e mostra os dois relatórios. Por fim, cria uma regra nova para o Definition of Ready e a vê entrar só na avaliação dele. | **Passou** | Em 2026-11-27, com o roteiro de [Demo local da fase 5](#demo-local-da-fase-5). |
+
+#### Demo local da fase 5
+
+A demo rodou API, worker e web (Vite) em modo dev, com o avaliador e o proponente fake e `JIRA_ACCESS=snapshot`. A API ficou na porta 8000, e o Vite na porta 5173. O overlay de escrita ficou num diretório fora do repositório. O banco foi um Postgres criado só para a demo, `plataforma_demo_fase5`, e apagado no fim. Antes da demo, o banco recebeu `plataforma db upgrade`, `plataforma mandates load-yaml --author arquitetura` e `plataforma gabarito import` das duas sementes. O Chrome instalado, dirigido por playwright-core, fez estes passos:
+
+1. `ana` executou o Definition of Ready em PSR-603. A escolha de agente ofereceu o Definition of Ready e o Arquiteto de Soluções. DOR-001 e DOR-002 deram "Não atende", e DOR-003 e DOR-004 deram "Atende".
+2. `ana` pediu a correção de DOR-002. O diff da proposta teve 0 linhas removidas e 2 adicionadas.
+3. `bia` aprovou a proposta, que chegou a "Aplicada no Jira". O overlay ganhou a descrição nova de PSR-603, e a avaliação de origem apontou para a proposta.
+4. `arquitetura` rodou o eval das duas suites. As duas passaram no gate, cada uma com 12 casos pontuados. A `solution_architect-smoke` teve 4,2% de reprovação indevida, e a `definition_of_ready-smoke` teve 4,2% de aprovação indevida.
+5. `ana` criou pela web a DOR-005, "A descrição diz como a entrega será demonstrada". Ela marcou só o Definition of Ready, estruturou a regra e a enviou para revisão.
+6. `bia` aprovou a DOR-005.
+7. A lista de regras filtrada pelo Definition of Ready mostrou DOR-001 a DOR-005.
+8. `bia` avaliou PSR-603 com os dois agentes. A avaliação do Definition of Ready usou DOR-001 a DOR-005, e DOR-002 deu "Atende", porque a correção do passo 3 já estava aplicada. A avaliação do Arquiteto de Soluções usou só ARQ-014 v3 e ARQ-021 v2, sem a DOR-005.
+9. A lista de execuções mostrou o agente de cada execução.
+
+O console do navegador não mostrou erro. No fim, as portas 8000 e 5173 ficaram livres, e o banco foi apagado.
+
+A demo rodou no código de `8fb14fa`. Depois da demo, o commit `13a3dae` corrigiu a tela de importação Rovo, que a demo não usa. A demo não rodou de novo.
+
+Os screenshots vão de `docs/evidencias/fase-5/01-dor-avaliacao-psr-603.png` a `docs/evidencias/fase-5/12-execucoes-com-agente.png`. A saída do roteiro está em `docs/evidencias/fase-5/demo-output.txt`. A linha `demo` de `.audit/fase-5b.tsv` registra o roteiro. Os scripts da demo ficaram fora do repositório, porque levam a senha de dev.
 
 ## Fase 6: endurecimento
 
@@ -614,7 +712,7 @@ Estes itens ficaram sem verificação ou sem correção:
 
 | Item | O que ficou de fora | Motivo | Fecha em |
 | --- | --- | --- | --- |
-| LLM real | Nenhuma avaliação e nenhuma proposta chamaram o modelo real. O `LlmEvaluator`, o `LlmProposer`, o reparo de JSON, a recusa e o `output_config` só rodaram com fakes. | Não há `ANTHROPIC_API_KEY`. | Fase 1B |
+| LLM real | Nenhuma avaliação e nenhuma proposta chamaram o modelo real. O `LlmEvaluator`, o `LlmProposer`, o reparo de JSON, a recusa e o `output_config` só rodaram com fakes. O papel (`role`) de `agents/definition_of_ready.toml` nunca chegou ao modelo. | Não há `ANTHROPIC_API_KEY`. | Fase 1B |
 | Jira real | Resolvido em parte em 2026-11-27, no site de teste `jbravobr.atlassian.net`. `ApiTokenAccess`, `plataforma jira-fields scan` e `plataforma jira-fields check` rodaram contra o Jira real, e a resposta do createmeta foi lida por `fields_of_type`. Os 36 campos lidos de 12 issues batem com os snapshots do gabarito. Falta rodar o `check` no Jira da organização. | O site de teste não é o Jira da organização. A prova está em `docs/evidencias/atlassian-real/README.md`. | Primeiro acesso ao Jira da organização |
 | Escrita no Jira Cloud real | Resolvido em parte em 2026-11-27. As suposições de `tests/atlassian.py` valem no site de teste: o formato do editmeta, o ADF em `description` e nos textarea, o ADF idêntico entre leituras com e sem escrita no meio, e as respostas 204, 400 e 404 do PUT. Uma proposta chegou a `applied` e outra a `stale`. Faltam o 403 do PUT e a aprovação por uma segunda pessoa, porque o site tem uma conta só. | Testar o 403 e a segunda pessoa precisa de outro usuário no site, sem permissão de edição para o 403. A prova está em `docs/evidencias/atlassian-real/README.md`. | Segundo usuário no site de teste |
 | Compose | `infra/docker-compose.yml` nunca subiu. | A máquina não tem Docker, e o `wslc` não suporta compose. | Fase 1B |
@@ -636,3 +734,7 @@ Estes itens ficaram sem verificação ou sem correção:
 | Aposentar com rascunho aberto | A tela não oferece aposentar a versão aprovada enquanto há um rascunho aberto depois dela. Só a API faz essa transição. | A aba **Conteúdo** age só sobre a última versão. | Sem fase definida |
 | Detalhe do 409 `incomplete_mandate` em inglês | O título do aviso explica a recusa em português. O detalhe vem do Pydantic, em inglês, como "severity: Input should be 'mandatory' or 'guidance'". | `complete`, em `src/plataforma/mandates/rules.py`, monta o detalhe com as mensagens de erro do Pydantic. | Sem fase definida |
 | Busca de regras sem espera | A busca da lista de regras faz uma requisição a cada tecla, sem esperar a pessoa parar de digitar. A busca só foi medida com 4 regras. | `useMandateList`, em `web/src/api/queries.ts`, pede a lista a cada mudança do texto da busca. | Quando o catálogo crescer, sem fase definida |
+| CI no GitHub | `.github/workflows/ci.yml` nunca rodou. O workflow só foi validado como YAML e por `tests/test_agents.py::test_ci_runs_the_agents_check_before_lint_and_tests`, que confere os passos dele. | O repositório não tem remoto. | Primeiro remoto do repositório |
+| Regras e gabarito do Definition of Ready | As regras DOR-001 a DOR-004 são de exemplo, escritas à mão, e levam `example: true`. A suite `definition_of_ready-smoke` também foi escrita à mão: são 12 casos com rótulos do autor `seed`. O time ainda não validou as regras nem os rótulos. | O desenho da fase 5 criou as regras e a semente para provar o encanamento do segundo agente. O cabeçalho de `eval/seed/definition_of_ready.yaml` diz que a semente não mede qualidade real. | Validação pelo time, sem fase definida |
+| Campo `example` fora da web | A lista de regras e a aba **Conteúdo** não mostram o campo `example`. As regras de exemplo, ARQ-014, ARQ-021 e DOR-001 a DOR-004, aparecem como as outras. O campo só aparece no diff da aba **Versões**, quando muda entre duas versões. | As telas de regras da unidade 4B não mostram o campo, e a unidade 5B não mudou isso. | Sem fase definida |
+| Stories do Definition of Ready no Jira de teste | Os snapshots PSR-601 a PSR-612 não viraram issues no site `jbravobr.atlassian.net`. A demo da fase 5 usou snapshot. | O desenho da fase 5 só pede as issues se o ambiente OAuth estiver disponível. | Sem fase definida |
