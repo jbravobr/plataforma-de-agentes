@@ -56,15 +56,19 @@ def start(api, user="ana") -> str:
     return state_of(response.json()["authorization_url"])
 
 
-def callback(api, state: str, **params: str):
+def atlassian_return(api, state: str, **params: str):
+    """O navegador volta da Atlassian para o redirect_uri do app, sem token da API."""
     return api.get("/api/v1/jira/callback", params={"state": state, **params})
 
 
+def callback(api, state: str, user: str = "ana", **body: str):
+    """A página /jira/retorno manda code e state com o token de quem está logado."""
+    return api.post("/api/v1/jira/callback", json={"state": state, **body}, headers=as_user(user))
+
+
 def error_of(response) -> str:
-    assert response.status_code == 302
-    location = urlsplit(response.headers["location"])
-    assert location.path == "/jira"
-    return parse_qs(location.query)["error"][0]
+    assert response.status_code in (403, 502), response.text
+    return response.json()["code"]
 
 
 def test_connect_gives_the_atlassian_url_with_a_signed_state(oauth_api):
@@ -77,11 +81,31 @@ def test_connect_gives_the_atlassian_url_with_a_signed_state(oauth_api):
     assert KEYS.read_state(query["state"][0], clock()).subject == "ana"
 
 
-def test_callback_connects_and_redirects_to_the_web(oauth_api, atlassian, rows):
-    response = callback(oauth_api, start(oauth_api), code=atlassian.authorize())
+def test_the_atlassian_return_only_hands_code_and_state_to_the_web(oauth_api, atlassian, rows):
+    state = start(oauth_api)
+    code = atlassian.authorize()
+
+    response = atlassian_return(oauth_api, state, code=code)
+    declined = atlassian_return(oauth_api, state, error="access_denied")
 
     assert response.status_code == 302
-    assert response.headers["location"] == "/jira?status=connected"
+    location = urlsplit(response.headers["location"])
+    assert location.path == "/jira/retorno"
+    assert parse_qs(location.query) == {"code": [code], "state": [state]}
+    assert parse_qs(urlsplit(declined.headers["location"]).query) == {
+        "state": [state],
+        "error": ["access_denied"],
+    }
+    assert rows() == []
+    assert atlassian.issued == []
+    assert callback(oauth_api, state, code=code).status_code == 200, "o state segue sem uso"
+
+
+def test_callback_connects_the_person_who_started(oauth_api, atlassian, rows):
+    response = callback(oauth_api, start(oauth_api), code=atlassian.authorize())
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "connected"
     status = oauth_api.get("/api/v1/jira/connection", headers=as_user("ana")).json()
     assert (status["status"], status["cloud_id"], status["account_id"]) == (
         "connected",
@@ -100,8 +124,8 @@ def test_callback_refuses_a_reused_state(oauth_api, atlassian, rows):
 
     again = callback(oauth_api, state, code=atlassian.authorize())
 
-    assert first.headers["location"] == "/jira?status=connected"
-    assert error_of(again) == "invalid_state"
+    assert first.status_code == 200
+    assert (again.status_code, error_of(again)) == (403, "invalid_state")
     assert len(atlassian.issued) == 2, "o state reusado não chega à Atlassian"
     assert len(rows()) == 1
 
@@ -116,6 +140,19 @@ def test_callback_refuses_a_tampered_or_expired_state(oauth_api, atlassian, rows
 
     assert atlassian.issued == []
     assert rows() == []
+
+
+def test_callback_refuses_the_state_of_another_person(oauth_api, atlassian, rows):
+    """bia abre o link de conexão que ana gerou e consente na Atlassian com a conta dela."""
+    state_of_ana = start(oauth_api, "ana")
+    code_of_bia = atlassian.authorize()
+
+    response = callback(oauth_api, state_of_ana, user="bia", code=code_of_bia)
+
+    assert (response.status_code, response.json()["code"]) == (403, "invalid_state")
+    assert rows() == []
+    assert atlassian.issued == [], "o code de bia não foi trocado"
+    assert callback(oauth_api, state_of_ana, code=atlassian.authorize()).status_code == 200
 
 
 def test_callback_refuses_a_state_of_someone_who_never_logged_in(oauth_api, atlassian, rows):
@@ -235,7 +272,8 @@ def test_connect_without_the_atlassian_app_is_unavailable(api):
         ("GET", "/api/v1/jira/connect"),
         ("GET", "/api/v1/jira/connection"),
         ("DELETE", "/api/v1/jira/connection"),
+        ("POST", "/api/v1/jira/callback"),
     ],
 )
-def test_jira_routes_other_than_callback_need_login(oauth_api, method, path):
+def test_jira_routes_need_login_except_the_atlassian_return(oauth_api, method, path):
     assert oauth_api.request(method, path).status_code == 401

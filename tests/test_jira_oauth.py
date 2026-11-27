@@ -156,7 +156,7 @@ def ana(engine):
 
 def connect(connections: JiraConnections, atlassian: FakeAtlassian, subject: str = "ana"):
     state = state_of(connections.start(subject))
-    return connections.complete(state, atlassian.authorize(), None)
+    return connections.complete(subject, state, atlassian.authorize(), None)
 
 
 def stored_refresh_token(engine, ana) -> str:
@@ -184,10 +184,10 @@ def test_callback_stores_the_connection_with_the_refresh_token_encrypted(
 @postgres
 def test_a_state_is_good_for_one_callback_only(connections, atlassian, ana):
     state = state_of(connections.start("ana"))
-    connections.complete(state, atlassian.authorize(), None)
+    connections.complete("ana", state, atlassian.authorize(), None)
 
     with pytest.raises(InvalidStateError, match="já usado"):
-        connections.complete(state, atlassian.authorize(), None)
+        connections.complete("ana", state, atlassian.authorize(), None)
 
 
 @postgres

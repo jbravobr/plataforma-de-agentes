@@ -63,3 +63,5 @@ export type MandateStatus = Mandate["status"];
 
 export type JiraConnectionStatus = R<"JiraConnectionStatus">;
 export type JiraStatus = JiraConnectionStatus["status"];
+export type JiraCallback = S["JiraCallback"];
+export type JiraCallbackError = R<"JiraCallbackErrorBody">["code"];

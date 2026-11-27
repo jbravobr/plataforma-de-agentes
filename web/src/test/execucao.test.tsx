@@ -123,6 +123,41 @@ describe("Conectar Jira", () => {
     expect(await screen.findByRole("button", { name: "Conectar o Jira" })).toBeInTheDocument();
   });
 
+  it("a volta da Atlassian tira code e state da URL antes de concluir com o token da pessoa", async () => {
+    window.history.replaceState(null, "", "/jira/retorno?code=c-1&state=s-1");
+    const { api, where } = renderApp("/jira/retorno?code=c-1&state=s-1", { user: "ana" });
+
+    expect(await screen.findByText("Jira conectado.", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("Conectado")).toBeInTheDocument();
+    await waitFor(() => expect(where).toEqual({ pathname: "/jira", search: "" }));
+    const [sent] = api.requestsTo("POST", "/api/v1/jira/callback");
+    expect(sent.body).toEqual({ state: "s-1", code: "c-1", error: null });
+    expect(sent.headers.get("X-Dev-User")).toBe("ana");
+    expect(sent.page).toBe("/jira/retorno");
+  });
+
+  it.each([
+    ["?code=c-1&state=de-outra-pessoa", 403, "invalid_state", "O pedido de conexão venceu ou já foi usado."],
+    ["?error=access_denied&state=s-1", 403, "access_denied", "Você recusou o acesso na Atlassian."],
+    ["?code=c-1&state=s-1", 502, "jira_oauth_failed", "A Atlassian recusou a troca do código"],
+  ])("a volta da Atlassian %s recusada com %i %s mostra a mensagem em /jira", async (search, status, code, message) => {
+    const api = new FakeApi();
+    api.fail("POST /api/v1/jira/callback", status, code, "recusado");
+    const { where } = renderApp(`/jira/retorno${search}`, { user: "ana", api });
+
+    expect(await screen.findByText(message, { exact: false })).toBeInTheDocument();
+    expect(screen.getByText(code)).toBeInTheDocument();
+    await waitFor(() => expect(where).toEqual({ pathname: "/jira", search: "" }));
+    expect(screen.getByText("Não conectado")).toBeInTheDocument();
+  });
+
+  it("a volta sem state não chama a API", async () => {
+    const { api } = renderApp("/jira/retorno?code=c-1", { user: "ana" });
+
+    expect(await screen.findByText("O pedido de conexão venceu ou já foi usado.", { exact: false })).toBeInTheDocument();
+    expect(api.requestsTo("POST", "/api/v1/jira/callback")).toHaveLength(0);
+  });
+
   it("explica quando o servidor não tem o app OAuth (503)", async () => {
     const api = new FakeApi();
     api.fail("GET /api/v1/jira/connect", 503, "jira_oauth_not_configured", "o app OAuth da Atlassian não está configurado");

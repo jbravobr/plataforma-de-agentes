@@ -7,6 +7,7 @@ import type {
   CritiqueStatus,
   CritiqueTarget,
   InconclusiveReason,
+  JiraCallbackError,
   JiraStatus,
   MandateStatus,
   Outcome,
@@ -203,12 +204,10 @@ export const JIRA_STATUS: Record<JiraStatus, Term> = {
   needs_reconnect: { label: "Precisa reconectar", tone: "warn" },
 };
 
-/** Códigos de `/jira?error=<código>` (CallbackError em src/plataforma/jira/connection.py).
- * Só aparecem na URL do redirect, fora dos schemas do openapi.json. */
-type JiraCallbackError = "invalid_state" | "access_denied" | "jira_site_not_allowed" | "jira_oauth_failed";
 type JiraReturn = { tone: Tone; message: string };
 
-/** Volta da Atlassian: `/jira?status=connected` ou `/jira?error=<código>`. */
+/** Resultado da conexão, que /jira/retorno passa para `/jira?status=connected` ou
+ * `/jira?error=<código>`. */
 export const JIRA_RETURN: Record<"connected" | JiraCallbackError, JiraReturn> = {
   connected: { tone: "ok", message: "Jira conectado. As próximas execuções leem as issues com a sua permissão." },
   invalid_state: {

@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router";
 import { isApiError } from "../api/errors";
-import { useJiraConnect, useJiraConnection, useJiraDisconnect } from "../api/queries";
+import { useJiraCallback, useJiraConnect, useJiraConnection, useJiraDisconnect } from "../api/queries";
 import { JIRA_STATUS, jiraReturn } from "../domain/vocab";
 import { PageHeader, Time, usePageTitle } from "../ui/layout";
 import { Badge, ErrorNotice, Loading, Notice } from "../ui/status";
@@ -102,4 +102,35 @@ export function JiraPage() {
       )}
     </>
   );
+}
+
+/** Volta da Atlassian: `/jira/retorno?code=…&state=…`, ou `error` no lugar de `code`. Tira code e
+ * state da URL e manda os dois com o token de quem está logado; a API recusa o state de outra
+ * pessoa. Depois segue para /jira com o resultado. */
+export function JiraReturnPage() {
+  usePageTitle("Conectar Jira");
+  const [params] = useSearchParams();
+  const complete = useJiraCallback();
+  const navigate = useNavigate();
+  const sent = useRef(false);
+
+  useEffect(() => {
+    if (sent.current) return;
+    sent.current = true;
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    const finish = (result: Record<string, string>) => {
+      void navigate(`/jira?${new URLSearchParams(result).toString()}`, { replace: true });
+    };
+    const state = params.get("state");
+    if (!state) {
+      finish({ error: "invalid_state" });
+      return;
+    }
+    void complete.mutateAsync({ state, code: params.get("code"), error: params.get("error") }).then(
+      () => finish({ status: "connected" }),
+      (error: unknown) => finish({ error: isApiError(error) ? error.code : "network_error" }),
+    );
+  }, [params, complete, navigate]);
+
+  return <Loading label="Concluindo a conexão com o Jira…" />;
 }

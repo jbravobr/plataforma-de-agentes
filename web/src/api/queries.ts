@@ -15,6 +15,7 @@ import type {
   CritiqueCreate,
   CritiqueStatus,
   FeedbackRequest,
+  JiraCallback,
   RunStatus,
   SuiteCreate,
   SuitePatch,
@@ -422,6 +423,15 @@ export function useJiraConnection() {
 export function useJiraConnect() {
   const api = useApi();
   return useMutation({ mutationFn: () => unwrap(api.GET("/api/v1/jira/connect")) });
+}
+
+export function useJiraCallback() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: JiraCallback) => unwrap(api.POST("/api/v1/jira/callback", { body })),
+    onSuccess: (status) => client.setQueryData(qk.jira, status),
+  });
 }
 
 export function useJiraDisconnect() {

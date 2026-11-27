@@ -6,7 +6,8 @@ import * as fx from "./fixtures";
 
 type S = components["schemas"];
 type RunStatus = S["RunSummary"]["status"];
-type Recorded = { method: string; path: string; headers: Headers; body: unknown };
+/** `page`: a URL que a aba mostrava quando a requisição saiu. */
+type Recorded = { method: string; path: string; headers: Headers; body: unknown; page: string };
 
 const API = "*/api/v1";
 
@@ -169,7 +170,8 @@ export class FakeApi {
         const text = method === "get" ? "" : await request.clone().text();
         const body = text ? JSON.parse(text) : undefined;
         const url = new URL(request.url);
-        this.requests.push({ method: method.toUpperCase(), path: url.pathname, headers: request.headers, body });
+        const page = window.location.pathname + window.location.search;
+        this.requests.push({ method: method.toUpperCase(), path: url.pathname, headers: request.headers, body, page });
         const forced = this.failures.get(`${method.toUpperCase()} ${url.pathname}`)?.shift();
         if (forced) return this.error(forced.status, forced.code, forced.message);
         const user = request.headers.get("X-Dev-User") ?? "";
@@ -497,6 +499,10 @@ export class FakeApi {
       }),
 
       route("get", "/jira/connection", () => HttpResponse.json(this.jira)),
+      route("post", "/jira/callback", () => {
+        this.jira = { status: "connected", account_id: null, cloud_id: "cloud-1", updated_at: this.now() };
+        return HttpResponse.json(this.jira);
+      }),
       route("get", "/jira/connect", () =>
         HttpResponse.json({ authorization_url: "https://auth.atlassian.com/authorize?state=s" }),
       ),

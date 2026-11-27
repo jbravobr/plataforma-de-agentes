@@ -515,16 +515,20 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Callback
-         * @description Retorno da Atlassian. Sem token: a pessoa vem do `state` assinado. Redireciona para
-         *     `/jira?status=connected` ou para `/jira?error=<código>` na mesma origem. Códigos:
-         *     `invalid_state` (state adulterado, vencido ou já usado), `access_denied` (a pessoa
-         *     recusou), `jira_site_not_allowed` (sem acesso ao site da organização) e
-         *     `jira_oauth_failed` (a Atlassian recusou a troca ou não respondeu).
+         * Atlassian Return
+         * @description Volta da Atlassian (o redirect_uri do app). Não grava nada: o navegador chega aqui sem
+         *     o token da API, então nada prova quem está voltando. Só repassa `code`, `state` e
+         *     `error` para a página `/jira/retorno` da web, que os manda em `POST /jira/callback`.
          */
-        get: operations["callback_api_v1_jira_callback_get"];
+        get: operations["atlassian_return_api_v1_jira_callback_get"];
         put?: never;
-        post?: never;
+        /**
+         * Callback
+         * @description Conclui a conexão com o token de quem está logado. O `state` precisa ser dessa pessoa
+         *     (403 `invalid_state` se for de outra, vencido, adulterado ou já usado). Só então o code
+         *     vira tokens.
+         */
+        post: operations["callback_api_v1_jira_callback_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1114,6 +1118,31 @@ export interface components {
              * Format: date-time
              */
             fetched_at: string;
+        };
+        /**
+         * JiraCallback
+         * @description O que a Atlassian mandou para `GET /jira/callback`: `code`, ou `error` quando a pessoa
+         *     recusou o consentimento.
+         */
+        JiraCallback: {
+            /** State */
+            state: string;
+            /** Code */
+            code?: string | null;
+            /** Error */
+            error?: string | null;
+        };
+        /** JiraCallbackErrorBody */
+        JiraCallbackErrorBody: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "invalid_state" | "access_denied" | "jira_site_not_allowed" | "jira_oauth_failed";
+            /** Message */
+            message: string;
+            /** Request Id */
+            request_id: string;
         };
         /** JiraConnectStart */
         JiraConnectStart: {
@@ -2654,7 +2683,7 @@ export interface operations {
             };
         };
     };
-    callback_api_v1_jira_callback_get: {
+    atlassian_return_api_v1_jira_callback_get: {
         parameters: {
             query: {
                 code?: string | null;
@@ -2673,6 +2702,57 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    callback_api_v1_jira_callback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JiraCallback"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraConnectionStatus"];
+                };
+            };
+            /** @description invalid_state, access_denied ou jira_site_not_allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraCallbackErrorBody"];
+                };
+            };
+            /** @description jira_oauth_failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraCallbackErrorBody"];
+                };
             };
             /** @description jira_oauth_not_configured: sem app OAuth. */
             503: {

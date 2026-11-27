@@ -3,23 +3,44 @@
 import logging
 from datetime import datetime
 from typing import Literal
+from urllib.parse import urlencode
 
 from fastapi import APIRouter
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 from plataforma.api.deps import Context, CurrentUser
-from plataforma.api.errors import ErrorBody
-from plataforma.jira.connection import CALLBACK_ERRORS, callback_error
+from plataforma.api.errors import ApiError, ErrorBody
+from plataforma.domain import Frozen
+from plataforma.jira.connection import CALLBACK_ERRORS, CallbackError, callback_error
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/jira", tags=["jira"])
 
-WEB_PAGE = "/jira"
+WEB_RETURN = "/jira/retorno"
 NOT_CONFIGURED = {
     503: {"model": ErrorBody, "description": "jira_oauth_not_configured: sem app OAuth."}
 }
+CALLBACK_REFUSAL: dict[CallbackError, tuple[int, str]] = {
+    "invalid_state": (403, "o pedido de conexão venceu, já foi usado ou é de outra pessoa"),
+    "access_denied": (403, "a pessoa recusou o acesso na Atlassian"),
+    "jira_site_not_allowed": (403, "a conta não tem acesso ao site do Jira da organização"),
+    "jira_oauth_failed": (502, "a Atlassian recusou a troca do code ou não respondeu"),
+}
+
+
+class JiraCallbackErrorBody(ErrorBody):
+    code: CallbackError
+
+
+class JiraCallback(Frozen):
+    """O que a Atlassian mandou para `GET /jira/callback`: `code`, ou `error` quando a pessoa
+    recusou o consentimento."""
+
+    state: str
+    code: str | None = None
+    error: str | None = None
 
 
 class JiraConnectStart(BaseModel):
@@ -46,28 +67,42 @@ def connect(user: CurrentUser, ctx: Context) -> JiraConnectStart:
     return JiraConnectStart(authorization_url=ctx.jira.start(user.subject))
 
 
-@router.get(
-    "/callback",
-    status_code=302,
-    response_class=RedirectResponse,
-    responses=NOT_CONFIGURED,
-)
-def callback(
-    ctx: Context, *, code: str | None = None, state: str, error: str | None = None
+@router.get("/callback", status_code=302, response_class=RedirectResponse)
+def atlassian_return(
+    *, code: str | None = None, state: str, error: str | None = None
 ) -> RedirectResponse:
-    """Retorno da Atlassian. Sem token: a pessoa vem do `state` assinado. Redireciona para
-    `/jira?status=connected` ou para `/jira?error=<código>` na mesma origem. Códigos:
-    `invalid_state` (state adulterado, vencido ou já usado), `access_denied` (a pessoa
-    recusou), `jira_site_not_allowed` (sem acesso ao site da organização) e
-    `jira_oauth_failed` (a Atlassian recusou a troca ou não respondeu)."""
+    """Volta da Atlassian (o redirect_uri do app). Não grava nada: o navegador chega aqui sem
+    o token da API, então nada prova quem está voltando. Só repassa `code`, `state` e
+    `error` para a página `/jira/retorno` da web, que os manda em `POST /jira/callback`."""
+    sent = {"code": code, "state": state, "error": error}
+    query = urlencode({name: value for name, value in sent.items() if value is not None})
+    return RedirectResponse(f"{WEB_RETURN}?{query}", status_code=302)
+
+
+@router.post(
+    "/callback",
+    responses={
+        403: {
+            "model": JiraCallbackErrorBody,
+            "description": "invalid_state, access_denied ou jira_site_not_allowed",
+        },
+        502: {"model": JiraCallbackErrorBody, "description": "jira_oauth_failed"},
+        **NOT_CONFIGURED,
+    },
+)
+def callback(body: JiraCallback, user: CurrentUser, ctx: Context) -> JiraConnectionStatus:
+    """Conclui a conexão com o token de quem está logado. O `state` precisa ser dessa pessoa
+    (403 `invalid_state` se for de outra, vencido, adulterado ou já usado). Só então o code
+    vira tokens."""
     try:
-        ctx.jira.complete(state, code, error)
+        connection = ctx.jira.complete(user.subject, body.state, body.code, body.error)
     except tuple(CALLBACK_ERRORS) as exc:
-        code_ = callback_error(exc)
-        logger.warning("conexão com o Jira recusada", extra={"error_code": code_})
-        return RedirectResponse(f"{WEB_PAGE}?error={code_}", status_code=302)
+        code = callback_error(exc)
+        logger.warning("conexão com o Jira recusada", extra={"error_code": code})
+        status, message = CALLBACK_REFUSAL[code]
+        raise ApiError(status, code, message) from exc
     logger.info("Jira conectado", extra={"result": "connected"})
-    return RedirectResponse(f"{WEB_PAGE}?status=connected", status_code=302)
+    return JiraConnectionStatus.model_validate(connection, from_attributes=True)
 
 
 @router.get("/connection")

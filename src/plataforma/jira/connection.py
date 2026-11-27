@@ -155,12 +155,20 @@ class JiraConnections:
             raise InvalidStateError("state de uma pessoa que não existe")
         return user_id
 
-    def complete(self, state: str, code: str | None, error: str | None) -> JiraConnection:
-        """Callback da Atlassian: confere o `state`, troca o code por tokens, escolhe o site
-        e grava a conexão. O access token da troca é descartado aqui."""
+    def complete(
+        self, subject: str, state: str, code: str | None, error: str | None
+    ) -> JiraConnection:
+        """Volta da Atlassian, mandada pela pessoa logada. O `state` precisa ser dela: o de
+        outra pessoa é recusado antes de gastar o nonce e de trocar o code, senão quem abrisse
+        o link de conexão de outra pessoa gravaria o próprio Jira na conta dela. Depois troca
+        o code por tokens, escolhe o site e grava a conexão. O access token da troca é
+        descartado aqui."""
         oauth, keys = self._app()
         now = self.clock()
-        user_id = self._consume(keys.read_state(state, now), now)
+        claims = keys.read_state(state, now)
+        if claims.subject != subject:
+            raise InvalidStateError("state de outra pessoa")
+        user_id = self._consume(claims, now)
         if error is not None:
             raise AccessDeniedError("a pessoa recusou o acesso ao Jira")
         if not code:

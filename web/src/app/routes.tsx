@@ -4,7 +4,7 @@ import { CasePage } from "../pages/CasePage";
 import { CritiquePage } from "../pages/CritiquePage";
 import { DashboardPage } from "../pages/DashboardPage";
 import { EvalRunPage } from "../pages/EvalRunPage";
-import { JiraPage } from "../pages/JiraPage";
+import { JiraPage, JiraReturnPage } from "../pages/JiraPage";
 import { LoginPage, OidcCallbackPage } from "../pages/LoginPage";
 import { MandatesPage, NotFoundPage } from "../pages/MandatesPage";
 import { RunAgentPage } from "../pages/RunAgentPage";
@@ -31,6 +31,7 @@ export const routes: RouteObject[] = [
       { path: "execucoes", element: <RunsPage /> },
       { path: "execucoes/:runId", element: <RunPage /> },
       { path: "jira", element: <JiraPage /> },
+      { path: "jira/retorno", element: <JiraReturnPage /> },
       { path: "gabaritos", element: <SuitesPage /> },
       { path: "gabaritos/novo", element: <NewSuitePage /> },
       {

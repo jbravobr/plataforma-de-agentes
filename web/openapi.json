@@ -1713,9 +1713,9 @@
         "tags": [
           "jira"
         ],
-        "summary": "Callback",
-        "description": "Retorno da Atlassian. Sem token: a pessoa vem do `state` assinado. Redireciona para\n`/jira?status=connected` ou para `/jira?error=<código>` na mesma origem. Códigos:\n`invalid_state` (state adulterado, vencido ou já usado), `access_denied` (a pessoa\nrecusou), `jira_site_not_allowed` (sem acesso ao site da organização) e\n`jira_oauth_failed` (a Atlassian recusou a troca ou não respondeu).",
-        "operationId": "callback_api_v1_jira_callback_get",
+        "summary": "Atlassian Return",
+        "description": "Volta da Atlassian (o redirect_uri do app). Não grava nada: o navegador chega aqui sem\no token da API, então nada prova quem está voltando. Só repassa `code`, `state` e\n`error` para a página `/jira/retorno` da web, que os manda em `POST /jira/callback`.",
+        "operationId": "atlassian_return_api_v1_jira_callback_get",
         "parameters": [
           {
             "name": "code",
@@ -1772,6 +1772,71 @@
               }
             },
             "description": "Default Response"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "jira"
+        ],
+        "summary": "Callback",
+        "description": "Conclui a conexão com o token de quem está logado. O `state` precisa ser dessa pessoa\n(403 `invalid_state` se for de outra, vencido, adulterado ou já usado). Só então o code\nvira tokens.",
+        "operationId": "callback_api_v1_jira_callback_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JiraCallback"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JiraConnectionStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "description": "invalid_state, access_denied ou jira_site_not_allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JiraCallbackErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "jira_oauth_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JiraCallbackErrorBody"
+                }
+              }
+            }
           },
           "503": {
             "description": "jira_oauth_not_configured: sem app OAuth.",
@@ -3378,6 +3443,72 @@
         ],
         "title": "IssueSnapshot",
         "description": "Campos já convertidos para texto plano.\n\nChave presente com valor None: campo mapeado, mas vazio na issue.\nChave ausente: campo lógico não mapeado para este projeto/tipo."
+      },
+      "JiraCallback": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "JiraCallback",
+        "description": "O que a Atlassian mandou para `GET /jira/callback`: `code`, ou `error` quando a pessoa\nrecusou o consentimento."
+      },
+      "JiraCallbackErrorBody": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "invalid_state",
+              "access_denied",
+              "jira_site_not_allowed",
+              "jira_oauth_failed"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "title": "JiraCallbackErrorBody"
       },
       "JiraConnectStart": {
         "properties": {
