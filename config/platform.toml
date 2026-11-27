@@ -20,6 +20,10 @@ max_context_chars = 60000
 space_key = "ARQ"
 parent_id = "426096"
 
+[generation.destinations.adr_writer]
+space_key = "ARQ"
+parent_id = "426096"
+
 [paths]
 mandates_dir = "mandates"
 agents_dir = "agents"

@@ -24,6 +24,7 @@ from plataforma.generators.prompt import prompt_version, system_prompt
 
 Opt = TypeVar("Opt", bound=BaseModel)
 T = TypeVar("T")
+A = TypeVar("A", bound=Artifact)
 FAKE_MODEL = "fake-gerador"
 
 
@@ -48,6 +49,13 @@ class Ask:
             case OutputError():
                 raise GeneratorOutputError(f"artefato fora do formato depois do reparo: {result}")
         return result
+
+
+def without_problems(artifact: A) -> A:
+    """O artefato que passa nas regras dele; senão, o erro que volta ao modelo no reparo."""
+    if problems := artifact.problems():
+        raise OutputError("o artefato quebra regras: " + "; ".join(problems))
+    return artifact
 
 
 @dataclass(frozen=True)

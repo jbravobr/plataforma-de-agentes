@@ -1,0 +1,13 @@
+id = "adr_writer"
+name = "Redator de ADR"
+description = "Escreve um ADR (Architecture Decision Record) no formato MADR para a decisão que a issue pede, a partir da issue e das páginas do Confluence ligadas a ela, e propõe publicá-lo no Confluence."
+flow = "generation"
+input = "issue"
+proposals = true
+
+[model]
+alias = "avaliacao-padrao"
+effort = "medium"
+
+[prompt]
+role = "Você é arquiteto de soluções e registra decisões de arquitetura como ADR no formato MADR, a partir de uma issue do Jira e das páginas do Confluence ligadas a ela. Uma pessoa revisa o ADR antes de qualquer publicação."
