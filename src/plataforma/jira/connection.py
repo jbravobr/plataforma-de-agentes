@@ -183,11 +183,13 @@ class JiraConnections:
         if not code:
             raise JiraError("a Atlassian voltou sem code")
         grant = oauth.exchange(code, now)
+        site = oauth.jira_site(grant.access_token)
         connection = JiraConnection(
             user_id=user_id,
             account_id=None,
-            cloud_id=oauth.jira_site(grant.access_token),
+            cloud_id=site.cloud_id,
             status="connected",
+            scopes=site.scopes,
             updated_at=now,
         )
         values = {
@@ -213,7 +215,8 @@ class JiraConnections:
 
     def access_token(self, user_id: UUID) -> AccessToken:
         """Troca o refresh token por um access token e grava o refresh token novo, com a linha
-        travada do começo ao fim. invalid_grant marca a conexão como needs_reconnect."""
+        travada do começo ao fim. invalid_grant marca a conexão como needs_reconnect. Os
+        escopos que vierem na resposta substituem os gravados; sem eles, ficam os de antes."""
         oauth, keys = self._app()
         with Session(self._engine) as session, session.begin():
             row = session.scalar(
@@ -232,6 +235,7 @@ class JiraConnections:
             else:
                 row.refresh_token_cipher = keys.encrypt(grant.refresh_token)
                 row.access_token_expires_at = grant.expires_at
+                row.scopes = grant.scopes if grant.scopes is not None else row.scopes
             cloud_id = row.cloud_id
         if grant is None:
             raise JiraReconnectRequiredError("a Atlassian recusou o refresh token; reconecte")

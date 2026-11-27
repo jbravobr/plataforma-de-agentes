@@ -63,9 +63,19 @@ def _invalid_grant() -> httpx.Response:
     )
 
 
+READ_ONLY = ("read:jira-work",)
+READ_WRITE = ("read:jira-work", "write:jira-work")
+
+
 class FakeAtlassian:
-    def __init__(self, sites: list[dict] | None = None, token_delay: float = 0.0):
-        self.sites = sites if sites is not None else [site(CLOUD)]
+    def __init__(
+        self,
+        sites: list[dict] | None = None,
+        token_delay: float = 0.0,
+        scopes: tuple[str, ...] = READ_ONLY,
+    ):
+        self.consent(scopes)
+        self.sites = sites if sites is not None else self.sites
         self.token_delay = token_delay
         self.api_status: dict[str, int] = {}
         self.codes: set[str] = set()
@@ -81,6 +91,12 @@ class FakeAtlassian:
         code = f"code-{secrets.token_hex(8)}"
         self.codes.add(code)
         return code
+
+    def consent(self, scopes: tuple[str, ...]) -> None:
+        """O que se concede daqui em diante: vai para o site padrão e para o campo `scope` das
+        respostas de token. `token_scope = None` tira esse campo da resposta."""
+        self.sites = [site(CLOUD, scopes)]
+        self.token_scope: str | None = " ".join((*scopes, "offline_access"))
 
     def revoke_refresh_tokens(self) -> None:
         self.live_refresh.clear()
@@ -119,9 +135,11 @@ class FakeAtlassian:
                 "access_token": self._new("access", self.live_access),
                 "refresh_token": self._new("refresh", self.live_refresh),
                 "expires_in": 3600,
-                "scope": "read:jira-work offline_access",
+                "scope": self.token_scope,
                 "token_type": "Bearer",
             }
+            if self.token_scope is None:
+                del payload["scope"]
         return httpx.Response(200, json=payload)
 
     def _authorized(self, request: httpx.Request) -> bool:

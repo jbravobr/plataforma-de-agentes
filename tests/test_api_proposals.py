@@ -2,17 +2,14 @@ import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from atlassian import FakeAtlassian
+from atlassian import READ_WRITE, FakeAtlassian
 from builders import as_user, mandate, user_id
-from sqlalchemy import update
-from sqlalchemy.orm import Session
 from test_api_jira import callback, oauth_client, start
 from workers import CONFIG, worker_settings
 
 from plataforma.config import ApprovalsConfig
 from plataforma.db import make_engine
 from plataforma.evaluation.ports import SnapshotOverlay
-from plataforma.jira.connection import JiraConnectionRow
 from plataforma.proposals.repository import Proposals
 from plataforma.proposals.types import FieldBase, ProposalPayload
 from plataforma.runs.queue import RunQueue
@@ -289,21 +286,15 @@ def connect(api, atlassian, user: str) -> None:
     assert response.status_code == 200, response.text
 
 
-def grant_write(db_url, subject: str) -> None:
-    engine = make_engine(db_url)
-    with Session(engine) as session, session.begin():
-        session.execute(
-            update(JiraConnectionRow)
-            .where(JiraConnectionRow.user_id == user_id(engine, subject))
-            .values(scopes=["read:jira-work", "write:jira-work", "offline_access"])
-        )
-    engine.dispose()
+def grant_write(api, atlassian, user: str) -> None:
+    """A pessoa reconecta e, desta vez, concede escrita no site."""
+    atlassian.consent(READ_WRITE)
+    connect(api, atlassian, user)
 
 
 def test_who_cannot_read_the_issue_gets_404_on_detail_and_approve(oauth_api, atlassian, db_url):
     hidden = opened(db_url, "PSR-432")
-    connect(oauth_api, atlassian, "bia")
-    grant_write(db_url, "bia")
+    grant_write(oauth_api, atlassian, "bia")
     body = {"payload_hash": "0" * 64}
 
     detail = oauth_api.get(f"/api/v1/proposals/{hidden}", headers=BIA)
@@ -333,8 +324,8 @@ def test_a_connection_without_write_scope_cannot_approve(oauth_api, atlassian, d
         "pending"
     )
 
-    grant_write(db_url, "bia")
-    approved = oauth_api.post(f"/api/v1/proposals/{proposal_id}/approve", json=body, headers=BIA)
+    grant_write(oauth_api, atlassian, "bia")
+    approved =oauth_api.post(f"/api/v1/proposals/{proposal_id}/approve", json=body, headers=BIA)
 
     assert oauth_api.get("/api/v1/jira/connection", headers=BIA).json()["can_write"] is True
     assert (approved.status_code, approved.json()["status"]) == (200, "approved")
