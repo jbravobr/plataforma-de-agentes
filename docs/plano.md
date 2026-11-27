@@ -9,7 +9,7 @@ As fontes são estas:
 - os logs de verificação de cada execução, em `.audit/`
 - o histórico do Git, que `git log --oneline --all` mostra
 
-Os desenhos detalhados das fases 1 e 2 estão em `docs/desenho/fase-1.md` e `docs/desenho/fase-2.md` desde o commit `ae97e90`. O desenho da fase 3 está em `docs/desenho/fase-3.md` desde o commit `b11b9f1`, e o da fase 4 está em `docs/desenho/fase-4.md` desde o commit `a2c5090`. O desenho da fase 5 está em `docs/desenho/fase-5.md` desde o commit `9cf10f6`. Esta página resume o que eles fixam. As fases 6 e 7 ainda não têm desenho no repositório, e as entregas e os gates delas mudam quando o desenho de cada uma for escrito.
+Os desenhos detalhados das fases 1 e 2 estão em `docs/desenho/fase-1.md` e `docs/desenho/fase-2.md` desde o commit `ae97e90`. O desenho da fase 3 está em `docs/desenho/fase-3.md` desde o commit `b11b9f1`, e o da fase 4 está em `docs/desenho/fase-4.md` desde o commit `a2c5090`. O desenho da fase 5 está em `docs/desenho/fase-5.md` desde o commit `9cf10f6`. O da fase 5.5 está em `docs/desenho/fase-5_5.md` desde o commit `0cb2d98`, e o da fase 5.6 está em `docs/desenho/fase-5_6.md` desde o commit `bdfe1d8`. O desenho da fase 6 está em `docs/desenho/fase-6.md` desde o commit `fe6996e`. Esta página resume o que eles fixam. A fase 7 ainda não tem desenho no repositório, e as entregas e o gate dela mudam quando o desenho for escrito.
 
 Atualize o estado de uma fase no mesmo commit que muda esse estado.
 
@@ -24,7 +24,9 @@ Atualize o estado de uma fase no mesmo commit que muda esse estado.
 | 3 | Proposta, aprovação humana e escrita no Jira | Concluída, com pendências | `fase-3/proposta-aprovacao` |
 | 4 | Gestão de Mandates e migração dos prompts Rovo | Em andamento: 4A e 4B concluídas; 4C bloqueada | `fase-4/mandates` |
 | 5 | Segundo agente | Concluída, com pendências | `fase-5/segundo-agente` |
-| 6 | Endurecimento | Planejada | nenhuma |
+| 5.5 | Agentes geradores: diagramas, ADR e plano de DR | Concluída, com pendências | `fase-5_5/agentes-geradores` |
+| 5.6 | Workflows de agentes, Skills e Builder | Planejada | nenhuma |
+| 6 | Endurecimento | Pausada | `fase-6/endurecimento` |
 | 7 | Itens por demanda | Planejada, sem ordem entre os itens | nenhuma |
 
 ## Princípios de entrega
@@ -32,7 +34,7 @@ Atualize o estado de uma fase no mesmo commit que muda esse estado.
 | Princípio | Regra | Onde aparece |
 | --- | --- | --- |
 | Gabarito antes de UI | A plataforma mede a qualidade da avaliação antes de existir uma tela. | A fase 1 entrega os gabaritos pela CLI. A web só chega na fase 2. |
-| Fatias verticais | Cada fase entrega um fluxo que roda de ponta a ponta. | A fase 1 vai da issue até o veredito. A fase 3 vai da proposta até a escrita no Jira. Builder e busca vetorial ficam para a fase 7. |
+| Fatias verticais | Cada fase entrega um fluxo que roda de ponta a ponta. | A fase 1 vai da issue até o veredito. A fase 3 vai da proposta até a escrita no Jira. O Builder fica para a fase 5.6, e a busca vetorial fica para a fase 7. |
 | Gate verificável | Cada fase termina em checagens que rodam e respondem sim ou não. | A seção de gate de saída de cada fase. |
 
 ## Fase 0: decisões
@@ -654,9 +656,131 @@ A demo rodou no código de `8fb14fa`. Depois da demo, o commit `13a3dae` corrigi
 
 Os screenshots vão de `docs/evidencias/fase-5/01-dor-avaliacao-psr-603.png` a `docs/evidencias/fase-5/12-execucoes-com-agente.png`. A saída do roteiro está em `docs/evidencias/fase-5/demo-output.txt`. A linha `demo` de `.audit/fase-5b.tsv` registra o roteiro. Os scripts da demo ficaram fora do repositório, porque levam a senha de dev.
 
+## Fase 5.5: agentes geradores
+
+Estado: concluída, com pendências, na branch `fase-5_5/agentes-geradores`. O último commit de código do backend é `254c5ec`, e o da web é `c33744e`. O commit `ac714ea` só acrescenta as evidências da demo. No HEAD da unidade G4, o backend passa 1019 testes contra o Postgres de `TEST_DATABASE_URL`, e a web passa 111 testes em 13 arquivos. Para contar de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida e `npm test` em `web/`. Para listar os commits da fase, rode `git log --oneline 0cb2d98^..fase-5_5/agentes-geradores`.
+
+O gate de `docs/desenho/fase-5_5.md` passou inteiro, inclusive a prova no Confluence real da unidade G5. A aprovação por uma segunda pessoa não rodou no Confluence real, e os geradores por LLM nunca chamaram o modelo. As lacunas estão em [Pendências conhecidas](#pendências-conhecidas).
+
+Objetivo: além de avaliar, a plataforma gera artefatos de arquitetura a partir de uma issue e das páginas do Confluence ligadas a ela. Os artefatos são seis tipos de diagrama, o ADR (registro de decisão de arquitetura) e o plano de desastre e recuperação (DR). Uma pessoa revisa e aprova. Depois, a plataforma publica a página no Confluence e comenta o link na issue do Jira. Nada chega ao Confluence sem aprovação.
+
+Dependências: a fase 5. A fase partiu do commit `fe6996e`, com o registry de agentes, a factory com a tabela `FLOWS`, as regras por agente e as propostas com aprovação presa ao hash. O usuário pediu a fase em 2026-11-27 e a priorizou antes da fase 6, como registra a linha `2026-11-27T19:08:30Z` do `decisions.tsv`.
+
+### Como a publicação se protege
+
+A proposta da fase 3 ganhou o campo `kind`, com os valores `field_update` e `page_publish`. A proposta de página tem o mesmo ciclo de vida, a mesma aprovação presa ao `payload_hash`, o mesmo prazo e a mesma varredura da proposta de campo. A publicação, em `src/plataforma/generation/publishing.py`, tem estas proteções:
+
+- A plataforma acha a página do artefato pela propriedade de conteúdo `plataforma.artifact`, e não pelo título.
+- A versão da página quando a proposta abre é a base. Se a página mudou desde então, a proposta termina `stale`, sem escrita.
+- A escrita grava a página, depois os anexos e por último a propriedade `plataforma.payload_hash`. Na retomada, a página que já tem o hash desta proposta não recebe nova escrita.
+- O comentário na issue leva o marcador `plataforma:<artifact_id>`. Se a issue já tem um comentário com o marcador, a plataforma edita esse comentário em vez de criar outro.
+- A publicação sai com o token de quem aprovou. A aprovação exige `can_publish`, ou seja, os escopos `write:jira-work`, `write:confluence-file`, `read:page:confluence` e `write:page:confluence`. Sem eles, a aprovação recebe 409 `confluence_scope_missing`.
+
+No modo local, com `JIRA_ACCESS=snapshot`, o `ConfluenceLocal` grava as páginas como arquivos em `var/confluence-local/`, com versão.
+
+### Unidades da fase 5.5
+
+| Unidade | Escopo | Depende de | Estado | Commits |
+| --- | --- | --- | --- | --- |
+| G1 | Backend, núcleo: o flow `generation` no registry e na factory. `Proposal.kind = page_publish`, com a migração `0007g1`. O cliente do Confluence e o `ConfluenceLocal`. O carregador de contexto, que lê os remote links e as URLs do Confluence no texto da issue. A publicação com reconciliação e o comentário no Jira. Os escopos e `can_publish`. O gerador fake genérico. | Fase 5 | Concluída | `fd1855f`, `267ce42`, `b5dd0c2`, `da6851d`, `a305f20`, `909ef73` e `7bef4ba`, com o merge `4c75384` |
+| G2 | Backend puro: `DiagramModel` com validação, `to_mermaid`, `to_drawio` e o SVG pelo mermaid-cli. | Fase 5. Roda em paralelo com G1. | Concluída | `6ff35e2`, `426596c`, `d8b0200`, `f67d71b` e `bcea262`, com o merge `5ecd0d2` |
+| G3 | Os três agentes: `architecture_diagrams`, `adr_writer` e `dr_planner`. `AdrDocument` e `DrPlan`. Os geradores fake e por LLM. As regras de exemplo e os gabaritos, com a migração `0008g3`. O ponta a ponta no modo local. Os escopos granulares de página entram no pedido do OAuth. | G1 e G2 | Concluída | `055c48d`, `71708bf`, `66c7fb3`, `e38a53d`, `3eac0ce`, `d1c0c00`, `da9c2a0` e `8ed7e51` |
+| G4 | A web: pedir geração com as opções do agente e ver o contexto lido. Revisar e aprovar a publicação, com diff, diagramas e achados. A tela do Jira mostra `can_publish` e oferece **Reconectar**. As listas mostram o tipo. A regra de agente gerador cita as seções do artefato dele, o que fecha uma pendência da G3. A demo. | G3 | Concluída | `b4bf0e5`, `4b8b656`, `f52d303`, `eef0761`, `254c5ec` e `c33744e`. O commit `ac714ea` só acrescenta as evidências da demo. |
+| G5 | Prova no Confluence real do site de teste. | G3 e o usuário | Concluída, menos a aprovação por uma segunda pessoa | `133e318` registra a prova no `decisions.tsv`. A evidência está em `docs/evidencias/fase-5_5/confluence-real.md`. |
+
+A base da fase, o commit `0cb2d98`, passava 710 testes no backend. No fim da unidade G1, o backend passava 786 testes. Depois do merge de G1 e G2, passava 904. No fim da G3, o backend passava 1009 testes, e a web passava 91 testes em 11 arquivos. Os logs de cada unidade estão em `.audit/fase-5_5-g1.tsv`, `.audit/fase-5_5-g2.tsv`, `.audit/fase-5_5-g3.tsv` e `.audit/fase-5_5-g4.tsv`.
+
+A prova da G5 rodou antes da G4. A G4 partiu do commit `133e318`.
+
+### Desvios do desenho na fase 5.5
+
+A fase se afasta de `docs/desenho/fase-5_5.md` nestes pontos:
+
+- `DrPlan` recusa a cópia com intervalo maior que o RPO. O texto do desenho diz "RPO ≤ intervalo de backup", o que recusaria o plano bem feito: com cópia a cada N minutos, a perda pode chegar a N. O commit é `e38a53d`, e o teste é `tests/test_generator_dr.py::test_a_backup_less_frequent_than_the_rpo_is_a_problem`.
+- Uma filha da página-pai sem a propriedade `plataforma.artifact` e com o título exato conta como a página do artefato. A v2 não grava a propriedade na criação da página. Por isso, um worker que morre entre criar e marcar deixa uma página órfã. O commit é `da6851d`, e o teste é `tests/test_confluence_client.py::test_an_unmarked_page_with_the_exact_title_is_the_orphan_of_a_dead_worker`.
+- O SVG entra na página só até 500 KB por figura, pelo limite `MAX_SVG_BYTES`, em `src/plataforma/generation/figures.py`. Acima disso, a página mostra o código Mermaid da figura. O `mmdc` usa uma fonte de sistema e uma semente fixa. Assim, o SVG não embute fonte em base64 e sai igual a cada render. O commit é `71708bf`, e o teste é `tests/test_diagram_svg.py::test_svg_uses_a_system_font_and_renders_the_same_every_time`.
+
+### Gate de saída da fase 5.5
+
+O gate de `docs/desenho/fase-5_5.md` passou inteiro. Os itens são os critérios de sucesso do desenho. Os gates de código foram medidos no HEAD da G4.
+
+| Item | Resultado | Evidência |
+| --- | --- | --- |
+| `uv run pytest`, `uv run ruff check` e `uv run plataforma agents check` passam. Na web, `npm run check:api`, `npm run typecheck`, `npm run lint`, `npm test` e `npm run build` passam. | **Passou** | `uv run pytest`, com `TEST_DATABASE_URL` definida, deu `1019 passed`. `uv run ruff check` deu `All checks passed!`. `uv run plataforma agents check` deu os 5 agentes ok. Os cinco comandos da web saem com código 0, e `npm test` roda 111 testes em 13 arquivos. No build, o bundle principal tem 613 kB, e o Mermaid fica num chunk próprio de 672 kB, que só carrega na tela da proposta. |
+| Cada validação de `DiagramModel`, `AdrDocument` e `DrPlan` recusa o caso inválido. | **Passou** | `tests/test_diagram_model.py`, `tests/test_generator_adr.py` e `tests/test_generator_dr.py` |
+| O Mermaid e o draw.io contêm todos os elementos do modelo e são determinísticos. O XML do draw.io é válido. | **Passou** | `tests/test_diagram_mermaid.py` e `tests/test_diagram_drawio.py` |
+| Nenhum artefato chega ao Confluence sem aprovação. | **Passou** | `tests/test_generation_oauth.py::test_nothing_reaches_confluence_or_the_issue_without_approval` |
+| Um payload alterado depois da aprovação não publica. | **Passou** | `tests/test_publishing.py::test_payload_changed_after_approval_publishes_nothing` e `tests/test_generation_oauth.py::test_a_payload_changed_after_approval_publishes_nothing` |
+| Uma página alterada no Confluence depois da proposta deixa a proposta `stale`, sem escrita. | **Passou** | `tests/test_publishing.py::test_a_page_edited_after_the_proposal_is_stale_and_nothing_is_written` |
+| Um worker morto depois de publicar não publica de novo nem duplica o comentário no Jira. | **Passou** | `tests/test_publishing.py::test_worker_killed_after_publishing_resumes_without_a_second_page_or_comment` e `tests/test_generation_oauth.py::test_a_worker_killed_after_publishing_neither_republishes_nor_comments_twice` |
+| A publicação usa o token de quem aprovou. | **Passou** | `tests/test_generation_oauth.py::test_the_page_and_the_comment_go_out_with_the_token_of_whoever_approved` |
+| Uma página ligada que a pessoa não lê não entra no contexto. | **Passou** | `tests/test_generation_context.py::test_a_linked_page_the_person_cannot_read_stays_out_and_is_recorded` e `tests/test_generation_oauth.py::test_the_context_is_read_with_the_requester_token_and_skips_what_she_cannot_read` |
+| Uma demo local no navegador gera os seis tipos de diagrama para uma issue, mostra o Mermaid desenhado e baixa o `.drawio`. Ela gera um ADR e um plano de DR. Depois, aprova e mostra a página publicada no Confluence local e o comentário na issue. | **Passou** | Em 2026-11-27, com o roteiro de [Demo local da fase 5.5](#demo-local-da-fase-55). |
+| G5: o mesmo fluxo publica no Confluence do site de teste. | **Passou** | Em 2026-11-27, no site `jbravobr.atlassian.net`, com os três agentes. Veja `docs/evidencias/fase-5_5/confluence-real.md`. |
+
+A prova no Confluence real cobriu estes critérios, com a evidência em `docs/evidencias/fase-5_5/confluence-real.md`:
+
+| Item | Resultado | Evidência |
+| --- | --- | --- |
+| Os três agentes publicam depois da aprovação, com página, anexos, propriedades e comentário na issue. | **Verificado** | As páginas 360450, 655361 e 524292 nasceram sob a página 426096 do espaço `ARQ`, cada uma com `plataforma.artifact` e `plataforma.payload_hash`. A página de diagramas tem 18 anexos, e a do plano de DR tem 3. PSR-2 ganhou 3 comentários. |
+| Republicar atualiza a mesma página e o mesmo comentário. | **Verificado** | A página do ADR foi à versão 2. A plataforma editou o mesmo comentário, e PSR-2 continuou com 3 comentários. |
+| Uma página alterada no Confluence depois da proposta deixa a proposta `stale`, sem escrita. | **Verificado** | A página do ADR foi editada à mão e foi à versão 3 antes da aprovação da terceira proposta. A proposta terminou `stale`, e a edição manual ficou. |
+| Um achado `fail` das regras não bloqueia a publicação. | **Verificado** | DIA-004, DRP-001 e DRP-003 deram `fail`, e as páginas foram publicadas. |
+| A publicação usa o token de quem aprovou. | **Verificado em parte** | No Confluence real, só rodou o caso em que a solicitante aprova a própria proposta. |
+
+Três pontos do objetivo da fase ficam **Não verificados**:
+
+- A aprovação por uma segunda pessoa nunca rodou no Confluence real, porque o site de teste tem uma conta só. A publicação com o token de outra pessoa só rodou contra `httpx.MockTransport`.
+- Os geradores por LLM dos três agentes nunca chamaram o modelo real. A demo e a prova real usaram o gerador fake.
+- A página ligada que a pessoa não lê só ficou fora do contexto contra `httpx.MockTransport`. A prova real não registrou o contexto lido.
+
+#### Demo local da fase 5.5
+
+A demo rodou API, worker e web (Vite) em modo dev, com o avaliador e o gerador fake, `JIRA_ACCESS=snapshot` e o Confluence local. O banco foi um Postgres criado só para a demo e apagado no fim. Antes da demo, o banco recebeu `plataforma db upgrade` e `plataforma mandates load-yaml --author arquitetura`. A issue PSR-970 tinha uma página ligada no Confluence local, a 100001. O Chrome instalado, dirigido por playwright-core, fez estes passos:
+
+1. `ana` pediu os seis tipos de diagrama para PSR-970. A execução mostrou o contexto lido: 1 página do Confluence usada e 0 ignoradas. A biblioteca `mermaid` só carregou na tela da proposta.
+2. A proposta desenhou as seis figuras e listou os três anexos de cada uma: `.mmd`, `.drawio` e `.svg`. Os achados ficaram acima dos botões, com DIA-004 "Não atende" em primeiro.
+3. `ana` baixou `PSR-970-c4_container.drawio`, com 8595 bytes e 19 `mxCell`.
+4. `ana` gerou o ADR e o plano de DR. No plano, DRP-001 deu "Não atende".
+5. `bia` aprovou as três propostas, que chegaram a "Publicada no Confluence".
+6. O Confluence local ficou com três páginas na versão 1, com 3, 18 e 3 anexos. Cada página tem as propriedades `plataforma.artifact` e `plataforma.payload_hash`. PSR-970 ganhou 3 comentários, cada um com o link da página e o marcador do artefato.
+7. A página ligada mudou, e `ana` gerou o ADR de novo. A proposta apontou para a página existente, na versão 1, e o diff mostrou 1 linha removida e 1 adicionada.
+8. Um Mermaid com `<script>` e `onerror` nos rótulos, desenhado pelo mesmo código da tela, não executou no Chrome.
+
+O console do navegador não mostrou erro, e o log do worker não teve linha de erro. No fim, as portas 8000 e 5173 ficaram livres, e o banco foi apagado.
+
+A primeira rodada da demo mostrou o C4 nível 2 cortado no quadro. O commit `c33744e` fez o diagrama caber na coluna e acrescentou **Ver em tamanho real**. A rodada final usou os scripts como ficaram versionados.
+
+Os screenshots vão de `docs/evidencias/fase-5_5/g4/telas/01-diagramas-execucao-contexto.png` a `docs/evidencias/fase-5_5/g4/telas/10-adr-de-novo-diff.png`. A saída do roteiro está em `docs/evidencias/fase-5_5/g4/demo-output.txt`, e o `.drawio` baixado está em `docs/evidencias/fase-5_5/g4/PSR-970-c4_container.drawio`. A linha `tarefa-7` de `.audit/fase-5_5-g4.tsv` registra o roteiro. Para rodar a demo de novo, defina `TEST_DATABASE_URL`, instale `playwright-core` em `docs/evidencias/fase-5_5/g4/` e rode `uv run python docs/evidencias/fase-5_5/g4/demo_g4.py <pasta de trabalho> <pasta de saída>` na raiz do repositório.
+
+Antes da G4, a G3 rodou o ponta a ponta com processos reais e sem navegador. Os gates das três sementes passaram com o fake, as três propostas chegaram a `applied`, e o Confluence local recebeu 24 anexos. A saída está em `docs/evidencias/fase-5_5/g3/demo-local.log`.
+
+## Fase 5.6: workflows de agentes, Skills e Builder
+
+Estado: planejada. O desenho está em `docs/desenho/fase-5_6.md` desde o commit `bdfe1d8`.
+
+Objetivo: as pessoas constroem, sem escrever código, workflows que encadeiam agentes a partir de um input inicial e agentes compostos por Skills aprovadas. Elas também pedem essas mudanças ao Builder, que prepara a mudança e abre um Pull Request. Nada entra em produção sem revisão humana e merge.
+
+Dependências: a fase 5.5. O usuário decidiu que as definições vivem no Git e entram por PR e que um workflow é uma sequência de passos com condições, como registra a linha `2026-11-27T20:43:06Z` do `decisions.tsv`. A mesma linha deixa em aberto o remoto Git e a credencial.
+
+### Unidades da fase 5.6
+
+| Unidade | Escopo | Estado |
+| --- | --- | --- |
+| W1 | As Skills, com registry e contratos, e o agente declarativo com `nodes` e `edges`. Os 5 agentes atuais são reescritos sem mudar o comportamento. | Planejada |
+| W2 | Os workflows de agentes: o TOML, `workflows check`, a execução com um run pai e runs filhos, a pausa na proposta, e a web para disparar e acompanhar. | Planejada |
+| W3 | O Builder: conversa, geração de TOML, diff, aprovação, branch e PR. | Bloqueada até existir um remoto GitHub e uma credencial |
+| W4 | A web do catálogo, com Skills, agentes, workflows e Builder, e a demo. | Planejada |
+
+O gate de saída está em `docs/desenho/fase-5_6.md`.
+
 ## Fase 6: endurecimento
 
-Estado: planejada.
+Estado: pausada na branch `fase-6/endurecimento`, no commit WIP `3aded17`. A unidade 6A parou no passo 2, retenção e auditoria. O código desse commit não tem revisão nem garantia de testes verdes. O usuário priorizou os agentes geradores antes da fase 6, como registra a linha `2026-11-27T19:08:30Z` do `decisions.tsv`. A fase 5.6 também vem antes, pela linha `2026-11-27T20:43:06Z`.
+
+Para retomar a fase, reencadeie a migração dela. Na branch `fase-6/endurecimento`, a migração `0007` sobe sobre a `0006`. Na branch `fase-5_5/agentes-geradores`, a cadeia já vai da `0006` à `0007g1` e depois à `0008g3`. A G1 usou a revision `0007g1` para não colidir com a `0007` da fase 6.
+
+O desenho em `docs/desenho/fase-6.md` divide a fase nas unidades 6A, 6B e 6C. As entregas e o gate abaixo foram escritos antes do desenho e ainda não o refletem.
 
 Objetivo: preparar a plataforma para operação contínua.
 
@@ -695,12 +819,12 @@ Dependências: um pedido concreto. Nenhum item entra antes de alguém pedir.
 
 A fase reúne estes itens:
 
-- O Agent Builder até o PR. O Builder recebe uma necessidade em linguagem natural e prepara a mudança no catálogo de agentes até abrir um PR. Ele não faz merge.
 - Perfis de modelo.
 - Busca vetorial na seleção de Mandates. Hoje a seleção usa só filtro estruturado.
-- O catálogo de Skills na UI.
 - Preferências pessoais.
 - Um backend de tracing de LLM.
+
+O Agent Builder até o PR e o catálogo de Skills na UI saíram desta lista e entraram na fase 5.6, como registra a linha `2026-11-27T20:43:06Z` do `decisions.tsv`.
 
 ### Gate de saída da fase 7
 
@@ -712,7 +836,7 @@ Estes itens ficaram sem verificação ou sem correção:
 
 | Item | O que ficou de fora | Motivo | Fecha em |
 | --- | --- | --- | --- |
-| LLM real | Nenhuma avaliação e nenhuma proposta chamaram o modelo real. O `LlmEvaluator`, o `LlmProposer`, o reparo de JSON, a recusa e o `output_config` só rodaram com fakes. O papel (`role`) de `agents/definition_of_ready.toml` nunca chegou ao modelo. | Não há `ANTHROPIC_API_KEY`. | Fase 1B |
+| LLM real | Nenhuma avaliação, nenhuma proposta e nenhuma geração chamaram o modelo real. O `LlmEvaluator`, o `LlmProposer`, os geradores por LLM dos três agentes geradores, o reparo de JSON, a recusa e o `output_config` só rodaram com fakes. O papel (`role`) de `agents/definition_of_ready.toml` nunca chegou ao modelo. A prova no Confluence real usou o gerador fake. | Não há `ANTHROPIC_API_KEY`. | Fase 1B |
 | Jira real | Resolvido em parte em 2026-11-27, no site de teste `jbravobr.atlassian.net`. `ApiTokenAccess`, `plataforma jira-fields scan` e `plataforma jira-fields check` rodaram contra o Jira real, e a resposta do createmeta foi lida por `fields_of_type`. Os 36 campos lidos de 12 issues batem com os snapshots do gabarito. Falta rodar o `check` no Jira da organização. | O site de teste não é o Jira da organização. A prova está em `docs/evidencias/atlassian-real/README.md`. | Primeiro acesso ao Jira da organização |
 | Escrita no Jira Cloud real | Resolvido em parte em 2026-11-27. As suposições de `tests/atlassian.py` valem no site de teste: o formato do editmeta, o ADF em `description` e nos textarea, o ADF idêntico entre leituras com e sem escrita no meio, e as respostas 204, 400 e 404 do PUT. Uma proposta chegou a `applied` e outra a `stale`. Faltam o 403 do PUT e a aprovação por uma segunda pessoa, porque o site tem uma conta só. | Testar o 403 e a segunda pessoa precisa de outro usuário no site, sem permissão de edição para o 403. A prova está em `docs/evidencias/atlassian-real/README.md`. | Segundo usuário no site de teste |
 | Compose | `infra/docker-compose.yml` nunca subiu. | A máquina não tem Docker, e o `wslc` não suporta compose. | Fase 1B |
@@ -738,3 +862,12 @@ Estes itens ficaram sem verificação ou sem correção:
 | Regras e gabarito do Definition of Ready | As regras DOR-001 a DOR-004 são de exemplo, escritas à mão, e levam `example: true`. A suite `definition_of_ready-smoke` também foi escrita à mão: são 12 casos com rótulos do autor `seed`. O time ainda não validou as regras nem os rótulos. | O desenho da fase 5 criou as regras e a semente para provar o encanamento do segundo agente. O cabeçalho de `eval/seed/definition_of_ready.yaml` diz que a semente não mede qualidade real. | Validação pelo time, sem fase definida |
 | Campo `example` fora da web | A lista de regras e a aba **Conteúdo** não mostram o campo `example`. As regras de exemplo, ARQ-014, ARQ-021 e DOR-001 a DOR-004, aparecem como as outras. O campo só aparece no diff da aba **Versões**, quando muda entre duas versões. | As telas de regras da unidade 4B não mostram o campo, e a unidade 5B não mudou isso. | Sem fase definida |
 | Stories do Definition of Ready no Jira de teste | Os snapshots PSR-601 a PSR-612 não viraram issues no site `jbravobr.atlassian.net`. A demo da fase 5 usou snapshot. | O desenho da fase 5 só pede as issues se o ambiente OAuth estiver disponível. | Sem fase definida |
+| Publicação no Confluence real | Resolvido em parte em 2026-11-27, no site de teste. Os três agentes geradores publicaram com o OAuth real, a republicação levou a página à versão 2, e a página editada à mão deu `stale`. Faltam a aprovação por uma segunda pessoa e a página ligada que a pessoa não lê, no contexto real. Das suposições da Atlassian falsa que a G1 marcou INCONCLUSIVO, oito continuam sem prova, e uma ficou provada em parte. | O site de teste tem uma conta só. A prova e a tabela das suposições estão em `docs/evidencias/fase-5_5/confluence-real.md`. | Segundo usuário no site de teste |
+| SVG pelo mermaid-cli no worker | `render_svg`, em `src/plataforma/diagrams/svg.py`, depende do `npx` com rede no primeiro uso, ou do `mmdc` instalado, e do Chrome. No Windows, o timeout mata o `npx.cmd`, mas pode deixar vivo o Chrome filho. | Só foi medido na máquina de desenvolvimento. O worker de produção não foi testado. A linha da pendência está em `.audit/fase-5_5-g2.tsv`. | Sem fase definida |
+| C4 nível 2 no Mermaid | O C4 do Mermaid arruma as formas em linhas pela ordem de declaração e cruza relações no nível 2. O draw.io do mesmo modelo sai sem cruzar nós. | Limitação do renderizador C4 do mermaid 12.4.0. O código gerado renderiza sem erro. Compare `docs/evidencias/fase-5_5/diagramas/c4_container.svg` com `docs/evidencias/fase-5_5/diagramas/drawio-viewer/c4_container.png`. | Sem fase definida |
+| Rótulos de aresta no draw.io | No draw.io, um rótulo de aresta pode ficar sobre um nó ou sobre outra aresta. | Defeito visual pequeno, aceito na G2. A linha `2026-11-27T19:51:03Z` do `decisions.tsv` registra a pendência. | Sem fase definida |
+| Anexos antigos na página de diagramas | Atualizar a página de diagramas com menos tipos deixa na página os anexos dos tipos antigos. O corpo novo já não mostra esses tipos. | A publicação só cria ou versiona anexo e nunca apaga, em `_write`, de `src/plataforma/generation/publishing.py`. Apagar anexo pede um endpoint e um escopo que a G1 não mapeou. | Sem fase definida |
+| Versões do Mermaid | A web usa `mermaid` 12.3.0. O `mmdc` 12.2.0, que gera o SVG da página, resolve `mermaid` 12.4.0. O desenho na tela da proposta pode sair diferente do SVG da página. | A 12.4.0 saiu no npm no mesmo dia da G4, e a web fixou a 12.3.0 para não pôr no bundle uma versão de horas. A página não muda, porque o SVG vem sempre do `mmdc`. | Sem fase definida |
+| `npm audit` da web | `npm audit` aponta 2 vulnerabilidades críticas e 1 moderada em dependências de desenvolvimento do Vitest: `tinypool` e `@vitest/mocker`. | Elas já existiam antes da G4. A fase não mudou a versão do Vitest em `web/package.json`. | Sem fase definida |
+| Bundle principal da web | O bundle principal tem 613 kB e passa do limite de aviso de 500 kB do Vite. Com a primeira tarefa da G4, ainda sem o Mermaid, ele já tinha 601,84 kB e o aviso já aparecia; a base `133e318` não foi medida. O Mermaid fica num chunk próprio de 672 kB, que só carrega na tela da proposta. | A G4 separou o Mermaid num chunk próprio, mas não dividiu o bundle principal. | Sem fase definida |
+| Migração da fase 6 | Na branch `fase-6/endurecimento`, a migração `0007` sobe sobre a `0006`. Na branch `fase-5_5/agentes-geradores`, a cadeia já vai até a `0008g3`, passando pela `0007g1`. Retomar a fase 6 exige reencadear a migração dela. | A fase 6 parou com a migração `0007` escrita, e a fase 5.5 criou as próprias migrações sobre a `0006`. A G1 usou a revision `0007g1` para não colidir. | Retomada da fase 6 |
