@@ -9,7 +9,7 @@ from plataforma.cli.common import boundary
 from plataforma.config import load_platform_config
 from plataforma.db import database_url, open_database
 from plataforma.evaluation.graph import run_evaluation
-from plataforma.evaluation.mandates import MandateCatalog, StaticCatalog
+from plataforma.evaluation.mandates import FIRST_AGENT, MandateCatalog, StaticCatalog
 from plataforma.evaluation.ports import IssueSource, SnapshotIssueSource, load_snapshot
 from plataforma.mandates.repository import DbCatalog
 from plataforma.runtime import agent_registry, build_evaluator, jira_api_token_source
@@ -23,9 +23,7 @@ def evaluate(
     fake: Annotated[
         bool, typer.Option("--fake", help="Avaliador heurístico determinístico, sem LLM.")
     ] = False,
-    agent_id: Annotated[str, typer.Option("--agent", help="Agente de agents/.")] = (
-        "solution_architect"
-    ),
+    agent_id: Annotated[str, typer.Option("--agent", help="Agente de agents/.")] = FIRST_AGENT,
 ) -> None:
     """Avalia uma issue contra os Mandates aplicáveis e imprime a avaliação em JSON.
 

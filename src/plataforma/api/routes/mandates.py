@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from plataforma.api.deps import Context, CurrentUser
 from plataforma.api.errors import ErrorBody
 from plataforma.domain import Frozen
+from plataforma.evaluation.mandates import FIRST_AGENT
 from plataforma.evaluation.types import LogicalField, MandateScope, MandateStatus, Severity
 from plataforma.mandates.rules import diff
 from plataforma.mandates.types import (
@@ -105,7 +106,7 @@ def import_rovo(
     body: list[RovoPrompt],
     user: CurrentUser,
     ctx: Context,
-    agent: str = "solution_architect",
+    agent: str = FIRST_AGENT,
 ) -> list[Loaded]:
     """Prompts Rovo viram rascunhos com a proveniência do Confluence; nenhum nasce aprovado.
     A mesma URL com o mesmo prompt devolve `unchanged` e não cria nada. Regra nova vale para

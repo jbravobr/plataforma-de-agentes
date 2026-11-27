@@ -10,7 +10,7 @@ from plataforma.cli.common import Author, actor_from, boundary
 from plataforma.config import PlatformConfig, load_platform_config
 from plataforma.db import database_url, open_database
 from plataforma.domain import DomainError
-from plataforma.evaluation.mandates import load_mandates
+from plataforma.evaluation.mandates import FIRST_AGENT, load_mandates
 from plataforma.jira.fields import load_fields_config
 from plataforma.mandates.repository import Mandates
 from plataforma.mandates.types import Loaded, RovoPrompt
@@ -64,7 +64,7 @@ def import_rovo(
     author: Author = None,
     agent: Annotated[
         str, typer.Option("--agent", help="Agente das regras novas (de agents/).")
-    ] = "solution_architect",
+    ] = FIRST_AGENT,
 ) -> None:
     """Cada prompt vira rascunho com a proveniência do Confluence; nunca nasce aprovado.
     Reimportar o mesmo prompt não cria nada. Regra nova vale para --agent; versão nova de uma
