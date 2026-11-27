@@ -252,7 +252,7 @@ main.login > * + * {
   font-weight: 600;
 }
 
-.field input,
+.field input:not([type="checkbox"], [type="radio"]),
 .field select,
 .field textarea {
   font: inherit;
@@ -551,8 +551,12 @@ details > summary {
     margin-bottom: 0.5rem;
   }
 
-  .user {
-    width: 100%;
-    justify-content: space-between;
+  .brand {
+    flex: 1;
+  }
+
+  .mainnav {
+    order: 3;
+    flex-basis: 100%;
   }
 }

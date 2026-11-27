@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router";
 import { useCritiques, useMe, useResolveCritique, useSuite } from "../api/queries";
 import type { Critique } from "../api/types";
 import { isOwner } from "../domain/roles";
-import { CRITIQUE_KIND, CRITIQUE_STATUS, CRITIQUE_TARGET, VERDICT } from "../domain/vocab";
+import { CRITIQUE_KIND, CRITIQUE_STATUS, VERDICT } from "../domain/vocab";
 import { RadioGroup, TextArea } from "../ui/fields";
 import { PageHeader, Time, usePageTitle } from "../ui/layout";
 import { Badge, ErrorNotice, Loading, Notice } from "../ui/status";
@@ -53,7 +53,7 @@ export function CritiquePage() {
       <dl className="facts">
         <dt>Alvo</dt>
         <dd>
-          {CRITIQUE_TARGET[critique.target]}: <TargetLink critique={critique} />
+          <TargetLink critique={critique} />
         </dd>
         <dt>Aberta por</dt>
         <dd>
