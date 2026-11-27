@@ -1,0 +1,12 @@
+[models]
+evaluation = "avaliacao-padrao"
+effort = "medium"
+max_tokens = 16000
+
+[models.direct]
+avaliacao-padrao = "claude-opus-5-5"
+
+[paths]
+mandates_dir = "mandates"
+jira_fields = "config/jira_fields.toml"
+database = "var/plataforma.db"

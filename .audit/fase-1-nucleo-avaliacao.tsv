@@ -1,0 +1,3 @@
+ts	phase	decision	why	evidence	result
+2026-11-27T04:55:53Z	unidade-1	Log desta execucao fica em .audit/fase-1-nucleo-avaliacao.tsv, nao no decisions.tsv	O kickoff proibe tocar no decisions.tsv; a regra do log permite .audit/<slug>.tsv para um esforco paralelo	kickoff do agente pai	decidido
+2026-11-27T04:55:53Z	unidade-1	Esqueleto uv com pacote src/plataforma, entrypoint plataforma, Python fixado em 3.11 por .python-version, config/platform.toml validado por Pydantic	uv tinha 3.13 gerenciado; sem .python-version o venv podia sair em 3.13 e a decisao fixa e 3.11	pyproject.toml; .python-version; tests/test_config.py	4 testes verdes; ruff limpo
