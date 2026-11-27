@@ -75,6 +75,7 @@ describe("importar prompts Rovo", () => {
     const { api, events } = renderApp("/regras", { user: "ana" });
 
     await events.click(await screen.findByRole("link", { name: "Importar prompts Rovo" }));
+    await events.selectOptions(await screen.findByLabelText("Agente"), "Arquiteto de Soluções");
     await events.click(screen.getByLabelText("YAML dos prompts"));
     await events.paste(ROVO_YAML);
     expect(screen.getByRole("status")).toHaveTextContent(

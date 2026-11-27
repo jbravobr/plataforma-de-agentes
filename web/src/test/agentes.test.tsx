@@ -146,14 +146,15 @@ describe("regras por agente", () => {
     expect(factAfter("Agentes")).toHaveTextContent("Definition of Ready");
   });
 
-  it("a importação Rovo escolhe o agente das regras novas", async () => {
+  it("a importação Rovo pede a escolha do agente das regras novas, sem pré-escolher um", async () => {
     const { api, events } = renderApp("/regras/importar", { user: "ana" });
 
     const agent = await screen.findByLabelText("Agente");
-    await waitFor(() => expect(agent).toHaveValue("solution_architect"));
-    await events.selectOptions(agent, "Definition of Ready");
     await events.click(screen.getByLabelText("YAML dos prompts"));
     await events.paste(ROVO_YAML);
+    expect(agent).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Importar" })).toBeDisabled();
+    await events.selectOptions(agent, "Definition of Ready");
     await events.click(screen.getByRole("button", { name: "Importar" }));
 
     const result = (await screen.findByRole("heading", { name: "Resultado da importação" })).parentElement!;

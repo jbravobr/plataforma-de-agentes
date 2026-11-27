@@ -240,11 +240,10 @@ export function ImportRovoPage() {
   usePageTitle("Importar prompts Rovo");
   const [text, setText] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
-  const [chosen, setChosen] = useState("");
+  const [agent, setAgent] = useState("");
   const agents = useAgents();
   const importRovo = useImportRovo();
   const parsed = text.trim() ? parseRovoYaml(text) : null;
-  const agent = chosen || agents.data?.[0]?.id || "";
 
   async function readFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -273,9 +272,10 @@ export function ImportRovoPage() {
           label="Agente"
           hint="Regra nova vale para este agente. Versão nova de uma regra já importada mantém os agentes dela."
           value={agent}
-          onChange={(event) => setChosen(event.target.value)}
+          onChange={(event) => setAgent(event.target.value)}
           required
         >
+          <option value="">Escolha o agente</option>
           {(agents.data ?? []).map((item) => (
             <option key={item.id} value={item.id}>
               {item.name}
