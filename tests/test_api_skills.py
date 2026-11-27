@@ -38,7 +38,8 @@ def test_skills_lists_every_skill_and_router_of_the_registry_with_its_contract(a
 
 @pytest.mark.postgres
 def test_agents_expose_the_workflow_of_their_toml(api):
-    listed = {item["id"]: item for item in api.get("/api/v1/agents").json()}
+    agents = api.get("/api/v1/agents", headers=as_user("ana")).json()
+    listed = {item["id"]: item for item in agents}
 
     for agent in agent_registry(CONFIG):
         item = listed[agent.id]
@@ -54,6 +55,15 @@ def test_agents_expose_the_workflow_of_their_toml(api):
         "name": "draft",
         "skill": "artifact.generate.adr@1",
     }
+
+
+@pytest.mark.postgres
+@pytest.mark.parametrize("path", ["/api/v1/skills", "/api/v1/agents"])
+def test_the_catalog_and_the_agents_need_a_signed_in_user(api, path):
+    response = api.get(path)
+
+    assert response.status_code == 401
+    assert api.get(path, headers=as_user("ana")).status_code == 200
 
 
 def test_a_conditional_edge_becomes_one_edge_per_outcome():

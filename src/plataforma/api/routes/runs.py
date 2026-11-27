@@ -159,7 +159,7 @@ class FeedbackRequest(Frozen):
 
 
 @router.get("/agents")
-def list_agents(ctx: Context) -> list[AgentView]:
+def list_agents(_user: CurrentUser, ctx: Context) -> list[AgentView]:
     sections = generator_sections(ctx.agents)
     return [
         AgentView(

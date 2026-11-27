@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from plataforma.api.deps import CurrentUser
 from plataforma.skills import ROUTERS, SKILLS
 from plataforma.workflow import Conditional, Contract, Effect, Workflow, fields_of, type_name
 
@@ -83,7 +84,7 @@ def workflow_view(workflow: Workflow) -> WorkflowView:
 
 
 @router.get("/skills")
-def list_skills() -> SkillCatalog:
+def list_skills(_user: CurrentUser) -> SkillCatalog:
     """O catálogo que os workflows de agente podem usar: Skills e roteadores do registro."""
     return SkillCatalog(
         skills=[

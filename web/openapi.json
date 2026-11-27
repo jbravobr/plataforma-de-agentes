@@ -105,7 +105,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/agents/{agent_id}/runs": {
@@ -531,7 +536,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/runs/{run_id}/findings/{mandate_id}/proposals": {
