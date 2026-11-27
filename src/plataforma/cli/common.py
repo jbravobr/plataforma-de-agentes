@@ -1,0 +1,26 @@
+import os
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+import anthropic
+import typer
+
+from plataforma.config import ConfigError
+from plataforma.domain import DomainError
+from plataforma.jira.access import ApiTokenAccess, JiraClient, JiraError
+
+EXIT_ERROR = 2
+
+
+@contextmanager
+def boundary() -> Iterator[None]:
+    """Erros esperados viram mensagem e exit code 2, sem traceback."""
+    try:
+        yield
+    except (ConfigError, DomainError, JiraError, anthropic.APIError) as exc:
+        typer.echo(f"erro: {exc}", err=True)
+        raise typer.Exit(EXIT_ERROR) from exc
+
+
+def jira_client() -> JiraClient:
+    return JiraClient(ApiTokenAccess.from_env(os.environ))

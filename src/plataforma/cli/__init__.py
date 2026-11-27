@@ -1,4 +1,9 @@
+import sys
+
 import typer
+
+from plataforma.cli.evaluate import evaluate
+from plataforma.cli.jira_fields import jira_app
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -9,3 +14,8 @@ app = typer.Typer(
 @app.callback()
 def main() -> None:
     """Plataforma de agentes."""
+    sys.stdout.reconfigure(encoding="utf-8")
+
+
+app.command()(evaluate)
+app.add_typer(jira_app, name="jira-fields")
