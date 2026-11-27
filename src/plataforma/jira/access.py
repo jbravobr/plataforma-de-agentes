@@ -14,15 +14,31 @@ class JiraError(Exception):
 
 
 class JiraNotConnectedError(JiraError):
-    """A pessoa não tem conexão OAuth com o Jira (ou ela ainda não existe nesta versão)."""
+    """A pessoa não tem conexão OAuth com o Jira."""
+
+
+class JiraReconnectRequiredError(JiraError):
+    """A conexão OAuth existe, mas a Atlassian recusou o token: a pessoa precisa reconectar."""
 
 
 class JiraAccess(Protocol):
-    """Como a plataforma fala com o Jira em nome de alguém. Fase 1: API token; fase 2: OAuth 3LO."""
+    """Como a plataforma fala com o Jira em nome de alguém: API token (dev e CLI) ou OAuth 3LO."""
 
     def client(self) -> httpx.Client: ...
 
     def can_read(self, issue_key: str) -> bool: ...
+
+
+def can_read_issue(http: httpx.Client, issue_key: str) -> bool:
+    """Pergunta ao Jira se a pessoa vê a issue. 403 e 404 do próprio Jira valem como não."""
+    response = http.get(
+        f"{API}/mypermissions",
+        params={"issueKey": issue_key, "permissions": "BROWSE_PROJECTS"},
+    )
+    if response.status_code in (403, 404):
+        return False
+    permissions = _json(response)["permissions"]
+    return bool(permissions["BROWSE_PROJECTS"]["havePermission"])
 
 
 class ApiTokenAccess:
@@ -57,14 +73,7 @@ class ApiTokenAccess:
 
     def can_read(self, issue_key: str) -> bool:
         with self.client() as http:
-            response = http.get(
-                f"{API}/mypermissions",
-                params={"issueKey": issue_key, "permissions": "BROWSE_PROJECTS"},
-            )
-        if response.status_code == 404:
-            return False
-        permissions = _json(response)["permissions"]
-        return bool(permissions["BROWSE_PROJECTS"]["havePermission"])
+            return can_read_issue(http, issue_key)
 
 
 def _json(response: httpx.Response) -> Any:

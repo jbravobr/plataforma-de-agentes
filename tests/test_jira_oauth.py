@@ -1,0 +1,410 @@
+import logging
+import threading
+from datetime import UTC, datetime, timedelta
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from atlassian import CLIENT, CLOUD, OTHER_CLOUD, REDIRECT_URI, FakeAtlassian, site, state_of
+from builders import user_id
+from cryptography.fernet import Fernet
+from pydantic import SecretStr
+from sqlalchemy import inspect, select, text
+from sqlalchemy.orm import Session
+from workers import CONFIG, OAUTH, worker_settings
+
+from plataforma.config import ConfigError
+from plataforma.db import make_engine
+from plataforma.jira.access import (
+    JiraClient,
+    JiraError,
+    JiraNotConnectedError,
+    JiraReconnectRequiredError,
+)
+from plataforma.jira.connection import JiraConnectionRow, JiraConnections
+from plataforma.jira.oauth import (
+    AtlassianOAuth,
+    ConnectionKeys,
+    InvalidStateError,
+    SiteNotAllowedError,
+    choose_site,
+)
+from plataforma.logs import JsonFormatter
+from plataforma.runs.queue import RunQueue
+from plataforma.runs.types import AgentRunInput
+from plataforma.runtime import clock, jira_connections, open_worker
+from plataforma.settings import AtlassianSettings
+
+NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
+APP = AtlassianSettings(client_id=CLIENT[0], client_secret=CLIENT[1], redirect_uri=REDIRECT_URI)
+KEYS = ConnectionKeys(SecretStr(OAUTH["secret_key"]))
+
+
+# -- protocolo, sem banco ----------------------------------------------------
+
+
+def test_authorization_url_asks_for_read_and_offline_access_with_consent():
+    url = AtlassianOAuth(APP, cloud_id=None).authorization_url("o-state")
+
+    parts = urlsplit(url)
+    assert (parts.scheme, parts.netloc, parts.path) == ("https", "auth.atlassian.com", "/authorize")
+    assert parse_qs(parts.query) == {
+        "audience": ["api.atlassian.com"],
+        "client_id": ["app-id"],
+        "scope": ["read:jira-work offline_access"],
+        "redirect_uri": [REDIRECT_URI],
+        "state": ["o-state"],
+        "response_type": ["code"],
+        "prompt": ["consent"],
+    }
+    assert "app-secret" not in url
+
+
+def test_state_carries_the_subject_and_expires():
+    state = KEYS.read_state(KEYS.sign_state("ana", NOW), NOW + timedelta(minutes=9))
+
+    assert state.subject == "ana"
+    assert len(state.nonce) >= 16
+    assert state.expires_at == NOW + timedelta(minutes=10)
+    with pytest.raises(InvalidStateError, match="vencido"):
+        KEYS.read_state(KEYS.sign_state("ana", NOW), NOW + timedelta(minutes=10))
+
+
+def test_state_signed_with_another_key_or_tampered_is_refused():
+    other = ConnectionKeys(SecretStr(Fernet.generate_key().decode()))
+    token = KEYS.sign_state("ana", NOW)
+    header, payload, signature = token.split(".")
+
+    for forged in (other.sign_state("ana", NOW), f"{header}.{payload}.{signature[::-1]}", "x"):
+        with pytest.raises(InvalidStateError, match="assinatura"):
+            KEYS.read_state(forged, NOW)
+
+
+def test_refresh_token_cipher_hides_the_token_and_needs_the_same_key():
+    cipher = KEYS.encrypt(SecretStr("refresh-segredo"))
+
+    assert "refresh-segredo" not in cipher
+    assert KEYS.decrypt(cipher).get_secret_value() == "refresh-segredo"
+    with pytest.raises(ConfigError, match="PLATAFORMA_SECRET_KEY não decifra"):
+        ConnectionKeys(SecretStr(Fernet.generate_key().decode())).decrypt(cipher)
+
+
+@pytest.mark.parametrize(
+    ("sites", "configured", "chosen"),
+    [
+        ([CLOUD, OTHER_CLOUD], CLOUD, CLOUD),
+        ([CLOUD], None, CLOUD),
+        ([OTHER_CLOUD], CLOUD, None),
+        ([], None, None),
+        ([CLOUD, OTHER_CLOUD], None, None),
+    ],
+)
+def test_site_is_the_configured_cloud_or_the_only_one(sites, configured, chosen):
+    if chosen is None:
+        with pytest.raises(SiteNotAllowedError):
+            choose_site(sites, configured)
+    else:
+        assert choose_site(sites, configured) == chosen
+
+
+def test_only_sites_with_jira_read_scope_count():
+    atlassian = FakeAtlassian(sites=[site(OTHER_CLOUD, ("read:confluence-content.all",))])
+    oauth = AtlassianOAuth(APP, cloud_id=None, transport=atlassian.transport)
+    grant = oauth.exchange(atlassian.authorize(), NOW)
+
+    with pytest.raises(SiteNotAllowedError, match="vieram 0"):
+        oauth.jira_site(grant.access_token)
+
+
+def test_exchange_turns_a_bad_code_into_a_jira_error():
+    oauth = AtlassianOAuth(APP, cloud_id=None, transport=FakeAtlassian().transport)
+
+    with pytest.raises(JiraError, match="recusou a concessão"):
+        oauth.exchange("code-inventado", NOW)
+
+
+# -- conexões no Postgres ------------------------------------------------------
+
+postgres = pytest.mark.postgres
+
+
+@pytest.fixture
+def engine(db_url):
+    engine = make_engine(db_url)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def atlassian():
+    return FakeAtlassian()
+
+
+@pytest.fixture
+def settings(db_url):
+    return worker_settings(db_url, jira_access="oauth", **OAUTH)
+
+
+@pytest.fixture
+def connections(settings, engine, atlassian):
+    return jira_connections(settings, engine, atlassian.transport)
+
+
+@pytest.fixture
+def ana(engine):
+    return user_id(engine, "ana")
+
+
+def connect(connections: JiraConnections, atlassian: FakeAtlassian, subject: str = "ana"):
+    state = state_of(connections.start(subject))
+    return connections.complete(state, atlassian.authorize(), None)
+
+
+def stored_refresh_token(engine, ana) -> str:
+    with Session(engine) as session:
+        cipher = session.get(JiraConnectionRow, ana).refresh_token_cipher
+    return KEYS.decrypt(cipher).get_secret_value()
+
+
+@postgres
+def test_callback_stores_the_connection_with_the_refresh_token_encrypted(
+    engine, connections, atlassian, ana
+):
+    connection = connect(connections, atlassian)
+
+    assert (connection.user_id, connection.cloud_id, connection.status) == (ana, CLOUD, "connected")
+    assert connection.account_id is None
+    [access, refresh] = atlassian.issued
+    assert stored_refresh_token(engine, ana) == refresh
+    with Session(engine) as session:
+        row = session.get(JiraConnectionRow, ana)
+        assert refresh not in row.refresh_token_cipher
+        assert row.access_token_expires_at > clock()
+
+
+@postgres
+def test_refresh_rotates_the_refresh_token_each_time(engine, connections, atlassian, ana):
+    connect(connections, atlassian)
+    first_refresh = atlassian.issued[1]
+
+    token = connections.access_token(ana)
+    again = connections.access_token(ana)
+
+    assert atlassian.refreshes == [first_refresh, atlassian.issued[3]]
+    assert token.value.get_secret_value() in atlassian.live_access
+    assert (token.cloud_id, again.cloud_id) == (CLOUD, CLOUD)
+    assert stored_refresh_token(engine, ana) == atlassian.issued[-1]
+    assert connections.get(ana).status == "connected"
+
+
+@postgres
+def test_invalid_grant_marks_the_connection_for_reconnection(connections, atlassian, ana):
+    connect(connections, atlassian)
+    atlassian.revoke_refresh_tokens()
+
+    with pytest.raises(JiraReconnectRequiredError):
+        connections.access_token(ana)
+
+    assert connections.get(ana).status == "needs_reconnect"
+    with pytest.raises(JiraReconnectRequiredError):
+        connections.require_usable(ana)
+    calls = len(atlassian.refreshes)
+    with pytest.raises(JiraReconnectRequiredError):
+        connections.access_token(ana)
+    assert len(atlassian.refreshes) == calls, "conexão para reconectar não tenta refresh"
+
+
+@postgres
+def test_no_connection_means_not_connected(connections, ana):
+    with pytest.raises(JiraNotConnectedError):
+        connections.require_usable(ana)
+    with pytest.raises(JiraNotConnectedError):
+        connections.access_token(ana)
+
+
+@postgres
+def test_concurrent_refreshes_take_turns_on_the_row_lock(settings, engine, ana):
+    """Sem o lock, os dois workers leriam o mesmo refresh token; o segundo levaria
+    invalid_grant e a conexão viraria needs_reconnect sem motivo."""
+    atlassian = FakeAtlassian()
+    connections = jira_connections(settings, engine, atlassian.transport)
+    connect(connections, atlassian)
+    atlassian.token_delay = 0.3
+    start = threading.Barrier(2)
+    results: list[object] = []
+
+    def worker() -> None:
+        start.wait()
+        try:
+            results.append(connections.access_token(ana))
+        except Exception as exc:
+            results.append(exc)
+
+    threads = [threading.Thread(target=worker) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert [type(result).__name__ for result in results] == ["AccessToken", "AccessToken"]
+    first, second = atlassian.issued[1], atlassian.issued[3]
+    assert atlassian.refreshes == [first, second]
+    assert stored_refresh_token(engine, ana) == atlassian.issued[-1]
+    assert connections.get(ana).status == "connected"
+
+
+@postgres
+@pytest.mark.parametrize(
+    ("cloud", "sites"),
+    [(CLOUD, [site(OTHER_CLOUD)]), (None, [site(CLOUD), site(OTHER_CLOUD)])],
+)
+def test_callback_refuses_a_site_outside_the_allowed_ones(db_url, engine, ana, cloud, sites):
+    atlassian = FakeAtlassian(sites=sites)
+    settings = worker_settings(db_url, jira_access="oauth", jira_cloud_id=cloud, **OAUTH)
+    connections = jira_connections(settings, engine, atlassian.transport)
+
+    with pytest.raises(SiteNotAllowedError):
+        connect(connections, atlassian)
+
+    assert connections.get(ana) is None
+
+
+@postgres
+def test_jira_calls_go_to_the_cloud_api_with_the_user_token(connections, atlassian, ana):
+    connect(connections, atlassian)
+    access = connections.access_for(ana)
+
+    with access.client() as http:
+        url = http.build_request("GET", "/rest/api/3/field").url
+    fields = JiraClient(access).list_fields()
+
+    assert str(url) == f"https://api.atlassian.com/ex/jira/{CLOUD}/rest/api/3/field"
+    assert [field.id for field in fields] == ["summary", "description", "customfield_10042"]
+    assert len(atlassian.refreshes) == 1, "o access token fica em memória durante o run"
+
+
+@postgres
+@pytest.mark.parametrize(("status", "readable"), [(403, False), (404, False)])
+def test_can_read_respects_jira_403_and_404(connections, atlassian, ana, status, readable):
+    connect(connections, atlassian)
+    access = connections.access_for(ana)
+
+    assert access.can_read("PSR-431") is True
+    assert access.can_read("PSR-1") is False
+    atlassian.api_status["/mypermissions"] = status
+    assert access.can_read("PSR-431") is readable
+    assert connections.get(ana).status == "connected"
+
+
+@postgres
+def test_jira_401_marks_the_connection_for_reconnection(connections, atlassian, ana):
+    connect(connections, atlassian)
+    atlassian.api_status["/field"] = 401
+
+    with pytest.raises(JiraReconnectRequiredError):
+        JiraClient(connections.access_for(ana)).list_fields()
+
+    assert connections.get(ana).status == "needs_reconnect"
+
+
+@postgres
+def test_jira_429_is_a_jira_error_that_keeps_the_connection(connections, atlassian, ana):
+    connect(connections, atlassian)
+    atlassian.api_status["/field"] = 429
+
+    with pytest.raises(JiraError, match="429") as raised:
+        JiraClient(connections.access_for(ana)).list_fields()
+
+    assert not isinstance(raised.value, JiraReconnectRequiredError)
+    assert connections.get(ana).status == "connected"
+
+
+# -- worker --------------------------------------------------------------------
+
+
+def enqueue(engine, owner, issue_key="PSR-431"):
+    queue = RunQueue(engine, clock=clock, lease=timedelta(seconds=5), max_attempts=1)
+    job = AgentRunInput(agent_id="solution_architect", issue_key=issue_key)
+    run, _ = queue.enqueue(owner, job, issue_key)
+    return queue, run
+
+
+def drain(settings, atlassian):
+    with open_worker(settings, CONFIG, {}, atlassian_transport=atlassian.transport) as worker:
+        while worker.run_once():
+            pass
+
+
+@postgres
+def test_worker_reads_the_issue_with_the_requester_token(
+    settings, engine, connections, atlassian, ana
+):
+    connect(connections, atlassian)
+    queue, run = enqueue(engine, ana)
+
+    drain(settings, atlassian)
+
+    done = queue.get(run.id)
+    assert (done.status, done.error_code) == ("succeeded", None)
+    assert done.snapshot.fields["summary"] == "Migrar banco"
+    assert done.snapshot.fields["description"] == "Precisamos migrar."
+
+
+@postgres
+@pytest.mark.parametrize(
+    ("issue_key", "break_it", "code"),
+    [
+        ("PSR-431", lambda atlassian: atlassian.revoke_refresh_tokens(), "jira_reconnect_required"),
+        ("PSR-77", lambda atlassian: None, "issue_not_found"),
+        ("PSR-431", lambda atlassian: atlassian.api_status.update({"/field": 429}), "jira_error"),
+    ],
+)
+def test_worker_failures_from_oauth_have_stable_codes(
+    settings, engine, connections, atlassian, ana, issue_key, break_it, code
+):
+    connect(connections, atlassian)
+    break_it(atlassian)
+    queue, run = enqueue(engine, ana, issue_key)
+
+    drain(settings, atlassian)
+
+    failed = queue.get(run.id)
+    assert (failed.status, failed.error_code) == ("failed", code)
+
+
+# -- segredos ------------------------------------------------------------------
+
+
+def database_dump(engine) -> str:
+    with engine.connect() as connection:
+        tables = inspect(connection).get_table_names()
+        rows = [
+            value
+            for table in tables
+            for value in connection.execute(text(f'SELECT t::text FROM "{table}" t')).scalars()
+        ]
+    return "\n".join(rows)
+
+
+@postgres
+def test_tokens_never_reach_the_database_or_the_logs_in_clear(
+    settings, engine, connections, atlassian, ana, caplog
+):
+    caplog.set_level(logging.DEBUG)
+    connect(connections, atlassian)
+    queue, run = enqueue(engine, ana)
+    drain(settings, atlassian)
+    atlassian.revoke_refresh_tokens()
+    queue, failed = enqueue(engine, ana, "PSR-432")
+    drain(settings, atlassian)
+
+    assert queue.get(failed.id).error_code == "jira_reconnect_required"
+    dump = database_dump(engine)
+    formatter = JsonFormatter()
+    logs = "\n".join(formatter.format(r) + repr(r.__dict__) for r in caplog.records)
+    assert len(atlassian.issued) == 4
+    for token in atlassian.issued:
+        for encoded in (token, token.encode().hex()):
+            assert encoded not in dump
+            assert encoded not in logs
+    with Session(engine) as session:
+        assert session.scalar(select(JiraConnectionRow.refresh_token_cipher))

@@ -15,7 +15,7 @@ from plataforma.evaluation.graph import build_graph
 from plataforma.evaluation.ports import Evaluator, IssueNotFoundError, IssueSource
 from plataforma.evaluation.types import Mandate
 from plataforma.gabarito.service import GabaritoService
-from plataforma.jira.access import JiraError, JiraNotConnectedError
+from plataforma.jira.access import JiraError, JiraNotConnectedError, JiraReconnectRequiredError
 from plataforma.logs import bound
 from plataforma.runs.queue import RunQueue
 from plataforma.runs.types import AgentRunInput, Claim, ErrorCode, Failed, Outcome, Succeeded
@@ -28,6 +28,7 @@ SourceFactory = Callable[[UUID], IssueSource]
 ERROR_CODES: dict[type[Exception], ErrorCode] = {
     IssueNotFoundError: "issue_not_found",
     JiraNotConnectedError: "jira_not_connected",
+    JiraReconnectRequiredError: "jira_reconnect_required",
     JiraError: "jira_error",
     anthropic.APIError: "llm_error",
     ConfigError: "config_error",
