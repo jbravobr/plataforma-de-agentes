@@ -203,6 +203,37 @@ export const JIRA_STATUS: Record<JiraStatus, Term> = {
   needs_reconnect: { label: "Precisa reconectar", tone: "warn" },
 };
 
+/** Códigos de `/jira?error=<código>` (CallbackError em src/plataforma/jira/connection.py).
+ * Só aparecem na URL do redirect, fora dos schemas do openapi.json. */
+type JiraCallbackError = "invalid_state" | "access_denied" | "jira_site_not_allowed" | "jira_oauth_failed";
+type JiraReturn = { tone: Tone; message: string };
+
+/** Volta da Atlassian: `/jira?status=connected` ou `/jira?error=<código>`. */
+export const JIRA_RETURN: Record<"connected" | JiraCallbackError, JiraReturn> = {
+  connected: { tone: "ok", message: "Jira conectado. As próximas execuções leem as issues com a sua permissão." },
+  invalid_state: {
+    tone: "bad",
+    message: "O pedido de conexão venceu ou já foi usado. Clique em Conectar o Jira para começar de novo.",
+  },
+  access_denied: { tone: "warn", message: "Você recusou o acesso na Atlassian. Nada foi gravado." },
+  jira_site_not_allowed: {
+    tone: "bad",
+    message: "A sua conta Atlassian não tem acesso ao site do Jira da organização.",
+  },
+  jira_oauth_failed: {
+    tone: "bad",
+    message: "A Atlassian recusou a troca do código ou não respondeu. Tente conectar de novo.",
+  },
+};
+
+/** Lê o resultado da volta da Atlassian na query string. Código desconhecido não some calado. */
+export function jiraReturn(params: URLSearchParams): (JiraReturn & { code: string }) | null {
+  const code = params.get("error") ?? params.get("status");
+  if (code === null) return null;
+  const known = Object.hasOwn(JIRA_RETURN, code) ? JIRA_RETURN[code as keyof typeof JIRA_RETURN] : null;
+  return { code, ...(known ?? { tone: "bad", message: "A conexão com o Jira não foi concluída." }) };
+}
+
 export const FIELD: Record<string, string> = {
   summary: "Resumo",
   description: "Descrição",

@@ -15,7 +15,7 @@ export class FakeApi {
   rejected = new Set<string>();
   /** Erros forçados por rota, consumidos na ordem: `${method} ${path}` → resposta. */
   failures = new Map<string, { status: number; code: string; message: string }[]>();
-  jira: S["JiraConnectionStatus"] | "not_implemented" = "not_implemented";
+  jira: S["JiraConnectionStatus"] = { status: "not_connected", account_id: null, cloud_id: null, updated_at: null };
   requests: Recorded[] = [];
 
   suites = new Map<string, S["Suite"]>([[fx.SUITE_ID, fx.smokeSuite()]]);
@@ -479,10 +479,9 @@ export class FakeApi {
         return HttpResponse.json(run);
       }),
 
-      route("get", "/jira/connection", () =>
-        this.jira === "not_implemented"
-          ? this.error(501, "not_implemented", "conexão com o Jira por OAuth chega na unidade 2B")
-          : HttpResponse.json(this.jira),
+      route("get", "/jira/connection", () => HttpResponse.json(this.jira)),
+      route("get", "/jira/connect", () =>
+        HttpResponse.json({ authorization_url: "https://auth.atlassian.com/authorize?state=s" }),
       ),
     ];
   }

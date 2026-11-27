@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { components } from "../api/schema";
 import { FakeApi } from "./fakeApi";
@@ -90,25 +90,48 @@ describe("executar agente", () => {
     expect(keys[0]).toBe(keys[1]);
   });
 
-  it("jira_not_connected ao criar a execução aponta para Conectar Jira", async () => {
+  it.each([
+    ["jira_not_connected", "conecte sua conta do Jira", "Conectar o Jira"],
+    ["jira_reconnect_required", "reconecte sua conta do Jira", "Reconectar o Jira"],
+  ])("%s ao criar a execução aponta para a tela do Jira", async (code, message, link) => {
     const api = new FakeApi();
-    api.fail("POST /api/v1/agents/solution_architect/runs", 409, "jira_not_connected", "conecte sua conta do Jira");
+    api.fail("POST /api/v1/agents/solution_architect/runs", 409, code, message);
     const { events } = renderApp("/executar", { user: "ana", api });
 
     await events.type(await screen.findByLabelText(/Issue do Jira/), "PSR-431");
     await events.click(screen.getByRole("button", { name: "Executar" }));
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("conecte sua conta do Jira");
-    expect(within(alert).getByRole("link", { name: "Conectar o Jira" })).toHaveAttribute("href", "/jira");
+    expect(alert).toHaveTextContent(message);
+    expect(within(alert).getByRole("link", { name: link })).toHaveAttribute("href", "/jira");
   });
 });
 
 describe("Conectar Jira", () => {
-  it("explica quando a API ainda responde 501", async () => {
-    renderApp("/jira", { user: "ana" });
-    expect(await screen.findByText("A conexão com o Jira ainda não está disponível neste servidor.")).toBeInTheDocument();
-    expect(screen.getByText("not_implemented")).toBeInTheDocument();
+  it.each([
+    ["?status=connected", "Jira conectado. As próximas execuções leem as issues com a sua permissão."],
+    ["?error=invalid_state", "O pedido de conexão venceu ou já foi usado."],
+    ["?error=access_denied", "Você recusou o acesso na Atlassian. Nada foi gravado."],
+    ["?error=jira_site_not_allowed", "A sua conta Atlassian não tem acesso ao site do Jira da organização."],
+    ["?error=jira_oauth_failed", "A Atlassian recusou a troca do código ou não respondeu."],
+    ["?error=codigo_novo", "A conexão com o Jira não foi concluída."],
+  ])("mostra a volta da Atlassian %s e limpa a query string", async (search, message) => {
+    const { where } = renderApp(`/jira${search}`, { user: "ana" });
+    expect(await screen.findByText(message, { exact: false })).toBeInTheDocument();
+    await waitFor(() => expect(where.search).toBe(""));
+    expect(where.pathname).toBe("/jira");
+    expect(await screen.findByRole("button", { name: "Conectar o Jira" })).toBeInTheDocument();
+  });
+
+  it("explica quando o servidor não tem o app OAuth (503)", async () => {
+    const api = new FakeApi();
+    api.fail("GET /api/v1/jira/connect", 503, "jira_oauth_not_configured", "o app OAuth da Atlassian não está configurado");
+    const { events } = renderApp("/jira", { user: "ana", api });
+
+    await events.click(await screen.findByRole("button", { name: "Conectar o Jira" }));
+
+    expect(await screen.findByText(/não tem o app OAuth da Atlassian configurado/)).toBeInTheDocument();
+    expect(api.requestsTo("GET", "/api/v1/jira/connect")).toHaveLength(1);
   });
 
   it("oferece reconectar quando a conexão precisa ser refeita", async () => {

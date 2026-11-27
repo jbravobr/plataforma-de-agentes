@@ -477,9 +477,9 @@ export interface paths {
         };
         /**
          * Connect
-         * @description Começa o OAuth 3LO. Devolve a URL de autorização da Atlassian (com `state` assinado e
-         *     PKCE) em JSON, e o navegador navega até ela: o token da API fica em memória e não
-         *     acompanha uma navegação de página inteira.
+         * @description Começa o OAuth 3LO. Devolve em JSON a URL de autorização da Atlassian, com `state`
+         *     assinado, de uso único e válido por 10 minutos. O navegador navega até ela: o token da
+         *     API fica em memória e não acompanha uma navegação de página inteira.
          */
         get: operations["connect_api_v1_jira_connect_get"];
         put?: never;
@@ -499,8 +499,11 @@ export interface paths {
         };
         /**
          * Callback
-         * @description Retorno da Atlassian. Sem token: a pessoa vem do `state` assinado. Redireciona para a
-         *     web com o resultado.
+         * @description Retorno da Atlassian. Sem token: a pessoa vem do `state` assinado. Redireciona para
+         *     `/jira?status=connected` ou para `/jira?error=<código>` na mesma origem. Códigos:
+         *     `invalid_state` (state adulterado, vencido ou já usado), `access_denied` (a pessoa
+         *     recusou), `jira_site_not_allowed` (sem acesso ao site da organização) e
+         *     `jira_oauth_failed` (a Atlassian recusou a troca ou não respondeu).
          */
         get: operations["callback_api_v1_jira_callback_get"];
         put?: never;
@@ -522,7 +525,10 @@ export interface paths {
         get: operations["connection_api_v1_jira_connection_get"];
         put?: never;
         post?: never;
-        /** Disconnect */
+        /**
+         * Disconnect
+         * @description Apaga a conexão e o refresh token. Responde 204 também sem conexão.
+         */
         delete: operations["disconnect_api_v1_jira_connection_delete"];
         options?: never;
         head?: never;
@@ -1685,6 +1691,15 @@ export interface operations {
                     "application/json": components["schemas"]["RunAccepted"];
                 };
             };
+            /** @description idempotency_conflict, ou Jira sem conexão utilizável: jira_not_connected ou jira_reconnect_required */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Default Response */
             default: {
                 headers: {
@@ -2563,8 +2578,8 @@ export interface operations {
                     "application/json": components["schemas"]["JiraConnectStart"];
                 };
             };
-            /** @description Ainda não implementado (unidade 2B). */
-            501: {
+            /** @description jira_oauth_not_configured: sem app OAuth. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2586,8 +2601,9 @@ export interface operations {
     callback_api_v1_jira_callback_get: {
         parameters: {
             query: {
-                code: string;
+                code?: string | null;
                 state: string;
+                error?: string | null;
             };
             header?: never;
             path?: never;
@@ -2600,12 +2616,10 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": unknown;
-                };
+                content?: never;
             };
-            /** @description Ainda não implementado (unidade 2B). */
-            501: {
+            /** @description jira_oauth_not_configured: sem app OAuth. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2642,15 +2656,6 @@ export interface operations {
                     "application/json": components["schemas"]["JiraConnectionStatus"];
                 };
             };
-            /** @description Ainda não implementado (unidade 2B). */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
             /** @description Default Response */
             default: {
                 headers: {
@@ -2677,15 +2682,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Ainda não implementado (unidade 2B). */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
             };
             /** @description Default Response */
             default: {

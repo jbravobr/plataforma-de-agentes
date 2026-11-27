@@ -1,14 +1,22 @@
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 import { isApiError } from "../api/errors";
 import { useJiraConnect, useJiraConnection, useJiraDisconnect } from "../api/queries";
-import { JIRA_STATUS } from "../domain/vocab";
+import { JIRA_STATUS, jiraReturn } from "../domain/vocab";
 import { PageHeader, Time, usePageTitle } from "../ui/layout";
 import { Badge, ErrorNotice, Loading, Notice } from "../ui/status";
 
 export function JiraPage() {
   usePageTitle("Conectar Jira");
+  const [params, setParams] = useSearchParams();
+  const [returned] = useState(() => jiraReturn(params));
   const connection = useJiraConnection();
   const connect = useJiraConnect();
   const disconnect = useJiraDisconnect();
+
+  useEffect(() => {
+    if (returned) setParams({}, { replace: true });
+  }, [returned, setParams]);
 
   function start() {
     connect.mutate(undefined, { onSuccess: ({ authorization_url }) => window.location.assign(authorization_url) });
@@ -20,19 +28,18 @@ export function JiraPage() {
         title="Conectar Jira"
         subtitle="A plataforma lê as issues com a sua permissão no Jira (escopo read:jira-work) e não escreve nada."
       />
-      {connection.isPending && <Loading />}
-      {connection.isError &&
-        (isApiError(connection.error, "not_implemented") ? (
-          <Notice tone="warn">
-            <p className="notice-title">A conexão com o Jira ainda não está disponível neste servidor.</p>
-            <p>
-              A API respondeu <code>not_implemented</code> (request_id <code>{connection.error.requestId}</code>). As
-              execuções usam o acesso ao Jira configurado no servidor até a conexão por OAuth chegar.
+      {returned && (
+        <Notice tone={returned.tone}>
+          <p>{returned.message}</p>
+          {returned.tone !== "ok" && (
+            <p className="small muted">
+              Código <code>{returned.code}</code>
             </p>
-          </Notice>
-        ) : (
-          <ErrorNotice title="Não foi possível ler a conexão com o Jira" error={connection.error} />
-        ))}
+          )}
+        </Notice>
+      )}
+      {connection.isPending && <Loading />}
+      {connection.isError && <ErrorNotice title="Não foi possível ler a conexão com o Jira" error={connection.error} />}
       {connection.data && (
         <div className="card stack narrow">
           <p>
@@ -81,7 +88,15 @@ export function JiraPage() {
               </button>
             )}
           </div>
-          {connect.isError && <ErrorNotice title="Não foi possível iniciar a conexão" error={connect.error} />}
+          {connect.isError &&
+            (isApiError(connect.error, "jira_oauth_not_configured") ? (
+              <Notice tone="warn">
+                Este servidor não tem o app OAuth da Atlassian configurado, então ainda não dá para conectar o Jira.
+                Avise quem opera a plataforma (código <code>jira_oauth_not_configured</code>).
+              </Notice>
+            ) : (
+              <ErrorNotice title="Não foi possível iniciar a conexão" error={connect.error} />
+            ))}
           {disconnect.isError && <ErrorNotice title="Não foi possível desconectar" error={disconnect.error} />}
         </div>
       )}
