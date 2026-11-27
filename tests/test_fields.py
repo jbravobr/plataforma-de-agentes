@@ -36,7 +36,7 @@ RAW = {
 
 
 def test_repo_example_parses():
-    layers = load_fields_config(ROOT / "config" / "jira_fields.toml")
+    layers = load_fields_config(ROOT / "tests" / "fixtures" / "jira_fields.toml")
 
     assert [(layer.project, layer.issue_type) for layer in layers] == [
         (None, None),
@@ -113,3 +113,9 @@ def test_unknown_section_and_bad_value_are_config_errors():
         parse_fields_config({"padroes": {}})
     with pytest.raises(FieldConfigError):
         parse_fields_config({"defaults": {"summary": 42}})
+
+
+def test_the_site_config_of_the_repo_parses():
+    layers = load_fields_config(ROOT / "config" / "jira_fields.toml")
+
+    assert {layer.project for layer in layers} == {None, "PSR"}

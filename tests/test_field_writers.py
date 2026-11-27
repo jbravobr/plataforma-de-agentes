@@ -80,7 +80,9 @@ def jira():
 @pytest.fixture
 def jira_writer(jira):
     access = ApiTokenAccess("https://org.atlassian.net", "a@b", "t", api_token_transport(jira))
-    return JiraFieldWriter(access, load_fields_config(ROOT / "config" / "jira_fields.toml"))
+    return JiraFieldWriter(
+        access, load_fields_config(ROOT / "tests" / "fixtures" / "jira_fields.toml")
+    )
 
 
 def test_the_logical_field_resolves_through_the_mapping_and_the_catalog(jira_writer, jira):
