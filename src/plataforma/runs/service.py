@@ -1,0 +1,178 @@
+from collections.abc import Callable
+from datetime import datetime
+from uuid import UUID, uuid4
+
+from sqlalchemy import Engine, select, tuple_
+from sqlalchemy.orm import Session
+
+from plataforma.domain import DomainError
+from plataforma.evaluation.types import FindingStatus
+from plataforma.gabarito.service import GabaritoService, NotFoundError
+from plataforma.gabarito.types import EvalRun
+from plataforma.identity import User
+from plataforma.runs.queue import RunQueue, run_from_row
+from plataforma.runs.store import FindingFeedbackRow, RunRow
+from plataforma.runs.types import (
+    AgentRunInput,
+    FindingFeedback,
+    Run,
+    RunEvent,
+    RunStatus,
+    SuiteEvalInput,
+)
+
+Position = tuple[datetime, UUID]
+
+
+class FeedbackExistsError(DomainError):
+    pass
+
+
+class RunService:
+    """Operações das execuções em nome de uma pessoa.
+
+    Execução de agente: só quem pediu vê (os dados vieram do Jira dela).
+    Eval de gabarito: todo arquiteto autenticado vê, como os casos do gabarito.
+    """
+
+    def __init__(
+        self,
+        engine: Engine,
+        queue: RunQueue,
+        gabarito: GabaritoService,
+        clock: Callable[[], datetime],
+        new_id: Callable[[], UUID] = uuid4,
+    ):
+        self._engine = engine
+        self._queue = queue
+        self._gabarito = gabarito
+        self._clock = clock
+        self._new_id = new_id
+
+    # -- execuções de agente ----------------------------------------------
+
+    def request(self, user: User, job: AgentRunInput, idempotency_key: str) -> tuple[Run, bool]:
+        return self._queue.enqueue(user.id, job, idempotency_key)
+
+    def visible(self, user: User, run_id: UUID) -> Run:
+        run = self._queue.get(run_id)
+        if run is None or run.requested_by != user.id or run.job.kind != "agent_run":
+            raise NotFoundError(f"execução {run_id} não encontrada")
+        return run
+
+    def list_runs(
+        self, user: User, status: RunStatus | None, after: Position | None, limit: int
+    ) -> tuple[list[Run], Position | None]:
+        """Mais recentes primeiro; `after` é a posição do último item da página anterior."""
+        query = (
+            select(RunRow)
+            .where(RunRow.requested_by == user.id, RunRow.kind == "agent_run")
+            .order_by(RunRow.created_at.desc(), RunRow.id.desc())
+            .limit(limit + 1)
+        )
+        if status:
+            query = query.where(RunRow.status == status)
+        if after:
+            query = query.where(tuple_(RunRow.created_at, RunRow.id) < tuple_(*after))
+        with Session(self._engine) as session:
+            runs = [run_from_row(row) for row in session.scalars(query)]
+        page = runs[:limit]
+        more = len(runs) > limit
+        return page, (page[-1].created_at, page[-1].id) if more else None
+
+    def events(self, user: User, run_id: UUID) -> list[RunEvent]:
+        self.visible(user, run_id)
+        return self._queue.events(run_id)
+
+    def cancel(self, user: User, run_id: UUID) -> Run:
+        self.visible(user, run_id)
+        return self._queue.cancel(run_id)
+
+    # -- feedback ----------------------------------------------------------
+
+    def feedback_of(self, user: User, run_id: UUID) -> list[FindingFeedback]:
+        query = (
+            select(FindingFeedbackRow)
+            .where(FindingFeedbackRow.run_id == run_id, FindingFeedbackRow.user_id == user.id)
+            .order_by(FindingFeedbackRow.created_at)
+        )
+        with Session(self._engine) as session:
+            return [
+                FindingFeedback.model_validate(row, from_attributes=True)
+                for row in session.scalars(query)
+            ]
+
+    def give_feedback(
+        self,
+        user: User,
+        run_id: UUID,
+        mandate_id: str,
+        *,
+        agree: bool,
+        verdict: FindingStatus | None,
+        comment: str,
+        suite_id: str | None,
+    ) -> FindingFeedback:
+        """Concordo grava o feedback. Discordo com suite_id também propõe um caso no gabarito,
+        com o snapshot da execução e o rótulo de quem discordou."""
+        run = self.visible(user, run_id)
+        if run.status != "succeeded":
+            raise DomainError(f"execução {run_id} está {run.status}; feedback só após sucesso")
+        if mandate_id not in {finding.mandate_id for finding in run.evaluation.findings}:
+            raise NotFoundError(f"a execução {run_id} não tem achado para {mandate_id}")
+        if any(item.mandate_id == mandate_id for item in self.feedback_of(user, run_id)):
+            raise FeedbackExistsError(f"você já deu feedback sobre {mandate_id} nesta execução")
+        case_id = None
+        if suite_id is not None:
+            case, _ = self._gabarito.propose_case_from_run(
+                user.subject, suite_id, str(run.id), run.snapshot, mandate_id, verdict, comment
+            )
+            case_id = case.id
+        feedback = FindingFeedback(
+            id=self._new_id(),
+            run_id=run.id,
+            mandate_id=mandate_id,
+            user_id=user.id,
+            agree=agree,
+            verdict=verdict,
+            comment=comment,
+            suite_id=suite_id,
+            case_id=case_id,
+            created_at=self._clock(),
+        )
+        with Session(self._engine) as session, session.begin():
+            session.add(FindingFeedbackRow(**feedback.model_dump()))
+        return feedback
+
+    # -- eval de gabarito --------------------------------------------------
+
+    def request_eval(
+        self, user: User, suite_id: str, idempotency_key: str | None
+    ) -> tuple[Run, bool]:
+        suite, _ = self._gabarito.get_suite(suite_id)
+        if suite.status != "active":
+            raise DomainError(f"suite {suite_id} está {suite.status}; só active roda")
+        job = SuiteEvalInput(agent_id=suite.agent_id, suite_id=suite_id)
+        return self._queue.enqueue(user.id, job, idempotency_key)
+
+    def _report(self, run: Run) -> EvalRun | None:
+        if run.status != "succeeded":
+            return None
+        return self._gabarito.get_run(str(run.id))
+
+    def eval_runs(self, suite_id: str) -> list[tuple[Run, EvalRun | None]]:
+        self._gabarito.get_suite(suite_id)
+        query = (
+            select(RunRow)
+            .where(RunRow.kind == "suite_eval", RunRow.suite_id == suite_id)
+            .order_by(RunRow.created_at.desc(), RunRow.id.desc())
+        )
+        with Session(self._engine) as session:
+            runs = [run_from_row(row) for row in session.scalars(query)]
+        return [(run, self._report(run)) for run in runs]
+
+    def eval_run(self, run_id: UUID) -> tuple[Run, EvalRun | None]:
+        run = self._queue.get(run_id)
+        if run is None or run.job.kind != "suite_eval":
+            raise NotFoundError(f"execução de gabarito {run_id} não encontrada")
+        return run, self._report(run)

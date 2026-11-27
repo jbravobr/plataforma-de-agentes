@@ -6,12 +6,14 @@ from uuid import uuid4
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from starlette.exceptions import HTTPException
 
 from plataforma.auth import AuthError, AuthUnavailableError
 from plataforma.domain import DomainError
 from plataforma.gabarito.service import NotFoundError, PermissionDeniedError
+from plataforma.runs.queue import IdempotencyConflictError
+from plataforma.runs.service import FeedbackExistsError
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +42,10 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     AuthUnavailableError: (503, "auth_unavailable"),
     PermissionDeniedError: (403, "permission_denied"),
     NotFoundError: (404, "not_found"),
+    IdempotencyConflictError: (409, "idempotency_conflict"),
+    FeedbackExistsError: (409, "feedback_exists"),
     DomainError: (409, "domain_rule"),
+    ValidationError: (422, "validation_error"),
 }
 HTTP_CODES = {404: "not_found", 405: "method_not_allowed"}
 

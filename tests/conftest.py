@@ -2,10 +2,13 @@ import os
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
+from workers import CONFIG, worker_settings
 
+from plataforma.api.app import create_app
 from plataforma.db import sqlalchemy_url
-from plataforma.runtime import migrate
+from plataforma.runtime import migrate, open_worker
 
 
 @pytest.fixture(scope="session")
@@ -52,3 +55,22 @@ def db_url(pg_admin, pg_template):
     """Banco novo já migrado por teste."""
     for _, url in _database(pg_admin, pg_template):
         yield url
+
+
+@pytest.fixture
+def api(db_url):
+    """API em modo dev (local), com o mesmo banco do worker de teste."""
+    with TestClient(create_app(worker_settings(db_url), config=CONFIG)) as client:
+        yield client
+
+
+@pytest.fixture
+def work(db_url):
+    """Roda o worker até a fila esvaziar."""
+
+    def drain() -> None:
+        with open_worker(worker_settings(db_url), CONFIG, {}) as worker:
+            while worker.run_once():
+                pass
+
+    return drain

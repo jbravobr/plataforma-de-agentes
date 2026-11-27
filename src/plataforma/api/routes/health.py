@@ -1,0 +1,73 @@
+from collections.abc import Mapping
+from typing import Literal
+
+from fastapi import APIRouter, Response
+from pydantic import BaseModel
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from plataforma.api.deps import Context
+from plataforma.jira.access import ApiTokenAccess
+from plataforma.settings import EvaluatorMode, JiraAccessMode, Settings
+
+router = APIRouter(prefix="/health", tags=["saúde"])
+
+Configured = Literal["configured", "not_configured"]
+
+
+class Integrations(BaseModel):
+    """Só lê a configuração; não chama LiteLLM nem Jira."""
+
+    evaluator: EvaluatorMode
+    llm: Configured
+    jira_access: JiraAccessMode
+    jira: Configured
+
+
+def integrations(settings: Settings, env: Mapping[str, str]) -> Integrations:
+    def present(*names: str) -> Configured:
+        filled = all(env.get(name, "").strip() for name in names)
+        return "configured" if filled else "not_configured"
+
+    jira: dict[JiraAccessMode, Configured] = {
+        "snapshot": "configured",
+        "api_token": present(*ApiTokenAccess.ENV),
+        "oauth": "not_configured",
+    }
+    return Integrations(
+        evaluator=settings.evaluator,
+        llm=present("LLM_API_KEY"),
+        jira_access=settings.jira_access,
+        jira=jira[settings.jira_access],
+    )
+
+
+class Liveness(BaseModel):
+    status: Literal["ok"]
+
+
+class Readiness(BaseModel):
+    status: Literal["ready", "not_ready"]
+    database: Literal["ok", "unavailable"]
+    integrations: Integrations
+
+
+@router.get("/live")
+def live() -> Liveness:
+    return Liveness(status="ok")
+
+
+@router.get("/ready", responses={503: {"model": Readiness, "description": "Banco indisponível"}})
+def ready(ctx: Context, response: Response) -> Readiness:
+    try:
+        with ctx.engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        database = "ok"
+    except SQLAlchemyError:
+        database = "unavailable"
+    response.status_code = 200 if database == "ok" else 503
+    return Readiness(
+        status="ready" if database == "ok" else "not_ready",
+        database=database,
+        integrations=ctx.integrations,
+    )

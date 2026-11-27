@@ -1,0 +1,205 @@
+from datetime import datetime
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Query, Response
+from pydantic import BaseModel, Field, model_validator
+
+from plataforma.agents import AGENTS, SolutionArchitectInput
+from plataforma.api.deps import Context, CurrentUser
+from plataforma.api.pagination import Page, decode_cursor, encode_cursor
+from plataforma.domain import Frozen
+from plataforma.evaluation.ports import Usage
+from plataforma.evaluation.types import Evaluation, FindingStatus, IssueSnapshot
+from plataforma.gabarito.service import NotFoundError
+from plataforma.runs.types import (
+    AgentRunInput,
+    ErrorCode,
+    FindingFeedback,
+    Run,
+    RunEvent,
+    RunStatus,
+)
+
+router = APIRouter(tags=["execuções"])
+
+ERROR_MESSAGES: dict[ErrorCode, str] = {
+    "worker_lost": "a execução foi interrompida várias vezes e desistimos",
+    "issue_not_found": "a issue não existe ou você não tem permissão para lê-la",
+    "jira_not_connected": "conecte sua conta do Jira para executar",
+    "jira_reconnect_required": "reconecte sua conta do Jira",
+    "jira_error": "o Jira respondeu com erro",
+    "llm_error": "o modelo de linguagem não respondeu",
+    "config_error": "a configuração do servidor está incompleta",
+    "domain_rule": "a execução foi recusada por uma regra do domínio",
+    "internal_error": "erro interno",
+}
+Limit = Annotated[int, Query(ge=1, le=100)]
+
+
+class AgentView(BaseModel):
+    id: str
+    name: str
+    description: str
+    input_schema: dict
+
+
+class CreateRun(Frozen):
+    input: SolutionArchitectInput
+    idempotency_key: str = Field(min_length=1, max_length=200)
+
+
+class RunAccepted(BaseModel):
+    run_id: UUID
+    status: RunStatus
+
+
+class RunError(BaseModel):
+    code: ErrorCode
+    message: str
+
+
+def run_error(run: Run) -> RunError | None:
+    if run.error_code is None:
+        return None
+    return RunError(code=run.error_code, message=ERROR_MESSAGES[run.error_code])
+
+
+class RunSummary(BaseModel):
+    id: UUID
+    agent_id: str
+    issue_key: str
+    status: RunStatus
+    overall: FindingStatus | None
+    error: RunError | None
+    created_at: datetime
+    finished_at: datetime | None
+
+
+class RunDetail(RunSummary):
+    attempts: int
+    evaluation: Evaluation | None
+    snapshot: IssueSnapshot | None
+    model_alias: str | None
+    prompt_version: str | None
+    usage: Usage | None
+    started_at: datetime | None
+    feedback: list[FindingFeedback]
+
+
+def _summary(run: Run) -> dict:
+    return {
+        "id": run.id,
+        "agent_id": run.job.agent_id,
+        "issue_key": run.job.issue_key,
+        "status": run.status,
+        "overall": run.evaluation.overall if run.evaluation else None,
+        "error": run_error(run),
+        "created_at": run.created_at,
+        "finished_at": run.finished_at,
+    }
+
+
+class FeedbackRequest(Frozen):
+    """Discordar com `suite_id` propõe um caso no gabarito: o snapshot da execução fica
+    visível a todo arquiteto. `verdict` é o veredito que você considera correto."""
+
+    agree: bool
+    comment: str = Field(default="", max_length=4000)
+    verdict: FindingStatus | None = None
+    suite_id: str | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "FeedbackRequest":
+        if self.agree and (self.verdict or self.suite_id):
+            raise ValueError("concordo não leva verdict nem suite_id")
+        if self.suite_id and (self.verdict is None or not self.comment.strip()):
+            raise ValueError("propor caso no gabarito exige verdict e comment")
+        return self
+
+
+@router.get("/agents")
+def list_agents() -> list[AgentView]:
+    return [
+        AgentView(
+            id=agent.id,
+            name=agent.name,
+            description=agent.description,
+            input_schema=agent.input_model.model_json_schema(),
+        )
+        for agent in AGENTS.values()
+    ]
+
+
+@router.post(
+    "/agents/{agent_id}/runs",
+    status_code=202,
+    responses={200: {"model": RunAccepted, "description": "Pedido repetido: a mesma execução"}},
+)
+def create_run(
+    agent_id: str, body: CreateRun, user: CurrentUser, ctx: Context, response: Response
+) -> RunAccepted:
+    if agent_id not in AGENTS:
+        raise NotFoundError(f"agente {agent_id} não encontrado")
+    job = AgentRunInput(agent_id=agent_id, issue_key=body.input.issue_key)
+    run, created = ctx.runs.request(user, job, body.idempotency_key)
+    response.status_code = 202 if created else 200
+    return RunAccepted(run_id=run.id, status=run.status)
+
+
+@router.get("/runs")
+def list_runs(
+    user: CurrentUser,
+    ctx: Context,
+    status: RunStatus | None = None,
+    cursor: str | None = None,
+    limit: Limit = 50,
+) -> Page[RunSummary]:
+    after = decode_cursor(cursor, tuple[datetime, UUID])
+    runs, last = ctx.runs.list_runs(user, status, after, limit)
+    return Page(
+        items=[RunSummary(**_summary(run)) for run in runs],
+        next_cursor=encode_cursor(last) if last else None,
+    )
+
+
+@router.get("/runs/{run_id}")
+def get_run(run_id: UUID, user: CurrentUser, ctx: Context) -> RunDetail:
+    run = ctx.runs.visible(user, run_id)
+    return RunDetail(
+        **_summary(run),
+        attempts=run.attempts,
+        evaluation=run.evaluation,
+        snapshot=run.snapshot,
+        model_alias=run.model_alias,
+        prompt_version=run.prompt_version,
+        usage=run.usage,
+        started_at=run.started_at,
+        feedback=ctx.runs.feedback_of(user, run.id),
+    )
+
+
+@router.get("/runs/{run_id}/events")
+def run_events(run_id: UUID, user: CurrentUser, ctx: Context) -> list[RunEvent]:
+    return ctx.runs.events(user, run_id)
+
+
+@router.post("/runs/{run_id}/cancel")
+def cancel_run(run_id: UUID, user: CurrentUser, ctx: Context) -> RunAccepted:
+    run = ctx.runs.cancel(user, run_id)
+    return RunAccepted(run_id=run.id, status=run.status)
+
+
+@router.post("/runs/{run_id}/findings/{mandate_id}/feedback", status_code=201)
+def give_feedback(
+    run_id: UUID, mandate_id: str, body: FeedbackRequest, user: CurrentUser, ctx: Context
+) -> FindingFeedback:
+    return ctx.runs.give_feedback(
+        user,
+        run_id,
+        mandate_id,
+        agree=body.agree,
+        verdict=body.verdict,
+        comment=body.comment,
+        suite_id=body.suite_id,
+    )

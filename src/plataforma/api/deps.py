@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, Request, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -9,7 +9,10 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from plataforma.auth import DEV_USER_HEADER, OidcVerifier, bearer_token, dev_principal
+from plataforma.evaluation.types import Mandate
+from plataforma.gabarito.service import GabaritoService
 from plataforma.identity import Principal, User, ensure_user
+from plataforma.runs.service import RunService
 from plataforma.settings import Settings
 
 Authenticate = Callable[[Request], Principal]
@@ -27,6 +30,10 @@ class AppContext:
     settings: Settings
     engine: Engine
     authenticate: Authenticate
+    catalog: list[Mandate]
+    gabarito: GabaritoService
+    runs: RunService
+    integrations: Any
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
 
 

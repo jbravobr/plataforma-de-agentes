@@ -67,3 +67,8 @@ def user_id(engine: Engine, subject: str) -> UUID:
     with Session(engine) as session, session.begin():
         principal = Principal(subject=subject, display_name=subject)
         return ensure_user(session, principal, FETCHED).id
+
+
+def as_user(subject: str) -> dict[str, str]:
+    """Header do modo dev: a API trata a requisição como dessa pessoa."""
+    return {"X-Dev-User": subject}

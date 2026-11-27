@@ -2,6 +2,7 @@ from plataforma.gabarito.types import (
     OUTCOMES,
     Agreed,
     AgreementReport,
+    CaseResult,
     Disputed,
     EvalRun,
     OutcomeStats,
@@ -23,6 +24,16 @@ def _expected(result) -> str:
             return "disputado (" + ", ".join(f"{a}={v}" for a, v in sorted(votes.items())) + ")"
         case _:
             return "sem rótulo"
+
+
+def pending(run: EvalRun) -> list[CaseResult]:
+    """Disputados ou sem rótulo: ficam fora da métrica e pedem curadoria."""
+    return [result for result in run.results if result.outcome == "excluded"]
+
+
+def misses(run: EvalRun) -> list[CaseResult]:
+    """Onde o avaliador errou contra o consenso."""
+    return [result for result in run.results if result.outcome not in ("correct", "excluded")]
 
 
 def render_run(run: EvalRun) -> str:
@@ -50,19 +61,17 @@ def render_run(run: EvalRun) -> str:
         f"  {item.case_id} {item.mandate_id}: {item.before} -> {item.after}"
         for item in metrics.regressions
     ] or ["  nenhuma"]
-    pending = [result for result in run.results if result.outcome == "excluded"]
     lines += ["", "pendências (disputado ou sem rótulo, fora da métrica):"]
     lines += [
-        f"  {result.case_id} {result.mandate_id}: {_expected(result)}" for result in pending
+        f"  {result.case_id} {result.mandate_id}: {_expected(result)}" for result in pending(run)
     ] or ["  nenhuma"]
-    misses = [result for result in run.results if result.outcome not in ("correct", "excluded")]
     lines += ["", "erros do avaliador:"]
     lines += [
         f"  {result.case_id} {result.mandate_id}: esperado {_expected(result)}, "
         f"previsto {result.predicted.status}"
         + (f" ({result.predicted.reason})" if result.predicted.reason else "")
         + f" -> {result.outcome}"
-        for result in misses
+        for result in misses(run)
     ] or ["  nenhum"]
     return "\n".join(lines)
 

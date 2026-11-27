@@ -15,7 +15,13 @@ from plataforma.gabarito.lifecycle import (
     transition_critique,
     transition_suite,
 )
-from plataforma.gabarito.metrics import agreement, case_results, compute_metrics, current_labels
+from plataforma.gabarito.metrics import (
+    agreement,
+    case_results,
+    compute_metrics,
+    consensus,
+    current_labels,
+)
 from plataforma.gabarito.store import Repository, Store
 from plataforma.gabarito.types import (
     AgreementReport,
@@ -23,6 +29,7 @@ from plataforma.gabarito.types import (
     CaseEvent,
     CaseSource,
     CaseStatus,
+    Consensus,
     Critique,
     CritiqueKind,
     CritiqueStatus,
@@ -177,6 +184,27 @@ class GabaritoService:
         with self._store.transaction() as repo:
             return self._add_case(repo, actor, suite_id, snapshot, tags, source)
 
+    def list_cases(self, suite_id: str, status: CaseStatus | None = None) -> list[Case]:
+        with self._store.transaction() as repo:
+            self._suite(repo, suite_id)
+            return repo.list_cases(suite_id, status)
+
+    def get_case(self, case_id: str) -> tuple[Case, list[Label]]:
+        """O caso e todos os rótulos dele, inclusive os substituídos (histórico)."""
+        with self._store.transaction() as repo:
+            case = self._case(repo, case_id)
+            return case, repo.labels_for([case_id])
+
+    def case_consensus(self, case_id: str) -> dict[str, Consensus]:
+        with self._store.transaction() as repo:
+            case = self._case(repo, case_id)
+            suite = self._suite(repo, case.suite_id)
+            labels = repo.labels_for([case_id])
+        return {
+            mandate_id: consensus([label for label in labels if label.mandate_id == mandate_id])
+            for mandate_id in suite.mandate_ids
+        }
+
     def transition_case(self, actor: str, case_id: str, event: CaseEvent) -> Case:
         with self._store.transaction() as repo:
             case = self._case(repo, case_id)
@@ -232,10 +260,14 @@ class GabaritoService:
         verdict: FindingStatus,
         rationale: str,
     ) -> tuple[Case, Label]:
-        """Feedback de uma execução vira caso proposto com o rótulo de quem deu o feedback."""
+        """Feedback de uma execução vira caso proposto com o rótulo de quem deu o feedback.
+
+        Caso e rótulo entram juntos: se o rótulo é recusado, o caso também não fica.
+        """
         source = CaseSource(kind="run_feedback", ref=run_ref)
-        case = self.add_case(actor, suite_id, snapshot, ["run_feedback"], source)
-        return case, self.label(actor, case.id, mandate_id, verdict, rationale)
+        with self._store.transaction() as repo:
+            case = self._add_case(repo, actor, suite_id, snapshot, ["run_feedback"], source)
+            return case, self._label(repo, actor, case, mandate_id, verdict, rationale)
 
     # -- criticar ----------------------------------------------------------
 

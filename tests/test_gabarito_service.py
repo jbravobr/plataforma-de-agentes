@@ -10,7 +10,7 @@ from plataforma.evaluation.types import ClaimedFinding, Quote
 from plataforma.gabarito.bundle import Bundle, dump_bundle, load_bundle
 from plataforma.gabarito.service import GabaritoService, NotFoundError, PermissionDeniedError
 from plataforma.gabarito.store import Store
-from plataforma.gabarito.types import Suite, Thresholds
+from plataforma.gabarito.types import Disputed, Suite, Thresholds, Unlabeled
 
 T0 = datetime(2026, 11, 27, 12, tzinfo=UTC)
 CATALOG = [
@@ -172,6 +172,32 @@ class TestIncrement:
             "run-42",
         )
         assert (label.case_id, label.author, label.verdict) == (case.id, "bia", "fail")
+
+    def test_refused_label_leaves_no_proposed_case(self, active):
+        with pytest.raises(DomainError, match="não cobre o Mandate ARQ-999"):
+            active.propose_case_from_run("bia", SUITE.id, "run-42", SNAP, "ARQ-999", "fail", "x")
+
+        assert active.list_cases(SUITE.id) == []
+
+    def test_case_queries_for_the_web(self, active):
+        case = accepted_case(active)
+        first = active.label("bia", case.id, "ARQ-014", "fail", "sem motivo")
+        active.label("bia", case.id, "ARQ-014", "pass", "relendo, tem motivo")
+        active.label("ana", case.id, "ARQ-014", "fail", "não vejo motivo")
+
+        found, history = active.get_case(case.id)
+
+        assert (found.id, found.status) == (case.id, "accepted")
+        assert [label.verdict for label in history] == ["fail", "pass", "fail"]
+        assert history[1].supersedes == first.id
+        assert active.case_consensus(case.id) == {
+            "ARQ-014": Disputed(votes={"bia": "pass", "ana": "fail"}),
+            "ARQ-021": Unlabeled(),
+        }
+        assert [item.id for item in active.list_cases(SUITE.id, "accepted")] == [case.id]
+        assert active.list_cases(SUITE.id, "proposed") == []
+        with pytest.raises(NotFoundError):
+            active.list_cases("nada")
 
 
 class TestCritique:
