@@ -8,13 +8,9 @@ type S = components["schemas"];
 type RunStatus = S["RunSummary"]["status"];
 /** `page`: a URL que a aba mostrava quando a requisição saiu. */
 type Recorded = { method: string; path: string; query: URLSearchParams; headers: Headers; body: unknown; page: string };
-/** `proposalFor`: run de proposta, pedido a partir de um achado de outro run. */
-type FakeRun = {
-  detail: S["RunDetail"];
-  requestedBy: string;
-  events: S["RunEvent"][];
-  proposalFor?: { sourceRunId: string; mandateId: string };
-};
+type FakeRun = { detail: S["RunDetail"]; requestedBy: string; events: S["RunEvent"][] };
+/** De onde vem um run de proposta: o achado `mandateId` do run `sourceRunId`. */
+type ProposalFor = { sourceRunId: string; mandateId: string };
 
 const API = "*/api/v1";
 
@@ -134,6 +130,9 @@ export class FakeApi {
       events: [{ id: 1, run_id: id, at: this.now(), kind: "queued", node: null, detail: {} }],
       detail: {
         id,
+        kind: "agent_run",
+        source_run_id: null,
+        mandate_id: null,
         agent_id: "solution_architect",
         issue_key: "PSR-431",
         status: "queued",
@@ -176,13 +175,12 @@ export class FakeApi {
   addProposalRun(
     id: string,
     user: string,
-    proposalFor: NonNullable<FakeRun["proposalFor"]>,
+    proposalFor: ProposalFor,
     status: S["ProposalDetail"]["status"],
   ): void {
     const proposalId = `prop-${id}`;
     const runStatus: RunStatus = status === "pending" ? "waiting" : status === "rejected" ? "cancelled" : "succeeded";
-    const run = this.newRun(id, user, { status: runStatus, proposal_id: proposalId });
-    run.proposalFor = proposalFor;
+    this.newRun(id, user, { ...this.proposalJob(proposalFor), status: runStatus, proposal_id: proposalId });
     this.proposals.set(
       proposalId,
       fx.proposal({
@@ -198,12 +196,12 @@ export class FakeApi {
 
   /** Os pedidos de proposta feitos a partir dos achados de `sourceRunId`, como o RunDetail lista. */
   private proposalsOf(sourceRunId: string): S["FindingProposal"][] {
-    return [...this.runs.values()].flatMap(({ detail, proposalFor }) =>
-      proposalFor?.sourceRunId === sourceRunId
+    return [...this.runs.values()].flatMap(({ detail }) =>
+      detail.kind === "proposal" && detail.source_run_id === sourceRunId
         ? [
             {
               run_id: detail.id,
-              mandate_id: proposalFor.mandateId,
+              mandate_id: detail.mandate_id!,
               run_status: detail.status,
               proposal_id: detail.proposal_id,
               status: detail.proposal_id ? (this.proposals.get(detail.proposal_id)?.status ?? null) : null,
@@ -213,12 +211,16 @@ export class FakeApi {
     );
   }
 
+  private proposalJob({ sourceRunId, mandateId }: ProposalFor): Partial<S["RunDetail"]> {
+    return { kind: "proposal", source_run_id: sourceRunId, mandate_id: mandateId };
+  }
+
   private runEvent(run: FakeRun, kind: S["RunEvent"]["kind"], node: string | null = null): void {
     run.events.push({ id: run.events.length + 1, run_id: run.detail.id, at: this.now(), kind, node, detail: {} });
   }
 
   /** Run de proposta: na fila, rodando, e esperando decisão com a proposta aberta. */
-  private advanceProposalRun(run: FakeRun, proposalFor: NonNullable<FakeRun["proposalFor"]>): void {
+  private advanceProposalRun(run: FakeRun): void {
     if (run.detail.status === "queued") {
       this.runEvent(run, "started");
       this.runEvent(run, "node_finished", "load_base");
@@ -230,8 +232,8 @@ export class FakeApi {
         fx.proposal({
           id,
           run_id: run.detail.id,
-          source_run_id: proposalFor.sourceRunId,
-          mandate_id: proposalFor.mandateId,
+          source_run_id: run.detail.source_run_id!,
+          mandate_id: run.detail.mandate_id!,
           requested_by: fx.userId(run.requestedBy),
           created_at: this.now(),
         }),
@@ -268,7 +270,7 @@ export class FakeApi {
   private advanceRun(id: string): void {
     const run = this.runs.get(id);
     if (!run) return;
-    if (run.proposalFor) return this.advanceProposalRun(run, run.proposalFor);
+    if (run.detail.kind === "proposal") return this.advanceProposalRun(run);
     const order: RunStatus[] = ["queued", "running", "succeeded"];
     const at = order.indexOf(run.detail.status);
     if (at < 0 || at === order.length - 1) return;
@@ -337,6 +339,9 @@ export class FakeApi {
     const q = (ctx: Ctx, name: string) => new URL(ctx.request.url).searchParams.get(name);
     const summary = (run: S["RunDetail"]): S["RunSummary"] => ({
       id: run.id,
+      kind: run.kind,
+      source_run_id: run.source_run_id,
+      mandate_id: run.mandate_id,
       agent_id: run.agent_id,
       issue_key: run.issue_key,
       status: run.status,
@@ -398,8 +403,11 @@ export class FakeApi {
         if (existing) return HttpResponse.json({ run_id: existing, status: this.runs.get(existing)!.detail.status });
         const id = `run-${this.runs.size + 1}`;
         this.keys.set(key, id);
-        const run = this.newRun(id, ctx.user, { agent_id: source.detail.agent_id, issue_key: source.detail.issue_key });
-        run.proposalFor = { sourceRunId: source.detail.id, mandateId };
+        this.newRun(id, ctx.user, {
+          ...this.proposalJob({ sourceRunId: source.detail.id, mandateId }),
+          agent_id: source.detail.agent_id,
+          issue_key: source.detail.issue_key,
+        });
         return HttpResponse.json({ run_id: id, status: "queued" }, { status: 202 });
       }),
       route("get", "/runs", (ctx) => {

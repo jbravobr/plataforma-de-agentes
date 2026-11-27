@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useRunList } from "../api/queries";
 import type { RunStatus, RunSummary } from "../api/types";
-import { RUN_STATUS, RUN_STATUSES } from "../domain/vocab";
+import { JOB_KIND, RUN_STATUS, RUN_STATUSES } from "../domain/vocab";
 import { SelectField } from "../ui/fields";
 import { LoadMore, PageHeader, Time, usePageTitle } from "../ui/layout";
 import { Badge, ErrorNotice, Loading, VerdictBadge } from "../ui/status";
@@ -19,6 +19,7 @@ export function RunTable({ runs }: { runs: RunSummary[] }) {
         <thead>
           <tr>
             <th scope="col">Issue</th>
+            <th scope="col">Tipo</th>
             <th scope="col">Status</th>
             <th scope="col">Veredito</th>
             <th scope="col">Pedida em</th>
@@ -29,6 +30,10 @@ export function RunTable({ runs }: { runs: RunSummary[] }) {
             <tr key={run.id}>
               <td>
                 <Link to={`/execucoes/${run.id}`}>{run.issue_key}</Link>
+              </td>
+              <td>
+                {JOB_KIND[run.kind]}
+                {run.mandate_id && ` · regra ${run.mandate_id}`}
               </td>
               <td>
                 <RunStatusBadge status={run.status} />
@@ -55,7 +60,7 @@ export function RunsPage() {
     <>
       <PageHeader
         title="Minhas execuções"
-        subtitle="Só você vê as suas execuções: elas usam a sua permissão no Jira."
+        subtitle="Avaliações e propostas de correção. Só você vê as suas execuções: elas usam a sua permissão no Jira."
         actions={
           <Link to="/executar" className="button">
             Executar agente

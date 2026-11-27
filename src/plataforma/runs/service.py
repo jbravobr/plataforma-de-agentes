@@ -22,6 +22,8 @@ from plataforma.runs.types import (
 )
 
 Position = tuple[datetime, UUID]
+PRIVATE_KINDS = ("agent_run", "proposal")
+"""Jobs que só quem pediu vê: leram o Jira com o acesso dessa pessoa."""
 
 
 class FeedbackExistsError(DomainError):
@@ -66,7 +68,7 @@ class RunService:
         before_create()
         return self._queue.enqueue(user.id, job, idempotency_key)
 
-    def visible(self, user: User, run_id: UUID, kinds=("agent_run", "proposal")) -> Run:
+    def visible(self, user: User, run_id: UUID, kinds=PRIVATE_KINDS) -> Run:
         run = self._queue.get(run_id)
         if run is None or run.requested_by != user.id or run.job.kind not in kinds:
             raise NotFoundError(f"execução {run_id} não encontrada")
@@ -75,10 +77,11 @@ class RunService:
     def list_runs(
         self, user: User, status: RunStatus | None, after: Position | None, limit: int
     ) -> tuple[list[Run], Position | None]:
-        """Mais recentes primeiro; `after` é a posição do último item da página anterior."""
+        """Avaliações e propostas, mais recentes primeiro; `after` é a posição do último item
+        da página anterior."""
         query = (
             select(RunRow)
-            .where(RunRow.requested_by == user.id, RunRow.kind == "agent_run")
+            .where(RunRow.requested_by == user.id, RunRow.kind.in_(PRIVATE_KINDS))
             .order_by(RunRow.created_at.desc(), RunRow.id.desc())
             .limit(limit + 1)
         )

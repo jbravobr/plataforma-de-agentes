@@ -52,6 +52,7 @@ class ProposalInput(Frozen):
 
 
 JobInput = AgentRunInput | SuiteEvalInput | ProposalInput
+JobKind = Literal["agent_run", "suite_eval", "proposal"]
 Job = Annotated[JobInput, Field(discriminator="kind")]
 
 

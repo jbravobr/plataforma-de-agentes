@@ -25,6 +25,7 @@ import { useIdempotencyKey } from "../domain/idempotency";
 import {
   ERROR_ACTION,
   fieldLabel,
+  JOB_KIND,
   NODE,
   REASON,
   RUN_ERROR,
@@ -60,11 +61,17 @@ export function RunPage() {
         title={`Execução · ${data.issue_key}`}
         subtitle={
           <>
-            Pedida em <Time value={data.created_at} />
+            {JOB_KIND[data.kind]} · pedida em <Time value={data.created_at} />
           </>
         }
         actions={data.status === "queued" && <CancelButton runId={data.id} />}
       />
+      {data.source_run_id && (
+        <p>
+          Corrige o achado da regra {data.mandate_id} da{" "}
+          <Link to={`/execucoes/${data.source_run_id}`}>execução de origem</Link>.
+        </p>
+      )}
       <p aria-live="polite" className="run-status">
         Status: <RunStatusBadge status={data.status} />
         {data.finished_at && (

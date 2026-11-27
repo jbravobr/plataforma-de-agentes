@@ -169,6 +169,26 @@ def test_a_finding_keeps_one_live_proposal_and_the_evaluation_points_to_it(api, 
     ]
 
 
+def test_runs_say_their_kind_and_a_proposal_says_where_it_came_from(api, work):
+    source = evaluate(api, work)
+    run_id = propose(api, source).json()["run_id"]
+
+    listed = api.get("/api/v1/runs", headers=ANA).json()["items"]
+    proposal = api.get(f"/api/v1/runs/{run_id}", headers=ANA).json()
+    evaluation = api.get(f"/api/v1/runs/{source}", headers=ANA).json()
+
+    assert [(r["id"], r["kind"], r["source_run_id"], r["mandate_id"]) for r in listed] == [
+        (run_id, "proposal", source, "ARQ-014"),
+        (source, "agent_run", None, None),
+    ]
+    assert (proposal["kind"], proposal["source_run_id"], proposal["mandate_id"]) == (
+        "proposal",
+        source,
+        "ARQ-014",
+    )
+    assert (evaluation["kind"], evaluation["source_run_id"]) == ("agent_run", None)
+
+
 @pytest.fixture
 def pending(api, work):
     run_id = propose(api, evaluate(api, work)).json()["run_id"]

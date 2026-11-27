@@ -18,6 +18,8 @@ from plataforma.runs.types import (
     AgentRunInput,
     ErrorCode,
     FindingFeedback,
+    JobKind,
+    ProposalInput,
     Run,
     RunEvent,
     RunStatus,
@@ -71,6 +73,12 @@ def run_error(run: Run) -> RunError | None:
 
 class RunSummary(BaseModel):
     id: UUID
+    kind: JobKind = Field(
+        description="agent_run: avaliação da issue; proposal: proposta de correção de um achado "
+        "fail de outra avaliação; suite_eval: eval de gabarito."
+    )
+    source_run_id: UUID | None = Field(description="Proposta: a avaliação que achou o fail.")
+    mandate_id: str | None = Field(description="Proposta: o Mandate do achado.")
     agent_id: str
     issue_key: str
     status: RunStatus
@@ -97,8 +105,12 @@ class RunDetail(RunSummary):
 
 
 def _summary(run: Run) -> dict:
+    proposal = run.job if isinstance(run.job, ProposalInput) else None
     return {
         "id": run.id,
+        "kind": run.job.kind,
+        "source_run_id": proposal and proposal.source_run_id,
+        "mandate_id": proposal and proposal.mandate_id,
         "agent_id": run.job.agent_id,
         "issue_key": run.job.issue_key,
         "status": run.status,
@@ -177,6 +189,7 @@ def list_runs(
     cursor: str | None = None,
     limit: Limit = 50,
 ) -> Page[RunSummary]:
+    """As suas avaliações e propostas de correção, mais recentes primeiro."""
     after = decode_cursor(cursor, tuple[datetime, UUID])
     runs, last = ctx.runs.list_runs(user, status, after, limit)
     return Page(

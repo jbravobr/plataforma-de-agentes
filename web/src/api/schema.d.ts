@@ -79,7 +79,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Runs */
+        /**
+         * List Runs
+         * @description As suas avaliações e propostas de correção, mais recentes primeiro.
+         */
         get: operations["list_runs_api_v1_runs_get"];
         put?: never;
         post?: never;
@@ -1691,6 +1694,22 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Kind
+             * @description agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito.
+             * @enum {string}
+             */
+            kind: "agent_run" | "suite_eval" | "proposal";
+            /**
+             * Source Run Id
+             * @description Proposta: a avaliação que achou o fail.
+             */
+            source_run_id: string | null;
+            /**
+             * Mandate Id
+             * @description Proposta: o Mandate do achado.
+             */
+            mandate_id: string | null;
             /** Agent Id */
             agent_id: string;
             /** Issue Key */
@@ -1774,6 +1793,22 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Kind
+             * @description agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito.
+             * @enum {string}
+             */
+            kind: "agent_run" | "suite_eval" | "proposal";
+            /**
+             * Source Run Id
+             * @description Proposta: a avaliação que achou o fail.
+             */
+            source_run_id: string | null;
+            /**
+             * Mandate Id
+             * @description Proposta: o Mandate do achado.
+             */
+            mandate_id: string | null;
             /** Agent Id */
             agent_id: string;
             /** Issue Key */

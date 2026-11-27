@@ -8,6 +8,7 @@ import type {
   CritiqueTarget,
   InconclusiveReason,
   JiraCallbackError,
+  JobKind,
   JiraStatus,
   MandateStatus,
   Outcome,
@@ -30,6 +31,13 @@ export const VERDICT: Record<Verdict, Term> = {
   inconclusive: { label: "Inconclusivo", tone: "warn" },
 };
 export const VERDICTS = Object.keys(VERDICT) as Verdict[];
+
+/** O que a execução faz. */
+export const JOB_KIND: Record<JobKind, string> = {
+  agent_run: "Avaliação",
+  proposal: "Proposta de correção",
+  suite_eval: "Eval de gabarito",
+};
 
 /** Em que pé está algo que a tela acompanha: `active` muda sozinho (a tela consulta de novo),
  * `waiting` só muda quando uma pessoa decide, `final` não muda mais. */

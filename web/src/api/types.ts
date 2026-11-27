@@ -18,6 +18,7 @@ export type FindingProposal = R<"FindingProposal">;
 export type RunEvent = R<"RunEvent">;
 export type RunEventKind = RunEvent["kind"];
 export type RunStatus = RunSummary["status"];
+export type JobKind = RunSummary["kind"];
 export type RunErrorCode = R<"RunError">["code"];
 export type Evaluation = R<"Evaluation">;
 export type Finding = R<"Finding">;

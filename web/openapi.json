@@ -191,6 +191,7 @@
           "execuções"
         ],
         "summary": "List Runs",
+        "description": "As suas avaliações e propostas de correção, mais recentes primeiro.",
         "operationId": "list_runs_api_v1_runs_get",
         "security": [
           {
@@ -5137,6 +5138,41 @@
             "format": "uuid",
             "title": "Id"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "agent_run",
+              "suite_eval",
+              "proposal"
+            ],
+            "title": "Kind",
+            "description": "agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito."
+          },
+          "source_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Run Id",
+            "description": "Proposta: a avaliação que achou o fail."
+          },
+          "mandate_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mandate Id",
+            "description": "Proposta: o Mandate do achado."
+          },
           "agent_id": {
             "type": "string",
             "title": "Agent Id"
@@ -5299,6 +5335,9 @@
         "type": "object",
         "required": [
           "id",
+          "kind",
+          "source_run_id",
+          "mandate_id",
           "agent_id",
           "issue_key",
           "status",
@@ -5431,6 +5470,41 @@
             "format": "uuid",
             "title": "Id"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "agent_run",
+              "suite_eval",
+              "proposal"
+            ],
+            "title": "Kind",
+            "description": "agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito."
+          },
+          "source_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Run Id",
+            "description": "Proposta: a avaliação que achou o fail."
+          },
+          "mandate_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mandate Id",
+            "description": "Proposta: o Mandate do achado."
+          },
           "agent_id": {
             "type": "string",
             "title": "Agent Id"
@@ -5498,6 +5572,9 @@
         "type": "object",
         "required": [
           "id",
+          "kind",
+          "source_run_id",
+          "mandate_id",
           "agent_id",
           "issue_key",
           "status",

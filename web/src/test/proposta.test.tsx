@@ -100,6 +100,26 @@ describe("propor correção na execução", () => {
   });
 });
 
+describe("tipo da execução", () => {
+  it("a lista distingue avaliação de proposta, e a execução da proposta aponta para a de origem", async () => {
+    const api = new FakeApi();
+    api.addFinishedRun("run-1", "ana");
+    api.addProposalRun("run-2", "ana", { sourceRunId: "run-1", mandateId: "ARQ-014" }, "pending");
+    const { events } = renderApp("/execucoes", { user: "ana", api });
+
+    const proposalRow = (await screen.findByText("Proposta de correção · regra ARQ-014")).closest("tr")!;
+    const evaluationRow = screen.getByText("Avaliação", { selector: "td" }).closest("tr")!;
+    expect(within(evaluationRow).getByRole("link", { name: "PSR-431" })).toHaveAttribute("href", "/execucoes/run-1");
+    expect(within(proposalRow).getByRole("link", { name: "PSR-431" })).toHaveAttribute("href", "/execucoes/run-2");
+
+    await events.click(within(proposalRow).getByRole("link", { name: "PSR-431" }));
+    expect(await screen.findByText(/^Proposta de correção · pedida em/)).toBeInTheDocument();
+    const origin = screen.getByRole("link", { name: "execução de origem" });
+    expect(origin.parentElement).toHaveTextContent("Corrige o achado da regra ARQ-014 da execução de origem.");
+    expect(origin).toHaveAttribute("href", "/execucoes/run-1");
+  });
+});
+
 describe("tela da proposta", () => {
   it("mostra cabeçalho, justificativa e o diff legível sem cor, com o texto do Jira como texto", async () => {
     openProposal(withProposal());
