@@ -14,6 +14,20 @@ type ProposalFor = { sourceRunId: string; mandateId: string };
 
 const API = "*/api/v1";
 
+type MandateStatus = S["MandateRecord"]["status"];
+type MandateAction = "submit" | "approve" | "request-changes" | "retire" | "discard";
+/** A tabela de transições do desenho da fase 4, com o nome da ação na rota. */
+const MANDATE_MOVES: Record<MandateAction, Partial<Record<MandateStatus, MandateStatus>>> = {
+  submit: { draft: "review" },
+  "request-changes": { review: "draft" },
+  approve: { review: "approved" },
+  retire: { approved: "retired" },
+  discard: { draft: "discarded" },
+};
+const OWNER_ONLY: MandateAction[] = ["approve", "request-changes", "retire"];
+const OPEN: MandateStatus[] = ["draft", "review"];
+const REQUIRED_BODY = ["severity", "scope", "fields", "valid_from", "source", "owner"] as const;
+
 export class FakeApi {
   /** Usuários que a API recusa com 401. */
   rejected = new Set<string>();
@@ -38,6 +52,21 @@ export class FakeApi {
   proposals = new Map<string, S["ProposalDetail"]>();
   /** Todas as versões de todas as regras, em ordem de id e versão. */
   mandateVersions: S["MandateRecord"][] = fx.mandates.map(fx.mandateRecord);
+  mandateEvents: S["MandateEvent"][] = this.mandateVersions.map((record, index) => ({
+    id: index + 1,
+    mandate_id: record.id,
+    version: record.version,
+    at: fx.T0,
+    kind: record.status,
+    actor: fx.OWNER,
+    note: "carga do YAML",
+  }));
+  /** Como tests/fixtures/jira_fields.toml. */
+  knownFields: S["KnownField"][] = [
+    { field: "acceptance_criteria", projects: ["PSR"] },
+    { field: "description", projects: null },
+    { field: "summary", projects: null },
+  ];
   /** Como a escrita do worker falso termina depois da aprovação. */
   writeOutcome: Pick<S["ProposalDetail"], "status" | "error_code"> = { status: "applied", error_code: null };
   private keys = new Map<string, string>();
@@ -278,6 +307,79 @@ export class FakeApi {
     return { id: proposal.events.length + 1, proposal_id: proposal.id, at: this.now(), kind, actor, detail: {} };
   }
 
+  // -- regras ---------------------------------------------------------------------
+
+  private versionsOf(id: string): S["MandateRecord"][] {
+    return this.mandateVersions.filter((record) => record.id === id).sort((a, b) => a.version - b.version);
+  }
+
+  /** Grava a versão, nova ou alterada, e o evento quando o status mudou. */
+  private saveVersion(record: S["MandateRecord"], actor: string, note: string | null = null, statusChanged = true): void {
+    const others = this.mandateVersions.filter((item) => !(item.id === record.id && item.version === record.version));
+    this.mandateVersions = [...others, record].sort((a, b) => a.id.localeCompare(b.id) || a.version - b.version);
+    if (statusChanged) {
+      this.mandateEvents.push({
+        id: this.mandateEvents.length + 1,
+        mandate_id: record.id,
+        version: record.version,
+        at: this.now(),
+        kind: record.status,
+        actor,
+        note,
+      });
+    }
+  }
+
+  private newVersion(
+    id: string,
+    version: number,
+    actor: string,
+    body: S["MandateRecord"]["body"],
+    owners: string[],
+    provenance: S["MandateRecord"]["provenance"],
+  ): S["MandateRecord"] {
+    this.seq += 1;
+    return {
+      id,
+      version,
+      status: "draft",
+      body,
+      owners,
+      created_by: actor,
+      edited_by: actor,
+      approved_by: null,
+      approved_at: null,
+      superseded_by: null,
+      review_note: null,
+      provenance,
+      created_at: this.now(),
+      updated_at: this.now(),
+    };
+  }
+
+  /** O que o submit exige: corpo completo e campos lógicos mapeados para o escopo. */
+  private incomplete(record: S["MandateRecord"]): { code: string; message: string } | null {
+    const missing = REQUIRED_BODY.filter((key) => {
+      const value = record.body[key];
+      return value === null || value === undefined || (Array.isArray(value) && value.length === 0);
+    });
+    if (missing.length) {
+      return { code: "incomplete_mandate", message: `${record.id} v${record.version} incompleto: ${missing.join(", ")}` };
+    }
+    const projects = record.body.scope?.projects ?? null;
+    const unknown = (record.body.fields ?? []).filter((field) => {
+      const known = this.knownFields.find((item) => item.field === field);
+      return !known || !(known.projects === null || projects === null || known.projects.some((p) => projects.includes(p)));
+    });
+    if (unknown.length) {
+      return {
+        code: "unknown_field",
+        message: `campo(s) lógico(s) sem mapeamento em jira_fields.toml para o escopo: ${unknown.join(", ")}`,
+      };
+    }
+    return null;
+  }
+
   private advanceRun(id: string): void {
     const run = this.runs.get(id);
     if (!run) return;
@@ -397,6 +499,156 @@ export class FakeApi {
               (!status || record.status === status) && `${record.id} ${record.body.title}`.toLowerCase().includes(needle),
           ),
         );
+      }),
+
+      route("get", "/jira/fields", () => HttpResponse.json(this.knownFields)),
+      route("get", "/mandates/:mandateId", (ctx) => {
+        const id = p(ctx, "mandateId");
+        const versions = this.versionsOf(id);
+        if (!versions.length) return this.error(404, "not_found", `Mandate ${id} não encontrado`);
+        return HttpResponse.json({ id, versions, events: this.mandateEvents.filter((event) => event.mandate_id === id) });
+      }),
+      route("get", "/mandates/:mandateId/diff", (ctx) => {
+        const versions = this.versionsOf(p(ctx, "mandateId"));
+        const pick = (name: string) => versions.find((record) => record.version === Number(q(ctx, name)));
+        const [before, after] = [pick("from"), pick("to")];
+        if (!before || !after) return this.error(404, "not_found", "versão não encontrada");
+        const flat = (record: S["MandateRecord"]): Record<string, unknown> => ({ ...record.body, owners: record.owners });
+        const [old, now] = [flat(before), flat(after)];
+        return HttpResponse.json(
+          Object.keys(old)
+            .filter((field) => JSON.stringify(old[field] ?? null) !== JSON.stringify(now[field] ?? null))
+            .map((field) => ({ field, before: old[field] ?? null, after: now[field] ?? null })),
+        );
+      }),
+      route("post", "/mandates", (ctx) => {
+        const { id, owners = [], ...body } = ctx.body as S["MandateCreate"];
+        if (this.versionsOf(id).length) {
+          return this.error(409, "domain_rule", `Mandate ${id} já existe; edite com um novo rascunho`);
+        }
+        const record = this.newVersion(id, 1, ctx.user, body, [...new Set([ctx.user, ...owners])], {
+          kind: "manual",
+          imported_by: ctx.user,
+          imported_at: this.now(),
+        });
+        this.saveVersion(record, ctx.user);
+        return HttpResponse.json(record, { status: 201 });
+      }),
+      route("post", "/mandates/import", (ctx) => {
+        const before = { versions: this.mandateVersions, events: [...this.mandateEvents] };
+        const loaded: S["Loaded"][] = [];
+        for (const prompt of ctx.body as S["RovoPrompt"][]) {
+          const samePage = this.mandateVersions.filter(
+            (record) => record.provenance.kind === "rovo" && record.provenance.confluence_url === prompt.confluence_url,
+          );
+          const seen = samePage.filter((record) => record.provenance.prompt === prompt.prompt).at(-1);
+          if (seen) {
+            loaded.push({ mandate_id: seen.id, version: seen.version, result: "unchanged" });
+            continue;
+          }
+          const numbers = this.mandateVersions.flatMap((record) => /^ROVO-(\d+)$/.exec(record.id)?.[1] ?? []).map(Number);
+          const id = prompt.id ?? samePage.at(-1)?.id ?? `ROVO-${Math.max(0, ...numbers) + 1}`;
+          const versions = this.versionsOf(id);
+          const open = versions.find((record) => OPEN.includes(record.status));
+          if (open) {
+            this.mandateVersions = before.versions;
+            this.mandateEvents = before.events;
+            return this.error(409, "open_draft_exists", `${id} já tem a v${open.version} em ${open.status}`);
+          }
+          const latest = versions.at(-1);
+          const text = { title: prompt.page_title, text: prompt.prompt, source: prompt.confluence_url };
+          const record = this.newVersion(
+            id,
+            (latest?.version ?? 0) + 1,
+            ctx.user,
+            latest ? { ...latest.body, ...text } : { ...text, example: false },
+            latest?.owners ?? [ctx.user],
+            {
+              kind: "rovo",
+              confluence_url: prompt.confluence_url,
+              page_title: prompt.page_title,
+              prompt: prompt.prompt,
+              prompt_hash: null,
+              captured_at: prompt.captured_at,
+              imported_by: ctx.user,
+              imported_at: this.now(),
+            },
+          );
+          this.saveVersion(record, ctx.user, "importado do Rovo");
+          loaded.push({ mandate_id: id, version: record.version, result: "created" });
+        }
+        return HttpResponse.json(loaded);
+      }),
+      route("post", "/mandates/:mandateId/draft", (ctx) => {
+        const id = p(ctx, "mandateId");
+        const versions = this.versionsOf(id);
+        if (!versions.length) return this.error(404, "not_found", `Mandate ${id} não encontrado`);
+        const open = versions.find((record) => OPEN.includes(record.status));
+        if (open) return this.error(409, "open_draft_exists", `${id} já tem a v${open.version} em ${open.status}`);
+        const base = versions.filter((record) => record.status === "approved" || record.status === "retired").at(-1);
+        if (!base) return this.error(409, "domain_rule", `${id} não tem versão aprovada ou aposentada`);
+        const record = this.newVersion(id, versions.at(-1)!.version + 1, ctx.user, base.body, base.owners, base.provenance);
+        this.saveVersion(record, ctx.user);
+        return HttpResponse.json(record, { status: 201 });
+      }),
+      route("patch", "/mandates/:mandateId/versions/:version", (ctx) => {
+        const id = p(ctx, "mandateId");
+        const record = this.versionsOf(id).find((item) => item.version === Number(p(ctx, "version")));
+        if (!record) return this.error(404, "not_found", "versão não encontrada");
+        if (record.status !== "draft") {
+          return this.error(409, "invalid_transition", `${id} v${record.version} está ${record.status}; só rascunho aceita edição`);
+        }
+        const { owners, ...changes } = ctx.body as S["MandatePatch"];
+        if (owners && !record.owners.includes(ctx.user)) return this.error(409, "not_owner", `${ctx.user} não é owner de ${id}`);
+        this.seq += 1;
+        const edited: S["MandateRecord"] = {
+          ...record,
+          body: { ...record.body, ...changes } as S["MandateRecord"]["body"],
+          owners: owners ?? record.owners,
+          edited_by: ctx.user,
+          updated_at: this.now(),
+        };
+        this.saveVersion(edited, ctx.user, null, false);
+        return HttpResponse.json(edited);
+      }),
+      route("post", "/mandates/:mandateId/versions/:version/:action", (ctx) => {
+        const id = p(ctx, "mandateId");
+        const action = p(ctx, "action") as MandateAction;
+        const versions = this.versionsOf(id);
+        const record = versions.find((item) => item.version === Number(p(ctx, "version")));
+        if (!record) return this.error(404, "not_found", "versão não encontrada");
+        const status = MANDATE_MOVES[action]?.[record.status];
+        if (!status) return this.error(409, "invalid_transition", `Mandate em ${record.status} não aceita ${action}`);
+        if (OWNER_ONLY.includes(action) && !record.owners.includes(ctx.user)) {
+          return this.error(409, "not_owner", `${ctx.user} não é owner de ${id} (owners: ${record.owners.join(", ")})`);
+        }
+        if (action === "approve" && record.edited_by === ctx.user) {
+          return this.error(409, "same_editor_cannot_approve", `${ctx.user} fez a última edição de ${id} v${record.version}`);
+        }
+        if (action === "submit") {
+          const problem = this.incomplete(record);
+          if (problem) return this.error(409, problem.code, problem.message);
+        }
+        const note = (ctx.body as S["Decision"] | undefined)?.note ?? null;
+        this.seq += 1;
+        if (action === "approve") {
+          for (const old of versions.filter((item) => item.status === "approved")) {
+            this.saveVersion(
+              { ...old, status: "retired", superseded_by: record.version, updated_at: this.now() },
+              ctx.user,
+              `substituída pela v${record.version}`,
+            );
+          }
+        }
+        const decided: S["MandateRecord"] = {
+          ...record,
+          status,
+          updated_at: this.now(),
+          ...(action === "approve" ? { approved_by: ctx.user, approved_at: this.now() } : {}),
+          ...(action === "approve" || action === "request-changes" ? { review_note: note } : {}),
+        };
+        this.saveVersion(decided, ctx.user, note);
+        return HttpResponse.json(decided);
       }),
 
       route("post", "/agents/:agentId/runs", (ctx) => {

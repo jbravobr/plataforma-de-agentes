@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Label } from "../api/types";
 import { highlight } from "./highlight";
 import { labelTrails } from "./labels";
+import { safeHttpUrl } from "./mandates";
 import { backoff } from "./polling";
 
 describe("highlight", () => {
@@ -56,5 +57,15 @@ describe("backoff", () => {
     expect([1, 2, 3, 4, 5, 6].map((responses) => backoff(polling, responses))).toEqual([
       1000, 2000, 4000, 8000, 10_000, 10_000,
     ]);
+  });
+});
+
+describe("safeHttpUrl", () => {
+  it("só deixa virar link a URL http ou https de um prompt importado", () => {
+    expect(safeHttpUrl("https://exemplo.atlassian.net/wiki/x")).toBe("https://exemplo.atlassian.net/wiki/x");
+    expect(safeHttpUrl("javascript:alert(1)")).toBeNull();
+    expect(safeHttpUrl("data:text/html,oi")).toBeNull();
+    expect(safeHttpUrl("página sem esquema")).toBeNull();
+    expect(safeHttpUrl(null)).toBeNull();
   });
 });

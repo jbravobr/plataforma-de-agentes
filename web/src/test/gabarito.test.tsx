@@ -79,6 +79,10 @@ describe("execução de gabarito", () => {
     expect(within(falseFail).getByText("falhou")).toBeInTheDocument();
     expect(checks.getByRole("row", { name: /Mín. de casos pontuados/ })).toHaveTextContent(">= 10");
 
+    const byRule = screen.getByRole("heading", { name: "Resultado por regra" }).parentElement!;
+    expect(within(byRule).getByRole("rowheader", { name: "ARQ-014 v3" })).toBeInTheDocument();
+    expect(within(byRule).getByRole("rowheader", { name: "ARQ-021 v2" })).toBeInTheDocument();
+
     const regressions = screen.getByRole("heading", { name: "Regressões" }).parentElement!;
     expect(within(regressions).getByRole("link", { name: "sa-11" })).toHaveAttribute("href", "/casos/sa-11");
     expect(regressions).toHaveTextContent("Correto → Reprovou indevidamente");
