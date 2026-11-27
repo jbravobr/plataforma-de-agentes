@@ -52,6 +52,7 @@ export const qk = {
   consensus: (id: string) => ["case", id, "consensus"],
   evalRun: (id: string) => ["eval-run", id],
   mandates: ["mandates"],
+  mandatesInForce: ["mandates", "in-force"],
   jira: ["jira", "connection"],
   proposals: ["proposals"],
   proposalList: (status: ProposalStatus | null) => ["proposals", "list", status],
@@ -79,7 +80,16 @@ export function useMandates() {
   return useQuery({
     queryKey: qk.mandates,
     queryFn: () => unwrap(api.GET("/api/v1/mandates")),
-    staleTime: Infinity,
+  });
+}
+
+/** A versão em vigor de cada regra, a que avaliações e gabaritos usam, mesmo com um rascunho
+ * aberto depois dela. */
+export function useMandatesInForce() {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.mandatesInForce,
+    queryFn: () => unwrap(api.GET("/api/v1/mandates", { params: { query: { in_force: true } } })),
   });
 }
 

@@ -77,10 +77,12 @@ def list_mandates(
     ctx: Context,
     status: MandateStatus | None = None,
     q: str | None = None,
+    in_force: bool = False,
 ) -> list[MandateRecord]:
     """A última versão de cada regra. `status` filtra pelo status dessa versão; `q` procura
-    no id e no título."""
-    return ctx.mandates.latest(status, q)
+    no id e no título. `in_force=true` troca a última pela versão em vigor hoje (aprovada e na
+    vigência), a que a avaliação e os gabaritos usam, mesmo com rascunho aberto depois dela."""
+    return ctx.mandates.latest(status, q, in_force)
 
 
 @router.post("/mandates", status_code=201, responses=_conflict("domain_rule (id já existe)"))

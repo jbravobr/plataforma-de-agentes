@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import {
   useCancelRun,
   useGiveFeedback,
-  useMandates,
+  useMandatesInForce,
   useRequestProposal,
   useRun,
   useRunEvents,
@@ -46,7 +46,7 @@ export function RunPage() {
   const { runId = "" } = useParams();
   const run = useRun(runId);
   const events = useRunEvents(runId, run.data?.status);
-  const mandates = useMandates();
+  const mandates = useMandatesInForce();
   usePageTitle(run.data ? `Execução ${run.data.issue_key}` : "Execução");
 
   if (run.isPending) return <Loading />;

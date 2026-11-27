@@ -6,7 +6,7 @@ import {
   useCaseAction,
   useConsensus,
   useCritiques,
-  useMandates,
+  useMandatesInForce,
   useMe,
   useSuite,
 } from "../api/queries";
@@ -174,7 +174,7 @@ function RulesSection({
   labels: Label[];
   consensus: Record<string, Consensus> | undefined;
 }) {
-  const mandates = useMandates();
+  const mandates = useMandatesInForce();
   const trails = labelTrails(labels);
   const title = (id: string) => mandates.data?.find((mandate) => mandate.id === id)?.body.title;
   return (

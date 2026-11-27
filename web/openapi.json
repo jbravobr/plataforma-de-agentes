@@ -2034,7 +2034,7 @@
           "mandates"
         ],
         "summary": "List Mandates",
-        "description": "A última versão de cada regra. `status` filtra pelo status dessa versão; `q` procura\nno id e no título.",
+        "description": "A última versão de cada regra. `status` filtra pelo status dessa versão; `q` procura\nno id e no título. `in_force=true` troca a última pela versão em vigor hoje (aprovada e na\nvigência), a que a avaliação e os gabaritos usam, mesmo com rascunho aberto depois dela.",
         "operationId": "list_mandates_api_v1_mandates_get",
         "security": [
           {
@@ -2079,6 +2079,16 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "name": "in_force",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "In Force"
             }
           }
         ],

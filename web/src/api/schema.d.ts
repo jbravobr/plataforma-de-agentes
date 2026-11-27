@@ -575,7 +575,8 @@ export interface paths {
         /**
          * List Mandates
          * @description A última versão de cada regra. `status` filtra pelo status dessa versão; `q` procura
-         *     no id e no título.
+         *     no id e no título. `in_force=true` troca a última pela versão em vigor hoje (aprovada e na
+         *     vigência), a que a avaliação e os gabaritos usam, mesmo com rascunho aberto depois dela.
          */
         get: operations["list_mandates_api_v1_mandates_get"];
         put?: never;
@@ -3599,6 +3600,7 @@ export interface operations {
             query?: {
                 status?: ("draft" | "review" | "approved" | "retired" | "discarded") | null;
                 q?: string | null;
+                in_force?: boolean;
             };
             header?: never;
             path?: never;

@@ -1,7 +1,8 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { components } from "../api/schema";
-import { OWNER, SUITE_ID } from "./fixtures";
+import { FakeApi } from "./fakeApi";
+import { mandateRecord, mandates, OWNER, SUITE_ID } from "./fixtures";
 import { renderApp } from "./render";
 
 type SuitePatch = components["schemas"]["SuitePatch"];
@@ -94,5 +95,25 @@ describe("execução de gabarito", () => {
 
     await events.click(screen.getByRole("link", { name: SUITE_ID }));
     expect(await screen.findByRole("cell", { name: "Falhou" })).toBeInTheDocument();
+  });
+});
+
+describe("regras do gabarito", () => {
+  it("oferecem a versão em vigor de cada regra, mesmo com um rascunho aberto depois dela", async () => {
+    const api = new FakeApi();
+    const approved = mandateRecord(mandates[0]);
+    api.mandateVersions.push({
+      ...approved,
+      version: 4,
+      status: "draft",
+      body: { ...approved.body, title: "Título ainda em rascunho" },
+    });
+    renderApp("/gabaritos/novo", { user: "ana", api });
+
+    const rules = (await screen.findByText("Regras cobertas")).closest("fieldset")!;
+    expect(await within(rules).findByLabelText("ARQ-014 v3 · A descrição explica contexto e motivação")).toBeInTheDocument();
+    expect(within(rules).getByLabelText("ARQ-021 v2 · Critérios de aceite verificáveis")).toBeInTheDocument();
+    expect(within(rules).queryByText(/rascunho/)).not.toBeInTheDocument();
+    expect(api.requestsTo("GET", "/api/v1/mandates").map((request) => request.query.get("in_force"))).toContain("true");
   });
 });

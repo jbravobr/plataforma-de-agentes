@@ -364,13 +364,22 @@ class Mandates:
     # -- leitura -----------------------------------------------------------
 
     def latest(
-        self, status: MandateStatus | None = None, q: str | None = None
+        self, status: MandateStatus | None = None, q: str | None = None, in_force: bool = False
     ) -> list[MandateRecord]:
         """A última versão de cada id, filtrada pelo status dela e por trecho do id ou do
-        título."""
+        título. Com `in_force`, no lugar da última vem a versão que a avaliação usa hoje
+        (aprovada e na vigência), mesmo com um rascunho aberto depois dela."""
         query = select(MandateRow).order_by(MandateRow.id, MandateRow.version)
+        if in_force:
+            query = query.where(MandateRow.status == "approved")
         with Session(self._engine) as session:
-            last = {row.id: record_from_row(row) for row in session.scalars(query)}
+            records = [record_from_row(row) for row in session.scalars(query)]
+        if in_force:
+            today = self._clock().date()
+            active = active_mandates([as_mandate(record) for record in records], today)
+            keep = {(mandate.id, mandate.version) for mandate in active}
+            records = [record for record in records if (record.id, record.version) in keep]
+        last = {record.id: record for record in records}
         needle = (q or "").casefold()
         return [
             record

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useAgents, useMandates } from "../api/queries";
+import { useAgents, useMandatesInForce } from "../api/queries";
 import type { SuiteFormValues } from "../domain/suiteForm";
 import { SUITE_STATUS, SUITE_STATUSES, THRESHOLDS } from "../domain/vocab";
 import { SelectField, TextArea, TextField } from "../ui/fields";
@@ -22,7 +22,7 @@ export function SuiteForm({
   onCancel: () => void;
 }) {
   const [values, setValues] = useState(initial);
-  const mandates = useMandates();
+  const mandates = useMandatesInForce();
   const agents = useAgents();
   const set = <K extends keyof SuiteFormValues>(key: K, value: SuiteFormValues[K]) =>
     setValues((current) => ({ ...current, [key]: value }));

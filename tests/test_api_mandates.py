@@ -102,6 +102,25 @@ def test_new_version_of_an_approved_rule_retires_the_old_one(api):
     assert [(c["field"], c["after"]) for c in changes] == [("text", text["text"])]
 
 
+def test_in_force_lists_the_approved_version_even_with_a_draft_open(api):
+    assert call(api, "POST", "/ARQ-014/draft", "caio").status_code == 201
+    expired = {"title": "Vencida", "text": "x", "source": "s", **STRUCTURE}
+    expired |= {"valid_to": "2026-02-01", "owners": ["ana", "bia"]}
+    assert call(api, "POST", "", json={"id": "ARQ-030", **expired}).status_code == 201
+    assert call(api, "POST", "/ARQ-030/versions/1/submit", json={}).status_code == 200
+    assert call(api, "POST", "/ARQ-030/versions/1/approve", "bia", json={}).status_code == 200
+
+    latest = call(api, "GET", "?status=approved").json()
+    in_force = call(api, "GET", "?in_force=true").json()
+
+    assert [r["id"] for r in latest] == ["ARQ-021", "ARQ-030"]
+    assert [(r["id"], r["version"], r["status"]) for r in in_force] == [
+        ("ARQ-014", 3, "approved"),
+        ("ARQ-021", 2, "approved"),
+    ]
+    assert [r["id"] for r in call(api, "GET", "?in_force=true&q=crit").json()] == ["ARQ-021"]
+
+
 def test_approved_version_is_immutable(api):
     response = call(api, "PATCH", "/ARQ-014/versions/3", "arquitetura", json={"text": "outro"})
 

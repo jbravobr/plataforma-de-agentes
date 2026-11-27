@@ -36,6 +36,8 @@ export class FakeApi {
   runs = new Map<string, FakeRun>();
   evalRuns = new Map<string, S["EvalRunDetail"]>();
   proposals = new Map<string, S["ProposalDetail"]>();
+  /** Todas as versões de todas as regras, em ordem de id e versão. */
+  mandateVersions: S["MandateRecord"][] = fx.mandates.map(fx.mandateRecord);
   /** Como a escrita do worker falso termina depois da aprovação. */
   writeOutcome: Pick<S["ProposalDetail"], "status" | "error_code"> = { status: "applied", error_code: null };
   private keys = new Map<string, string>();
@@ -381,7 +383,21 @@ export class FakeApi {
         HttpResponse.json({ ...fx.person(user), subject: user, email: null, created_at: fx.T0 }),
       ),
       route("get", "/agents", () => HttpResponse.json(fx.agents)),
-      route("get", "/mandates", () => HttpResponse.json(fx.mandates.map(fx.mandateRecord))),
+      route("get", "/mandates", (ctx) => {
+        const status = q(ctx, "status");
+        const needle = (q(ctx, "q") ?? "").toLowerCase();
+        const inForce = q(ctx, "in_force") === "true";
+        const last = new Map<string, S["MandateRecord"]>();
+        for (const record of this.mandateVersions) {
+          if (!inForce || record.status === "approved") last.set(record.id, record);
+        }
+        return HttpResponse.json(
+          [...last.values()].filter(
+            (record) =>
+              (!status || record.status === status) && `${record.id} ${record.body.title}`.toLowerCase().includes(needle),
+          ),
+        );
+      }),
 
       route("post", "/agents/:agentId/runs", (ctx) => {
         const body = ctx.body as S["CreateRun"];
