@@ -874,6 +874,11 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
+             * Sections
+             * @description Gerador: as seções do artefato, os campos lógicos que as regras dele citam em `fields`. Avaliação: vazia; os campos vêm de /jira/fields.
+             */
+            sections: string[];
+            /**
              * Proposals
              * @description Se oferece propor correção de um achado fail.
              */

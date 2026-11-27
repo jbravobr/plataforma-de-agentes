@@ -404,10 +404,17 @@ export class FakeApi {
       return { code: "incomplete_mandate", message: `${record.id} v${record.version} incompleto: ${missing.join(", ")}` };
     }
     const projects = record.body.scope?.projects ?? null;
-    const unknown = (record.body.fields ?? []).filter((field) => {
+    const mapped = (field: string) => {
       const known = this.knownFields.find((item) => item.field === field);
-      return !known || !(known.projects === null || projects === null || known.projects.some((p) => projects.includes(p)));
-    });
+      return !!known && (known.projects === null || projects === null || known.projects.some((p) => projects.includes(p)));
+    };
+    const reads = (agentId: string, field: string) => {
+      const agent = this.agents.find((item) => item.id === agentId);
+      return agent?.flow === "generation" ? agent.sections.includes(field) : mapped(field);
+    };
+    const unknown = (record.body.fields ?? []).filter(
+      (field) => !(record.body.agents ?? []).every((agentId) => reads(agentId, field)),
+    );
     if (unknown.length) {
       return {
         code: "unknown_field",

@@ -1,6 +1,6 @@
 import hashlib
 import re
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 
 from pydantic import ValidationError
 
@@ -50,15 +50,20 @@ def known_fields(layers: list[FieldLayer]) -> list[KnownField]:
     ]
 
 
-def unknown_fields(mandate: Mandate, layers: list[FieldLayer]) -> list[str]:
-    """Campos lógicos que nenhuma camada do TOML mapeia para algum projeto do escopo."""
+def unknown_fields(
+    mandate: Mandate, layers: list[FieldLayer], sections: Mapping[str, Collection[str]]
+) -> list[str]:
+    """Campos lógicos que algum agente da regra não lê. O agente gerador (`sections`, pelo id)
+    lê as seções do artefato dele; o de avaliação, os campos que alguma camada do TOML mapeia
+    para algum projeto do escopo."""
     scope = mandate.scope.projects
-    known = {
+    mapped = {
         item.field
         for item in known_fields(layers)
         if item.projects is None or scope is None or set(item.projects) & set(scope)
     }
-    return [logical for logical in mandate.fields if logical not in known]
+    readable = [sections.get(agent_id, mapped) for agent_id in mandate.agents]
+    return [logical for logical in mandate.fields if not all(logical in r for r in readable)]
 
 
 def check_agents(mandate: Mandate, known: Collection[str]) -> None:
@@ -69,9 +74,14 @@ def check_agents(mandate: Mandate, known: Collection[str]) -> None:
         )
 
 
-def complete(record: MandateRecord, layers: list[FieldLayer], agents: Collection[str]) -> Mandate:
-    """O que o submit exige: o Mandate completo e válido, com campos lógicos e agentes
-    conhecidos."""
+def complete(
+    record: MandateRecord,
+    layers: list[FieldLayer],
+    agents: Collection[str],
+    sections: Mapping[str, Collection[str]],
+) -> Mandate:
+    """O que o submit exige: o Mandate completo e válido, com agentes conhecidos e campos
+    lógicos que cada agente da regra lê."""
     try:
         mandate = as_mandate(record)
     except ValidationError as exc:
@@ -81,10 +91,11 @@ def complete(record: MandateRecord, layers: list[FieldLayer], agents: Collection
         )
         message = f"{record.id} v{record.version} incompleto: {problems}"
         raise IncompleteMandateError(message) from exc
-    unknown = unknown_fields(mandate, layers)
+    unknown = unknown_fields(mandate, layers, sections)
     if unknown:
         raise UnknownFieldError(
-            f"campo(s) lógico(s) sem mapeamento em jira_fields.toml para o escopo: "
+            "campo(s) lógico(s) que um agente da regra não lê (seção do artefato, no agente "
+            f"gerador; mapeado em jira_fields.toml para o escopo, no de avaliação): "
             f"{', '.join(unknown)}"
         )
     check_agents(mandate, agents)

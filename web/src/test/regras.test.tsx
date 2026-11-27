@@ -4,7 +4,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { describe, expect, it } from "vitest";
 import type { components } from "../api/schema";
 import { FakeApi } from "./fakeApi";
-import { OWNER, T0 } from "./fixtures";
+import { generators, OWNER, T0 } from "./fixtures";
 import { renderApp } from "./render";
 
 type S = components["schemas"];
@@ -297,7 +297,7 @@ describe("aprovar a regra", () => {
     },
     {
       code: "unknown_field",
-      title: "Um campo lógico da regra não está mapeado no Jira para os projetos do escopo.",
+      title: "Um campo lógico da regra não é lido por um dos agentes marcados",
       user: "ana",
       path: "/regras/ROVO-1",
       seed: [rovo({}, { ...STRUCTURED, scope: { projects: ["OPS"], issue_types: null }, fields: ["acceptance_criteria"] })],
@@ -430,5 +430,33 @@ describe("versão da regra nas execuções", () => {
     const link = await screen.findByRole("link", { name: "Regra ARQ-014 v3" });
     expect(link).toHaveAttribute("href", "/regras/ARQ-014");
     expect(link.closest("h3")).toHaveTextContent("Regra ARQ-014 v3 · A descrição explica contexto e motivação");
+  });
+});
+
+describe("regra de agente gerador", () => {
+  it("marcar o Redator de ADR troca os campos do Jira pelas seções do artefato, e o envio passa", async () => {
+    const api = apiWith(rovo({}, { ...STRUCTURED, fields: [] }));
+    api.agents.push(...generators.map((agent) => ({ ...agent })));
+    const { events } = renderApp("/regras/ROVO-1", { user: "ana", api });
+
+    await events.click(await screen.findByRole("button", { name: "Editar rascunho" }));
+    const form = within(screen.getByRole("form", { name: "Rascunho v1" }));
+    const fields = () => within(form.getByRole("group", { name: "Campos lógicos" }));
+    expect(await fields().findByLabelText("Descrição (description) · todos os projetos")).toBeInTheDocument();
+    const agents = within(form.getByRole("group", { name: "Agentes" }));
+    await events.click(agents.getByLabelText("Redator de ADR"));
+    await events.click(agents.getByLabelText("Arquiteto de Soluções"));
+
+    expect(fields().queryByLabelText(/\(description\)/)).not.toBeInTheDocument();
+    expect(fields().getAllByRole("checkbox")).toHaveLength(8);
+    await events.click(fields().getByLabelText("contexto · seção do artefato de Redator de ADR"));
+    await events.click(form.getByRole("button", { name: "Salvar rascunho" }));
+
+    await waitFor(() => expect(screen.queryByRole("form", { name: "Rascunho v1" })).not.toBeInTheDocument());
+    const [patch] = api.requestsTo("PATCH", "/api/v1/mandates/ROVO-1/versions/1");
+    expect(patch.body).toMatchObject({ fields: ["contexto"], agents: ["adr_writer"] });
+    await events.click(screen.getByRole("button", { name: "Enviar para revisão" }));
+    await waitFor(async () => expect(await versionHeading()).toHaveTextContent("Versão v1 · Em revisão"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

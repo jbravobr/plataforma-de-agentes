@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Link, Outlet, useOutletContext, useParams } from "react-router";
 import {
+  useAgents,
   useEditDraft,
   useKnownFields,
   useMandate,
@@ -16,7 +17,7 @@ import { mandateValues, toMandatePatch, type MandateFormValues } from "../domain
 import {
   eventLabel,
   formatValue,
-  knownFieldLabel,
+  fieldChoices,
   mandateView,
   provenanceGroups,
   safeHttpUrl,
@@ -283,11 +284,11 @@ function MandateForm({ record, owner, onDone }: { record: MandateRecord; owner: 
   const edit = useEditDraft(record.id, record.version);
   const set = <K extends keyof MandateFormValues>(key: K, value: MandateFormValues[K]) =>
     setValues((current) => ({ ...current, [key]: value }));
-  const choices = useMemo(() => {
-    const listed = known.data ?? [];
-    const extra = (record.body.fields ?? []).filter((field) => !listed.some((item) => item.field === field));
-    return [...listed.map((item) => ({ field: item.field, label: knownFieldLabel(item) })), ...extra.map((field) => ({ field, label: `${field} · fora do mapeamento do Jira` }))];
-  }, [known.data, record.body.fields]);
+  const agents = useAgents();
+  const choices = useMemo(
+    () => fieldChoices(known.data ?? [], agents.data ?? [], values.agents, record.body.fields ?? []),
+    [known.data, agents.data, values.agents, record.body.fields],
+  );
 
   function toggle(field: string, checked: boolean) {
     set("fields", checked ? [...values.fields, field] : values.fields.filter((item) => item !== field));
@@ -343,7 +344,10 @@ function MandateForm({ record, owner, onDone }: { record: MandateRecord; owner: 
       </fieldset>
       <fieldset className="field">
         <legend>{MANDATE_FIELD.fields}</legend>
-        <p className="hint">Os campos da issue que a regra lê, como config/jira_fields.toml os mapeia.</p>
+        <p className="hint">
+          No agente de avaliação, os campos da issue como config/jira_fields.toml os mapeia; no agente gerador, as
+          seções do artefato dele. A regra só vai para revisão com campos que todo agente marcado lê.
+        </p>
         {known.isPending && <Loading />}
         {known.isError && <ErrorNotice error={known.error} />}
         {choices.map((choice) => (

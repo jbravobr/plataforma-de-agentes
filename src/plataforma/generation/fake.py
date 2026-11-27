@@ -8,6 +8,7 @@ class NoteArtifact(Artifact):
 
     KIND = "nota"
     LABEL = "Nota"
+    SECTIONS = ("resumo", "contexto", "fontes")
 
     issue_key: str
     resumo: str

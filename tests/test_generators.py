@@ -7,10 +7,17 @@ from workers import CONFIG
 
 from plataforma.agents import AgentRegistry
 from plataforma.config import ConfigError
+from plataforma.evaluation.mandates import load_mandates
 from plataforma.generation.fake import FakeGenerator
 from plataforma.generation.ports import GeneratorOutputError
 from plataforma.generation.types import ContextPage, GenerationContext
-from plataforma.generators.catalog import GENERATORS, build_generator, input_model
+from plataforma.generators.catalog import (
+    GENERATORS,
+    build_generator,
+    generator_sections,
+    input_model,
+)
+from plataforma.generators.diagrams import KINDS
 from plataforma.generators.prompt import context_blocks, system_prompt
 from plataforma.generators.spec import LlmGenerator, SpecFakeGenerator
 from plataforma.runtime import agent_registry
@@ -115,3 +122,28 @@ def test_only_an_agent_with_options_in_the_catalog_gets_a_typed_input():
     assert kinds["items"]["enum"][:2] == ["infra_cloud", "infra_onprem"]
     assert kinds["default"] == ["c4_context", "c4_container"]
     assert "options" not in evaluation.model_json_schema()["properties"]
+
+
+@pytest.mark.parametrize("agent_id", sorted(GENERATORS))
+def test_the_sections_an_artifact_writes_are_the_ones_its_rules_may_cite(agent_id):
+    spec = GENERATORS[agent_id]
+    takes_kinds = "diagram_kinds" in spec.options_type.model_fields
+    every_kind = {"diagram_kinds": list(KINDS)} if takes_kinds else {}
+
+    artifact = SpecFakeGenerator(spec, agent_id).generate(CONTEXT, every_kind).artifact
+
+    assert set(artifact.sections()) <= set(spec.artifact_type.SECTIONS)
+    assert len(set(spec.artifact_type.SECTIONS)) == len(spec.artifact_type.SECTIONS)
+
+
+def test_the_example_rules_of_each_generator_cite_sections_of_its_artifact():
+    sections = generator_sections(AGENTS)
+    cited = {
+        (mandate.id, agent_id): set(mandate.fields) - set(sections[agent_id])
+        for mandate in load_mandates(CONFIG.paths.mandates_dir)
+        for agent_id in mandate.agents
+        if agent_id in sections
+    }
+
+    assert len(cited) == 12
+    assert {key: rest for key, rest in cited.items() if rest} == {}

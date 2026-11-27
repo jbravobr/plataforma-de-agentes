@@ -57,6 +57,16 @@ class AdrDraft(Frozen):
 class AdrDocument(Artifact, AdrDraft):
     KIND = "adr"
     LABEL = "ADR"
+    SECTIONS = (
+        "titulo",
+        "contexto",
+        "direcionadores",
+        "opcoes",
+        "decisao",
+        "consequencias",
+        "diagrama",
+        "links",
+    )
 
     issue_key: str
     status: Literal["proposto"] = "proposto"

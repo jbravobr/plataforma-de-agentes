@@ -318,7 +318,8 @@ export const MANDATE_CONFLICT: Partial<Record<string, string>> = {
   invalid_transition: "A versão mudou de status desde que esta tela a mostrou. Veja o status atualizado.",
   incomplete_mandate:
     "Falta conteúdo para enviar à revisão. Severidade, escopo, campos lógicos, agentes, vigência, fonte e área responsável são obrigatórios.",
-  unknown_field: "Um campo lógico da regra não está mapeado no Jira para os projetos do escopo.",
+  unknown_field:
+    "Um campo lógico da regra não é lido por um dos agentes marcados: no de avaliação, ele precisa estar mapeado no Jira para os projetos do escopo; no gerador, precisa ser uma seção do artefato dele.",
   unknown_agent: "Um agente da regra não existe na plataforma. Edite o rascunho e marque só agentes da lista.",
   open_draft_exists: "Esta regra já tem uma versão aberta, em rascunho ou em revisão. Termine ou descarte essa versão antes.",
   same_editor_cannot_approve: "Você fez a última edição desta versão. Outro owner da regra precisa aprovar.",

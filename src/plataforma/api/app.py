@@ -11,6 +11,7 @@ from plataforma.config import PlatformConfig, load_platform_config
 from plataforma.db import make_engine
 from plataforma.gabarito.service import GabaritoService
 from plataforma.gabarito.store import Store
+from plataforma.generators.catalog import generator_sections
 from plataforma.jira.fields import load_fields_config
 from plataforma.mandates.repository import DbCatalog, Mandates
 from plataforma.proposals.service import ProposalService
@@ -56,6 +57,7 @@ def create_app(
             clock=clock,
             fields=load_fields_config(config.paths.jira_fields),
             agents=agents.ids(),
+            sections=generator_sections(agents),
         ),
         gabarito=gabarito_,
         runs=runs_,

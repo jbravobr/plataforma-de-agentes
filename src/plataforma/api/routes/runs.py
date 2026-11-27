@@ -12,7 +12,7 @@ from plataforma.api.pagination import Page, decode_cursor, encode_cursor
 from plataforma.domain import Frozen
 from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.types import Evaluation, FindingStatus, IssueSnapshot
-from plataforma.generators.catalog import input_model
+from plataforma.generators.catalog import generator_sections, input_model
 from plataforma.proposals.types import FindingProposal
 from plataforma.runs.types import (
     ErrorCode,
@@ -52,6 +52,10 @@ class AgentView(BaseModel):
         "publicá-lo no Confluence."
     )
     input_schema: dict
+    sections: list[str] = Field(
+        description="Gerador: as seções do artefato, os campos lógicos que as regras dele "
+        "citam em `fields`. Avaliação: vazia; os campos vêm de /jira/fields."
+    )
     proposals: bool = Field(description="Se oferece propor correção de um achado fail.")
     suite: str | None = Field(description="Gabarito padrão do agente.")
 
@@ -149,10 +153,12 @@ class FeedbackRequest(Frozen):
 
 @router.get("/agents")
 def list_agents(ctx: Context) -> list[AgentView]:
+    sections = generator_sections(ctx.agents)
     return [
         AgentView(
             **agent.model_dump(include={"id", "name", "description", "flow", "proposals", "suite"}),
             input_schema=input_model(agent).model_json_schema(),
+            sections=list(sections.get(agent.id, ())),
         )
         for agent in ctx.agents
     ]

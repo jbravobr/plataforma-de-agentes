@@ -1,4 +1,4 @@
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Mapping
 from datetime import date, datetime
 from typing import Any
 
@@ -100,11 +100,14 @@ class Mandates:
         clock: Callable[[], datetime],
         fields: list[FieldLayer],
         agents: Collection[str],
+        sections: Mapping[str, Collection[str]] | None = None,
     ):
+        """`sections`: as seções do artefato de cada agente gerador, pelo id."""
         self._engine = engine
         self._clock = clock
         self._fields = fields
         self._agents = agents
+        self._sections = sections or {}
 
     # -- apoio -------------------------------------------------------------
 
@@ -253,7 +256,7 @@ class Mandates:
             record = record_from_row(row)
             status = decide(record, event, actor)
             if event == "submit":
-                complete(record, self._fields, self._agents)
+                complete(record, self._fields, self._agents, self._sections)
             if event == "approve":
                 self._supersede(session, rows, version, actor, now)
                 row.approved_by, row.approved_at = actor, now

@@ -1,5 +1,5 @@
-import type { KnownField, MandateEvent, MandateRecord, MandateStatus, Provenance } from "../api/types";
-import { fieldLabel, MANDATE_STATUS, SEVERITY } from "./vocab";
+import type { AgentView, KnownField, MandateEvent, MandateRecord, MandateStatus, Provenance } from "../api/types";
+import { DIAGRAM_KIND, fieldLabel, MANDATE_STATUS, SEVERITY } from "./vocab";
 
 const OPEN: ReadonlySet<MandateStatus> = new Set(["draft", "review"]);
 const EVALUATED: ReadonlySet<MandateStatus> = new Set(["approved", "retired"]);
@@ -48,6 +48,34 @@ export function scopeText(scope: Scope): string {
 export function knownFieldLabel(known: KnownField): string {
   const where = known.projects ? `só ${known.projects.join(", ")}` : "todos os projetos";
   return `${fieldLabel(known.field)} (${known.field}) · ${where}`;
+}
+
+/** Os campos lógicos que o formulário da regra oferece: os do Jira quando a regra vale para
+ * algum agente de avaliação (ou ainda para nenhum agente), e as seções do artefato de cada
+ * agente gerador marcado. O submit exige campos que todo agente marcado lê. Campo gravado
+ * fora dessas listas continua na lista, desmarcável. */
+export function fieldChoices(
+  known: KnownField[],
+  agents: AgentView[],
+  chosen: string[],
+  saved: string[],
+): { field: string; label: string }[] {
+  const generators = agents.filter((agent) => agent.flow === "generation" && chosen.includes(agent.id));
+  const evaluates = chosen.length === 0 || chosen.some((id) => !generators.some((agent) => agent.id === id));
+  const choices = new Map<string, string>();
+  if (evaluates) for (const item of known) choices.set(item.field, knownFieldLabel(item));
+  const sections = new Map<string, string[]>();
+  for (const agent of generators) {
+    for (const section of agent.sections) sections.set(section, [...(sections.get(section) ?? []), agent.name]);
+  }
+  for (const [section, names] of sections) {
+    const label = DIAGRAM_KIND[section] ? `${DIAGRAM_KIND[section]} (${section})` : section;
+    if (!choices.has(section)) choices.set(section, `${label} · seção do artefato de ${names.join(", ")}`);
+  }
+  for (const field of saved) {
+    if (!choices.has(field)) choices.set(field, `${field} · fora dos campos dos agentes marcados`);
+  }
+  return [...choices].map(([field, label]) => ({ field, label }));
 }
 
 /** Versões seguidas com a mesma proveniência (o rascunho herda a da versão de onde saiu),

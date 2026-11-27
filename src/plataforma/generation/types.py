@@ -42,11 +42,13 @@ class Artifact(Frozen):
 
     A subclasse define `KIND` (parte do id lógico do artefato), `LABEL` (no título da
     página), os campos e `sections()`. As seções são os campos lógicos que as regras do agente
-    citam. Os diagramas do artefato ficam em `figures()`: o SVG deles é renderizado uma vez,
-    na proposta, e chega a `page_body` e `attachments` em `svgs`."""
+    citam; `SECTIONS` lista todas as que `sections()` pode devolver, e o submit de uma regra
+    do agente só aceita essas. Os diagramas do artefato ficam em `figures()`: o SVG deles é
+    renderizado uma vez, na proposta, e chega a `page_body` e `attachments` em `svgs`."""
 
     KIND: ClassVar[str]
     LABEL: ClassVar[str]
+    SECTIONS: ClassVar[tuple[LogicalField, ...]]
 
     def sections(self) -> dict[LogicalField, str]:
         raise NotImplementedError

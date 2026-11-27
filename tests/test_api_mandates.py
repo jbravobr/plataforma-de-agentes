@@ -171,6 +171,37 @@ def test_submit_refuses_incomplete_unknown_field_or_agent(api, body, expected):
     assert code(call(api, "POST", "/ARQ-030/versions/1/submit", json={})) == (409, expected)
 
 
+@pytest.mark.parametrize(
+    ("agents", "fields", "expected"),
+    [
+        (["dr_planner"], ["riscos"], 200),
+        (["architecture_diagrams"], ["c4_container", "sequence"], 200),
+        (["dr_planner"], ["description"], 409),
+        (["dr_planner"], ["c4_container"], 409),
+        (["dr_planner", "solution_architect"], ["riscos"], 409),
+    ],
+    ids=[
+        "secao-do-plano",
+        "tipos-de-diagrama",
+        "campo-do-jira-no-gerador",
+        "secao-de-outro-gerador",
+        "secao-num-agente-de-avaliacao",
+    ],
+)
+def test_a_generator_rule_cites_the_sections_of_the_artifact_of_its_agent(
+    api, agents, fields, expected
+):
+    body = {"title": "t", "text": "x", "source": "s", **STRUCTURE, "agents": agents}
+    created = call(api, "POST", "", json={"id": "GER-030", **body, "fields": fields})
+    assert created.status_code == 201, created.text
+
+    submitted = call(api, "POST", "/GER-030/versions/1/submit", json={})
+
+    assert submitted.status_code == expected, submitted.text
+    if expected == 409:
+        assert submitted.json()["code"] == "unknown_field"
+
+
 def test_create_list_and_missing(api):
     created = call(api, "POST", "", json={"id": "ARQ-030", "title": "Riscos", "text": "x"})
 

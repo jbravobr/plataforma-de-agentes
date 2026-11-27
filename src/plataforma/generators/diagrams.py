@@ -131,6 +131,7 @@ class DiagramsInput(IssueWithOptionsInput):
 class DiagramSet(Artifact):
     KIND = "diagramas"
     LABEL = "Diagramas de arquitetura"
+    SECTIONS = KINDS
 
     issue_key: str
     diagrams: list[DiagramModel] = Field(min_length=1)

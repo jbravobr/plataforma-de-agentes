@@ -3210,6 +3210,14 @@
             "type": "object",
             "title": "Input Schema"
           },
+          "sections": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sections",
+            "description": "Gerador: as seções do artefato, os campos lógicos que as regras dele citam em `fields`. Avaliação: vazia; os campos vêm de /jira/fields."
+          },
           "proposals": {
             "type": "boolean",
             "title": "Proposals",
@@ -3235,6 +3243,7 @@
           "description",
           "flow",
           "input_schema",
+          "sections",
           "proposals",
           "suite"
         ],

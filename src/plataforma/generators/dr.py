@@ -138,6 +138,18 @@ def _runbook(steps: Sequence[RunbookStep]) -> list[RunbookStep]:
 class DrPlan(Artifact, DrDraft):
     KIND = "plano_dr"
     LABEL = "Plano de DR"
+    SECTIONS = (
+        "escopo",
+        "servicos",
+        "cenarios",
+        "failover",
+        "failback",
+        "papeis",
+        "comunicacao",
+        "testes",
+        "riscos",
+        "diagrama",
+    )
 
     issue_key: str
     sources: list[str] = Field(default_factory=list, description="URLs das páginas lidas.")

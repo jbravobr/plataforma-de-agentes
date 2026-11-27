@@ -75,6 +75,23 @@ def test_the_diagrams_agent_lists_the_diagram_kinds_it_takes(api):
     assert options["default"] == ["c4_context", "c4_container"]
 
 
+def test_each_generator_lists_the_sections_its_rules_cite(api):
+    agents = api.get("/api/v1/agents", headers=as_user("ana")).json()
+    sections = {item["id"]: item["sections"] for item in agents}
+
+    assert sections["solution_architect"] == sections["definition_of_ready"] == []
+    assert sections["architecture_diagrams"] == [
+        "infra_cloud",
+        "infra_onprem",
+        "c4_context",
+        "c4_container",
+        "workflow",
+        "sequence",
+    ]
+    assert {"contexto", "opcoes", "consequencias", "diagrama"} <= set(sections["adr_writer"])
+    assert {"escopo", "servicos", "riscos", "testes"} <= set(sections["dr_planner"])
+
+
 def diagrams_run(api, options, key="d1"):
     body = {"input": {"issue_key": "PSR-431", **options}, "idempotency_key": key}
     return api.post("/api/v1/agents/architecture_diagrams/runs", json=body, headers=as_user("ana"))
