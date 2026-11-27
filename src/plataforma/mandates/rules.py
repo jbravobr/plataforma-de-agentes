@@ -1,6 +1,6 @@
 import hashlib
 import re
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 
 from pydantic import ValidationError
 
@@ -17,6 +17,10 @@ class IncompleteMandateError(DomainError):
 
 
 class UnknownFieldError(DomainError):
+    pass
+
+
+class UnknownAgentError(DomainError):
     pass
 
 
@@ -57,8 +61,17 @@ def unknown_fields(mandate: Mandate, layers: list[FieldLayer]) -> list[str]:
     return [logical for logical in mandate.fields if logical not in known]
 
 
-def complete(record: MandateRecord, layers: list[FieldLayer]) -> Mandate:
-    """O que o submit exige: o Mandate completo e válido, com campos lógicos conhecidos."""
+def check_agents(mandate: Mandate, known: Collection[str]) -> None:
+    unknown = [agent_id for agent_id in mandate.agents if agent_id not in known]
+    if unknown:
+        raise UnknownAgentError(
+            f"{mandate.id}: agente(s) fora de agents/: {', '.join(unknown)}"
+        )
+
+
+def complete(record: MandateRecord, layers: list[FieldLayer], agents: Collection[str]) -> Mandate:
+    """O que o submit exige: o Mandate completo e válido, com campos lógicos e agentes
+    conhecidos."""
     try:
         mandate = as_mandate(record)
     except ValidationError as exc:
@@ -74,6 +87,7 @@ def complete(record: MandateRecord, layers: list[FieldLayer]) -> Mandate:
             f"campo(s) lógico(s) sem mapeamento em jira_fields.toml para o escopo: "
             f"{', '.join(unknown)}"
         )
+    check_agents(mandate, agents)
     return mandate
 
 

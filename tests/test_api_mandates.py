@@ -13,6 +13,7 @@ STRUCTURE = {
     "severity": "mandatory",
     "scope": {"projects": ["PSR"], "issue_types": ["Story"]},
     "fields": ["description"],
+    "agents": ["solution_architect"],
     "valid_from": "2026-01-01",
     "owner": "arquitetura",
 }
@@ -146,9 +147,18 @@ def test_approved_version_is_immutable(api):
             {"title": "t", "text": "x", "source": "s", **STRUCTURE, "fields": ["riscos"]},
             "unknown_field",
         ),
+        (
+            {"title": "t", "text": "x", "source": "s", **STRUCTURE, "agents": []},
+            "incomplete_mandate",
+        ),
+        (
+            {"title": "t", "text": "x", "source": "s", **STRUCTURE, "agents": ["nada"]},
+            "unknown_agent",
+        ),
     ],
+    ids=["incompleta", "campo-desconhecido", "sem-agente", "agente-desconhecido"],
 )
-def test_submit_refuses_incomplete_or_unknown_field(api, body, expected):
+def test_submit_refuses_incomplete_unknown_field_or_agent(api, body, expected):
     created = call(api, "POST", "", json={"id": "ARQ-030", **body})
     assert created.status_code == 201, created.text
 
@@ -169,3 +179,19 @@ def test_create_list_and_missing(api):
         422,
         "validation_error",
     )
+
+
+def test_rules_filter_by_agent_and_the_import_names_the_agent_of_new_rules(api):
+    created = call(api, "POST", "", json={"id": "ARQ-030", "title": "t", "text": "x"})
+    edited = call(api, "PATCH", "/ARQ-030/versions/1", json={"agents": ["outro"]})
+
+    assert created.json()["body"]["agents"] is None
+    assert edited.json()["body"]["agents"] == ["outro"]
+    assert [r["id"] for r in call(api, "GET", "?agent=outro").json()] == ["ARQ-030"]
+    assert [r["id"] for r in call(api, "GET", "?agent=solution_architect").json()] == [
+        "ARQ-014",
+        "ARQ-021",
+    ]
+    rovo = [{**p, "captured_at": str(p["captured_at"])} for p in PROMPTS]
+    assert code(call(api, "POST", "/import?agent=nada", json=rovo)) == (404, "not_found")
+    assert call(api, "GET", "?q=rovo").json() == []

@@ -8,15 +8,26 @@ from pydantic import ValidationError
 from plataforma.config import ConfigError
 from plataforma.evaluation.types import Mandate
 
+FIRST_AGENT = "solution_architect"
+"""Agente das regras escritas antes de a regra dizer a quais agentes vale."""
+
+
+def _read(path: Path) -> Mandate:
+    data = yaml.safe_load(path.read_text("utf-8"))
+    if isinstance(data, dict):
+        data.setdefault("agents", [FIRST_AGENT])
+    return Mandate.model_validate(data)
+
 
 def load_mandates(directory: Path) -> list[Mandate]:
+    """Os YAML de `directory`; arquivo sem `agents` vale para o solution_architect."""
     if not directory.is_dir():
         raise ConfigError(f"diretório de Mandates não encontrado: {directory}")
     mandates: list[Mandate] = []
     problems: list[str] = []
     for path in sorted(directory.glob("*.yaml")):
         try:
-            mandates.append(Mandate.model_validate(yaml.safe_load(path.read_text("utf-8"))))
+            mandates.append(_read(path))
         except (yaml.YAMLError, ValidationError) as exc:
             problems.append(f"{path.name}: {exc}")
     seen: set[str] = set()
@@ -62,11 +73,17 @@ def active_mandates(mandates: list[Mandate], today: date) -> list[Mandate]:
     return [best[mandate_id] for mandate_id in sorted(best)]
 
 
+def for_agent(mandates: list[Mandate], agent_id: str) -> list[Mandate]:
+    return [mandate for mandate in mandates if agent_id in mandate.agents]
+
+
 class MandateCatalog(Protocol):
     """O catálogo que a avaliação lê. Quem roda por muito tempo (API, worker) pergunta a cada
     uso, para uma aprovação valer sem reinício."""
 
-    def active(self, today: date) -> list[Mandate]: ...
+    def active(self, today: date, agent_id: str) -> list[Mandate]:
+        """Os vigentes em `today` cuja versão vigente lista `agent_id` em `agents`."""
+        ...
 
     def get(self, mandate_id: str, version: int) -> Mandate | None: ...
 
@@ -82,8 +99,8 @@ class StaticCatalog:
     def from_yaml(cls, directory: Path) -> "StaticCatalog":
         return cls(load_mandates(directory))
 
-    def active(self, today: date) -> list[Mandate]:
-        return active_mandates(self._mandates, today)
+    def active(self, today: date, agent_id: str) -> list[Mandate]:
+        return for_agent(active_mandates(self._mandates, today), agent_id)
 
     def get(self, mandate_id: str, version: int) -> Mandate | None:
         return next((m for m in self._mandates if (m.id, m.version) == (mandate_id, version)), None)

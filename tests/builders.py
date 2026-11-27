@@ -39,6 +39,7 @@ def mandate(
     issue_types: list[str] | None = None,
     valid_from: date = date(2026, 1, 1),
     valid_to: date | None = None,
+    agents: tuple[str, ...] = ("solution_architect",),
 ) -> Mandate:
     return Mandate(
         id=mandate_id,
@@ -48,6 +49,7 @@ def mandate(
         severity=severity,
         scope=MandateScope(projects=projects, issue_types=issue_types),
         fields=list(fields),
+        agents=list(agents),
         status=status,
         valid_from=valid_from,
         valid_to=valid_to,

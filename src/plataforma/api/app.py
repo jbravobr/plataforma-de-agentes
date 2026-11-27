@@ -3,7 +3,6 @@ from collections.abc import Mapping
 import httpx
 from fastapi import APIRouter, FastAPI
 
-from plataforma.agents import AgentRegistry
 from plataforma.api.deps import AppContext, authenticator
 from plataforma.api.errors import ErrorBody, install_error_handlers, install_request_context
 from plataforma.api.routes import gabarito, health, identity, jira, mandates, proposals, runs
@@ -16,7 +15,7 @@ from plataforma.jira.fields import load_fields_config
 from plataforma.mandates.repository import DbCatalog, Mandates
 from plataforma.proposals.service import ProposalService
 from plataforma.runs.service import RunService
-from plataforma.runtime import clock, issue_gate, jira_connections, run_queue
+from plataforma.runtime import agent_registry, clock, issue_gate, jira_connections, run_queue
 from plataforma.runtime import proposals as proposal_book
 from plataforma.settings import Settings
 
@@ -32,6 +31,7 @@ def create_app(
     atlassian_transport: httpx.BaseTransport | None = None,
 ) -> FastAPI:
     config = config or load_platform_config()
+    agents = agent_registry(config)
     engine = make_engine(settings.database_url)
     catalog_ = DbCatalog(engine)
     gabarito_ = GabaritoService(Store(engine), catalog_)
@@ -50,11 +50,18 @@ def create_app(
         settings=settings,
         engine=engine,
         authenticate=authenticator(settings, verifier),
-        agents=AgentRegistry.load(config.paths.agents_dir, config.models),
-        mandates=Mandates(engine, clock=clock, fields=load_fields_config(config.paths.jira_fields)),
+        agents=agents,
+        mandates=Mandates(
+            engine,
+            clock=clock,
+            fields=load_fields_config(config.paths.jira_fields),
+            agents=agents.ids(),
+        ),
         gabarito=gabarito_,
         runs=runs_,
-        proposals=ProposalService(proposal_book(config, engine, queue), runs_, gate, catalog_),
+        proposals=ProposalService(
+            proposal_book(config, engine, queue), runs_, gate, catalog_, agents
+        ),
         jira=jira_,
         integrations=health.integrations(settings, env or {}),
         clock=clock,

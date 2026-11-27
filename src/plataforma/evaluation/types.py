@@ -50,6 +50,7 @@ class Mandate(Frozen):
     severity: Severity
     scope: MandateScope
     fields: list[LogicalField] = Field(min_length=1)
+    agents: list[str] = Field(min_length=1, description="Ids dos agentes em que a regra vale.")
     status: MandateStatus
     valid_from: date
     valid_to: date | None = None

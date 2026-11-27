@@ -53,6 +53,7 @@ class MandatePatch(Frozen):
     severity: Severity | None = None
     scope: MandateScope | None = None
     fields: list[LogicalField] | None = None
+    agents: list[str] | None = None
     valid_from: date | None = None
     valid_to: date | None = None
     source: str | None = None
@@ -78,11 +79,13 @@ def list_mandates(
     status: MandateStatus | None = None,
     q: str | None = None,
     in_force: bool = False,
+    agent: str | None = None,
 ) -> list[MandateRecord]:
     """A última versão de cada regra. `status` filtra pelo status dessa versão; `q` procura
-    no id e no título. `in_force=true` troca a última pela versão em vigor hoje (aprovada e na
-    vigência), a que a avaliação e os gabaritos usam, mesmo com rascunho aberto depois dela."""
-    return ctx.mandates.latest(status, q, in_force)
+    no id e no título; `agent` deixa só as regras que listam esse agente. `in_force=true` troca
+    a última pela versão em vigor hoje (aprovada e na vigência), a que a avaliação e os
+    gabaritos usam, mesmo com rascunho aberto depois dela."""
+    return ctx.mandates.latest(status, q, in_force, agent)
 
 
 @router.post("/mandates", status_code=201, responses=_conflict("domain_rule (id já existe)"))
@@ -91,11 +94,23 @@ def create_mandate(body: MandateCreate, user: CurrentUser, ctx: Context) -> Mand
     return ctx.mandates.create(user.subject, body.id, draft, body.owners)
 
 
-@router.post("/mandates/import", responses=_conflict("open_draft_exists"))
-def import_rovo(body: list[RovoPrompt], user: CurrentUser, ctx: Context) -> list[Loaded]:
+@router.post(
+    "/mandates/import",
+    responses={
+        404: {"model": ErrorBody, "description": "Agente não encontrado"},
+        **_conflict("open_draft_exists"),
+    },
+)
+def import_rovo(
+    body: list[RovoPrompt],
+    user: CurrentUser,
+    ctx: Context,
+    agent: str = "solution_architect",
+) -> list[Loaded]:
     """Prompts Rovo viram rascunhos com a proveniência do Confluence; nenhum nasce aprovado.
-    A mesma URL com o mesmo prompt devolve `unchanged` e não cria nada."""
-    return ctx.mandates.import_rovo(user.subject, body)
+    A mesma URL com o mesmo prompt devolve `unchanged` e não cria nada. Regra nova vale para
+    `agent`; versão nova de uma regra existente mantém os agentes dela."""
+    return ctx.mandates.import_rovo(user.subject, body, ctx.agents.get(agent).id)
 
 
 @router.get("/mandates/{mandate_id}", responses=NOT_FOUND)
@@ -151,7 +166,7 @@ def edit_draft(
     responses={
         **NOT_FOUND,
         **_conflict(
-            "invalid_transition, incomplete_mandate, unknown_field, "
+            "invalid_transition, incomplete_mandate, unknown_field, unknown_agent, "
             "same_editor_cannot_approve ou not_owner"
         ),
     },

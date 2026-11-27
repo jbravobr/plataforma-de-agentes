@@ -575,8 +575,9 @@ export interface paths {
         /**
          * List Mandates
          * @description A última versão de cada regra. `status` filtra pelo status dessa versão; `q` procura
-         *     no id e no título. `in_force=true` troca a última pela versão em vigor hoje (aprovada e na
-         *     vigência), a que a avaliação e os gabaritos usam, mesmo com rascunho aberto depois dela.
+         *     no id e no título; `agent` deixa só as regras que listam esse agente. `in_force=true` troca
+         *     a última pela versão em vigor hoje (aprovada e na vigência), a que a avaliação e os
+         *     gabaritos usam, mesmo com rascunho aberto depois dela.
          */
         get: operations["list_mandates_api_v1_mandates_get"];
         put?: never;
@@ -600,7 +601,8 @@ export interface paths {
         /**
          * Import Rovo
          * @description Prompts Rovo viram rascunhos com a proveniência do Confluence; nenhum nasce aprovado.
-         *     A mesma URL com o mesmo prompt devolve `unchanged` e não cria nada.
+         *     A mesma URL com o mesmo prompt devolve `unchanged` e não cria nada. Regra nova vale para
+         *     `agent`; versão nova de uma regra existente mantém os agentes dela.
          */
         post: operations["import_rovo_api_v1_mandates_import_post"];
         delete?: never;
@@ -1569,6 +1571,11 @@ export interface components {
             /** Fields */
             fields: string[];
             /**
+             * Agents
+             * @description Ids dos agentes em que a regra vale.
+             */
+            agents: string[];
+            /**
              * Status
              * @enum {string}
              */
@@ -1615,6 +1622,8 @@ export interface components {
             scope?: components["schemas"]["MandateScope"] | null;
             /** Fields */
             fields?: string[] | null;
+            /** Agents */
+            agents?: string[] | null;
             /** Valid From */
             valid_from?: string | null;
             /** Valid To */
@@ -1663,6 +1672,8 @@ export interface components {
             scope?: components["schemas"]["MandateScope"] | null;
             /** Fields */
             fields?: string[] | null;
+            /** Agents */
+            agents?: string[] | null;
             /** Valid From */
             valid_from?: string | null;
             /** Valid To */
@@ -1718,6 +1729,8 @@ export interface components {
             scope?: components["schemas"]["MandateScope"] | null;
             /** Fields */
             fields?: string[] | null;
+            /** Agents */
+            agents?: string[] | null;
             /** Valid From */
             valid_from?: string | null;
             /** Valid To */
@@ -3643,6 +3656,7 @@ export interface operations {
                 status?: ("draft" | "review" | "approved" | "retired" | "discarded") | null;
                 q?: string | null;
                 in_force?: boolean;
+                agent?: string | null;
             };
             header?: never;
             path?: never;
@@ -3714,7 +3728,9 @@ export interface operations {
     };
     import_rovo_api_v1_mandates_import_post: {
         parameters: {
-            query?: never;
+            query?: {
+                agent?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3732,6 +3748,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Loaded"][];
+                };
+            };
+            /** @description Agente não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description open_draft_exists */
@@ -4016,7 +4041,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description invalid_transition, incomplete_mandate, unknown_field, same_editor_cannot_approve ou not_owner */
+            /** @description invalid_transition, incomplete_mandate, unknown_field, unknown_agent, same_editor_cannot_approve ou not_owner */
             409: {
                 headers: {
                     [name: string]: unknown;

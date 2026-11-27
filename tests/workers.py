@@ -19,7 +19,7 @@ from plataforma.config import ModelsConfig, PathsConfig, PlatformConfig
 from plataforma.evaluation.heuristic import HeuristicEvaluator
 from plataforma.proposals.repository import Proposals
 from plataforma.proposals.writers import SnapshotFieldWriter
-from plataforma.runtime import open_worker
+from plataforma.runtime import agent_registry, open_worker
 from plataforma.settings import Settings
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,6 +32,7 @@ CONFIG = PlatformConfig(
         database=ROOT / "var" / "unused.db",
     ),
 )
+AGENT_IDS = agent_registry(CONFIG).ids()
 NO_OVERLAY = ROOT / "tests" / "sem-overlay"
 """Overlay padrão dos testes que não escrevem: um arquivo aqui aparece no git status."""
 

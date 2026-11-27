@@ -18,7 +18,11 @@ from plataforma.jira.connection import OAuthNotConfiguredError
 from plataforma.logs import bound
 from plataforma.mandates.lifecycle import NotOwnerError, SameEditorError
 from plataforma.mandates.repository import OpenDraftExistsError
-from plataforma.mandates.rules import IncompleteMandateError, UnknownFieldError
+from plataforma.mandates.rules import (
+    IncompleteMandateError,
+    UnknownAgentError,
+    UnknownFieldError,
+)
 from plataforma.proposals.repository import PayloadMismatchError, ProposalExpiredError
 from plataforma.proposals.service import WriteScopeMissingError
 from plataforma.runs.queue import IdempotencyConflictError
@@ -59,6 +63,7 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     InvalidTransitionError: (409, "invalid_transition"),
     IncompleteMandateError: (409, "incomplete_mandate"),
     UnknownFieldError: (409, "unknown_field"),
+    UnknownAgentError: (409, "unknown_agent"),
     OpenDraftExistsError: (409, "open_draft_exists"),
     SameEditorError: (409, "same_editor_cannot_approve"),
     NotOwnerError: (409, "not_owner"),

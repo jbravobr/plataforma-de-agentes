@@ -5,7 +5,7 @@ import pytest
 from builders import TODAY, mandate
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from workers import CONFIG
+from workers import AGENT_IDS, CONFIG
 
 from plataforma.db import make_engine
 from plataforma.domain import DomainError, InvalidTransitionError
@@ -22,6 +22,7 @@ from plataforma.mandates.types import MandateDraft, RovoPrompt
 pytestmark = pytest.mark.postgres
 
 T0 = datetime(2026, 11, 27, 12, tzinfo=UTC)
+SA = "solution_architect"
 
 
 def body(**changes) -> MandateDraft:
@@ -31,6 +32,7 @@ def body(**changes) -> MandateDraft:
         "severity": "mandatory",
         "scope": MandateScope(projects=["PSR"], issue_types=["Story"]),
         "fields": ["description"],
+        "agents": ["solution_architect"],
         "valid_from": date(2026, 1, 1),
         "source": "teste",
         "owner": "arquitetura",
@@ -52,6 +54,7 @@ def repo(engine):
         engine,
         clock=lambda: T0 + timedelta(seconds=next(ticks)),
         fields=load_fields_config(CONFIG.paths.jira_fields),
+        agents=AGENT_IDS,
     )
 
 
@@ -72,7 +75,7 @@ def approve(repo, mandate_id, version=1, **changes):
 
 
 def ids_in(catalog):
-    return [(m.id, m.version) for m in catalog.active(TODAY) if m.id.startswith("T-")]
+    return [(m.id, m.version) for m in catalog.active(TODAY, SA) if m.id.startswith("T-")]
 
 
 class TestCatalog:
@@ -104,7 +107,7 @@ class TestCatalog:
             ]
         )
 
-        assert [(m.id, m.version) for m in static.active(TODAY)] == [("A", 3)]
+        assert [(m.id, m.version) for m in static.active(TODAY, SA)] == [("A", 3)]
         assert static.get("A", 1).version == 1
 
 
@@ -284,11 +287,11 @@ def rovo(prompt="Aponte falha se faltar o plano de rollback.", **extra) -> RovoP
 
 class TestRovoImport:
     def test_a_new_prompt_for_an_imported_page_is_the_next_draft_of_the_same_id(self, repo):
-        [first] = repo.import_rovo("ana", [rovo()])
+        [first] = repo.import_rovo("ana", [rovo()], SA)
         repo.transition("ana", first.mandate_id, 1, "discard")
 
-        [second] = repo.import_rovo("ana", [rovo("Aponte falha sem rollback testado.")])
-        [same] = repo.import_rovo("bia", [rovo("Aponte falha sem rollback testado.")])
+        [second] = repo.import_rovo("ana", [rovo("Aponte falha sem rollback testado.")], SA)
+        [same] = repo.import_rovo("bia", [rovo("Aponte falha sem rollback testado.")], SA)
 
         assert (second.mandate_id, second.version, second.result) == (
             first.mandate_id,
@@ -303,15 +306,15 @@ class TestRovoImport:
         )
 
     def test_a_new_prompt_while_the_draft_is_open_is_refused(self, repo):
-        repo.import_rovo("ana", [rovo()])
+        repo.import_rovo("ana", [rovo()], SA)
 
         with pytest.raises(OpenDraftExistsError):
-            repo.import_rovo("ana", [rovo("Outro texto.")])
+            repo.import_rovo("ana", [rovo("Outro texto.")], SA)
 
     def test_import_into_an_approved_rule_opens_a_draft_and_keeps_the_approved_one(
         self, repo, catalog
     ):
-        [loaded] = repo.import_rovo("ana", [rovo(id="ARQ-014")])
+        [loaded] = repo.import_rovo("ana", [rovo(id="ARQ-014")], SA)
 
         assert (loaded.mandate_id, loaded.version, loaded.result) == ("ARQ-014", 4, "created")
         draft = repo.version("ARQ-014", 4)
@@ -320,10 +323,10 @@ class TestRovoImport:
             "Plano de rollback",
             ["description"],
         )
-        assert ("ARQ-014", 3) in [(m.id, m.version) for m in catalog.active(TODAY)]
+        assert ("ARQ-014", 3) in [(m.id, m.version) for m in catalog.active(TODAY, SA)]
 
     def test_the_provenance_survives_the_edits_of_the_draft(self, repo):
-        [loaded] = repo.import_rovo("ana", [rovo()])
+        [loaded] = repo.import_rovo("ana", [rovo()], SA)
 
         repo.edit("bia", loaded.mandate_id, 1, {"title": "Rollback testado", "text": "outra"})
 

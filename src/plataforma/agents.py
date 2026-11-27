@@ -105,6 +105,9 @@ class AgentRegistry:
     def __iter__(self) -> Iterator[AgentDefinition]:
         return iter(self._by_id.values())
 
+    def ids(self) -> set[str]:
+        return set(self._by_id)
+
     def get(self, agent_id: str) -> AgentDefinition:
         try:
             return self._by_id[agent_id]

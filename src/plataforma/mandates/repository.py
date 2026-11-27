@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from datetime import date, datetime
 from typing import Any
 
@@ -6,13 +6,14 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from plataforma.domain import DomainError, InvalidTransitionError
-from plataforma.evaluation.mandates import active_mandates
+from plataforma.evaluation.mandates import active_mandates, for_agent
 from plataforma.evaluation.types import Mandate, MandateStatus
 from plataforma.gabarito.service import NotFoundError
 from plataforma.jira.fields import FieldLayer
 from plataforma.mandates.lifecycle import OPEN, NotOwnerError, decide, transition_mandate
 from plataforma.mandates.rules import (
     as_mandate,
+    check_agents,
     complete,
     draft_of,
     known_fields,
@@ -67,11 +68,11 @@ class DbCatalog:
     def __init__(self, engine: Engine):
         self._engine = engine
 
-    def active(self, today: date) -> list[Mandate]:
+    def active(self, today: date, agent_id: str) -> list[Mandate]:
         query = select(MandateRow).where(MandateRow.status == "approved")
         with Session(self._engine) as session:
             approved = [as_mandate(record_from_row(row)) for row in session.scalars(query)]
-        return active_mandates(approved, today)
+        return for_agent(active_mandates(approved, today), agent_id)
 
     def get(self, mandate_id: str, version: int) -> Mandate | None:
         query = select(MandateRow).where(
@@ -88,13 +89,22 @@ class Mandates:
     """Os Mandates no banco, fonte de verdade do catálogo.
 
     Cada escrita trava as versões do id na transação. Toda mudança de status grava um evento
-    na mesma transação, e aprovar a versão N aposenta a aprovada anterior junto.
+    na mesma transação, e aprovar a versão N aposenta a aprovada anterior junto. `agents` são
+    os ids do registry: o submit e a carga do YAML recusam regra de agente que não existe.
     """
 
-    def __init__(self, engine: Engine, *, clock: Callable[[], datetime], fields: list[FieldLayer]):
+    def __init__(
+        self,
+        engine: Engine,
+        *,
+        clock: Callable[[], datetime],
+        fields: list[FieldLayer],
+        agents: Collection[str],
+    ):
         self._engine = engine
         self._clock = clock
         self._fields = fields
+        self._agents = agents
 
     # -- apoio -------------------------------------------------------------
 
@@ -243,7 +253,7 @@ class Mandates:
             record = record_from_row(row)
             status = decide(record, event, actor)
             if event == "submit":
-                complete(record, self._fields)
+                complete(record, self._fields, self._agents)
             if event == "approve":
                 self._supersede(session, rows, version, actor, now)
                 row.approved_by, row.approved_at = actor, now
@@ -256,15 +266,19 @@ class Mandates:
 
     # -- importação Rovo -------------------------------------------------
 
-    def import_rovo(self, actor: str, prompts: list[RovoPrompt]) -> list[Loaded]:
+    def import_rovo(self, actor: str, prompts: list[RovoPrompt], agent_id: str) -> list[Loaded]:
         """Cada prompt vira rascunho, nunca aprovado. Idempotente pelo hash do prompt: a mesma
         URL com o mesmo prompt não cria nada; com prompt novo, cria a próxima versão do mesmo
-        id. Tudo ou nada."""
+        id. Regra nova vale para `agent_id`; versão nova de uma regra mantém os agentes dela.
+        Tudo ou nada."""
         now = self._clock()
         with Session(self._engine) as session, session.begin():
             query = select(MandateRow).order_by(MandateRow.id, MandateRow.version).with_for_update()
             records = [record_from_row(row) for row in session.scalars(query)]
-            return [self._import_prompt(session, records, actor, prompt, now) for prompt in prompts]
+            return [
+                self._import_prompt(session, records, actor, prompt, agent_id, now)
+                for prompt in prompts
+            ]
 
     def _import_prompt(
         self,
@@ -272,6 +286,7 @@ class Mandates:
         records: list[MandateRecord],
         actor: str,
         prompt: RovoPrompt,
+        agent_id: str,
         now: datetime,
     ) -> Loaded:
         digest = prompt_hash(prompt.prompt)
@@ -295,7 +310,9 @@ class Mandates:
             id=mandate_id,
             version=latest.version + 1 if latest else 1,
             status="draft",
-            body=latest.body.model_copy(update=text) if latest else MandateDraft(**text),
+            body=latest.body.model_copy(update=text)
+            if latest
+            else MandateDraft(**text, agents=[agent_id]),
             owners=latest.owners if latest else [actor],
             created_by=actor,
             edited_by=actor,
@@ -331,6 +348,7 @@ class Mandates:
         return loaded
 
     def _load_one(self, session: Session, actor: str, mandate: Mandate, now: datetime) -> Loaded:
+        check_agents(mandate, self._agents)
         rows = self._locked(session, mandate.id)
         versions = [record_from_row(row) for row in rows]
         body = draft_of(mandate)
@@ -376,11 +394,16 @@ class Mandates:
         return known_fields(self._fields)
 
     def latest(
-        self, status: MandateStatus | None = None, q: str | None = None, in_force: bool = False
+        self,
+        status: MandateStatus | None = None,
+        q: str | None = None,
+        in_force: bool = False,
+        agent: str | None = None,
     ) -> list[MandateRecord]:
-        """A última versão de cada id, filtrada pelo status dela e por trecho do id ou do
-        título. Com `in_force`, no lugar da última vem a versão que a avaliação usa hoje
-        (aprovada e na vigência), mesmo com um rascunho aberto depois dela."""
+        """A última versão de cada id, filtrada pelo status dela, por trecho do id ou do
+        título e pelo agente que ela lista. Com `in_force`, no lugar da última vem a versão que
+        a avaliação usa hoje (aprovada e na vigência), mesmo com um rascunho aberto depois
+        dela."""
         query = select(MandateRow).order_by(MandateRow.id, MandateRow.version)
         if in_force:
             query = query.where(MandateRow.status == "approved")
@@ -397,6 +420,7 @@ class Mandates:
             record
             for record in last.values()
             if (status is None or record.status == status)
+            and (agent is None or agent in (record.body.agents or []))
             and needle in f"{record.id} {record.body.title}".casefold()
         ]
 

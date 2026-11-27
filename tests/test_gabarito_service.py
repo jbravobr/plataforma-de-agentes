@@ -102,6 +102,12 @@ class TestConfigure:
         with pytest.raises(DomainError, match="já existe"):
             service.create_suite("ana", SUITE)
 
+    def test_suite_covers_only_rules_of_its_agent(self, service):
+        other = SUITE.model_copy(update={"id": "dor-smoke", "agent_id": "definition_of_ready"})
+
+        with pytest.raises(DomainError, match="para o agente definition_of_ready: ARQ-014"):
+            service.create_suite("ana", other)
+
     def test_update_merges_thresholds_and_follows_state_machine(self, service):
         service.create_suite("ana", SUITE)
 

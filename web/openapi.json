@@ -2034,7 +2034,7 @@
           "mandates"
         ],
         "summary": "List Mandates",
-        "description": "A última versão de cada regra. `status` filtra pelo status dessa versão; `q` procura\nno id e no título. `in_force=true` troca a última pela versão em vigor hoje (aprovada e na\nvigência), a que a avaliação e os gabaritos usam, mesmo com rascunho aberto depois dela.",
+        "description": "A última versão de cada regra. `status` filtra pelo status dessa versão; `q` procura\nno id e no título; `agent` deixa só as regras que listam esse agente. `in_force=true` troca\na última pela versão em vigor hoje (aprovada e na vigência), a que a avaliação e os\ngabaritos usam, mesmo com rascunho aberto depois dela.",
         "operationId": "list_mandates_api_v1_mandates_get",
         "security": [
           {
@@ -2089,6 +2089,22 @@
               "type": "boolean",
               "default": false,
               "title": "In Force"
+            }
+          },
+          {
+            "name": "agent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Agent"
             }
           }
         ],
@@ -2180,21 +2196,38 @@
           "mandates"
         ],
         "summary": "Import Rovo",
-        "description": "Prompts Rovo viram rascunhos com a proveniência do Confluence; nenhum nasce aprovado.\nA mesma URL com o mesmo prompt devolve `unchanged` e não cria nada.",
+        "description": "Prompts Rovo viram rascunhos com a proveniência do Confluence; nenhum nasce aprovado.\nA mesma URL com o mesmo prompt devolve `unchanged` e não cria nada. Regra nova vale para\n`agent`; versão nova de uma regra existente mantém os agentes dela.",
         "operationId": "import_rovo_api_v1_mandates_import_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "agent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "solution_architect",
+              "title": "Agent"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
+                "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/RovoPrompt"
                 },
-                "type": "array",
                 "title": "Body"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -2202,17 +2235,27 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/Loaded"
                   },
-                  "type": "array",
                   "title": "Response Import Rovo Api V1 Mandates Import Post"
                 }
               }
             }
           },
           "default": {
-            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "description": "Agente não encontrado",
             "content": {
               "application/json": {
                 "schema": {
@@ -2231,12 +2274,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/v1/mandates/{mandate_id}": {
@@ -2686,7 +2724,7 @@
             }
           },
           "409": {
-            "description": "invalid_transition, incomplete_mandate, unknown_field, same_editor_cannot_approve ou not_owner",
+            "description": "invalid_transition, incomplete_mandate, unknown_field, unknown_agent, same_editor_cannot_approve ou not_owner",
             "content": {
               "application/json": {
                 "schema": {
@@ -5054,6 +5092,15 @@
             "minItems": 1,
             "title": "Fields"
           },
+          "agents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Agents",
+            "description": "Ids dos agentes em que a regra vale."
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -5106,6 +5153,7 @@
           "severity",
           "scope",
           "fields",
+          "agents",
           "status",
           "valid_from",
           "source",
@@ -5202,6 +5250,20 @@
               }
             ],
             "title": "Fields"
+          },
+          "agents": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agents"
           },
           "valid_from": {
             "anyOf": [
@@ -5359,6 +5421,20 @@
               }
             ],
             "title": "Fields"
+          },
+          "agents": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agents"
           },
           "valid_from": {
             "anyOf": [
@@ -5544,6 +5620,20 @@
               }
             ],
             "title": "Fields"
+          },
+          "agents": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agents"
           },
           "valid_from": {
             "anyOf": [

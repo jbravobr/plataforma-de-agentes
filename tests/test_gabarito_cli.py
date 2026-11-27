@@ -97,7 +97,8 @@ def test_full_flow_configure_increment_critique_measure(workspace):
 
 def test_author_is_required(workspace):
     output = cli(
-        "gabarito", "suite", "create", "--id", "x", "--name", "X", "--agent", "a",
+        "gabarito", "suite", "create", "--id", "x", "--name", "X",
+        "--agent", "solution_architect",
         "--owner", "ana", "--mandate", "ARQ-014", "--max-false-fail", "0",
         "--max-false-pass", "0", "--max-inconclusive", "0", "--min-cases", "1", code=2,
     )
@@ -109,7 +110,8 @@ def test_author_from_env(workspace, monkeypatch):
     monkeypatch.setenv("PLATAFORMA_USER", "ana")
 
     cli(
-        "gabarito", "suite", "create", "--id", "x", "--name", "X", "--agent", "a",
+        "gabarito", "suite", "create", "--id", "x", "--name", "X",
+        "--agent", "solution_architect",
         "--owner", "ana", "--mandate", "ARQ-014", "--max-false-fail", "0",
         "--max-false-pass", "0", "--max-inconclusive", "0", "--min-cases", "1",
     )

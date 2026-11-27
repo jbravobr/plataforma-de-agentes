@@ -114,28 +114,33 @@ class GabaritoService:
                 f"{actor} não é owner da suite {suite.id} (owners: {', '.join(suite.owners)})"
             )
 
-    def _active(self, today: date | None = None) -> dict[str, Mandate]:
-        """Os Mandates aprovados e vigentes, lidos do catálogo agora."""
-        return {m.id: m for m in self._catalog.active(today or self._clock().date())}
+    def _active(self, suite: Suite, today: date | None = None) -> dict[str, Mandate]:
+        """Os Mandates aprovados e vigentes do agente da suite, lidos do catálogo agora."""
+        today = today or self._clock().date()
+        return {m.id: m for m in self._catalog.active(today, suite.agent_id)}
 
-    def _versions(self) -> dict[str, int]:
-        return {mandate_id: mandate.version for mandate_id, mandate in self._active().items()}
+    def _versions(self, suite: Suite) -> dict[str, int]:
+        return {mandate_id: mandate.version for mandate_id, mandate in self._active(suite).items()}
 
     def _check_mandates(
-        self, mandate_ids: list[str], today: date | None = None
+        self, suite: Suite, mandate_ids: list[str], today: date | None = None
     ) -> dict[str, Mandate]:
-        """Recusa id sem versão aprovada e vigente; devolve os vigentes por id."""
-        active = self._active(today)
+        """Recusa id sem versão aprovada e vigente ligada ao agente da suite; devolve os
+        vigentes por id."""
+        active = self._active(suite, today)
         unknown = [mandate_id for mandate_id in mandate_ids if mandate_id not in active]
         if unknown:
-            raise DomainError(f"Mandate(s) sem versão aprovada e vigente: {', '.join(unknown)}")
+            raise DomainError(
+                f"Mandate(s) sem versão aprovada e vigente para o agente {suite.agent_id}: "
+                f"{', '.join(unknown)}"
+            )
         return active
 
     # -- configurar --------------------------------------------------------
 
     def create_suite(self, actor: str, suite: Suite) -> Suite:
         self._require_owner(suite, actor)
-        self._check_mandates(suite.mandate_ids)
+        self._check_mandates(suite, suite.mandate_ids)
         with self._store.transaction() as repo:
             if repo.get_suite(suite.id):
                 raise DomainError(f"suite {suite.id} já existe")
@@ -151,7 +156,7 @@ class GabaritoService:
             data = {**suite.model_dump(), **changes}
             data["thresholds"] = {**suite.thresholds.model_dump(), **changes.get("thresholds", {})}
             updated = Suite.model_validate(data)
-            self._check_mandates(updated.mandate_ids)
+            self._check_mandates(updated, updated.mandate_ids)
             repo.save(updated)
         return updated
 
@@ -224,7 +229,7 @@ class GabaritoService:
             case = self._case(repo, case_id)
             suite = self._suite(repo, case.suite_id)
             labels = repo.labels_for([case_id])
-        versions = self._versions()
+        versions = self._versions(suite)
         return {
             mandate_id: expected(labels, mandate_id, versions.get(mandate_id))
             for mandate_id in suite.mandate_ids
@@ -255,11 +260,12 @@ class GabaritoService:
         pair = [label for label in repo.labels_for([case.id]) if label.mandate_id == mandate_id]
         mine = [label for label in current_labels(pair) if label.author == actor]
         now = self._clock()
+        active = self._check_mandates(suite, [mandate_id], now.date())
         label = Label(
             id=self._new_id(),
             case_id=case.id,
             mandate_id=mandate_id,
-            mandate_version=self._check_mandates([mandate_id], now.date())[mandate_id].version,
+            mandate_version=active[mandate_id].version,
             verdict=verdict,
             rationale=rationale,
             author=actor,
@@ -422,7 +428,7 @@ class GabaritoService:
         with self._store.transaction() as repo:
             suite = self._suite(repo, suite_id)
             _, labels_by_case = self._accepted_with_labels(repo, suite_id)
-        return agreement(suite_id, suite.mandate_ids, labels_by_case, self._versions())
+        return agreement(suite_id, suite.mandate_ids, labels_by_case, self._versions(suite))
 
     def run_suite(
         self,
@@ -438,7 +444,7 @@ class GabaritoService:
             cases, labels_by_case = self._accepted_with_labels(repo, suite_id)
             previous = repo.last_run(suite_id)
         started = self._clock()
-        active = self._check_mandates(suite.mandate_ids, started.date())
+        active = self._check_mandates(suite, suite.mandate_ids, started.date())
         catalog = [active[mandate_id] for mandate_id in suite.mandate_ids]
         versions = {mandate.id: mandate.version for mandate in catalog}
         results = []
@@ -610,7 +616,7 @@ class GabaritoService:
             suite = stored_suite or bundle.suite
             if stored_suite is None:
                 self._require_owner(suite, actor)
-            self._check_mandates(suite.mandate_ids)
+            self._check_mandates(suite, suite.mandate_ids)
             self._check_import_scope(repo, suite, cases, labels, bundle.critiques)
             if stored_suite is None:
                 repo.save(suite)

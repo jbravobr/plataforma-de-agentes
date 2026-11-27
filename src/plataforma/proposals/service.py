@@ -2,6 +2,7 @@ from collections.abc import Callable
 from typing import Protocol
 from uuid import UUID
 
+from plataforma.agents import AgentRegistry
 from plataforma.domain import DomainError
 from plataforma.evaluation.mandates import MandateCatalog
 from plataforma.evaluation.types import Mandate
@@ -35,12 +36,18 @@ class ProposalService:
     """
 
     def __init__(
-        self, proposals: Proposals, runs: RunService, gate: IssueGate, catalog: MandateCatalog
+        self,
+        proposals: Proposals,
+        runs: RunService,
+        gate: IssueGate,
+        catalog: MandateCatalog,
+        agents: AgentRegistry,
     ):
         self._proposals = proposals
         self._runs = runs
         self._gate = gate
         self._catalog = catalog
+        self._agents = agents
 
     def request(
         self,
@@ -51,6 +58,8 @@ class ProposalService:
         before_create: Callable[[], None] = lambda: None,
     ) -> tuple[Run, bool]:
         source = self._runs.visible(user, source_run_id)
+        if not self._agents.get(source.job.agent_id).proposals:
+            raise DomainError(f"o agente {source.job.agent_id} não propõe correção")
         failed_finding(source, user.id, mandate_id)
         job = ProposalInput(
             agent_id=source.job.agent_id,

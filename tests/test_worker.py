@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from builders import user_id
-from workers import CONFIG, OAUTH, ROOT, worker_settings
+from workers import AGENT_IDS, CONFIG, OAUTH, ROOT, worker_settings
 
 from plataforma.db import make_engine
 from plataforma.evaluation.mandates import StaticCatalog
@@ -116,6 +116,7 @@ def test_an_approval_after_the_worker_started_enters_the_next_evaluation(
         engine,
         clock=lambda: datetime.now(UTC),
         fields=load_fields_config(CONFIG.paths.jira_fields),
+        agents=AGENT_IDS,
     )
     rule = MandateDraft(
         title="Resumo curto",
@@ -123,6 +124,7 @@ def test_an_approval_after_the_worker_started_enters_the_next_evaluation(
         severity="guidance",
         scope=MandateScope(projects=["PSR"]),
         fields=["summary"],
+        agents=["solution_architect"],
         valid_from=datetime(2026, 1, 1).date(),
         source="teste",
         owner="arquitetura",

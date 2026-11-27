@@ -14,7 +14,7 @@ from plataforma.evaluation.mandates import load_mandates
 from plataforma.jira.fields import load_fields_config
 from plataforma.mandates.repository import Mandates
 from plataforma.mandates.types import Loaded, RovoPrompt
-from plataforma.runtime import clock
+from plataforma.runtime import agent_registry, clock
 
 mandates_app = typer.Typer(
     no_args_is_help=True, help="Mandates no banco: carga do catálogo em git e prompts Rovo."
@@ -25,7 +25,8 @@ _PROMPTS = TypeAdapter(list[RovoPrompt])
 
 def _mandates(config: PlatformConfig) -> Mandates:
     engine = open_database(database_url(config, os.environ))
-    return Mandates(engine, clock=clock, fields=load_fields_config(config.paths.jira_fields))
+    fields = load_fields_config(config.paths.jira_fields)
+    return Mandates(engine, clock=clock, fields=fields, agents=agent_registry(config).ids())
 
 
 def _report(loaded: list[Loaded]) -> None:
@@ -61,11 +62,16 @@ def load_rovo_prompts(path: Path) -> list[RovoPrompt]:
 def import_rovo(
     path: Annotated[Path, typer.Argument(help="YAML com a lista de prompts Rovo.")],
     author: Author = None,
+    agent: Annotated[
+        str, typer.Option("--agent", help="Agente das regras novas (de agents/).")
+    ] = "solution_architect",
 ) -> None:
     """Cada prompt vira rascunho com a proveniência do Confluence; nunca nasce aprovado.
-    Reimportar o mesmo prompt não cria nada."""
+    Reimportar o mesmo prompt não cria nada. Regra nova vale para --agent; versão nova de uma
+    regra existente mantém os agentes dela."""
     with boundary():
         config = load_platform_config()
+        agent_id = agent_registry(config).get(agent).id
         prompts = load_rovo_prompts(path)
-        loaded = _mandates(config).import_rovo(actor_from(author), prompts)
+        loaded = _mandates(config).import_rovo(actor_from(author), prompts, agent_id)
     _report(loaded)

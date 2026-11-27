@@ -33,6 +33,7 @@ class MandateDraft(Frozen):
     severity: Severity | None = None
     scope: MandateScope | None = None
     fields: list[LogicalField] | None = None
+    agents: list[str] | None = None
     valid_from: date | None = None
     valid_to: date | None = None
     source: str | None = None

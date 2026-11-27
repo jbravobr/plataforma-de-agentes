@@ -5,7 +5,7 @@ import pytest
 from builders import FETCHED
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
-from workers import CONFIG, worker_settings
+from workers import AGENT_IDS, CONFIG, worker_settings
 
 from plataforma.api.app import create_app
 from plataforma.db import make_engine, sqlalchemy_url
@@ -46,7 +46,7 @@ def pg_template(pg_admin):
     for name, url in _database(pg_admin):
         migrate(url)
         engine = make_engine(url)
-        Mandates(engine, clock=lambda: FETCHED, fields=[]).load_yaml(
+        Mandates(engine, clock=lambda: FETCHED, fields=[], agents=AGENT_IDS).load_yaml(
             "arquitetura", load_mandates(CONFIG.paths.mandates_dir)
         )
         engine.dispose()

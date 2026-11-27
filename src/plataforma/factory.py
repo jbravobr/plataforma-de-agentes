@@ -25,5 +25,7 @@ def build_agent_graph(
     today: date,
     checkpointer: BaseCheckpointSaver | None = None,
 ):
-    """O grafo do template `flow` do agente, com o avaliador montado para ele."""
-    return FLOWS[agent.flow](source, evaluator, catalog.active(today), today, checkpointer)
+    """O grafo do template `flow` do agente, com o avaliador montado para ele e só as regras
+    ligadas a ele."""
+    mandates = catalog.active(today, agent.id)
+    return FLOWS[agent.flow](source, evaluator, mandates, today, checkpointer)

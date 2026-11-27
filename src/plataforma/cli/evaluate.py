@@ -44,7 +44,7 @@ def evaluate(
             issue_key,
             source=source,
             evaluator=build_evaluator(config, fake, os.environ, agent),
-            catalog=catalog.active(today),
+            catalog=catalog.active(today, agent.id),
             today=today,
         )
     typer.echo(evaluation.model_dump_json(indent=2))

@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from builders import TODAY
 from typer.testing import CliRunner
+from workers import AGENT_IDS
 
 from plataforma.cli import app
 from plataforma.db import make_engine
@@ -38,7 +39,7 @@ def engine(workspace):
 
 
 def reader(engine) -> Mandates:
-    return Mandates(engine, clock=lambda: datetime.now(UTC), fields=[])
+    return Mandates(engine, clock=lambda: datetime.now(UTC), fields=[], agents=AGENT_IDS)
 
 
 def cli(*args: str, code: int = 0) -> str:
@@ -53,7 +54,7 @@ def test_load_yaml_keeps_the_file_status_and_is_idempotent(workspace, engine):
 
     assert first.splitlines() == ["ARQ-014 v3: gravado", "ARQ-021 v2: gravado"]
     assert again.splitlines() == ["ARQ-014 v3: já estava igual", "ARQ-021 v2: já estava igual"]
-    active = DbCatalog(engine).active(TODAY)
+    active = DbCatalog(engine).active(TODAY, "solution_architect")
     assert [(m.id, m.version, m.status) for m in active] == [
         ("ARQ-014", 3, "approved"),
         ("ARQ-021", 2, "approved"),
@@ -123,7 +124,8 @@ def test_rovo_prompts_become_drafts_with_their_origin_and_reimport_is_a_no_op(wo
     assert origin.confluence_url.startswith("https://exemplo.atlassian.net/wiki/")
     assert origin.prompt == imported[0].body.text
     assert (origin.page_title, origin.imported_by) == (imported[0].body.title, "ana")
-    assert [m.id for m in DbCatalog(engine).active(TODAY)] == ["ARQ-014", "ARQ-021"]
+    active = DbCatalog(engine).active(TODAY, "solution_architect")
+    assert [m.id for m in active] == ["ARQ-014", "ARQ-021"]
 
 
 def test_import_rovo_reports_a_bad_file(workspace, tmp_path):
