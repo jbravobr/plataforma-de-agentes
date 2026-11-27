@@ -7,7 +7,7 @@ from langgraph.types import Command
 
 from plataforma.agents import AgentRegistry
 from plataforma.ports import Ports, RunContext
-from plataforma.proposals.graph import ProposalState, build_proposal_graph
+from plataforma.proposals.graph import build_proposal_graph
 from plataforma.proposals.repository import Proposals
 from plataforma.runs.queue import RunQueue
 from plataforma.runs.types import Claim, Outcome, ProposalInput, Succeeded, Waiting
@@ -62,7 +62,7 @@ class ProposalRunner:
         self._checkpointer = checkpointer
         self._queue = queue
 
-    def _model(self, values: ProposalState) -> dict[str, Any]:
+    def _model(self, values: dict[str, Any]) -> dict[str, Any]:
         drafted = values.get("drafted")
         return {
             "model_alias": self._ports.proposer.model_alias,

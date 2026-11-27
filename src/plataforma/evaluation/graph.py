@@ -1,13 +1,12 @@
 import logging
 from dataclasses import dataclass
 from datetime import date
-from typing import Protocol, TypedDict
+from typing import Protocol
 from uuid import uuid4
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
-from langgraph.graph import END, START, StateGraph
 
 from plataforma.evaluation import types
 from plataforma.evaluation.mandates import select_applicable
@@ -15,7 +14,6 @@ from plataforma.evaluation.ports import (
     Claims,
     Evaluator,
     EvaluatorFailure,
-    EvaluatorResult,
     IssueSource,
     Usage,
 )
@@ -27,7 +25,15 @@ from plataforma.evaluation.rules import (
     split_unmapped,
 )
 from plataforma.evaluation.types import Evaluation, Finding, IssueSnapshot, Mandate
-from plataforma.workflow import Contract, Node, RouterSpec, SkillSpec, State
+from plataforma.workflow import (
+    Contract,
+    Node,
+    RouterSpec,
+    SkillSpec,
+    State,
+    Workflow,
+    compile_workflow,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -54,16 +60,6 @@ def graph_serde(*extra: type) -> JsonPlusSerializer:
             (cls.__module__, cls.__name__) for cls in (*_STATE_TYPES, *extra)
         ]
     )
-
-
-class EvaluationState(TypedDict, total=False):
-    issue_key: str
-    snapshot: IssueSnapshot
-    applicable: list[Mandate]
-    sent: list[Mandate]
-    unmapped: list[Finding]
-    result: EvaluatorResult | None
-    evaluation: Evaluation
 
 
 class EvaluationPorts(Protocol):
@@ -265,13 +261,24 @@ EVALUATION_ROUTERS = (
         route=lambda state: state["evaluation"].overall,
     ),
 )
-EVALUATION_NODES = dict(
-    zip(
-        ("load_issue", "select_mandates", "evaluate", "validate"),
-        EVALUATION_SKILLS,
-        strict=True,
-    )
+EVALUATION = Workflow(
+    entrypoint="load_issue",
+    nodes={
+        "load_issue": "jira.issue.read@1",
+        "select_mandates": "mandates.select@1",
+        "evaluate": "mandates.evaluate@1",
+        "validate": "mandates.consolidate@1",
+    },
+    edges={
+        "load_issue": "select_mandates",
+        "select_mandates": "evaluate",
+        "evaluate": "validate",
+        "validate": "END",
+    },
 )
+"""A avaliação de uma issue fora de um run de agente: gabarito, CLI `evaluate` e as regras
+sobre o artefato de um gerador. Os agentes de avaliação declaram o mesmo workflow no TOML."""
+REGISTRY = {skill.id: skill for skill in EVALUATION_SKILLS}
 
 
 def build_graph(
@@ -281,19 +288,14 @@ def build_graph(
     today: date,
     checkpointer: BaseCheckpointSaver | None = None,
 ):
-    return build_evaluation_graph(EvaluationSetup(source, evaluator, catalog, today), checkpointer)
-
-
-def build_evaluation_graph(ports: EvaluationPorts, checkpointer: BaseCheckpointSaver | None = None):
-    graph = StateGraph(EvaluationState)
-    for name, skill in EVALUATION_NODES.items():
-        graph.add_node(name, skill.node(ports))
-    names = list(EVALUATION_NODES)
-    graph.add_edge(START, names[0])
-    for before, after in zip(names, names[1:], strict=False):
-        graph.add_edge(before, after)
-    graph.add_edge(names[-1], END)
-    return graph.compile(checkpointer=checkpointer or MemorySaver(serde=graph_serde()))
+    return compile_workflow(
+        EVALUATION,
+        EvaluationSetup(source, evaluator, catalog, today),
+        skills=REGISTRY,
+        routers={},
+        start=IssueKeyInput,
+        checkpointer=checkpointer or MemorySaver(serde=graph_serde()),
+    )
 
 
 def run_evaluation(

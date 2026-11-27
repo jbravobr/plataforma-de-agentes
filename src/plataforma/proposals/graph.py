@@ -1,11 +1,9 @@
 """Skills da proposta de correção de um campo do Jira: base, rascunho, validação, proposta e
 escrita depois da aprovação."""
 
-from typing import TypedDict
 from uuid import UUID
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
-from langgraph.graph import END, START, StateGraph
 
 from plataforma.domain import DomainError
 from plataforma.evaluation.types import Finding, IssueSnapshot, LogicalField, Mandate
@@ -15,29 +13,19 @@ from plataforma.proposals.rules import check_draft, failed_finding
 from plataforma.proposals.types import Draft, FieldBase, ProposalPayload
 from plataforma.proposals.writing import write_approved
 from plataforma.workflow import (
+    APPROVAL,
     Contract,
     Node,
     NoFields,
     ProposalRef,
     SkillSpec,
     State,
-    await_approval,
+    Workflow,
+    compile_workflow,
 )
 
 PROPOSAL_STATE_TYPES = (FieldBase, Draft, ProposalPayload)
 """Tipos da proposta que voltam do checkpoint, além dos da avaliação."""
-
-
-class ProposalState(TypedDict, total=False):
-    source_run_id: str
-    mandate_id: str
-    snapshot: IssueSnapshot
-    mandate: Mandate
-    finding: Finding
-    base: dict[LogicalField, FieldBase]
-    drafted: Draft
-    payload: ProposalPayload
-    proposal_id: str
 
 
 def load_base(context: RunContext) -> Node:
@@ -204,26 +192,39 @@ PROPOSAL_SKILLS = (
         node=write,
     ),
 )
-NODES = {
-    "load_base": load_base,
-    "draft": draft,
-    "check_draft": check,
-    "open_proposal": open_proposal,
-    "await_approval": await_approval,
-    "write": write,
-}
+PROPOSAL = Workflow(
+    entrypoint="load_base",
+    nodes={
+        "load_base": "jira.issue.read_fields@1",
+        "draft": "jira.issue.draft_update@1",
+        "check_draft": "jira.issue.check_update@1",
+        "open_proposal": "jira.issue.propose_update@1",
+        "await_approval": APPROVAL.id,
+        "write": "jira.issue.update@1",
+    },
+    edges={
+        "load_base": "draft",
+        "draft": "check_draft",
+        "check_draft": "open_proposal",
+        "open_proposal": "await_approval",
+        "await_approval": "write",
+        "write": "END",
+    },
+)
+"""A proposta de correção de um achado fail, pedida a um agente que pode propor
+(`jira.issue.propose_update@1` nas permissões dele)."""
+REGISTRY = {skill.id: skill for skill in (*PROPOSAL_SKILLS, APPROVAL)}
 
 
 def build_proposal_graph(context: RunContext, checkpointer: BaseCheckpointSaver):
     """Grafo de um run de proposta. Antes da aprovação tudo usa o acesso de quem pediu; a
     escrita usa o de quem aprovou. O estado guarda o `proposal_id`, e o nó de escrita lê a
     proposta do banco, que é a fonte de verdade do payload e do status."""
-    graph = StateGraph(ProposalState)
-    for name, node in NODES.items():
-        graph.add_node(name, node(context))
-    names = list(NODES)
-    graph.add_edge(START, names[0])
-    for before, after in zip(names, names[1:], strict=False):
-        graph.add_edge(before, after)
-    graph.add_edge(names[-1], END)
-    return graph.compile(checkpointer=checkpointer)
+    return compile_workflow(
+        PROPOSAL,
+        context,
+        skills=REGISTRY,
+        routers={},
+        start=SourceInput,
+        checkpointer=checkpointer,
+    )
