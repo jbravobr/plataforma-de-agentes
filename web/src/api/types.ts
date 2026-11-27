@@ -70,6 +70,7 @@ export type JiraCallbackError = R<"JiraCallbackErrorBody">["code"];
 
 export type ProposalSummary = R<"ProposalSummary">;
 export type ProposalDetail = R<"ProposalDetail">;
-export type ProposalEvent = R<"ProposalEvent">;
+export type ProposalEvent = R<"ProposalEventView">;
+export type Person = R<"Person">;
 export type ProposalStatus = ProposalSummary["status"];
 export type ProposalErrorCode = NonNullable<ProposalSummary["error_code"]>;

@@ -4,12 +4,14 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from atlassian import READ_WRITE, FakeAtlassian
 from builders import as_user, mandate, user_id
+from sqlalchemy import update
 from test_api_jira import callback, oauth_client, start
 from workers import CONFIG, worker_settings
 
 from plataforma.config import ApprovalsConfig
 from plataforma.db import make_engine
 from plataforma.evaluation.ports import SnapshotOverlay
+from plataforma.identity import UserRow
 from plataforma.proposals.repository import Proposals
 from plataforma.proposals.types import FieldBase, ProposalPayload
 from plataforma.runs.queue import RunQueue
@@ -232,11 +234,35 @@ def test_another_person_who_reads_the_issue_can_decide_and_sees_it_listed(api, p
     approved = approve(api, proposal, BIA).json()
 
     bia = api.get("/api/v1/me", headers=BIA).json()
-    assert approved["decided_by"] == bia["id"] != approved["requested_by"]
+    assert approved["decided_by"]["id"] == bia["id"] != approved["requested_by"]["id"]
     for headers in (ANA, BIA):
         listed = api.get("/api/v1/proposals?status=approved", headers=headers).json()
         assert [item["id"] for item in listed["items"]] == [proposal["id"]]
     assert api.get("/api/v1/proposals?status=pending", headers=ANA).json()["items"] == []
+
+
+def test_people_on_the_proposal_come_with_the_name_in_the_users_table(api, pending, db_url):
+    _, proposal = pending
+    approve(api, proposal, BIA)
+    engine = make_engine(db_url)
+    with engine.begin() as connection:
+        connection.execute(
+            update(UserRow).where(UserRow.subject == "bia").values(display_name="Bia Lima")
+        )
+    engine.dispose()
+
+    detail = api.get(f"/api/v1/proposals/{proposal['id']}", headers=ANA).json()
+    listed = api.get("/api/v1/proposals", headers=ANA).json()["items"][0]
+
+    ana = api.get("/api/v1/me", headers=ANA).json()
+    named = lambda person: person and (person["id"], person["display_name"])  # noqa: E731
+    assert named(detail["requested_by"]) == named(listed["requested_by"]) == (ana["id"], "ana")
+    assert named(detail["decided_by"]) == named(listed["decided_by"])
+    assert detail["decided_by"]["display_name"] == "Bia Lima"
+    assert [(e["kind"], named(e["actor"])) for e in detail["events"]] == [
+        ("pending", (ana["id"], "ana")),
+        ("approved", (detail["decided_by"]["id"], "Bia Lima")),
+    ]
 
 
 def test_a_waiting_run_is_ended_by_the_proposal_not_by_cancel_or_feedback(api, pending):

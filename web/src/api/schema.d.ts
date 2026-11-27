@@ -1466,6 +1466,20 @@ export interface components {
             next_cursor: string | null;
         };
         /**
+         * Person
+         * @description Uma pessoa como as telas a mostram: o id e o nome exibido, lido de `users` a cada
+         *     leitura (o nome segue o do token no último acesso).
+         */
+        Person: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Display Name */
+            display_name: string;
+        };
+        /**
          * ProposalDetail
          * @description `payload.value` é o valor inteiro proposto e `base_text` o valor do campo quando a
          *     proposta foi aberta: o diff é entre os dois.
@@ -1508,13 +1522,8 @@ export interface components {
             status: "pending" | "approved" | "writing" | "applied" | "rejected" | "expired" | "stale" | "failed";
             /** Error Code */
             error_code: ("payload_mismatch" | "jira_write_scope_missing" | "jira_forbidden" | "jira_rejected" | "jira_error" | "write_unconfirmed") | null;
-            /**
-             * Requested By
-             * Format: uuid
-             */
-            requested_by: string;
-            /** Decided By */
-            decided_by: string | null;
+            requested_by: components["schemas"]["Person"];
+            decided_by: components["schemas"]["Person"] | null;
             /** Decided At */
             decided_at: string | null;
             /** Decision Note */
@@ -1535,14 +1544,10 @@ export interface components {
             applied_at: string | null;
             mandate: components["schemas"]["Mandate"] | null;
             /** Events */
-            events: components["schemas"]["ProposalEvent"][];
+            events: components["schemas"]["ProposalEventView"][];
         };
-        /**
-         * ProposalEvent
-         * @description Uma mudança de status. `kind` é o status em que a proposta entrou; o detalhe nunca leva
-         *     texto da issue.
-         */
-        ProposalEvent: {
+        /** ProposalEventView */
+        ProposalEventView: {
             /** Id */
             id: number;
             /**
@@ -1560,8 +1565,7 @@ export interface components {
              * @enum {string}
              */
             kind: "pending" | "approved" | "writing" | "applied" | "rejected" | "expired" | "stale" | "failed";
-            /** Actor */
-            actor: string | null;
+            actor: components["schemas"]["Person"] | null;
             /** Detail */
             detail: {
                 [key: string]: string | number | null;
@@ -1608,13 +1612,8 @@ export interface components {
             status: "pending" | "approved" | "writing" | "applied" | "rejected" | "expired" | "stale" | "failed";
             /** Error Code */
             error_code: ("payload_mismatch" | "jira_write_scope_missing" | "jira_forbidden" | "jira_rejected" | "jira_error" | "write_unconfirmed") | null;
-            /**
-             * Requested By
-             * Format: uuid
-             */
-            requested_by: string;
-            /** Decided By */
-            decided_by: string | null;
+            requested_by: components["schemas"]["Person"];
+            decided_by: components["schemas"]["Person"] | null;
             /**
              * Created At
              * Format: date-time

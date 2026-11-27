@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -36,6 +37,19 @@ class UserRow(Base):
     display_name: Mapped[str] = mapped_column(String(200))
     email: Mapped[str | None] = mapped_column(String(320))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime())
+
+
+class Person(Frozen):
+    """Uma pessoa como as telas a mostram: o id e o nome exibido, lido de `users` a cada
+    leitura (o nome segue o do token no último acesso)."""
+
+    id: UUID
+    display_name: str
+
+
+def people(session: Session, ids: Iterable[UUID]) -> dict[UUID, Person]:
+    query = select(UserRow.id, UserRow.display_name).where(UserRow.id.in_(set(ids)))
+    return {row.id: Person.model_validate(row._mapping) for row in session.execute(query)}
 
 
 def ensure_user(session: Session, principal: Principal, now: datetime) -> User:

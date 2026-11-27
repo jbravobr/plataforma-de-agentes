@@ -146,6 +146,29 @@ describe("tela da proposta", () => {
     expect(document.querySelector("img")).toBeNull();
   });
 
+  it("mostra quem pediu, quem decidiu e quem agiu pelo nome, não pelo identificador", async () => {
+    const api = withProposal({
+      status: "applied",
+      decided_by: fx.person("bia"),
+      decided_at: fx.T0,
+      events: [
+        { id: 1, proposal_id: "prop-1", at: fx.T0, kind: "pending", actor: fx.person("ana"), detail: {} },
+        { id: 2, proposal_id: "prop-1", at: fx.T0, kind: "approved", actor: fx.person("bia"), detail: {} },
+        { id: 3, proposal_id: "prop-1", at: fx.T0, kind: "writing", actor: null, detail: {} },
+      ],
+    });
+    openProposal(api, "carla");
+
+    const header = (await screen.findByRole("heading", { name: "Proposta · PSR-431" })).parentElement!;
+    expect(header).toHaveTextContent(/por Ana Souza$/);
+    const record = screen.getByRole("heading", { name: "Decisão registrada" }).parentElement!;
+    expect(within(record).getByText("Bia Lima")).toBeInTheDocument();
+    const history = screen.getByRole("heading", { name: "Histórico" }).parentElement!;
+    expect(history).toHaveTextContent("Aguardando decisão · Ana Souza");
+    expect(history).toHaveTextContent("Aprovada · Bia Lima");
+    expect(document.body).not.toHaveTextContent(fx.userId("bia"));
+  });
+
   it("aprovar envia o payload_hash exibido e acompanha por polling até aplicada", async () => {
     const api = withProposal();
     const { events } = openProposal(api);
@@ -243,7 +266,7 @@ describe("tela da proposta", () => {
     const dialog = await screen.findByRole("dialog", { name: "Rejeitar a proposta" });
     await events.type(within(dialog).getByLabelText(/Nota/), "Não serve.");
     const stored = api.proposals.get("prop-1")!;
-    api.proposals.set("prop-1", { ...stored, status: "approved", decided_by: fx.userId("bia"), decided_at: fx.T0 });
+    api.proposals.set("prop-1", { ...stored, status: "approved", decided_by: fx.person("bia"), decided_at: fx.T0 });
     await events.click(within(dialog).getByRole("button", { name: "Rejeitar proposta" }));
 
     const alert = await screen.findByRole("alert");
@@ -279,7 +302,7 @@ function seedProposals(api: FakeApi, user: string, status: S["ProposalDetail"]["
   for (let n = from; n < from + count; n += 1) {
     const id = `prop-${user}-${n}`;
     const at = new Date(Date.parse(fx.T0) - (100 - n) * 60_000).toISOString();
-    const base = fx.proposal({ id, status, requested_by: fx.userId(user), created_at: at });
+    const base = fx.proposal({ id, status, requested_by: fx.person(user), created_at: at });
     api.proposals.set(id, { ...base, payload: { ...base.payload, issue_key: `PSR-${n}` } });
   }
 }

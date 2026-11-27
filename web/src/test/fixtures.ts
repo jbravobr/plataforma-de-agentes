@@ -8,6 +8,9 @@ export const T0 = "2026-11-27T10:00:00Z";
 
 /** O id que /me devolve para um subject. */
 export const userId = (subject: string) => `u-${subject}`;
+const NAMES: Partial<Record<string, string>> = { ana: "Ana Souza", bia: "Bia Lima" };
+/** A pessoa como a API a devolve: o nome exibido vem da tabela `users`, não do subject. */
+export const person = (subject: string) => ({ id: userId(subject), display_name: NAMES[subject] ?? subject });
 
 /** sha256 de mentira: 64 dígitos hex que mudam com a semente. */
 export function fakeHash(seed: number): string {
@@ -114,7 +117,7 @@ export function proposal(overrides: Partial<S["ProposalDetail"]> & { id: string 
     rationale: "A descrição não diz por que migrar; a proposta acrescenta o motivo.",
     status: "pending",
     error_code: null,
-    requested_by: userId("ana"),
+    requested_by: person("ana"),
     decided_by: null,
     decided_at: null,
     decision_note: null,

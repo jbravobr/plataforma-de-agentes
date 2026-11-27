@@ -4569,6 +4569,27 @@
         ],
         "title": "Page[RunSummary]"
       },
+      "Person": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "title": "Person",
+        "description": "Uma pessoa como as telas a mostram: o id e o nome exibido, lido de `users` a cada\nleitura (o nome segue o do token no último acesso)."
+      },
       "ProposalDetail": {
         "properties": {
           "id": {
@@ -4658,21 +4679,17 @@
             "title": "Error Code"
           },
           "requested_by": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Requested By"
+            "$ref": "#/components/schemas/Person"
           },
           "decided_by": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "uuid"
+                "$ref": "#/components/schemas/Person"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Decided By"
+            ]
           },
           "decided_at": {
             "anyOf": [
@@ -4742,7 +4759,7 @@
           },
           "events": {
             "items": {
-              "$ref": "#/components/schemas/ProposalEvent"
+              "$ref": "#/components/schemas/ProposalEventView"
             },
             "type": "array",
             "title": "Events"
@@ -4778,7 +4795,7 @@
         "title": "ProposalDetail",
         "description": "`payload.value` é o valor inteiro proposto e `base_text` o valor do campo quando a\nproposta foi aberta: o diff é entre os dois."
       },
-      "ProposalEvent": {
+      "ProposalEventView": {
         "properties": {
           "id": {
             "type": "integer",
@@ -4811,14 +4828,12 @@
           "actor": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "uuid"
+                "$ref": "#/components/schemas/Person"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Actor"
+            ]
           },
           "detail": {
             "additionalProperties": {
@@ -4848,8 +4863,7 @@
           "actor",
           "detail"
         ],
-        "title": "ProposalEvent",
-        "description": "Uma mudança de status. `kind` é o status em que a proposta entrou; o detalhe nunca leva\ntexto da issue."
+        "title": "ProposalEventView"
       },
       "ProposalPayload": {
         "properties": {
@@ -4943,21 +4957,17 @@
             "title": "Error Code"
           },
           "requested_by": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Requested By"
+            "$ref": "#/components/schemas/Person"
           },
           "decided_by": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "uuid"
+                "$ref": "#/components/schemas/Person"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Decided By"
+            ]
           },
           "created_at": {
             "type": "string",

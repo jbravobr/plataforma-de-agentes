@@ -189,7 +189,7 @@ export class FakeApi {
         source_run_id: proposalFor.sourceRunId,
         mandate_id: proposalFor.mandateId,
         status,
-        requested_by: fx.userId(user),
+        requested_by: fx.person(user),
       }),
     );
   }
@@ -234,7 +234,7 @@ export class FakeApi {
           run_id: run.detail.id,
           source_run_id: run.detail.source_run_id!,
           mandate_id: run.detail.mandate_id!,
-          requested_by: fx.userId(run.requestedBy),
+          requested_by: fx.person(run.requestedBy),
           created_at: this.now(),
         }),
       );
@@ -261,9 +261,9 @@ export class FakeApi {
 
   private proposalEvent(
     proposal: S["ProposalDetail"],
-    kind: S["ProposalEvent"]["kind"],
-    actor: string | null,
-  ): S["ProposalEvent"] {
+    kind: S["ProposalEventView"]["kind"],
+    actor: S["Person"] | null,
+  ): S["ProposalEventView"] {
     return { id: proposal.events.length + 1, proposal_id: proposal.id, at: this.now(), kind, actor, detail: {} };
   }
 
@@ -369,7 +369,7 @@ export class FakeApi {
     return [
       route("get", "/auth/config", () => HttpResponse.json({ mode: "dev", oidc: null }), true),
       route("get", "/me", ({ user }) =>
-        HttpResponse.json({ id: fx.userId(user), subject: user, display_name: user, email: null, created_at: fx.T0 }),
+        HttpResponse.json({ ...fx.person(user), subject: user, email: null, created_at: fx.T0 }),
       ),
       route("get", "/agents", () => HttpResponse.json(fx.agents)),
       route("get", "/mandates", () => HttpResponse.json(fx.mandates)),
@@ -672,7 +672,9 @@ export class FakeApi {
         const me = fx.userId(ctx.user);
         const status = q(ctx, "status");
         const mine = [...this.proposals.values()]
-          .filter((item) => (item.requested_by === me || item.decided_by === me) && (!status || item.status === status))
+          .filter(
+            (item) => (item.requested_by.id === me || item.decided_by?.id === me) && (!status || item.status === status),
+          )
           .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
         const start = Number(q(ctx, "cursor") ?? 0);
         const end = start + Number(q(ctx, "limit") ?? 50);
@@ -706,7 +708,7 @@ export class FakeApi {
         if (this.jira.status !== "not_connected" && !this.jira.can_write) {
           return this.error(409, "jira_write_scope_missing", "reconecte o Jira para permitir escrita");
         }
-        const me = fx.userId(ctx.user);
+        const me = fx.person(ctx.user);
         if (proposal.status === "pending" && Date.parse(proposal.expires_at) <= Date.parse(this.now())) {
           this.proposals.set(proposal.id, {
             ...proposal,
@@ -738,7 +740,7 @@ export class FakeApi {
         const proposal = this.proposals.get(p(ctx, "proposalId"));
         if (!proposal) return this.error(404, "not_found", "proposta não encontrada");
         if (proposal.status !== "pending") return this.error(409, "invalid_transition", `proposta em ${proposal.status}`);
-        const me = fx.userId(ctx.user);
+        const me = fx.person(ctx.user);
         const rejected: S["ProposalDetail"] = {
           ...proposal,
           status: "rejected",

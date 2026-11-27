@@ -1,11 +1,13 @@
 """Propostas de correção: pedir a partir de um achado `fail`, ver o diff e decidir."""
 
+from collections.abc import Iterable
 from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from plataforma.api.deps import Context, CurrentUser
 from plataforma.api.errors import ErrorBody
@@ -13,6 +15,7 @@ from plataforma.api.pagination import Page, decode_cursor, encode_cursor
 from plataforma.api.routes.runs import RunAccepted
 from plataforma.domain import Frozen
 from plataforma.evaluation.types import Mandate
+from plataforma.identity import Person, people
 from plataforma.proposals.types import (
     Proposal,
     ProposalErrorCode,
@@ -49,23 +52,44 @@ class ProposalSummary(BaseModel):
     field_name: str
     status: ProposalStatus
     error_code: ProposalErrorCode | None
-    requested_by: UUID
-    decided_by: UUID | None
+    requested_by: Person
+    decided_by: Person | None
     created_at: datetime
     expires_at: datetime
+
+
+class ProposalEventView(ProposalEvent):
+    actor: Person | None
 
 
 class ProposalDetail(Proposal):
     """`payload.value` é o valor inteiro proposto e `base_text` o valor do campo quando a
     proposta foi aberta: o diff é entre os dois."""
 
+    requested_by: Person
+    decided_by: Person | None
     mandate: Mandate | None
-    events: list[ProposalEvent]
+    events: list[ProposalEventView]
 
 
-def _summary(proposal: Proposal) -> ProposalSummary:
+PEOPLE = {"requested_by", "decided_by"}
+People = dict[UUID | None, Person | None]
+
+
+def _people(ctx: Context, ids: Iterable[UUID | None]) -> People:
+    """Nome exibido de cada id, numa consulta só; `None` (ninguém) continua `None`."""
+    with Session(ctx.engine) as session:
+        return {None: None, **people(session, {id_ for id_ in ids if id_ is not None})}
+
+
+def _named(proposal: Proposal, found: People) -> dict[str, Person | None]:
+    return {field: found[getattr(proposal, field)] for field in PEOPLE}
+
+
+def _summary(proposal: Proposal, found: People) -> ProposalSummary:
     return ProposalSummary(
-        **proposal.model_dump(include=set(ProposalSummary.model_fields)),
+        **proposal.model_dump(include=set(ProposalSummary.model_fields) - PEOPLE),
+        **_named(proposal, found),
         issue_key=proposal.payload.issue_key,
         logical_field=proposal.payload.logical_field,
     )
@@ -73,7 +97,18 @@ def _summary(proposal: Proposal) -> ProposalSummary:
 
 def _detail(ctx: Context, user: CurrentUser, proposal_id: UUID) -> ProposalDetail:
     proposal, mandate, events = ctx.proposals.detail(user, proposal_id)
-    return ProposalDetail(**proposal.model_dump(), mandate=mandate, events=events)
+    found = _people(
+        ctx, [proposal.requested_by, proposal.decided_by, *(event.actor for event in events)]
+    )
+    return ProposalDetail(
+        **proposal.model_dump(exclude=PEOPLE),
+        **_named(proposal, found),
+        mandate=mandate,
+        events=[
+            ProposalEventView(**event.model_dump(exclude={"actor"}), actor=found[event.actor])
+            for event in events
+        ],
+    )
 
 
 @router.post(
@@ -127,9 +162,10 @@ def list_proposals(
 ) -> Page[ProposalSummary]:
     """As propostas que você pediu ou decidiu, mais recentes primeiro."""
     after = decode_cursor(cursor, tuple[datetime, UUID])
-    found, last = ctx.proposals.list_mine(user, status, after, limit)
+    proposals, last = ctx.proposals.list_mine(user, status, after, limit)
+    found = _people(ctx, (getattr(p, field) for p in proposals for field in PEOPLE))
     return Page(
-        items=[_summary(proposal) for proposal in found],
+        items=[_summary(proposal, found) for proposal in proposals],
         next_cursor=encode_cursor(last) if last else None,
     )
 

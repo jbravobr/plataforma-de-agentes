@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { isApiError } from "../api/errors";
 import { useApproveProposal, useJiraConnection, useMe, useProposal, useRejectProposal } from "../api/queries";
-import type { ProposalDetail, ProposalEvent, ProposalStatus } from "../api/types";
+import type { Person as PersonT, ProposalDetail, ProposalEvent, ProposalStatus } from "../api/types";
 import { lineDiff, type DiffKind } from "../domain/diff";
 import { jiraReadOnly } from "../domain/roles";
 import { DECISION_CONFLICT, PROPOSAL_ERROR, PROPOSAL_STATUS } from "../domain/vocab";
@@ -38,7 +38,7 @@ export function ProposalPage() {
         title={`Proposta · ${data.payload.issue_key}`}
         subtitle={
           <>
-            Pedida em <Time value={data.created_at} /> por <Person id={data.requested_by} />
+            Pedida em <Time value={data.created_at} /> por <Person person={data.requested_by} />
           </>
         }
       />
@@ -115,7 +115,7 @@ export function ProposalPage() {
         <Events events={data.events} />
       </section>
 
-      {me.data?.id === data.requested_by && (
+      {me.data?.id === data.requested_by.id && (
         <p>
           <Link to={`/execucoes/${data.source_run_id}`}>Execução que encontrou o achado</Link> ·{" "}
           <Link to={`/execucoes/${data.run_id}`}>Execução da proposta</Link>
@@ -125,10 +125,10 @@ export function ProposalPage() {
   );
 }
 
-function Person({ id }: { id: string | null }) {
+function Person({ person }: { person: PersonT | null }) {
   const me = useMe();
-  if (id === null) return <span>—</span>;
-  return me.data?.id === id ? <span>você</span> : <code>{id}</code>;
+  if (person === null) return <span>—</span>;
+  return <span>{me.data?.id === person.id ? "você" : person.display_name}</span>;
 }
 
 const DIFF_LINE: Record<DiffKind, { sign: string; label: string }> = {
@@ -249,7 +249,7 @@ function DecisionRecord({ proposal }: { proposal: ProposalDetail }) {
       <dl className="facts">
         <dt>Por</dt>
         <dd>
-          <Person id={proposal.decided_by} />
+          <Person person={proposal.decided_by} />
         </dd>
         <dt>Em</dt>
         <dd>
@@ -284,7 +284,7 @@ function Events({ events }: { events: ProposalEvent[] }) {
           {event.actor && (
             <>
               {" "}
-              · <Person id={event.actor} />
+              · <Person person={event.actor} />
             </>
           )}
           {Object.entries(event.detail).map(([key, value]) => (
