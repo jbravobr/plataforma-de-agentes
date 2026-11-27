@@ -1,0 +1,53 @@
+import type { ReactNode } from "react";
+import { Link } from "react-router";
+import { ApiError } from "../api/errors";
+import type { Verdict } from "../api/types";
+import { ERROR_ACTION, VERDICT, type Tone } from "../domain/vocab";
+
+export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
+  return <span className={`badge badge-${tone}`}>{children}</span>;
+}
+
+export function VerdictBadge({ verdict }: { verdict: Verdict }) {
+  const term = VERDICT[verdict];
+  return <Badge tone={term.tone}>{term.label}</Badge>;
+}
+
+export function Loading({ label = "Carregando…" }: { label?: string }) {
+  return (
+    <p role="status" className="muted">
+      {label}
+    </p>
+  );
+}
+
+/** Erro de uma chamada à API: mensagem, código estável e request_id para suporte. */
+export function ErrorNotice({ error, title = "Não deu certo" }: { error: unknown; title?: string }) {
+  const apiError = error instanceof ApiError ? error : null;
+  const action = apiError ? ERROR_ACTION[apiError.code] : undefined;
+  const message = apiError?.message ?? (error instanceof Error ? error.message : String(error));
+  return (
+    <div role="alert" className="notice notice-bad">
+      <p className="notice-title">{title}</p>
+      <p>{message}</p>
+      {apiError && (
+        <p className="small muted">
+          Código <code>{apiError.code}</code> · request_id <code>{apiError.requestId}</code>
+        </p>
+      )}
+      {action && (
+        <p>
+          <Link to={action.to}>{action.label}</Link>
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function Notice({ tone = "info", children }: { tone?: Tone; children: ReactNode }) {
+  return (
+    <div role="note" className={`notice notice-${tone}`}>
+      {children}
+    </div>
+  );
+}

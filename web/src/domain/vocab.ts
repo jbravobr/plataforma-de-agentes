@@ -1,0 +1,214 @@
+// Vocabulário da interface (seção 27 da especificação): "execução" em vez de run, "regra"
+// para Mandate. Cada tabela cobre o enum inteiro do contrato; um valor novo no openapi.json
+// quebra o typecheck aqui.
+import type {
+  CaseStatus,
+  CritiqueKind,
+  CritiqueStatus,
+  CritiqueTarget,
+  InconclusiveReason,
+  JiraStatus,
+  MandateStatus,
+  Outcome,
+  RunErrorCode,
+  RunEventKind,
+  RunStatus,
+  Severity,
+  SuiteStatus,
+  Verdict,
+} from "../api/types";
+
+export type Tone = "neutral" | "info" | "ok" | "warn" | "bad";
+type Term = { label: string; tone: Tone };
+
+export const VERDICT: Record<Verdict, Term> = {
+  pass: { label: "Atende", tone: "ok" },
+  fail: { label: "Não atende", tone: "bad" },
+  inconclusive: { label: "Inconclusivo", tone: "warn" },
+};
+export const VERDICTS = Object.keys(VERDICT) as Verdict[];
+
+export const RUN_STATUS: Record<RunStatus, Term & { terminal: boolean }> = {
+  queued: { label: "Na fila", tone: "neutral", terminal: false },
+  running: { label: "Em andamento", tone: "info", terminal: false },
+  succeeded: { label: "Concluída", tone: "ok", terminal: true },
+  failed: { label: "Falhou", tone: "bad", terminal: true },
+  cancelled: { label: "Cancelada", tone: "neutral", terminal: true },
+};
+export const RUN_STATUSES = Object.keys(RUN_STATUS) as RunStatus[];
+
+export const RUN_EVENT: Record<RunEventKind, string> = {
+  queued: "Entrou na fila",
+  started: "Começou",
+  node_finished: "Etapa concluída",
+  succeeded: "Concluída",
+  failed: "Falhou",
+  requeued: "Voltou para a fila",
+  cancelled: "Cancelada",
+};
+
+export const NODE: Record<string, string> = {
+  load_issue: "Leitura da issue",
+  select_mandates: "Seleção das regras",
+  evaluate: "Avaliação",
+  validate: "Validação da evidência",
+};
+
+export const RUN_ERROR: Record<RunErrorCode, string> = {
+  worker_lost: "Execução interrompida várias vezes",
+  issue_not_found: "Issue não encontrada",
+  jira_not_connected: "Jira não conectado",
+  jira_reconnect_required: "Reconexão com o Jira necessária",
+  jira_error: "Erro do Jira",
+  llm_error: "Erro do modelo de linguagem",
+  config_error: "Configuração incompleta",
+  domain_rule: "Regra do domínio",
+  internal_error: "Erro interno",
+};
+
+/** Códigos de erro que a pessoa resolve em outra tela. */
+export const ERROR_ACTION: Partial<Record<string, { to: string; label: string }>> = {
+  jira_not_connected: { to: "/jira", label: "Conectar o Jira" },
+  jira_reconnect_required: { to: "/jira", label: "Reconectar o Jira" },
+};
+
+export const REASON: Record<InconclusiveReason, string> = {
+  field_unmapped: "campo não mapeado para esta issue",
+  invalid_evidence: "a evidência citada não confere com a issue",
+  invalid_llm_output: "resposta do modelo inválida",
+  llm_refusal: "o modelo recusou responder",
+  missing_finding: "o modelo não respondeu sobre esta regra",
+  no_applicable_mandates: "nenhuma regra se aplica à issue",
+  model_inconclusive: "o modelo não chegou a uma conclusão",
+};
+
+export const SEVERITY: Record<Severity, string> = {
+  mandatory: "Obrigatória",
+  guidance: "Orientação",
+};
+
+export const MANDATE_STATUS: Record<MandateStatus, Term> = {
+  draft: { label: "Rascunho", tone: "neutral" },
+  review: { label: "Em revisão", tone: "info" },
+  approved: { label: "Aprovada", tone: "ok" },
+  retired: { label: "Aposentada", tone: "neutral" },
+};
+
+export const SUITE_STATUS: Record<SuiteStatus, Term> = {
+  draft: { label: "Rascunho", tone: "neutral" },
+  active: { label: "Ativo", tone: "ok" },
+  archived: { label: "Arquivado", tone: "neutral" },
+};
+export const SUITE_STATUSES = Object.keys(SUITE_STATUS) as SuiteStatus[];
+
+export const CASE_STATUS: Record<CaseStatus, Term> = {
+  proposed: { label: "Proposto", tone: "info" },
+  accepted: { label: "Aceito", tone: "ok" },
+  retired: { label: "Aposentado", tone: "neutral" },
+  rejected: { label: "Rejeitado", tone: "bad" },
+};
+export const CASE_STATUSES = Object.keys(CASE_STATUS) as CaseStatus[];
+
+export type CaseAction = "accept" | "reject" | "retire";
+
+/** Ações de owner oferecidas em cada status do caso. O backend revalida a transição. */
+export const CASE_ACTIONS: Record<CaseStatus, CaseAction[]> = {
+  proposed: ["accept", "reject"],
+  accepted: ["retire"],
+  retired: [],
+  rejected: [],
+};
+
+export const CASE_ACTION_LABEL: Record<CaseAction, string> = {
+  accept: "Aceitar caso",
+  reject: "Rejeitar caso",
+  retire: "Aposentar caso",
+};
+
+/** Só casos propostos ou aceitos recebem rótulo. */
+export const LABELABLE: Record<CaseStatus, boolean> = {
+  proposed: true,
+  accepted: true,
+  retired: false,
+  rejected: false,
+};
+
+export const CASE_SOURCE: Record<"manual" | "run_feedback" | "import", string> = {
+  manual: "Proposto à mão",
+  run_feedback: "Discordância em uma execução",
+  import: "Importado",
+};
+
+export const CRITIQUE_KIND: Record<CritiqueKind, { label: string; onAccept: string }> = {
+  label_wrong: {
+    label: "Rótulo errado",
+    onAccept: "Com veredito proposto, aceitar cria um rótulo de quem resolve com esse veredito.",
+  },
+  snapshot_insufficient: {
+    label: "Snapshot insuficiente",
+    onAccept: "Aceitar devolve o caso para proposto.",
+  },
+  mandate_ambiguous: { label: "Regra ambígua", onAccept: "Aceitar só registra a crítica." },
+  case_irrelevant: { label: "Caso irrelevante", onAccept: "Aceitar aposenta o caso." },
+  threshold_wrong: { label: "Meta errada", onAccept: "Aceitar só registra a crítica." },
+  other: { label: "Outro", onAccept: "Aceitar só registra a crítica." },
+};
+export const CRITIQUE_KINDS = Object.keys(CRITIQUE_KIND) as CritiqueKind[];
+
+export const CRITIQUE_STATUS: Record<CritiqueStatus, Term> = {
+  open: { label: "Aberta", tone: "warn" },
+  accepted: { label: "Aceita", tone: "ok" },
+  rejected: { label: "Rejeitada", tone: "neutral" },
+};
+export const CRITIQUE_STATUSES = Object.keys(CRITIQUE_STATUS) as CritiqueStatus[];
+
+export const CRITIQUE_TARGET: Record<CritiqueTarget, string> = {
+  suite: "Gabarito",
+  case: "Caso",
+  label: "Rótulo",
+  mandate: "Regra",
+};
+
+export const OUTCOME: Record<Outcome, Term> = {
+  correct: { label: "Correto", tone: "ok" },
+  false_fail: { label: "Reprovou indevidamente", tone: "bad" },
+  false_pass: { label: "Aprovou indevidamente", tone: "bad" },
+  inconclusive: { label: "Inconclusivo", tone: "warn" },
+  invalid_evidence: { label: "Evidência inválida", tone: "bad" },
+  excluded: { label: "Fora da métrica", tone: "neutral" },
+};
+export const OUTCOMES = Object.keys(OUTCOME) as Outcome[];
+
+/** Metas do gabarito, na ordem da tela, com o nome do check de gate correspondente. */
+export const THRESHOLDS = [
+  { key: "max_false_fail_rate", check: "false_fail_rate", label: "Máx. de reprovação indevida", kind: "rate" },
+  { key: "max_false_pass_rate", check: "false_pass_rate", label: "Máx. de aprovação indevida", kind: "rate" },
+  { key: "max_inconclusive_rate", check: "inconclusive_rate", label: "Máx. de inconclusivos", kind: "rate" },
+  {
+    key: "max_invalid_evidence_rate",
+    check: "invalid_evidence_rate",
+    label: "Máx. de evidência inválida",
+    kind: "rate",
+  },
+  { key: "min_cases", check: "min_cases", label: "Mín. de casos pontuados", kind: "count" },
+] as const;
+
+export const GATE_CHECK: Record<string, string> = Object.fromEntries(
+  THRESHOLDS.map((item) => [item.check, item.label]),
+);
+
+export const JIRA_STATUS: Record<JiraStatus, Term> = {
+  not_connected: { label: "Não conectado", tone: "neutral" },
+  connected: { label: "Conectado", tone: "ok" },
+  needs_reconnect: { label: "Precisa reconectar", tone: "warn" },
+};
+
+export const FIELD: Record<string, string> = {
+  summary: "Resumo",
+  description: "Descrição",
+  acceptance_criteria: "Critérios de aceite",
+};
+
+export function fieldLabel(field: string): string {
+  return FIELD[field] ?? field;
+}

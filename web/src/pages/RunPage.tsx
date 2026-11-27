@@ -1,0 +1,374 @@
+import { useState, type FormEvent } from "react";
+import { Link, useParams } from "react-router";
+import { useCancelRun, useGiveFeedback, useMandates, useRun, useRunEvents, useSuites } from "../api/queries";
+import type {
+  Evidence,
+  Finding,
+  FindingFeedback,
+  IssueSnapshot,
+  Mandate,
+  RunDetail,
+  RunEvent,
+  Verdict,
+} from "../api/types";
+import { highlight } from "../domain/highlight";
+import {
+  ERROR_ACTION,
+  fieldLabel,
+  NODE,
+  REASON,
+  RUN_ERROR,
+  RUN_EVENT,
+  SEVERITY,
+  VERDICT,
+  VERDICTS,
+} from "../domain/vocab";
+import { Dialog } from "../ui/Dialog";
+import { RadioGroup, SelectField, TextArea } from "../ui/fields";
+import { PageHeader, Time, usePageTitle } from "../ui/layout";
+import { ErrorNotice, Loading, Notice, VerdictBadge } from "../ui/status";
+import { RunStatusBadge } from "./RunsPage";
+
+export function RunPage() {
+  const { runId = "" } = useParams();
+  const run = useRun(runId);
+  const events = useRunEvents(runId, run.data?.status);
+  const mandates = useMandates();
+  usePageTitle(run.data ? `Execução ${run.data.issue_key}` : "Execução");
+
+  if (run.isPending) return <Loading />;
+  if (run.isError) return <ErrorNotice title="Não foi possível abrir a execução" error={run.error} />;
+  const data = run.data;
+  const byId = new Map((mandates.data ?? []).map((mandate) => [mandate.id, mandate]));
+  const errorAction = data.error ? ERROR_ACTION[data.error.code] : undefined;
+
+  return (
+    <>
+      <PageHeader
+        title={`Execução · ${data.issue_key}`}
+        subtitle={
+          <>
+            Pedida em <Time value={data.created_at} />
+          </>
+        }
+        actions={data.status === "queued" && <CancelButton runId={data.id} />}
+      />
+      <p aria-live="polite" className="run-status">
+        Status: <RunStatusBadge status={data.status} />
+        {data.finished_at && (
+          <span className="muted">
+            {" "}
+            · terminou em <Time value={data.finished_at} />
+          </span>
+        )}
+      </p>
+      {data.error && (
+        <div role="alert" className="notice notice-bad">
+          <p className="notice-title">{RUN_ERROR[data.error.code]}</p>
+          <p>{data.error.message}</p>
+          <p className="small muted">
+            Código <code>{data.error.code}</code>
+          </p>
+          {errorAction && (
+            <p>
+              <Link to={errorAction.to}>{errorAction.label}</Link>
+            </p>
+          )}
+        </div>
+      )}
+
+      <section aria-labelledby="linha-do-tempo" className="section">
+        <h2 id="linha-do-tempo">Linha do tempo</h2>
+        {events.isError && <ErrorNotice error={events.error} />}
+        {events.data && <Timeline events={events.data} />}
+      </section>
+
+      {data.evaluation && (
+        <section aria-labelledby="achados" className="section">
+          <h2 id="achados">Achados</h2>
+          <p>
+            Veredito geral: <VerdictBadge verdict={data.evaluation.overall} />
+            {data.evaluation.overall_reason && (
+              <span className="muted"> · {REASON[data.evaluation.overall_reason]}</span>
+            )}
+          </p>
+          <ul className="findings">
+            {data.evaluation.findings.map((finding) => (
+              <FindingCard
+                key={finding.mandate_id}
+                run={data}
+                finding={finding}
+                mandate={byId.get(finding.mandate_id)}
+                feedback={data.feedback.find((item) => item.mandate_id === finding.mandate_id)}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <details className="section">
+        <summary>Detalhes para suporte</summary>
+        <dl className="facts">
+          <dt>Identificador da execução</dt>
+          <dd>
+            <code>{data.id}</code>
+          </dd>
+          <dt>Agente</dt>
+          <dd>{data.agent_id}</dd>
+          <dt>Tentativas</dt>
+          <dd>{data.attempts}</dd>
+          <dt>Modelo (alias)</dt>
+          <dd>{data.model_alias ?? "—"}</dd>
+          <dt>Versão do prompt</dt>
+          <dd>{data.prompt_version ?? "—"}</dd>
+          <dt>Tokens</dt>
+          <dd>{data.usage ? `${data.usage.input_tokens} de entrada, ${data.usage.output_tokens} de saída` : "—"}</dd>
+          <dt>Começou em</dt>
+          <dd>
+            <Time value={data.started_at} />
+          </dd>
+        </dl>
+      </details>
+    </>
+  );
+}
+
+function CancelButton({ runId }: { runId: string }) {
+  const cancel = useCancelRun(runId);
+  return (
+    <div className="stack">
+      <button type="button" className="button secondary" onClick={() => cancel.mutate()} disabled={cancel.isPending}>
+        Cancelar execução
+      </button>
+      {cancel.isError && <ErrorNotice title="Não foi possível cancelar" error={cancel.error} />}
+    </div>
+  );
+}
+
+function Timeline({ events }: { events: RunEvent[] }) {
+  if (!events.length) return <p className="muted">Nenhum evento ainda.</p>;
+  return (
+    <ol className="timeline">
+      {events.map((event) => (
+        <li key={event.id}>
+          <Time value={event.at} /> · <strong>{RUN_EVENT[event.kind]}</strong>
+          {event.node && <> · {NODE[event.node] ?? event.node}</>}
+          {Object.entries(event.detail).map(([key, value]) => (
+            <span key={key} className="muted small">
+              {" "}
+              · {key}: {String(value)}
+            </span>
+          ))}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function FindingCard({
+  run,
+  finding,
+  mandate,
+  feedback,
+}: {
+  run: RunDetail;
+  finding: Finding;
+  mandate: Mandate | undefined;
+  feedback: FindingFeedback | undefined;
+}) {
+  const headingId = `achado-${finding.mandate_id}`;
+  return (
+    <li className="card finding" aria-labelledby={headingId}>
+      <h3 id={headingId}>
+        Regra {finding.mandate_id} v{finding.mandate_version}
+        {mandate && <span className="muted"> · {mandate.title}</span>}
+      </h3>
+      <p>
+        <VerdictBadge verdict={finding.status} />
+        {mandate && <span className="muted small"> · {SEVERITY[mandate.severity]}</span>}
+        {finding.reason && <span className="muted"> · {REASON[finding.reason]}</span>}
+      </p>
+      <p className="prewrap">{finding.rationale}</p>
+      {finding.evidence && finding.evidence.length > 0 && (
+        <div className="evidence">
+          <h4>Evidência</h4>
+          {finding.evidence.map((evidence, index) => (
+            <EvidenceView key={index} evidence={evidence} snapshot={run.snapshot} />
+          ))}
+        </div>
+      )}
+      <FeedbackControls run={run} finding={finding} feedback={feedback} />
+    </li>
+  );
+}
+
+function EvidenceView({ evidence, snapshot }: { evidence: Evidence; snapshot: IssueSnapshot | null }) {
+  if (evidence.kind === "absent") {
+    return (
+      <p>
+        <strong>{fieldLabel(evidence.field)}</strong>: ausente ou vazio na issue.
+      </p>
+    );
+  }
+  const text = snapshot?.fields[evidence.field] ?? null;
+  const segments = text ? highlight(text, evidence.excerpt) : null;
+  return (
+    <figure className="quote">
+      <figcaption>
+        <strong>{fieldLabel(evidence.field)}</strong>
+        {!segments && <span className="muted small"> · trecho citado (não localizado no snapshot)</span>}
+      </figcaption>
+      <blockquote className="prewrap">
+        {segments
+          ? segments.map((segment, index) => (segment.mark ? <mark key={index}>{segment.text}</mark> : segment.text))
+          : evidence.excerpt}
+      </blockquote>
+    </figure>
+  );
+}
+
+function FeedbackControls({
+  run,
+  finding,
+  feedback,
+}: {
+  run: RunDetail;
+  finding: Finding;
+  feedback: FindingFeedback | undefined;
+}) {
+  const agree = useGiveFeedback(run.id);
+  const [disagreeing, setDisagreeing] = useState(false);
+  if (feedback) return <FeedbackGiven feedback={feedback} />;
+  if (run.status !== "succeeded") return null;
+  return (
+    <div className="feedback">
+      <div className="actions">
+        <button
+          type="button"
+          className="button secondary"
+          aria-label={`Concordo com o achado da regra ${finding.mandate_id}`}
+          onClick={() => agree.mutate({ mandateId: finding.mandate_id, body: { agree: true, comment: "" } })}
+          disabled={agree.isPending}
+        >
+          Concordo
+        </button>
+        <button
+          type="button"
+          className="button secondary"
+          aria-label={`Discordo do achado da regra ${finding.mandate_id}`}
+          onClick={() => setDisagreeing(true)}
+        >
+          Discordo
+        </button>
+      </div>
+      {agree.isError && <ErrorNotice title="O feedback não foi registrado" error={agree.error} />}
+      <Dialog
+        open={disagreeing}
+        title={`Discordar do achado da regra ${finding.mandate_id}`}
+        onClose={() => setDisagreeing(false)}
+      >
+        <DisagreeForm run={run} finding={finding} onDone={() => setDisagreeing(false)} />
+      </Dialog>
+    </div>
+  );
+}
+
+function FeedbackGiven({ feedback }: { feedback: FindingFeedback }) {
+  if (feedback.agree) return <p className="feedback-given">Você concordou com este achado.</p>;
+  return (
+    <p className="feedback-given">
+      Você discordou deste achado
+      {feedback.verdict && <> (veredito correto: {VERDICT[feedback.verdict].label})</>}.
+      {feedback.case_id && (
+        <>
+          {" "}
+          <Link to={`/casos/${feedback.case_id}`}>Caso proposto {feedback.case_id}</Link>
+          {feedback.suite_id && <> no gabarito {feedback.suite_id}</>}.
+        </>
+      )}
+    </p>
+  );
+}
+
+function DisagreeForm({ run, finding, onDone }: { run: RunDetail; finding: Finding; onDone: () => void }) {
+  const suites = useSuites();
+  const give = useGiveFeedback(run.id);
+  const eligible = (suites.data ?? []).filter(
+    (suite) =>
+      suite.agent_id === run.agent_id && suite.status !== "archived" && suite.mandate_ids.includes(finding.mandate_id),
+  );
+  const [chosen, setChosen] = useState("");
+  const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [comment, setComment] = useState("");
+  const suiteId = chosen || eligible[0]?.id || "";
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!verdict) return;
+    give.mutate(
+      {
+        mandateId: finding.mandate_id,
+        body: { agree: false, verdict, comment: comment.trim(), suite_id: suiteId },
+      },
+      { onSuccess: onDone },
+    );
+  }
+
+  if (suites.isPending) return <Loading />;
+  if (suites.isError) return <ErrorNotice error={suites.error} />;
+  return (
+    <form className="stack" onSubmit={submit}>
+      <p>
+        O agente disse <VerdictBadge verdict={finding.status} /> para a regra {finding.mandate_id}. Diga qual é o
+        veredito correto e por quê.
+      </p>
+      {eligible.length === 0 ? (
+        <Notice tone="warn">
+          Nenhum gabarito do agente cobre a regra {finding.mandate_id}. Peça a um owner para incluir a regra em um
+          gabarito.
+        </Notice>
+      ) : (
+        <SelectField label="Gabarito" value={suiteId} onChange={(event) => setChosen(event.target.value)} required>
+          {eligible.map((suite) => (
+            <option key={suite.id} value={suite.id}>
+              {suite.name}
+            </option>
+          ))}
+        </SelectField>
+      )}
+      <RadioGroup
+        legend="Veredito correto"
+        name={`veredito-${finding.mandate_id}`}
+        options={VERDICTS.map((value) => ({ value, label: VERDICT[value].label }))}
+        value={verdict}
+        onChange={setVerdict}
+        required
+      />
+      <TextArea
+        label="Comentário"
+        hint="Vira a justificativa do seu rótulo no caso proposto."
+        value={comment}
+        onChange={(event) => setComment(event.target.value)}
+        maxLength={4000}
+        required
+      />
+      <Notice tone="warn">
+        <strong>Compartilhamento.</strong> Ao enviar, o snapshot da issue {run.issue_key}, com todos os campos lidos
+        do Jira, vira um caso proposto no gabarito e fica visível a todos os arquitetos.
+      </Notice>
+      {give.isError && <ErrorNotice title="A discordância não foi registrada" error={give.error} />}
+      <div className="actions">
+        <button
+          type="submit"
+          className="button"
+          disabled={!suiteId || !verdict || !comment.trim() || give.isPending}
+        >
+          Enviar discordância
+        </button>
+        <button type="button" className="button secondary" onClick={onDone}>
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
