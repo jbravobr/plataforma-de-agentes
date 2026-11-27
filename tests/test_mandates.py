@@ -11,9 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_repo_mandates_load_and_are_examples_from_the_pdf():
-    mandates = {m.id: m for m in load_mandates(ROOT / "mandates")}
+    mandates = {m.id: m for m in load_mandates(ROOT / "mandates") if m.id.startswith("ARQ-")}
 
     assert set(mandates) == {"ARQ-014", "ARQ-021"}
+    assert all(m.agents == ["solution_architect"] for m in mandates.values())
     assert (mandates["ARQ-014"].version, mandates["ARQ-021"].version) == (3, 2)
     assert all(m.example and m.status == "approved" for m in mandates.values())
     assert mandates["ARQ-021"].fields == ["acceptance_criteria"]

@@ -244,7 +244,7 @@ def test_eval_run_goes_through_the_queue(api, work, suite):
 
 def test_agreement_and_mandates(api, suite):
     agreement = api.get(f"/api/v1/suites/{suite}/agreement", headers=BIA).json()
-    mandates = api.get("/api/v1/mandates", headers=BIA).json()
+    mandates = api.get("/api/v1/mandates?agent=solution_architect", headers=BIA).json()
 
     assert agreement["suite_id"] == suite
     assert [item["id"] for item in mandates] == ["ARQ-014", "ARQ-021"]

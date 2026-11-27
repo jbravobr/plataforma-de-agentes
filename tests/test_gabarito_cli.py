@@ -152,3 +152,12 @@ def test_import_new_suite_requires_owner_and_existing_accepts_proposals(workspac
     assert after["suite"] == before["suite"]
     assert after["cases"] == {**before["cases"], "proposed": 1}
     assert "gate: PASSOU" in cli("gabarito", "run", "--suite", "solution_architect-smoke", "--fake")
+
+
+def test_dor_seed_gate_passes_from_the_cli_with_the_fake(workspace):
+    seed = str(ROOT / "eval" / "seed" / "definition_of_ready.yaml")
+
+    assert "suite criada" in cli("gabarito", "import", seed, "--author", "arquitetura")
+    report = cli("gabarito", "run", "--suite", "definition_of_ready-smoke", "--fake")
+
+    assert "gate: PASSOU" in report

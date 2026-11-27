@@ -1,0 +1,17 @@
+id: DOR-003
+version: 1
+title: Dependências externas declaradas
+text: >-
+  A descrição declara as dependências externas da Story, ou diz explicitamente que não há nenhuma.
+severity: mandatory
+scope:
+  projects: [PSR]
+  issue_types: [Story]
+fields: [description]
+agents: [definition_of_ready]
+status: approved
+valid_from: 2026-01-01
+valid_to: null
+source: Exemplo do desenho da fase 5 (docs/desenho/fase-5.md); o time ainda não validou
+owner: arquitetura
+example: true

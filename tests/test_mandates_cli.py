@@ -52,8 +52,10 @@ def test_load_yaml_keeps_the_file_status_and_is_idempotent(workspace, engine):
     first = cli("mandates", "load-yaml", "--author", "arquitetura")
     again = cli("mandates", "load-yaml", "--author", "arquitetura")
 
-    assert first.splitlines() == ["ARQ-014 v3: gravado", "ARQ-021 v2: gravado"]
-    assert again.splitlines() == ["ARQ-014 v3: já estava igual", "ARQ-021 v2: já estava igual"]
+    dor = [f"DOR-00{n} v1" for n in range(1, 5)]
+    loaded = ["ARQ-014 v3", "ARQ-021 v2", *dor]
+    assert first.splitlines() == [f"{item}: gravado" for item in loaded]
+    assert again.splitlines() == [f"{item}: já estava igual" for item in loaded]
     active = DbCatalog(engine).active(TODAY, "solution_architect")
     assert [(m.id, m.version, m.status) for m in active] == [
         ("ARQ-014", 3, "approved"),

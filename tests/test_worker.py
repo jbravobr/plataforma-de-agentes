@@ -93,11 +93,12 @@ def test_failures_end_the_run_with_a_stable_code(db_url, queue, ana, overrides, 
     assert (failed.status, failed.error_code, failed.evaluation) == ("failed", code, None)
 
 
-def test_suite_eval_job_records_the_eval_run_with_the_run_id(db_url, engine, queue):
+@pytest.mark.parametrize("agent", ["solution_architect", "definition_of_ready"])
+def test_suite_eval_job_records_the_eval_run_with_the_run_id(db_url, engine, queue, agent):
     service = GabaritoService(Store(engine), StaticCatalog.from_yaml(ROOT / "mandates"))
-    service.import_bundle("arquitetura", load_bundle(ROOT / "eval/seed/solution_architect.yaml"))
+    service.import_bundle("arquitetura", load_bundle(ROOT / f"eval/seed/{agent}.yaml"))
     owner = user_id(engine, "arquitetura")
-    job = SuiteEvalInput(agent_id="solution_architect", suite_id="solution_architect-smoke")
+    job = SuiteEvalInput(agent_id=agent, suite_id=f"{agent}-smoke")
     run, _ = queue.enqueue(owner, job, None)
 
     with open_worker(worker_settings(db_url), CONFIG, {}) as worker:

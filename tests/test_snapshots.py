@@ -19,8 +19,9 @@ fetched_at: 2026-11-27T12:00:00Z
 def test_seed_directory_yields_the_snapshot_of_every_seed_case():
     snapshots = {snapshot.issue_key: snapshot for snapshot in load_snapshot_dir(ROOT / "eval/seed")}
 
-    assert len(snapshots) == 12
+    assert len(snapshots) == 24
     assert snapshots["PSR-431"].fields["description"] == "Precisamos migrar o banco."
+    assert snapshots["PSR-607"].issue_type == "Epic"
 
 
 def test_plain_snapshot_files_are_read_too(tmp_path):

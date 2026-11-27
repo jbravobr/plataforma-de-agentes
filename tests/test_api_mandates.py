@@ -47,7 +47,7 @@ def test_rovo_import_creates_drafts_only_and_is_idempotent(api):
     ]
     assert [item["result"] for item in again] == ["unchanged", "unchanged"]
     approved = [r["id"] for r in call(api, "GET", "?status=approved").json()]
-    assert approved == ["ARQ-014", "ARQ-021"]
+    assert approved == ["ARQ-014", "ARQ-021", "DOR-001", "DOR-002", "DOR-003", "DOR-004"]
     detail = call(api, "GET", "/ROVO-1").json()
     [version] = detail["versions"]
     assert version["status"] == "draft"
@@ -111,15 +111,20 @@ def test_in_force_lists_the_approved_version_even_with_a_draft_open(api):
     assert call(api, "POST", "/ARQ-030/versions/1/submit", json={}).status_code == 200
     assert call(api, "POST", "/ARQ-030/versions/1/approve", "bia", json={}).status_code == 200
 
-    latest = call(api, "GET", "?status=approved").json()
-    in_force = call(api, "GET", "?in_force=true").json()
+    sa = "&agent=solution_architect"
+    latest = call(api, "GET", f"?status=approved{sa}").json()
+    in_force = call(api, "GET", f"?in_force=true{sa}").json()
 
     assert [r["id"] for r in latest] == ["ARQ-021", "ARQ-030"]
     assert [(r["id"], r["version"], r["status"]) for r in in_force] == [
         ("ARQ-014", 3, "approved"),
         ("ARQ-021", 2, "approved"),
     ]
-    assert [r["id"] for r in call(api, "GET", "?in_force=true&q=crit").json()] == ["ARQ-021"]
+    assert [r["id"] for r in call(api, "GET", f"?in_force=true&q=crit{sa}").json()] == ["ARQ-021"]
+    assert [r["id"] for r in call(api, "GET", "?in_force=true&q=crit").json()] == [
+        "ARQ-021",
+        "DOR-001",
+    ]
 
 
 def test_logical_fields_come_from_the_toml_with_the_projects_that_map_them(api):

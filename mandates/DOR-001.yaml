@@ -1,0 +1,18 @@
+id: DOR-001
+version: 1
+title: Critérios de aceite verificáveis
+text: >-
+  Os critérios de aceite existem e cada um é verificável: descreve um resultado
+  observável, sem termo vago como "rápido", "fácil" ou "funcionar bem".
+severity: mandatory
+scope:
+  projects: [PSR]
+  issue_types: [Story]
+fields: [acceptance_criteria]
+agents: [definition_of_ready]
+status: approved
+valid_from: 2026-01-01
+valid_to: null
+source: Exemplo do desenho da fase 5 (docs/desenho/fase-5.md); o time ainda não validou
+owner: arquitetura
+example: true

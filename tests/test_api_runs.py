@@ -37,8 +37,12 @@ def done_run(api, work):
 
 
 def test_agents_list_the_input_schema(api):
-    [agent] = api.get("/api/v1/agents", headers=as_user("ana")).json()
+    agents = api.get("/api/v1/agents", headers=as_user("ana")).json()
+    by_id = {item["id"]: item for item in agents}
+    agent = by_id["solution_architect"]
 
+    assert sorted(by_id) == ["definition_of_ready", "solution_architect"]
+    assert by_id["definition_of_ready"]["suite"] == "definition_of_ready-smoke"
     assert agent["id"] == "solution_architect"
     assert agent["name"] == "Arquiteto de Soluções"
     assert (agent["proposals"], agent["suite"]) == (True, "solution_architect-smoke")
