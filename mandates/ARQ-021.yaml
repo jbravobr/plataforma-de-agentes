@@ -1,0 +1,17 @@
+id: ARQ-021
+version: 2
+title: Critérios de aceite verificáveis
+text: >-
+  Toda Story do projeto PSR deve listar critérios de aceite observáveis,
+  que permitam confirmar a entrega.
+severity: mandatory
+scope:
+  projects: [PSR]
+  issue_types: [Story]
+fields: [acceptance_criteria]
+status: approved
+valid_from: 2026-01-01
+valid_to: null
+source: Confluence /display/ARQ/DefinitionOfReady (plataforma-de-agentes-documentacao.pdf, seção 20)
+owner: arquitetura
+example: true

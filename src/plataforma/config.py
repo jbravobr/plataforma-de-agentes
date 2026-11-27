@@ -2,7 +2,9 @@ import tomllib
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import Field, ValidationError
+
+from plataforma.domain import Frozen
 
 DEFAULT_CONFIG_PATH = Path("config/platform.toml")
 
@@ -13,24 +15,20 @@ class ConfigError(Exception):
     pass
 
 
-class _Frozen(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-
-class ModelsConfig(_Frozen):
+class ModelsConfig(Frozen):
     evaluation: str
     effort: Effort | None = None
     max_tokens: int = Field(default=16000, gt=0)
     direct: dict[str, str] = Field(default_factory=dict)
 
 
-class PathsConfig(_Frozen):
+class PathsConfig(Frozen):
     mandates_dir: Path
     jira_fields: Path
     database: Path
 
 
-class PlatformConfig(_Frozen):
+class PlatformConfig(Frozen):
     models: ModelsConfig
     paths: PathsConfig
 

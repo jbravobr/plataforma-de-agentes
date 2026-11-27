@@ -1,0 +1,49 @@
+from datetime import UTC, date, datetime
+
+from plataforma.evaluation.types import IssueSnapshot, Mandate, MandateScope
+
+FETCHED = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
+TODAY = date(2026, 11, 27)
+
+
+def snapshot(
+    issue_key: str = "PSR-1",
+    project: str = "PSR",
+    issue_type: str = "Story",
+    **fields: str | None,
+) -> IssueSnapshot:
+    return IssueSnapshot(
+        issue_key=issue_key,
+        project=project,
+        issue_type=issue_type,
+        fields=fields,
+        fetched_at=FETCHED,
+    )
+
+
+def mandate(
+    mandate_id: str = "ARQ-014",
+    *,
+    fields: tuple[str, ...] = ("description",),
+    severity: str = "mandatory",
+    version: int = 1,
+    status: str = "approved",
+    projects: list[str] | None = None,
+    issue_types: list[str] | None = None,
+    valid_from: date = date(2026, 1, 1),
+    valid_to: date | None = None,
+) -> Mandate:
+    return Mandate(
+        id=mandate_id,
+        version=version,
+        title=f"título {mandate_id}",
+        text=f"texto {mandate_id}",
+        severity=severity,
+        scope=MandateScope(projects=projects, issue_types=issue_types),
+        fields=list(fields),
+        status=status,
+        valid_from=valid_from,
+        valid_to=valid_to,
+        source="teste",
+        owner="arquitetura",
+    )
