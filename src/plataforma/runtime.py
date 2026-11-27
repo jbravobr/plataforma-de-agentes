@@ -34,6 +34,7 @@ from plataforma.proposals.llm import build_llm_proposer
 from plataforma.proposals.ports import FieldWriter, Proposer
 from plataforma.proposals.repository import Proposals
 from plataforma.proposals.runner import ProposalRunner
+from plataforma.proposals.service import IssueGate
 from plataforma.proposals.writers import JiraFieldWriter, SnapshotFieldWriter
 from plataforma.proposals.writing import WriterFactory
 from plataforma.runs.checkpoint import checkpointer, setup_checkpointer
@@ -123,6 +124,55 @@ WRITERS: dict[JiraAccessMode, WriterBuilder] = {
     ),
     "oauth": lambda _settings, _env, jira: _oauth_writers(jira),
 }
+
+
+class OAuthGate:
+    """JIRA_ACCESS=oauth: lê a issue com o token de cada pessoa e escreve só com o escopo."""
+
+    def __init__(self, connections: JiraConnections):
+        self._connections = connections
+
+    def can_read(self, user_id: UUID, issue_key: str) -> bool:
+        return self._connections.access_for(user_id).can_read(issue_key)
+
+    def can_write(self, user_id: UUID) -> bool:
+        connection = self._connections.get(user_id)
+        return connection is not None and connection.can_write
+
+
+class SharedGate:
+    """Modos locais: um acesso só para todos, sem escopo de escrita a conferir."""
+
+    def __init__(self, can_read: Callable[[str], bool]):
+        self._can_read = can_read
+
+    def can_read(self, user_id: UUID, issue_key: str) -> bool:
+        return self._can_read(issue_key)
+
+    def can_write(self, user_id: UUID) -> bool:
+        return True
+
+
+def _in_snapshots(settings: Settings) -> Callable[[str], bool]:
+    return lambda issue_key: any(
+        snapshot.issue_key == issue_key for snapshot in load_snapshot_dir(settings.snapshot_dir)
+    )
+
+
+GateBuilder = Callable[[Settings, Env, JiraConnections], IssueGate]
+GATES: dict[JiraAccessMode, GateBuilder] = {
+    "snapshot": lambda settings, _env, _jira: SharedGate(_in_snapshots(settings)),
+    "api_token": lambda _settings, env, _jira: SharedGate(
+        lambda issue_key: ApiTokenAccess.from_env(env).can_read(issue_key)
+    ),
+    "oauth": lambda _settings, _env, jira: OAuthGate(jira),
+}
+
+
+def issue_gate(settings: Settings, env: Env, jira: JiraConnections) -> IssueGate:
+    """Quem lê a issue e quem pode aprovar escrita, pelo modo de acesso ao Jira. Nada é lido
+    na montagem: o modo snapshot só abre os YAML quando alguém pergunta."""
+    return GATES[settings.jira_access](settings, env, jira)
 
 
 def run_queue(settings: Settings, engine) -> RunQueue:

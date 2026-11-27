@@ -15,6 +15,9 @@ from plataforma.gabarito.service import NotFoundError, PermissionDeniedError
 from plataforma.jira.access import JiraNotConnectedError, JiraReconnectRequiredError
 from plataforma.jira.connection import OAuthNotConfiguredError
 from plataforma.logs import bound
+from plataforma.proposals.lifecycle import InvalidTransitionError
+from plataforma.proposals.repository import PayloadMismatchError, ProposalExpiredError
+from plataforma.proposals.service import WriteScopeMissingError
 from plataforma.runs.queue import IdempotencyConflictError
 from plataforma.runs.service import FeedbackExistsError
 
@@ -49,6 +52,10 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     JiraNotConnectedError: (409, "jira_not_connected"),
     JiraReconnectRequiredError: (409, "jira_reconnect_required"),
     OAuthNotConfiguredError: (503, "jira_oauth_not_configured"),
+    InvalidTransitionError: (409, "invalid_transition"),
+    PayloadMismatchError: (409, "payload_mismatch"),
+    ProposalExpiredError: (409, "proposal_expired"),
+    WriteScopeMissingError: (409, "jira_write_scope_missing"),
     DomainError: (409, "domain_rule"),
     ValidationError: (422, "validation_error"),
 }

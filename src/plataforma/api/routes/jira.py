@@ -48,14 +48,17 @@ class JiraConnectStart(BaseModel):
 
 
 class JiraConnectionStatus(BaseModel):
+    """`can_write`: a conexão tem o escopo write:jira-work, que aprovar uma proposta exige."""
+
     status: Literal["not_connected", "connected", "needs_reconnect"]
     account_id: str | None
     cloud_id: str | None
+    can_write: bool
     updated_at: datetime | None
 
 
 NOT_CONNECTED = JiraConnectionStatus(
-    status="not_connected", account_id=None, cloud_id=None, updated_at=None
+    status="not_connected", account_id=None, cloud_id=None, can_write=False, updated_at=None
 )
 
 

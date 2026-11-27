@@ -5,15 +5,17 @@ from fastapi import APIRouter, FastAPI
 
 from plataforma.api.deps import AppContext, authenticator
 from plataforma.api.errors import ErrorBody, install_error_handlers, install_request_context
-from plataforma.api.routes import catalog, gabarito, health, identity, jira, runs
+from plataforma.api.routes import catalog, gabarito, health, identity, jira, proposals, runs
 from plataforma.auth import OidcVerifier
 from plataforma.config import PlatformConfig, load_platform_config
 from plataforma.db import make_engine
 from plataforma.evaluation.mandates import load_mandates
 from plataforma.gabarito.service import GabaritoService
 from plataforma.gabarito.store import Store
+from plataforma.proposals.service import ProposalService
 from plataforma.runs.service import RunService
-from plataforma.runtime import clock, jira_connections, run_queue
+from plataforma.runtime import clock, issue_gate, jira_connections, run_queue
+from plataforma.runtime import proposals as proposal_book
 from plataforma.settings import Settings
 
 API_PREFIX = "/api/v1"
@@ -31,10 +33,15 @@ def create_app(
     engine = make_engine(settings.database_url)
     catalog_ = load_mandates(config.paths.mandates_dir)
     gabarito_ = GabaritoService(Store(engine), catalog_)
+    queue = run_queue(settings, engine)
+    runs_ = RunService(engine, queue, gabarito_, clock)
+    jira_ = jira_connections(settings, engine, atlassian_transport)
+    gate = issue_gate(settings, env or {}, jira_)
     app = FastAPI(
         title="Plataforma de agentes",
-        version="2",
-        description="Avaliação read-only de issues Jira e curadoria de gabaritos.",
+        version="3",
+        description="Avaliação de issues Jira, curadoria de gabaritos e propostas de correção "
+        "que só chegam ao Jira com aprovação.",
         separate_input_output_schemas=False,
     )
     app.state.context = AppContext(
@@ -43,13 +50,14 @@ def create_app(
         authenticate=authenticator(settings, verifier),
         catalog=catalog_,
         gabarito=gabarito_,
-        runs=RunService(engine, run_queue(settings, engine), gabarito_, clock),
-        jira=jira_connections(settings, engine, atlassian_transport),
+        runs=runs_,
+        proposals=ProposalService(proposal_book(config, engine, queue), runs_, gate, catalog_),
+        jira=jira_,
         integrations=health.integrations(settings, env or {}),
         clock=clock,
     )
     api = APIRouter(prefix=API_PREFIX, responses={"default": {"model": ErrorBody}})
-    for module in (identity, runs, gabarito, catalog, jira, health):
+    for module in (identity, runs, proposals, gabarito, catalog, jira, health):
         api.include_router(module.router)
     app.include_router(api)
     install_error_handlers(app)

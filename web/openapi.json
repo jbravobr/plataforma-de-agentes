@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Plataforma de agentes",
-    "description": "Avaliação read-only de issues Jira e curadoria de gabaritos.",
-    "version": "2"
+    "description": "Avaliação de issues Jira, curadoria de gabaritos e propostas de correção que só chegam ao Jira com aprovação.",
+    "version": "3"
   },
   "paths": {
     "/api/v1/auth/config": {
@@ -486,6 +486,412 @@
               }
             },
             "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/runs/{run_id}/findings/{mandate_id}/proposals": {
+      "post": {
+        "tags": [
+          "propostas"
+        ],
+        "summary": "Request Proposal",
+        "description": "Enfileira o agente para propor o novo texto do campo que falhou no Mandate. Só quem\npediu a avaliação de origem. A proposta aparece em `GET /runs/{id}` (`proposal_id`)\nquando o run chega a `waiting`.",
+        "operationId": "request_proposal_api_v1_runs__run_id__findings__mandate_id__proposals_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "mandate_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Mandate Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProposal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunAccepted"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "200": {
+            "description": "Pedido repetido: a mesma execução",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunAccepted"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Execução ou achado não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "domain_rule (execução não concluída ou achado que não é fail), idempotency_conflict, jira_not_connected ou jira_reconnect_required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/proposals": {
+      "get": {
+        "tags": [
+          "propostas"
+        ],
+        "summary": "List Proposals",
+        "description": "As propostas que você pediu ou decidiu, mais recentes primeiro.",
+        "operationId": "list_proposals_api_v1_proposals_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending",
+                    "approved",
+                    "writing",
+                    "applied",
+                    "rejected",
+                    "expired",
+                    "stale",
+                    "failed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ProposalSummary_"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/proposals/{proposal_id}": {
+      "get": {
+        "tags": [
+          "propostas"
+        ],
+        "summary": "Get Proposal",
+        "operationId": "get_proposal_api_v1_proposals__proposal_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "description": "Não existe, ou você não lê a issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/proposals/{proposal_id}/approve": {
+      "post": {
+        "tags": [
+          "propostas"
+        ],
+        "summary": "Approve Proposal",
+        "description": "Aprova o payload exibido. A escrita sai depois, no worker, com o seu acesso ao Jira.",
+        "operationId": "approve_proposal_api_v1_proposals__proposal_id__approve_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveProposal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "description": "Não existe, ou você não lê a issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "payload_mismatch, proposal_expired, jira_write_scope_missing ou invalid_transition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/proposals/{proposal_id}/reject": {
+      "post": {
+        "tags": [
+          "propostas"
+        ],
+        "summary": "Reject Proposal",
+        "operationId": "reject_proposal_api_v1_proposals__proposal_id__reject_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectProposal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "description": "Não existe, ou você não lê a issue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_transition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -2087,6 +2493,22 @@
         ],
         "title": "AgreementReport"
       },
+      "ApproveProposal": {
+        "properties": {
+          "payload_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Payload Hash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "payload_hash"
+        ],
+        "title": "ApproveProposal",
+        "description": "O `payload_hash` que a tela mostrou. A aprovação vale só para esse payload."
+      },
       "AuthConfig": {
         "properties": {
           "mode": {
@@ -2397,6 +2819,22 @@
           "created_at"
         ],
         "title": "CaseSummary"
+      },
+      "CreateProposal": {
+        "properties": {
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Idempotency Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "idempotency_key"
+        ],
+        "title": "CreateProposal"
       },
       "CreateRun": {
         "properties": {
@@ -3559,6 +3997,10 @@
             ],
             "title": "Cloud Id"
           },
+          "can_write": {
+            "type": "boolean",
+            "title": "Can Write"
+          },
           "updated_at": {
             "anyOf": [
               {
@@ -3577,9 +4019,11 @@
           "status",
           "account_id",
           "cloud_id",
+          "can_write",
           "updated_at"
         ],
-        "title": "JiraConnectionStatus"
+        "title": "JiraConnectionStatus",
+        "description": "`can_write`: a conexão tem o escopo write:jira-work, que aprovar uma proposta exige."
       },
       "Label": {
         "properties": {
@@ -3999,6 +4443,34 @@
         ],
         "title": "Page[CaseSummary]"
       },
+      "Page_ProposalSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[ProposalSummary]"
+      },
       "Page_RunSummary_": {
         "properties": {
           "items": {
@@ -4026,6 +4498,424 @@
           "next_cursor"
         ],
         "title": "Page[RunSummary]"
+      },
+      "ProposalDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "source_run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Run Id"
+          },
+          "mandate_id": {
+            "type": "string",
+            "title": "Mandate Id"
+          },
+          "mandate_version": {
+            "type": "integer",
+            "title": "Mandate Version"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/ProposalPayload"
+          },
+          "field_name": {
+            "type": "string",
+            "title": "Field Name"
+          },
+          "payload_hash": {
+            "type": "string",
+            "title": "Payload Hash"
+          },
+          "base_hash": {
+            "type": "string",
+            "title": "Base Hash"
+          },
+          "base_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Text"
+          },
+          "rationale": {
+            "type": "string",
+            "title": "Rationale"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "writing",
+              "applied",
+              "rejected",
+              "expired",
+              "stale",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "payload_mismatch",
+                  "jira_write_scope_missing",
+                  "jira_forbidden",
+                  "jira_rejected",
+                  "jira_error",
+                  "write_unconfirmed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "requested_by": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Requested By"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "approved_payload_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Payload Hash"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "applied_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
+          "mandate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mandate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalEvent"
+            },
+            "type": "array",
+            "title": "Events"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "run_id",
+          "source_run_id",
+          "mandate_id",
+          "mandate_version",
+          "payload",
+          "field_name",
+          "payload_hash",
+          "base_hash",
+          "base_text",
+          "rationale",
+          "status",
+          "error_code",
+          "requested_by",
+          "decided_by",
+          "decided_at",
+          "decision_note",
+          "approved_payload_hash",
+          "created_at",
+          "expires_at",
+          "applied_at",
+          "mandate",
+          "events"
+        ],
+        "title": "ProposalDetail",
+        "description": "`payload.value` é o valor inteiro proposto e `base_text` o valor do campo quando a\nproposta foi aberta: o diff é entre os dois."
+      },
+      "ProposalEvent": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "proposal_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Proposal Id"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "writing",
+              "applied",
+              "rejected",
+              "expired",
+              "stale",
+              "failed"
+            ],
+            "title": "Kind"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
+          "detail": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Detail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "proposal_id",
+          "at",
+          "kind",
+          "actor",
+          "detail"
+        ],
+        "title": "ProposalEvent",
+        "description": "Uma mudança de status. `kind` é o status em que a proposta entrou; o detalhe nunca leva\ntexto da issue."
+      },
+      "ProposalPayload": {
+        "properties": {
+          "issue_key": {
+            "type": "string",
+            "title": "Issue Key"
+          },
+          "field_id": {
+            "type": "string",
+            "title": "Field Id"
+          },
+          "logical_field": {
+            "type": "string",
+            "title": "Logical Field"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "issue_key",
+          "field_id",
+          "logical_field",
+          "value"
+        ],
+        "title": "ProposalPayload",
+        "description": "O que vai para o Jira. A aprovação fica presa ao hash destes quatro valores."
+      },
+      "ProposalSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "issue_key": {
+            "type": "string",
+            "title": "Issue Key"
+          },
+          "mandate_id": {
+            "type": "string",
+            "title": "Mandate Id"
+          },
+          "logical_field": {
+            "type": "string",
+            "title": "Logical Field"
+          },
+          "field_name": {
+            "type": "string",
+            "title": "Field Name"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "writing",
+              "applied",
+              "rejected",
+              "expired",
+              "stale",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "payload_mismatch",
+                  "jira_write_scope_missing",
+                  "jira_forbidden",
+                  "jira_rejected",
+                  "jira_error",
+                  "write_unconfirmed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "requested_by": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Requested By"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "run_id",
+          "issue_key",
+          "mandate_id",
+          "logical_field",
+          "field_name",
+          "status",
+          "error_code",
+          "requested_by",
+          "decided_by",
+          "created_at",
+          "expires_at"
+        ],
+        "title": "ProposalSummary"
       },
       "Quote": {
         "properties": {
@@ -4126,6 +5016,23 @@
           "after"
         ],
         "title": "Regression"
+      },
+      "RejectProposal": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "note"
+        ],
+        "title": "RejectProposal"
       },
       "RunAccepted": {
         "properties": {
@@ -4298,6 +5205,18 @@
             },
             "type": "array",
             "title": "Feedback"
+          },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id"
           }
         },
         "type": "object",
@@ -4317,7 +5236,8 @@
           "prompt_version",
           "usage",
           "started_at",
-          "feedback"
+          "feedback",
+          "proposal_id"
         ],
         "title": "RunDetail"
       },

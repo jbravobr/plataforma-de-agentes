@@ -13,6 +13,7 @@ from plataforma.evaluation.types import Mandate
 from plataforma.gabarito.service import GabaritoService
 from plataforma.identity import Principal, User, ensure_user
 from plataforma.jira.connection import JiraConnections
+from plataforma.proposals.service import ProposalService
 from plataforma.runs.service import RunService
 from plataforma.settings import Settings
 
@@ -34,6 +35,7 @@ class AppContext:
     catalog: list[Mandate]
     gabarito: GabaritoService
     runs: RunService
+    proposals: ProposalService
     jira: JiraConnections
     integrations: Any
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)

@@ -88,6 +88,7 @@ class RunDetail(RunSummary):
     usage: Usage | None
     started_at: datetime | None
     feedback: list[FindingFeedback]
+    proposal_id: UUID | None
 
 
 def _summary(run: Run) -> dict:
@@ -192,6 +193,7 @@ def get_run(run_id: UUID, user: CurrentUser, ctx: Context) -> RunDetail:
         usage=run.usage,
         started_at=run.started_at,
         feedback=ctx.runs.feedback_of(user, run.id),
+        proposal_id=run.proposal_id,
     )
 
 

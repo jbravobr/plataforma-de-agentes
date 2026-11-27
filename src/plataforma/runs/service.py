@@ -13,8 +13,8 @@ from plataforma.identity import User
 from plataforma.runs.queue import RunQueue, run_from_row
 from plataforma.runs.store import FindingFeedbackRow, RunRow
 from plataforma.runs.types import (
-    AgentRunInput,
     FindingFeedback,
+    JobInput,
     Run,
     RunEvent,
     RunStatus,
@@ -31,7 +31,7 @@ class FeedbackExistsError(DomainError):
 class RunService:
     """Operações das execuções em nome de uma pessoa.
 
-    Execução de agente: só quem pediu vê (os dados vieram do Jira dela).
+    Execução de agente e de proposta: só quem pediu vê (os dados vieram do Jira dela).
     Eval de gabarito: todo arquiteto autenticado vê, como os casos do gabarito.
     """
 
@@ -54,7 +54,7 @@ class RunService:
     def request(
         self,
         user: User,
-        job: AgentRunInput,
+        job: JobInput,
         idempotency_key: str,
         before_create: Callable[[], None] = lambda: None,
     ) -> tuple[Run, bool]:
@@ -66,9 +66,9 @@ class RunService:
         before_create()
         return self._queue.enqueue(user.id, job, idempotency_key)
 
-    def visible(self, user: User, run_id: UUID) -> Run:
+    def visible(self, user: User, run_id: UUID, kinds=("agent_run", "proposal")) -> Run:
         run = self._queue.get(run_id)
-        if run is None or run.requested_by != user.id or run.job.kind != "agent_run":
+        if run is None or run.requested_by != user.id or run.job.kind not in kinds:
             raise NotFoundError(f"execução {run_id} não encontrada")
         return run
 
@@ -97,7 +97,9 @@ class RunService:
         return self._queue.events(run_id)
 
     def cancel(self, user: User, run_id: UUID) -> Run:
-        self.visible(user, run_id)
+        """Só run na fila. O run em waiting termina pela decisão da proposta."""
+        if self.visible(user, run_id).status == "waiting":
+            raise DomainError("a execução aguarda a decisão da proposta; rejeite a proposta")
         return self._queue.cancel(run_id)
 
     # -- feedback ----------------------------------------------------------
@@ -127,7 +129,7 @@ class RunService:
     ) -> FindingFeedback:
         """Concordo grava o feedback. Discordo com suite_id também propõe um caso no gabarito,
         com o snapshot da execução e o rótulo de quem discordou."""
-        run = self.visible(user, run_id)
+        run = self.visible(user, run_id, kinds=("agent_run",))
         if run.status != "succeeded":
             raise DomainError(f"execução {run_id} está {run.status}; feedback só após sucesso")
         if mandate_id not in {finding.mandate_id for finding in run.evaluation.findings}:
