@@ -496,7 +496,7 @@
           "propostas"
         ],
         "summary": "Request Proposal",
-        "description": "Enfileira o agente para propor o novo texto do campo que falhou no Mandate. Só quem\npediu a avaliação de origem. A proposta aparece em `GET /runs/{id}` (`proposal_id`)\nquando o run chega a `waiting`.",
+        "description": "Enfileira o agente para propor o novo texto do campo que falhou no Mandate. Só quem\npediu a avaliação de origem. A proposta aparece em `GET /runs/{id}` (`proposal_id`)\nquando o run chega a `waiting`. Um achado tem uma proposta em andamento de cada vez: enquanto\no run dela não termina, um pedido novo devolve esse run (200).",
         "operationId": "request_proposal_api_v1_runs__run_id__findings__mandate_id__proposals_post",
         "security": [
           {
@@ -556,7 +556,7 @@
             "description": "Default Response"
           },
           "200": {
-            "description": "Pedido repetido: a mesma execução",
+            "description": "Pedido repetido, ou o achado já tem uma proposta em andamento: a execução dela",
             "content": {
               "application/json": {
                 "schema": {
@@ -3733,6 +3733,75 @@
         ],
         "title": "FindingFeedback"
       },
+      "FindingProposal": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "mandate_id": {
+            "type": "string",
+            "title": "Mandate Id"
+          },
+          "run_status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "waiting",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Run Status"
+          },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "approved",
+                  "writing",
+                  "applied",
+                  "rejected",
+                  "expired",
+                  "stale",
+                  "failed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "mandate_id",
+          "run_status",
+          "proposal_id",
+          "status"
+        ],
+        "title": "FindingProposal",
+        "description": "Um pedido de proposta feito a partir de um achado: o run que prepara a proposta e, depois\nque ele a abre, a proposta. Enquanto o run não termina, o achado não aceita outro pedido."
+      },
       "Gate": {
         "properties": {
           "passed": {
@@ -5217,6 +5286,14 @@
               }
             ],
             "title": "Proposal Id"
+          },
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/FindingProposal"
+            },
+            "type": "array",
+            "title": "Proposals",
+            "description": "Pedidos de proposta feitos a partir dos achados desta execução, do mais antigo ao mais novo. Um achado tem no máximo um com o run ainda não terminado."
           }
         },
         "type": "object",
@@ -5237,7 +5314,8 @@
           "usage",
           "started_at",
           "feedback",
-          "proposal_id"
+          "proposal_id",
+          "proposals"
         ],
         "title": "RunDetail"
       },

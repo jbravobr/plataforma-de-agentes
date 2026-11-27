@@ -14,6 +14,7 @@ export type AgentView = R<"AgentView">;
 
 export type RunSummary = R<"RunSummary">;
 export type RunDetail = R<"RunDetail">;
+export type FindingProposal = R<"FindingProposal">;
 export type RunEvent = R<"RunEvent">;
 export type RunEventKind = RunEvent["kind"];
 export type RunStatus = RunSummary["status"];

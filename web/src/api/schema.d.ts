@@ -170,7 +170,8 @@ export interface paths {
          * Request Proposal
          * @description Enfileira o agente para propor o novo texto do campo que falhou no Mandate. Só quem
          *     pediu a avaliação de origem. A proposta aparece em `GET /runs/{id}` (`proposal_id`)
-         *     quando o run chega a `waiting`.
+         *     quando o run chega a `waiting`. Um achado tem uma proposta em andamento de cada vez: enquanto
+         *     o run dela não termina, um pedido novo devolve esse run (200).
          */
         post: operations["request_proposal_api_v1_runs__run_id__findings__mandate_id__proposals_post"];
         delete?: never;
@@ -1155,6 +1156,29 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * FindingProposal
+         * @description Um pedido de proposta feito a partir de um achado: o run que prepara a proposta e, depois
+         *     que ele a abre, a proposta. Enquanto o run não termina, o achado não aceita outro pedido.
+         */
+        FindingProposal: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Mandate Id */
+            mandate_id: string;
+            /**
+             * Run Status
+             * @enum {string}
+             */
+            run_status: "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled";
+            /** Proposal Id */
+            proposal_id: string | null;
+            /** Status */
+            status: ("pending" | "approved" | "writing" | "applied" | "rejected" | "expired" | "stale" | "failed") | null;
+        };
         /** Gate */
         Gate: {
             /** Passed */
@@ -1701,6 +1725,11 @@ export interface components {
             feedback: components["schemas"]["FindingFeedback"][];
             /** Proposal Id */
             proposal_id: string | null;
+            /**
+             * Proposals
+             * @description Pedidos de proposta feitos a partir dos achados desta execução, do mais antigo ao mais novo. Um achado tem no máximo um com o run ainda não terminado.
+             */
+            proposals: components["schemas"]["FindingProposal"][];
         };
         /** RunError */
         RunError: {
@@ -2232,7 +2261,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Pedido repetido: a mesma execução */
+            /** @description Pedido repetido, ou o achado já tem uma proposta em andamento: a execução dela */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -13,6 +13,7 @@ import type {
   Evidence,
   Finding,
   FindingFeedback,
+  FindingProposal,
   IssueSnapshot,
   Mandate,
   RunDetail,
@@ -28,6 +29,7 @@ import {
   REASON,
   RUN_ERROR,
   RUN_EVENT,
+  RUN_STATUS,
   SEVERITY,
   VERDICT,
   VERDICTS,
@@ -36,6 +38,7 @@ import { Dialog } from "../ui/Dialog";
 import { RadioGroup, SelectField, TextArea } from "../ui/fields";
 import { PageHeader, Time, usePageTitle } from "../ui/layout";
 import { ErrorNotice, Loading, Notice, VerdictBadge } from "../ui/status";
+import { ProposalStatusBadge } from "./ProposalPage";
 import { RunStatusBadge } from "./RunsPage";
 
 export function RunPage() {
@@ -194,6 +197,8 @@ function FindingCard({
   feedback: FindingFeedback | undefined;
 }) {
   const headingId = `achado-${finding.mandate_id}`;
+  const latest = run.proposals.filter((item) => item.mandate_id === finding.mandate_id).at(-1);
+  const live = latest !== undefined && RUN_STATUS[latest.run_status].phase !== "final";
   return (
     <li className="card finding" aria-labelledby={headingId}>
       <h3 id={headingId}>
@@ -215,10 +220,34 @@ function FindingCard({
         </div>
       )}
       <FeedbackControls run={run} finding={finding} feedback={feedback} />
-      {run.status === "succeeded" && finding.status === "fail" && (
+      {latest && <FindingProposalLink request={latest} />}
+      {run.status === "succeeded" && finding.status === "fail" && !live && (
         <ProposeButton runId={run.id} mandateId={finding.mandate_id} />
       )}
     </li>
+  );
+}
+
+/** O último pedido de proposta do achado: a proposta, se o run já a abriu, ou o run que a prepara. */
+function FindingProposalLink({ request }: { request: FindingProposal }) {
+  const rule = `para a regra ${request.mandate_id}`;
+  if (request.proposal_id && request.status) {
+    return (
+      <p>
+        Proposta de correção: <ProposalStatusBadge status={request.status} />{" "}
+        <Link to={`/propostas/${request.proposal_id}`} aria-label={`Ver a proposta ${rule}`}>
+          Ver a proposta
+        </Link>
+      </p>
+    );
+  }
+  return (
+    <p>
+      Pedido de proposta de correção: <RunStatusBadge status={request.run_status} />{" "}
+      <Link to={`/execucoes/${request.run_id}`} aria-label={`Ver a execução da proposta ${rule}`}>
+        Ver a execução da proposta
+      </Link>
+    </p>
   );
 }
 

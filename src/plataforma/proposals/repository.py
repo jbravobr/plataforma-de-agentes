@@ -15,6 +15,7 @@ from plataforma.proposals.rules import raw_hash
 from plataforma.proposals.store import ProposalEventRow, ProposalRow
 from plataforma.proposals.types import (
     FieldBase,
+    FindingProposal,
     Proposal,
     ProposalErrorCode,
     ProposalEvent,
@@ -281,6 +282,24 @@ class Proposals:
                 ProposalEvent.model_validate(row, from_attributes=True)
                 for row in session.scalars(query)
             ]
+
+    def of_source(self, source_run_id: UUID) -> list[FindingProposal]:
+        """Os pedidos de proposta feitos a partir dos achados de uma avaliação, do mais antigo
+        ao mais novo."""
+        query = (
+            select(
+                RunRow.id.label("run_id"),
+                RunRow.mandate_id,
+                RunRow.status.label("run_status"),
+                ProposalRow.id.label("proposal_id"),
+                ProposalRow.status,
+            )
+            .outerjoin(ProposalRow, ProposalRow.run_id == RunRow.id)
+            .where(RunRow.source_run_id == source_run_id)
+            .order_by(RunRow.created_at, RunRow.id)
+        )
+        with Session(self._engine) as session:
+            return [FindingProposal.model_validate(row._mapping) for row in session.execute(query)]
 
     def list_for(
         self, user_id: UUID, status: ProposalStatus | None, after: Position | None, limit: int

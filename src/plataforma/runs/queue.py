@@ -21,6 +21,7 @@ from plataforma.runs.types import (
     ErrorCode,
     JobInput,
     Outcome,
+    ProposalInput,
     Run,
     RunEvent,
     RunStatus,
@@ -125,13 +126,32 @@ class RunQueue:
             )
             return None if row is None else self._repeated(row, request_hash(job))
 
+    @staticmethod
+    def _live_twin(session: Session, job: JobInput) -> RunRow | None:
+        """O run que ainda prepara ou escreve uma proposta para o mesmo achado. Trava o run de
+        origem, para que dois pedidos simultâneos para o achado entrem um de cada vez."""
+        if not isinstance(job, ProposalInput):
+            return None
+        session.execute(
+            select(RunRow.id).where(RunRow.id == job.source_run_id).with_for_update(key_share=True)
+        )
+        return session.scalar(
+            select(RunRow).where(
+                RunRow.source_run_id == job.source_run_id,
+                RunRow.mandate_id == job.mandate_id,
+                RunRow.status.not_in(FINAL),
+            )
+        )
+
     def enqueue(
         self,
         user_id: UUID,
         job: JobInput,
         idempotency_key: str | None,
     ) -> tuple[Run, bool]:
-        """Mesmo (usuário, chave) e mesmo pedido devolve o run existente; pedido diferente, 409."""
+        """Mesmo (usuário, chave) e mesmo pedido devolve o run existente; pedido diferente, 409.
+        Um achado tem uma proposta em andamento de cada vez: o pedido de outra devolve o run
+        dela."""
         digest = request_hash(job)
         now = self._clock()
         values = {
@@ -146,6 +166,9 @@ class RunQueue:
             **job.model_dump(),
         }
         with Session(self._engine) as session, session.begin():
+            twin = self._live_twin(session, job)
+            if twin is not None:
+                return run_from_row(twin), False
             inserted = session.scalar(
                 insert(RunRow)
                 .values(**values)

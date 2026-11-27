@@ -13,6 +13,7 @@ from plataforma.domain import Frozen
 from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.types import Evaluation, FindingStatus, IssueSnapshot
 from plataforma.gabarito.service import NotFoundError
+from plataforma.proposals.types import FindingProposal
 from plataforma.runs.types import (
     AgentRunInput,
     ErrorCode,
@@ -89,6 +90,10 @@ class RunDetail(RunSummary):
     started_at: datetime | None
     feedback: list[FindingFeedback]
     proposal_id: UUID | None
+    proposals: list[FindingProposal] = Field(
+        description="Pedidos de proposta feitos a partir dos achados desta execução, do mais "
+        "antigo ao mais novo. Um achado tem no máximo um com o run ainda não terminado."
+    )
 
 
 def _summary(run: Run) -> dict:
@@ -194,6 +199,7 @@ def get_run(run_id: UUID, user: CurrentUser, ctx: Context) -> RunDetail:
         started_at=run.started_at,
         feedback=ctx.runs.feedback_of(user, run.id),
         proposal_id=run.proposal_id,
+        proposals=ctx.proposals.of_source(run),
     )
 
 

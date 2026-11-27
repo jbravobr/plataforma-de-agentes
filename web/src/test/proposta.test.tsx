@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { components } from "../api/schema";
 import { FakeApi } from "./fakeApi";
@@ -64,6 +64,39 @@ describe("propor correção na execução", () => {
     expect(await screen.findByRole("heading", { name: "Proposta · PSR-431" })).toBeInTheDocument();
     expect(where.pathname).toMatch(/^\/propostas\/prop-\d+$/);
     expect(await diffLines()).toContain("−Removida: Contexto curto.");
+  });
+  it("depois de recarregar, o achado aponta para a proposta em andamento e não pede outra", async () => {
+    const api = new FakeApi();
+    api.addFinishedRun("run-1", "ana");
+    const first = renderApp("/execucoes/run-1", { user: "ana", api });
+    await first.events.click(await screen.findByRole("button", { name: "Propor correção para a regra ARQ-014" }));
+    await waitFor(() => expect(first.where.pathname).toBe("/execucoes/run-2"));
+    await screen.findByRole("link", { name: "Ver a proposta" });
+    const proposalId = [...api.proposals.keys()][0];
+    cleanup();
+
+    renderApp("/execucoes/run-1", { user: "ana", api });
+
+    const card = (await screen.findByRole("heading", { name: /^Regra ARQ-014 v\d/ })).closest("li")!;
+    const link = await within(card).findByRole("link", { name: "Ver a proposta para a regra ARQ-014" });
+    expect(link).toHaveAttribute("href", `/propostas/${proposalId}`);
+    expect(within(card).getByText("Aguardando decisão", { selector: ".badge" })).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: /Propor correção/ })).not.toBeInTheDocument();
+    const other = screen.getByRole("heading", { name: /^Regra ARQ-021 v\d/ }).closest("li")!;
+    expect(within(other).getByRole("button", { name: "Propor correção para a regra ARQ-021" })).toBeInTheDocument();
+    expect(api.requestsTo("POST", "/api/v1/runs/run-1/findings/ARQ-014/proposals")).toHaveLength(1);
+  });
+
+  it("proposta já decidida volta a oferecer Propor correção, ao lado do link para a anterior", async () => {
+    const api = new FakeApi();
+    api.addFinishedRun("run-1", "ana");
+    api.addProposalRun("run-2", "ana", { sourceRunId: "run-1", mandateId: "ARQ-014" }, "rejected");
+    renderApp("/execucoes/run-1", { user: "ana", api });
+
+    const card = (await screen.findByRole("heading", { name: /^Regra ARQ-014 v\d/ })).closest("li")!;
+    expect(await within(card).findByText("Rejeitada", { selector: ".badge" })).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: "Ver a proposta para a regra ARQ-014" })).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Propor correção para a regra ARQ-014" })).toBeInTheDocument();
   });
 });
 

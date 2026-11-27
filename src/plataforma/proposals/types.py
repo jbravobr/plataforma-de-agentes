@@ -7,6 +7,7 @@ from pydantic import JsonValue
 from plataforma.domain import Frozen, canonical_hash
 from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.types import LogicalField
+from plataforma.runs.types import RunStatus
 
 ProposalStatus = Literal[
     "pending", "approved", "writing", "applied", "rejected", "expired", "stale", "failed"
@@ -94,3 +95,14 @@ class ProposalEvent(Frozen):
     kind: ProposalStatus
     actor: UUID | None
     detail: dict[str, str | int | None]
+
+
+class FindingProposal(Frozen):
+    """Um pedido de proposta feito a partir de um achado: o run que prepara a proposta e, depois
+    que ele a abre, a proposta. Enquanto o run não termina, o achado não aceita outro pedido."""
+
+    run_id: UUID
+    mandate_id: str
+    run_status: RunStatus
+    proposal_id: UUID | None
+    status: ProposalStatus | None

@@ -80,7 +80,11 @@ def _detail(ctx: Context, user: CurrentUser, proposal_id: UUID) -> ProposalDetai
     "/runs/{run_id}/findings/{mandate_id}/proposals",
     status_code=202,
     responses={
-        200: {"model": RunAccepted, "description": "Pedido repetido: a mesma execução"},
+        200: {
+            "model": RunAccepted,
+            "description": "Pedido repetido, ou o achado já tem uma proposta em andamento: a "
+            "execução dela",
+        },
         404: {"model": ErrorBody, "description": "Execução ou achado não encontrado"},
         409: {
             "model": ErrorBody,
@@ -99,7 +103,8 @@ def request_proposal(
 ) -> RunAccepted:
     """Enfileira o agente para propor o novo texto do campo que falhou no Mandate. Só quem
     pediu a avaliação de origem. A proposta aparece em `GET /runs/{id}` (`proposal_id`)
-    quando o run chega a `waiting`."""
+    quando o run chega a `waiting`. Um achado tem uma proposta em andamento de cada vez: enquanto
+    o run dela não termina, um pedido novo devolve esse run (200)."""
     needs_jira = ctx.settings.jira_access == "oauth"
     run, created = ctx.proposals.request(
         user,

@@ -8,7 +8,7 @@ from plataforma.gabarito.service import NotFoundError
 from plataforma.identity import User
 from plataforma.proposals.repository import Position, Proposals
 from plataforma.proposals.rules import failed_finding
-from plataforma.proposals.types import Proposal, ProposalEvent, ProposalStatus
+from plataforma.proposals.types import FindingProposal, Proposal, ProposalEvent, ProposalStatus
 from plataforma.runs.service import RunService
 from plataforma.runs.types import ProposalInput, Run
 
@@ -58,6 +58,10 @@ class ProposalService:
             mandate_id=mandate_id,
         )
         return self._runs.request(user, job, idempotency_key, before_create)
+
+    def of_source(self, source: Run) -> list[FindingProposal]:
+        """Os pedidos de proposta da avaliação `source`, que a pessoa já vê."""
+        return self._proposals.of_source(source.id)
 
     def list_mine(
         self, user: User, status: ProposalStatus | None, after: Position | None, limit: int

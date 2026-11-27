@@ -126,6 +126,49 @@ def test_a_base_changed_by_hand_in_the_overlay_makes_the_proposal_stale(api, wor
     }
 
 
+def test_a_finding_keeps_one_live_proposal_and_the_evaluation_points_to_it(api, work):
+    """Recarregar a avaliação e pedir de novo (chave nova) devolve a proposta em andamento;
+    depois que ela termina, o achado aceita outra."""
+    source = evaluate(api, work)
+    first = propose(api, source, key="p1").json()
+    reloaded = propose(api, source, key="p2")
+    work()
+    waiting = propose(api, source, key="p3")
+    other = propose(api, source, mandate_id="ARQ-021", key="p4").json()
+
+    assert (reloaded.status_code, reloaded.json()) == (200, first)
+    assert (waiting.status_code, waiting.json()["run_id"]) == (200, first["run_id"])
+    proposal = proposal_of(api, first["run_id"])
+    assert api.get(f"/api/v1/runs/{source}", headers=ANA).json()["proposals"] == [
+        {
+            "run_id": first["run_id"],
+            "mandate_id": "ARQ-014",
+            "run_status": "waiting",
+            "proposal_id": proposal["id"],
+            "status": "pending",
+        },
+        {
+            "run_id": other["run_id"],
+            "mandate_id": "ARQ-021",
+            "run_status": "queued",
+            "proposal_id": None,
+            "status": None,
+        },
+    ]
+
+    decide(api, proposal, "reject", {"note": "não serve"})
+    again = propose(api, source, key="p5")
+
+    assert again.status_code == 202
+    assert again.json()["run_id"] not in (first["run_id"], other["run_id"])
+    listed = api.get(f"/api/v1/runs/{source}", headers=ANA).json()["proposals"]
+    assert [(item["mandate_id"], item["status"]) for item in listed] == [
+        ("ARQ-014", "rejected"),
+        ("ARQ-021", None),
+        ("ARQ-014", None),
+    ]
+
+
 @pytest.fixture
 def pending(api, work):
     run_id = propose(api, evaluate(api, work)).json()["run_id"]

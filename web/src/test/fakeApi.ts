@@ -150,6 +150,7 @@ export class FakeApi {
         started_at: null,
         feedback: [],
         proposal_id: null,
+        proposals: [],
         ...detail,
       },
     };
@@ -169,6 +170,47 @@ export class FakeApi {
       finished_at: this.now(),
     });
     this.runEvent(run, "succeeded");
+  }
+
+  /** Run de proposta que já abriu a proposta, com ela em `status` (e o run como a decisão o deixa). */
+  addProposalRun(
+    id: string,
+    user: string,
+    proposalFor: NonNullable<FakeRun["proposalFor"]>,
+    status: S["ProposalDetail"]["status"],
+  ): void {
+    const proposalId = `prop-${id}`;
+    const runStatus: RunStatus = status === "pending" ? "waiting" : status === "rejected" ? "cancelled" : "succeeded";
+    const run = this.newRun(id, user, { status: runStatus, proposal_id: proposalId });
+    run.proposalFor = proposalFor;
+    this.proposals.set(
+      proposalId,
+      fx.proposal({
+        id: proposalId,
+        run_id: id,
+        source_run_id: proposalFor.sourceRunId,
+        mandate_id: proposalFor.mandateId,
+        status,
+        requested_by: fx.userId(user),
+      }),
+    );
+  }
+
+  /** Os pedidos de proposta feitos a partir dos achados de `sourceRunId`, como o RunDetail lista. */
+  private proposalsOf(sourceRunId: string): S["FindingProposal"][] {
+    return [...this.runs.values()].flatMap(({ detail, proposalFor }) =>
+      proposalFor?.sourceRunId === sourceRunId
+        ? [
+            {
+              run_id: detail.id,
+              mandate_id: proposalFor.mandateId,
+              run_status: detail.status,
+              proposal_id: detail.proposal_id,
+              status: detail.proposal_id ? (this.proposals.get(detail.proposal_id)?.status ?? null) : null,
+            },
+          ]
+        : [],
+    );
   }
 
   private runEvent(run: FakeRun, kind: S["RunEvent"]["kind"], node: string | null = null): void {
@@ -349,7 +391,10 @@ export class FakeApi {
           return this.error(409, "domain_rule", "só achado fail de execução concluída recebe proposta");
         }
         const key = `${ctx.user}:proposal:${(ctx.body as S["CreateProposal"]).idempotency_key}`;
-        const existing = this.keys.get(key);
+        const live = this.proposalsOf(source.detail.id).find(
+          (item) => item.mandate_id === mandateId && !["succeeded", "failed", "cancelled"].includes(item.run_status),
+        );
+        const existing = this.keys.get(key) ?? live?.run_id;
         if (existing) return HttpResponse.json({ run_id: existing, status: this.runs.get(existing)!.detail.status });
         const id = `run-${this.runs.size + 1}`;
         this.keys.set(key, id);
@@ -369,7 +414,7 @@ export class FakeApi {
         if (!run || run.requestedBy !== ctx.user) return this.error(404, "not_found", "execução não encontrada");
         const current = run.detail;
         this.advanceRun(current.id);
-        return HttpResponse.json(current);
+        return HttpResponse.json({ ...current, proposals: this.proposalsOf(current.id) });
       }),
       route("get", "/runs/:runId/events", (ctx) => {
         const run = this.runs.get(p(ctx, "runId"));

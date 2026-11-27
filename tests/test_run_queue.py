@@ -1,15 +1,26 @@
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 from builders import snapshot, user_id
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from plataforma.db import make_engine
 from plataforma.domain import DomainError
 from plataforma.evaluation.types import Evaluation
 from plataforma.runs.queue import IdempotencyConflictError, RunQueue
-from plataforma.runs.types import AgentRunInput, Failed, Succeeded, Waiting
+from plataforma.runs.store import RunRow
+from plataforma.runs.types import (
+    AgentRunInput,
+    Failed,
+    ProposalInput,
+    Succeeded,
+    Waiting,
+    request_hash,
+)
 
 pytestmark = pytest.mark.postgres
 
@@ -202,3 +213,58 @@ def test_only_queued_runs_can_be_cancelled(queue, ana):
     assert queue.claim().run.id == other.id
     with pytest.raises(DomainError, match="execução em running não aceita cancel"):
         queue.cancel(other.id)
+
+
+def proposal_job(source_id, mandate_id="ARQ-014") -> ProposalInput:
+    return ProposalInput(
+        agent_id="solution_architect",
+        issue_key="PSR-431",
+        source_run_id=source_id,
+        mandate_id=mandate_id,
+    )
+
+
+def test_a_finding_has_at_most_one_live_proposal_run(queue, ana):
+    source, _ = queue.enqueue(ana, JOB, "origem")
+    first, _ = queue.enqueue(ana, proposal_job(source.id), "p1")
+
+    twin, created = queue.enqueue(ana, proposal_job(source.id), "p2")
+    other, other_created = queue.enqueue(ana, proposal_job(source.id, "ARQ-021"), "p3")
+    queue.cancel(first.id)
+    after, after_created = queue.enqueue(ana, proposal_job(source.id), "p4")
+
+    assert (twin, created) == (first, False)
+    assert other_created and other.id != first.id
+    assert after_created and after.id not in (first.id, other.id)
+
+
+def test_a_request_waits_for_another_one_on_the_same_finding(queue, engine, ana):
+    """O pedido trava o run de origem: enquanto outro pedido para o mesmo achado não termina,
+    este espera, e depois acha o run que o outro abriu em vez de abrir um segundo."""
+    source, _ = queue.enqueue(ana, JOB, "origem")
+    job = proposal_job(source.id)
+    first_id = uuid4()
+    with ThreadPoolExecutor(1) as pool:
+        with Session(engine) as session, session.begin():
+            session.execute(
+                select(RunRow.id).where(RunRow.id == source.id).with_for_update(key_share=True)
+            )
+            later = pool.submit(queue.enqueue, ana, job, "p2")
+            time.sleep(0.3)
+            assert not later.done()
+            session.add(
+                RunRow(
+                    id=first_id,
+                    thread_id=uuid4(),
+                    requested_by=ana,
+                    idempotency_key="p1",
+                    request_hash=request_hash(job),
+                    status="queued",
+                    attempts=0,
+                    created_at=datetime.now(UTC),
+                    **job.model_dump(),
+                )
+            )
+        run, created = later.result(timeout=10)
+
+    assert (run.id, created) == (first_id, False)
