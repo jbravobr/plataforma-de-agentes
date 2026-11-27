@@ -36,13 +36,29 @@ from plataforma.gabarito.types import (
     CritiqueStatus,
     CritiqueTarget,
     EvalRun,
+    GenerationCase,
     Label,
     Suite,
 )
+from plataforma.generation.ports import Generator
+from plataforma.generation.types import GenerationContext
 
 
 class NotFoundError(DomainError):
     pass
+
+
+def evaluated_issue(case: Case, generator: Generator | None) -> IssueSnapshot:
+    """O que as regras do caso avaliam: a issue, ou, para agente gerador, o artefato gerado a
+    partir da issue, das páginas e das opções do caso, com as seções no lugar dos campos."""
+    if generator is None:
+        return case.snapshot
+    given = case.generation or GenerationCase()
+    context = GenerationContext(issue=case.snapshot, pages=given.pages, skipped=[])
+    artifact = generator.generate(context, given.options).artifact
+    if problems := artifact.problems():
+        raise DomainError(f"caso {case.id}: artefato recusado: " + "; ".join(problems))
+    return artifact.as_issue(case.snapshot)
 
 
 class PermissionDeniedError(DomainError):
@@ -436,7 +452,11 @@ class GabaritoService:
         evaluator: Evaluator,
         git_sha: str | None,
         run_id: str | None = None,
+        generator: Generator | None = None,
     ) -> EvalRun:
+        """Com `generator` (suite de agente gerador), cada caso gera o artefato e as regras
+        avaliam as seções dele; o EvalRun registra os dois modelos e a versão do prompt do
+        gerador."""
         with self._store.transaction() as repo:
             suite = self._suite(repo, suite_id)
             if suite.status != "active":
@@ -451,7 +471,7 @@ class GabaritoService:
         for case in cases:
             evaluation = run_evaluation(
                 case.snapshot.issue_key,
-                source=SnapshotIssueSource([case.snapshot]),
+                source=SnapshotIssueSource([evaluated_issue(case, generator)]),
                 evaluator=evaluator,
                 catalog=catalog,
                 today=started.date(),
@@ -461,8 +481,10 @@ class GabaritoService:
             id=run_id or self._new_id(),
             suite_id=suite_id,
             started_at=started,
-            model_alias=evaluator.model_alias,
-            prompt_version=evaluator.prompt_version,
+            model_alias=evaluator.model_alias
+            if generator is None
+            else f"{generator.model_alias}+{evaluator.model_alias}",
+            prompt_version=(generator or evaluator).prompt_version,
             mandate_versions=versions,
             git_sha=git_sha,
             results=results,

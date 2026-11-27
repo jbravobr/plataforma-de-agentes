@@ -4,6 +4,7 @@ description = "Escreve um ADR (Architecture Decision Record) no formato MADR par
 flow = "generation"
 input = "issue"
 proposals = true
+suite = "adr_writer-smoke"
 
 [model]
 alias = "avaliacao-padrao"

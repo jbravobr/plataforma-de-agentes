@@ -46,6 +46,7 @@ class CaseRow(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     suite_id: Mapped[str] = mapped_column(ForeignKey("suites.id"), index=True)
     snapshot: Mapped[dict] = mapped_column(JSON)
+    generation: Mapped[dict | None] = mapped_column(JSON)
     source: Mapped[dict] = mapped_column(JSON)
     tags: Mapped[list] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(String(20), index=True)
@@ -98,7 +99,7 @@ class EvalRunRow(Base):
 
 ROWS: dict[type[BaseModel], tuple[type[Base], set[str]]] = {
     Suite: (SuiteRow, {"owners", "mandate_ids", "thresholds"}),
-    Case: (CaseRow, {"snapshot", "source", "tags"}),
+    Case: (CaseRow, {"snapshot", "generation", "source", "tags"}),
     Label: (LabelRow, set()),
     Critique: (CritiqueRow, set()),
     EvalRun: (EvalRunRow, {"mandate_versions", "results", "metrics"}),

@@ -4,6 +4,7 @@ description = "Gera diagramas de arquitetura (infraestrutura na nuvem e on-premi
 flow = "generation"
 input = "issue_with_options"
 proposals = true
+suite = "architecture_diagrams-smoke"
 
 [model]
 alias = "avaliacao-padrao"

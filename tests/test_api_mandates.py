@@ -47,7 +47,8 @@ def test_rovo_import_creates_drafts_only_and_is_idempotent(api):
     ]
     assert [item["result"] for item in again] == ["unchanged", "unchanged"]
     approved = [r["id"] for r in call(api, "GET", "?status=approved").json()]
-    assert approved == ["ARQ-014", "ARQ-021", "DOR-001", "DOR-002", "DOR-003", "DOR-004"]
+    examples = [f"{prefix}-00{n}" for prefix in ("ADR", "DIA", "DOR", "DRP") for n in range(1, 5)]
+    assert approved == sorted(["ARQ-014", "ARQ-021", *examples])
     detail = call(api, "GET", "/ROVO-1").json()
     [version] = detail["versions"]
     assert version["status"] == "draft"
@@ -178,7 +179,7 @@ def test_create_list_and_missing(api):
         409,
         "domain_rule",
     )
-    assert [r["id"] for r in call(api, "GET", "?q=riscos").json()] == ["ARQ-030"]
+    assert [r["id"] for r in call(api, "GET", "?q=riscos").json()] == ["ARQ-030", "DRP-003"]
     assert code(call(api, "GET", "/NADA")) == (404, "not_found")
     assert code(call(api, "POST", "/ARQ-030/versions/1/publish", json={})) == (
         422,

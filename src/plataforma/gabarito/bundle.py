@@ -13,6 +13,7 @@ from plataforma.gabarito.types import (
     CaseSource,
     CaseStatus,
     Critique,
+    GenerationCase,
     Label,
     Suite,
 )
@@ -32,6 +33,7 @@ class BundleLabel(Frozen):
 class BundleCase(Frozen):
     id: str
     snapshot: IssueSnapshot
+    generation: GenerationCase | None = None
     source: CaseSource = CaseSource(kind="import")
     tags: list[str] = Field(default_factory=list)
     status: CaseStatus = "proposed"

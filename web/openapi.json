@@ -3399,6 +3399,16 @@
           "snapshot": {
             "$ref": "#/components/schemas/IssueSnapshot"
           },
+          "generation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenerationCase"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "source": {
             "$ref": "#/components/schemas/CaseSource"
           },
@@ -3675,6 +3685,41 @@
           "created_at"
         ],
         "title": "CaseSummary"
+      },
+      "ContextPage": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "title": "Page Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "description": "O texto foi cortado pelo limite da página ou do total."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "page_id",
+          "title",
+          "url",
+          "text",
+          "truncated"
+        ],
+        "title": "ContextPage"
       },
       "CreateProposal": {
         "properties": {
@@ -4973,6 +5018,28 @@
           "passed"
         ],
         "title": "GateCheck"
+      },
+      "GenerationCase": {
+        "properties": {
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/ContextPage"
+            },
+            "type": "array",
+            "title": "Pages"
+          },
+          "options": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Options"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "GenerationCase",
+        "description": "O resto da entrada de um agente gerador: as páginas do Confluence em texto e as\nopções. Os rótulos do caso são sobre o artefato gerado a partir disso e da issue."
       },
       "Integrations": {
         "properties": {

@@ -1,12 +1,17 @@
 from pathlib import Path
 
-from builders import sqlite_engine
+import pytest
+from builders import snapshot, sqlite_engine
 
 from plataforma.evaluation.heuristic import HeuristicEvaluator
 from plataforma.evaluation.mandates import StaticCatalog, load_mandates
 from plataforma.gabarito.bundle import load_bundle
 from plataforma.gabarito.service import GabaritoService
 from plataforma.gabarito.store import Store
+from plataforma.generation.types import ContextPage, GenerationContext
+from plataforma.generators.catalog import GENERATORS
+from plataforma.generators.diagrams import KINDS
+from plataforma.generators.spec import SpecFakeGenerator
 
 ROOT = Path(__file__).resolve().parents[1]
 SEED = ROOT / "eval" / "seed" / "solution_architect.yaml"
@@ -95,3 +100,112 @@ def test_dor_seed_gate_passes_with_the_fake_evaluator(tmp_path):
     assert outcomes[("dor-02", "DOR-003")] == ("correct", None)
     assert outcomes[("dor-07", "DOR-004")] == ("correct", "no_applicable_mandates")
     assert outcomes[("dor-08", "DOR-001")] == ("correct", "field_unmapped")
+
+
+PAGE = ContextPage(page_id="1", title="P", url="http://x/wiki/1", text="texto", truncated=False)
+GENERATOR_SEEDS = {
+    "architecture_diagrams": ["DIA-001", "DIA-002", "DIA-003", "DIA-004"],
+    "adr_writer": ["ADR-001", "ADR-002", "ADR-003", "ADR-004"],
+    "dr_planner": ["DRP-001", "DRP-002", "DRP-003", "DRP-004"],
+}
+
+
+@pytest.mark.parametrize(("agent_id", "rules"), GENERATOR_SEEDS.items())
+def test_generator_rules_are_examples_bound_only_to_their_agent_over_artifact_sections(
+    agent_id, rules
+):
+    mine = [m for m in load_mandates(ROOT / "mandates") if agent_id in m.agents]
+    everything = GenerationContext(issue=snapshot("PSR-1", summary="x"), pages=[PAGE], skipped=[])
+    options = {"diagram_kinds": list(KINDS)} if agent_id == "architecture_diagrams" else {}
+    fake = SpecFakeGenerator(GENERATORS[agent_id], agent_id)
+    sections = fake.generate(everything, options).artifact.sections()
+
+    assert [m.id for m in mine] == rules
+    assert all(m.example and m.agents == [agent_id] for m in mine)
+    assert all(m.scope.projects is None and m.scope.issue_types is None for m in mine)
+    assert all(len(m.fields) == 1 and m.fields[0] in sections for m in mine)
+
+
+@pytest.mark.parametrize(("agent_id", "rules"), GENERATOR_SEEDS.items())
+def test_generator_seed_has_eight_cases_with_pages_and_options_labeled_for_every_rule(
+    agent_id, rules
+):
+    bundle = load_bundle(ROOT / "eval" / "seed" / f"{agent_id}.yaml")
+
+    assert (bundle.suite.id, bundle.suite.agent_id) == (f"{agent_id}-smoke", agent_id)
+    assert bundle.suite.mandate_ids == rules
+    assert len(bundle.cases) == 8
+    assert all(case.status == "accepted" and case.generation for case in bundle.cases)
+    assert any(case.generation.pages for case in bundle.cases)
+    assert any(not case.generation.pages for case in bundle.cases)
+    for case in bundle.cases:
+        assert sorted(label.mandate_id for label in case.labels) == rules
+        assert {label.author for label in case.labels} == {"seed"}
+    verdicts = {label.verdict for case in bundle.cases for label in case.labels}
+    assert {"pass", "fail"} <= verdicts or agent_id == "architecture_diagrams"
+
+
+@pytest.mark.parametrize("agent_id", GENERATOR_SEEDS)
+def test_generator_seed_gate_passes_with_the_fake_generator_and_evaluator(tmp_path, agent_id):
+    service = GabaritoService(
+        Store(sqlite_engine(tmp_path / "db.sqlite")), StaticCatalog.from_yaml(ROOT / "mandates")
+    )
+    service.import_bundle("arquitetura", load_bundle(ROOT / "eval" / "seed" / f"{agent_id}.yaml"))
+    generator = SpecFakeGenerator(GENERATORS[agent_id], agent_id)
+
+    run = service.run_suite(f"{agent_id}-smoke", HeuristicEvaluator(), None, generator=generator)
+
+    assert run.metrics.cases_scored == 8
+    assert run.metrics.gate.passed
+    assert {r.outcome for r in run.results} == {"correct"}
+    assert (run.model_alias, run.prompt_version) == (
+        "fake-gerador+fake-heuristica",
+        generator.prompt_version,
+    )
+
+
+
+def test_generator_seed_verdicts_come_from_the_generated_artifact(tmp_path):
+    outcomes = {}
+    for agent_id in GENERATOR_SEEDS:
+        service = GabaritoService(
+            Store(sqlite_engine(tmp_path / f"{agent_id}.sqlite")),
+            StaticCatalog.from_yaml(ROOT / "mandates"),
+        )
+        service.import_bundle(
+            "arquitetura", load_bundle(ROOT / "eval" / "seed" / f"{agent_id}.yaml")
+        )
+        generator = SpecFakeGenerator(GENERATORS[agent_id], agent_id)
+        run = service.run_suite(
+            f"{agent_id}-smoke", HeuristicEvaluator(), None, generator=generator
+        )
+        outcomes |= {(r.case_id, r.mandate_id): r.predicted for r in run.results}
+
+    unasked = outcomes[("dia-01", "DIA-003")]
+    assert (unasked.status, unasked.reason) == ("inconclusive", "field_unmapped")
+    assert outcomes[("dia-03", "DIA-004")].status == "fail"
+    assert outcomes[("dia-06", "DIA-004")].evidence[0].excerpt.startswith(
+        "Título: Ambiente de homologação de pedidos"
+    )
+    assert outcomes[("adr-03", "ADR-001")].evidence[0].excerpt == (
+        "Incidente da fila: O motivo: a fila perde mensagens no pico de vendas."
+    )
+    assert outcomes[("adr-02", "ADR-004")].reason == "field_unmapped"
+    assert outcomes[("dr-03", "DRP-003")].evidence[0].excerpt == (
+        "- Lacuna: o restore nunca foi testado."
+    )
+    empty = outcomes[("dr-02", "DRP-003")]
+    assert (empty.status, empty.evidence[0].kind) == ("fail", "absent")
+
+
+def test_generation_inputs_survive_the_database_and_the_export(tmp_path):
+    service = GabaritoService(
+        Store(sqlite_engine(tmp_path / "db.sqlite")), StaticCatalog.from_yaml(ROOT / "mandates")
+    )
+    seed = load_bundle(ROOT / "eval" / "seed" / "architecture_diagrams.yaml")
+    service.import_bundle("arquitetura", seed)
+
+    exported = service.export_bundle("architecture_diagrams-smoke")
+
+    assert [case.generation for case in exported.cases] == [case.generation for case in seed.cases]
+    assert exported.cases[1].generation.options == {"diagram_kinds": list(KINDS)}

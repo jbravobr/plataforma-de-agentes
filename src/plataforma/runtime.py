@@ -314,7 +314,7 @@ def open_worker(
                     today=lambda: clock().date(),
                 ),
                 "suite_eval": SuiteEvalRunner(
-                    GabaritoService(Store(engine), catalog), agents, evaluators
+                    GabaritoService(Store(engine), catalog), agents, evaluators, generators
                 ),
                 "proposal": ProposalRunner(deps=deps, checkpointer=saver, queue=queue),
                 "generation": GenerationRunner(

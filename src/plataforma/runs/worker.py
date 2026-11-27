@@ -18,7 +18,7 @@ from plataforma.evaluation.mandates import MandateCatalog
 from plataforma.evaluation.ports import Evaluator, IssueNotFoundError, IssueSource
 from plataforma.factory import build_agent_graph
 from plataforma.gabarito.service import GabaritoService
-from plataforma.generation.ports import GeneratorOutputError, GeneratorRefusedError
+from plataforma.generation.ports import Generator, GeneratorOutputError, GeneratorRefusedError
 from plataforma.jira.access import JiraError, JiraNotConnectedError, JiraReconnectRequiredError
 from plataforma.logs import bound
 from plataforma.proposals.ports import ProposerOutputError, ProposerRefusedError
@@ -129,27 +129,32 @@ class AgentRunner:
 
 
 class SuiteEvalRunner:
-    """Roda o gabarito com o avaliador do agente da suite; o EvalRun gravado tem o id do run
-    da fila."""
+    """Roda o gabarito com o avaliador do agente da suite e, se ele é gerador, com o gerador
+    dele; o EvalRun gravado tem o id do run da fila."""
 
     def __init__(
         self,
         service: GabaritoService,
         agents: AgentRegistry,
         evaluators: Mapping[str, Evaluator],
+        generators: Mapping[str, Generator] | None = None,
     ):
         self._service = service
         self._agents = agents
         self._evaluators = evaluators
+        self._generators = generators or {}
 
     def __call__(self, claim: Claim) -> Outcome:
         job = claim.run.job
-        evaluator = self._evaluators[self._agents.get(job.agent_id).id]
-        self._service.run_suite(job.suite_id, evaluator, git_sha=None, run_id=str(claim.run.id))
-        return Succeeded(
-            model_alias=evaluator.model_alias,
-            prompt_version=evaluator.prompt_version,
+        agent_id = self._agents.get(job.agent_id).id
+        run = self._service.run_suite(
+            job.suite_id,
+            self._evaluators[agent_id],
+            git_sha=None,
+            run_id=str(claim.run.id),
+            generator=self._generators.get(agent_id),
         )
+        return Succeeded(model_alias=run.model_alias, prompt_version=run.prompt_version)
 
 
 @contextmanager

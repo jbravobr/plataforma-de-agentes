@@ -93,8 +93,23 @@ def test_failures_end_the_run_with_a_stable_code(db_url, queue, ana, overrides, 
     assert (failed.status, failed.error_code, failed.evaluation) == ("failed", code, None)
 
 
-@pytest.mark.parametrize("agent", ["solution_architect", "definition_of_ready"])
-def test_suite_eval_job_records_the_eval_run_with_the_run_id(db_url, engine, queue, agent):
+@pytest.mark.parametrize(
+    ("agent", "cases", "models"),
+    [
+        ("solution_architect", 12, ("fake-heuristica", "heuristica-v1")),
+        ("definition_of_ready", 12, ("fake-heuristica", "heuristica-v1")),
+        (
+            "architecture_diagrams",
+            8,
+            ("fake-gerador+fake-heuristica", "architecture_diagrams@diagramas-v1-fake"),
+        ),
+        ("adr_writer", 8, ("fake-gerador+fake-heuristica", "adr_writer@adr-v1-fake")),
+        ("dr_planner", 8, ("fake-gerador+fake-heuristica", "dr_planner@plano-dr-v1-fake")),
+    ],
+)
+def test_suite_eval_job_records_the_eval_run_with_the_run_id(
+    db_url, engine, queue, agent, cases, models
+):
     service = GabaritoService(Store(engine), StaticCatalog.from_yaml(ROOT / "mandates"))
     service.import_bundle("arquitetura", load_bundle(ROOT / f"eval/seed/{agent}.yaml"))
     owner = user_id(engine, "arquitetura")
@@ -104,10 +119,12 @@ def test_suite_eval_job_records_the_eval_run_with_the_run_id(db_url, engine, que
     with open_worker(worker_settings(db_url), CONFIG, {}) as worker:
         worker.run_once()
 
-    assert queue.get(run.id).status == "succeeded"
+    done = queue.get(run.id)
+    assert done.status == "succeeded"
     report = service.get_run(str(run.id))
-    assert report.metrics.cases_scored == 12
+    assert report.metrics.cases_scored == cases
     assert report.metrics.gate.passed
+    assert (done.model_alias, done.prompt_version) == models
 
 
 def test_an_approval_after_the_worker_started_enters_the_next_evaluation(

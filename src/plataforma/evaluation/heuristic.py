@@ -47,9 +47,30 @@ HEURISTICS_BY_MANDATE: dict[str, Heuristic] = {
         fail_markers=("refatorar", "implementar", "endpoint", "tabela", "biblioteca", "script"),
         pass_markers=None,
     ),
+    "DIA-003": Heuristic(
+        fail_markers=(), pass_markers=("região", "region", "vpc", "sub-rede", "subnet")
+    ),
+    "DIA-004": Heuristic(
+        fail_markers=(),
+        pass_markers=("produção", "homologação", "desenvolvimento", "staging", "ambiente"),
+    ),
+    "ADR-001": Heuristic(
+        fail_markers=(),
+        pass_markers=(
+            "porque", "motivo", "motivação", "problema", "precisa", "objetivo", "para que",
+            "sai de suporte",
+        ),  # fmt: skip
+    ),
+    "ADR-003": Heuristic(fail_markers=(), pass_markers=("custo", "risco", "esforço")),
+    "DRP-001": Heuristic(
+        fail_markers=(),
+        pass_markers=("produção", "homologação", "ambiente", "região", "datacenter"),
+    ),
+    "DRP-004": Heuristic(fail_markers=(), pass_markers=("failover parcial", "failover completo")),
 }
 """Pistas por regra, para duas regras no mesmo campo terem veredito próprio; regra sem
-entrada usa as pistas do campo."""
+entrada usa as pistas do campo. As das regras dos agentes geradores (DIA, ADR, DRP) leem as
+seções do artefato."""
 
 _SEGMENT = re.compile(r"(?<=[.!?])\s+|\n+")
 

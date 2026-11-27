@@ -26,7 +26,7 @@ from plataforma.gabarito.types import (
     Thresholds,
 )
 from plataforma.mandates.repository import DbCatalog
-from plataforma.runtime import agent_registry, build_evaluator
+from plataforma.runtime import agent_registry, build_evaluator, build_generator
 
 EXIT_GATE_FAILED = 1
 
@@ -290,16 +290,25 @@ def agreement_command(suite: Annotated[str, typer.Option()]) -> None:
 def run_command(
     suite: Annotated[str, typer.Option()],
     fake: Annotated[
-        bool, typer.Option("--fake", help="Avaliador heurístico determinístico, sem LLM.")
+        bool,
+        typer.Option(
+            "--fake",
+            help="Avaliador heurístico e, em agente gerador, o gerador fake: sem LLM.",
+        ),
     ] = False,
 ) -> None:
-    """Avalia os casos aceitos com o avaliador do agente da suite, grava o EvalRun e sai com
-    1 se o gate falhar."""
+    """Avalia os casos aceitos com o avaliador do agente da suite (agente gerador: gera o
+    artefato de cada caso antes), grava o EvalRun e sai com 1 se o gate falhar."""
     with boundary():
         service, config = _service()
         agent = agent_registry(config).get(service.get_suite(suite)[0].agent_id)
         evaluator = build_evaluator(config, fake, os.environ, agent)
-        run = service.run_suite(suite, evaluator, _git_sha())
+        generator = (
+            build_generator(config, fake, os.environ, agent)
+            if agent.flow == "generation"
+            else None
+        )
+        run = service.run_suite(suite, evaluator, _git_sha(), generator=generator)
     typer.echo(render_run(run))
     if not run.metrics.gate.passed:
         raise typer.Exit(EXIT_GATE_FAILED)

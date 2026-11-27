@@ -4,6 +4,7 @@ description = "Escreve o plano de desastre e recuperação (DR) do sistema que a
 flow = "generation"
 input = "issue"
 proposals = true
+suite = "dr_planner-smoke"
 
 [model]
 alias = "avaliacao-padrao"

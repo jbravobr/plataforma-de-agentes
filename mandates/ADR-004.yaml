@@ -1,0 +1,16 @@
+id: ADR-004
+version: 1
+title: Diagrama do ADR mostra os sistemas afetados
+text: >-
+  Quando o ADR traz um diagrama, ele mostra os sistemas que a decisão afeta e as
+  ligações entre eles.
+severity: guidance
+scope: {}
+fields: [diagrama]
+agents: [adr_writer]
+status: approved
+valid_from: 2026-01-01
+valid_to: null
+source: Exemplo da G3 da fase 5.5 (docs/desenho/fase-5_5.md); o time ainda não validou
+owner: arquitetura
+example: true

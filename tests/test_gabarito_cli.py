@@ -161,3 +161,14 @@ def test_dor_seed_gate_passes_from_the_cli_with_the_fake(workspace):
     report = cli("gabarito", "run", "--suite", "definition_of_ready-smoke", "--fake")
 
     assert "gate: PASSOU" in report
+
+
+@pytest.mark.parametrize("agent", ["architecture_diagrams", "adr_writer", "dr_planner"])
+def test_generator_seed_gate_passes_from_the_cli_with_the_fake_generator(workspace, agent):
+    seed = str(ROOT / "eval" / "seed" / f"{agent}.yaml")
+
+    assert "suite criada" in cli("gabarito", "import", seed, "--author", "arquitetura")
+    report = cli("gabarito", "run", "--suite", f"{agent}-smoke", "--fake")
+
+    assert "gate: PASSOU" in report
+    assert f"{agent}@" in report

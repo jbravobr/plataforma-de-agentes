@@ -1,10 +1,11 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, JsonValue, model_validator
 
 from plataforma.domain import Frozen
 from plataforma.evaluation.types import Finding, FindingStatus, IssueSnapshot
+from plataforma.generation.types import ContextPage
 
 SuiteStatus = Literal["draft", "active", "archived"]
 CaseStatus = Literal["proposed", "accepted", "retired", "rejected"]
@@ -60,10 +61,19 @@ class CaseSource(Frozen):
     ref: str | None = None
 
 
+class GenerationCase(Frozen):
+    """O resto da entrada de um agente gerador: as páginas do Confluence em texto e as
+    opções. Os rótulos do caso são sobre o artefato gerado a partir disso e da issue."""
+
+    pages: list[ContextPage] = Field(default_factory=list)
+    options: dict[str, JsonValue] = Field(default_factory=dict)
+
+
 class Case(Frozen):
     id: str
     suite_id: str
     snapshot: IssueSnapshot
+    generation: GenerationCase | None = None
     source: CaseSource
     tags: list[str] = Field(default_factory=list)
     status: CaseStatus
