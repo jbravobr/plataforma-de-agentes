@@ -22,7 +22,7 @@ from plataforma.runs.types import (
 )
 
 Position = tuple[datetime, UUID]
-PRIVATE_KINDS = ("agent_run", "proposal")
+PRIVATE_KINDS = ("agent_run", "proposal", "generation")
 """Jobs que só quem pediu vê: leram o Jira com o acesso dessa pessoa."""
 
 

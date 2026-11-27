@@ -17,6 +17,7 @@ from plataforma.domain import Frozen
 from plataforma.evaluation.types import Mandate
 from plataforma.identity import Person, people
 from plataforma.proposals.types import (
+    FieldProposal,
     Proposal,
     ProposalErrorCode,
     ProposalEvent,
@@ -62,7 +63,7 @@ class ProposalEventView(ProposalEvent):
     actor: Person | None
 
 
-class ProposalDetail(Proposal):
+class ProposalDetail(FieldProposal):
     """`payload.value` é o valor inteiro proposto e `base_text` o valor do campo quando a
     proposta foi aberta: o diff é entre os dois."""
 

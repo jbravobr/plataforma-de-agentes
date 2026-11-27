@@ -6,7 +6,8 @@ from pydantic import JsonValue
 
 from plataforma.domain import Frozen, canonical_hash
 from plataforma.evaluation.ports import Usage
-from plataforma.evaluation.types import LogicalField
+from plataforma.evaluation.types import Finding, LogicalField
+from plataforma.generation.types import Attachment, AttachmentDigest
 from plataforma.runs.types import RunStatus
 
 ProposalStatus = Literal[
@@ -23,7 +24,13 @@ ProposalErrorCode = Literal[
     "jira_error",
     "write_unconfirmed",
     "run_ended",
+    "confluence_forbidden",
+    "confluence_rejected",
+    "confluence_error",
 ]
+ProposalKind = Literal["field_update", "page_publish"]
+"""field_update: o texto inteiro de um campo da issue (fase 3); page_publish: uma página do
+Confluence gerada por um agente, com o link comentado na issue."""
 FieldKind = Literal["rich_text", "plain_text", "unsupported"]
 """Como o campo aceita escrita, pelo editmeta: ADF, string, ou um tipo que a plataforma não
 escreve."""
@@ -62,16 +69,31 @@ class Draft(Frozen):
     usage: Usage | None = None
 
 
-class Proposal(Frozen):
+class PagePayload(Frozen):
+    """O que vai para o Confluence. A aprovação fica presa ao hash destes valores; cada anexo
+    entra pelo sha256 do conteúdo. `base_version` é a versão da página quando a proposta foi
+    aberta, ou None se ela ainda não existia: a publicação só escreve se continua igual."""
+
+    issue_key: str
+    artifact_id: str
+    space_key: str
+    parent_id: str
+    title: str
+    body: str
+    attachments: list[AttachmentDigest]
+    base_version: int | None
+
+    def payload_hash(self) -> str:
+        return canonical_hash(self.model_dump(mode="json"))
+
+
+class ProposalBase(Frozen):
+    """O que toda proposta tem: o ciclo de vida, a decisão e a aprovação presa ao hash.
+    `base_text` é o texto do destino quando a proposta foi aberta (campo ou página)."""
+
     id: UUID
     run_id: UUID
-    source_run_id: UUID
-    mandate_id: str
-    mandate_version: int
-    payload: ProposalPayload
-    field_name: str
     payload_hash: str
-    base_hash: str
     base_text: str | None
     rationale: str
     status: ProposalStatus
@@ -84,6 +106,33 @@ class Proposal(Frozen):
     created_at: datetime
     expires_at: datetime
     applied_at: datetime | None
+
+
+class FieldProposal(ProposalBase):
+    """Novo texto de um campo, a partir do achado `fail` de uma avaliação."""
+
+    kind: Literal["field_update"] = "field_update"
+    source_run_id: UUID
+    mandate_id: str
+    mandate_version: int
+    payload: ProposalPayload
+    field_name: str
+    base_hash: str
+
+
+class PageProposal(ProposalBase):
+    """Página gerada por um agente. `attachments` guarda o conteúdo que a publicação sobe;
+    `findings`, o que as regras do agente acharam do artefato; `page_url`, a página depois
+    de publicada."""
+
+    kind: Literal["page_publish"] = "page_publish"
+    payload: PagePayload
+    attachments: list[Attachment]
+    findings: list[Finding]
+    page_url: str | None
+
+
+Proposal = FieldProposal | PageProposal
 
 
 class ProposalEvent(Frozen):

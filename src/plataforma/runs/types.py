@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, JsonValue
 
 from plataforma.domain import Frozen, canonical_hash
 from plataforma.evaluation.ports import Usage
@@ -51,8 +51,18 @@ class ProposalInput(Frozen):
     mandate_id: str
 
 
-JobInput = AgentRunInput | SuiteEvalInput | ProposalInput
-JobKind = Literal["agent_run", "suite_eval", "proposal"]
+class GenerationInput(Frozen):
+    """Pede a um agente gerador um artefato a partir da issue e das páginas ligadas a ela.
+    `options`: as opções que o agente aceita (ex.: os tipos de diagrama)."""
+
+    kind: Literal["generation"] = "generation"
+    agent_id: str
+    issue_key: IssueKey
+    options: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+JobInput = AgentRunInput | SuiteEvalInput | ProposalInput | GenerationInput
+JobKind = Literal["agent_run", "suite_eval", "proposal", "generation"]
 Job = Annotated[JobInput, Field(discriminator="kind")]
 
 

@@ -6093,33 +6093,9 @@
             "format": "uuid",
             "title": "Run Id"
           },
-          "source_run_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Source Run Id"
-          },
-          "mandate_id": {
-            "type": "string",
-            "title": "Mandate Id"
-          },
-          "mandate_version": {
-            "type": "integer",
-            "title": "Mandate Version"
-          },
-          "payload": {
-            "$ref": "#/components/schemas/ProposalPayload"
-          },
-          "field_name": {
-            "type": "string",
-            "title": "Field Name"
-          },
           "payload_hash": {
             "type": "string",
             "title": "Payload Hash"
-          },
-          "base_hash": {
-            "type": "string",
-            "title": "Base Hash"
           },
           "base_text": {
             "anyOf": [
@@ -6161,7 +6137,10 @@
                   "jira_rejected",
                   "jira_error",
                   "write_unconfirmed",
-                  "run_ended"
+                  "run_ended",
+                  "confluence_forbidden",
+                  "confluence_rejected",
+                  "confluence_error"
                 ]
               },
               {
@@ -6239,6 +6218,36 @@
             ],
             "title": "Applied At"
           },
+          "kind": {
+            "type": "string",
+            "const": "field_update",
+            "title": "Kind",
+            "default": "field_update"
+          },
+          "source_run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Run Id"
+          },
+          "mandate_id": {
+            "type": "string",
+            "title": "Mandate Id"
+          },
+          "mandate_version": {
+            "type": "integer",
+            "title": "Mandate Version"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/ProposalPayload"
+          },
+          "field_name": {
+            "type": "string",
+            "title": "Field Name"
+          },
+          "base_hash": {
+            "type": "string",
+            "title": "Base Hash"
+          },
           "mandate": {
             "anyOf": [
               {
@@ -6262,13 +6271,7 @@
         "required": [
           "id",
           "run_id",
-          "source_run_id",
-          "mandate_id",
-          "mandate_version",
-          "payload",
-          "field_name",
           "payload_hash",
-          "base_hash",
           "base_text",
           "rationale",
           "status",
@@ -6281,6 +6284,12 @@
           "created_at",
           "expires_at",
           "applied_at",
+          "source_run_id",
+          "mandate_id",
+          "mandate_version",
+          "payload",
+          "field_name",
+          "base_hash",
           "mandate",
           "events"
         ],
@@ -6440,7 +6449,10 @@
                   "jira_rejected",
                   "jira_error",
                   "write_unconfirmed",
-                  "run_ended"
+                  "run_ended",
+                  "confluence_forbidden",
+                  "confluence_rejected",
+                  "confluence_error"
                 ]
               },
               {
@@ -6780,7 +6792,8 @@
             "enum": [
               "agent_run",
               "suite_eval",
-              "proposal"
+              "proposal",
+              "generation"
             ],
             "title": "Kind",
             "description": "agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito."
@@ -7112,7 +7125,8 @@
             "enum": [
               "agent_run",
               "suite_eval",
-              "proposal"
+              "proposal",
+              "generation"
             ],
             "title": "Kind",
             "description": "agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito."
