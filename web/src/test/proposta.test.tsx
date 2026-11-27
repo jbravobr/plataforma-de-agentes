@@ -220,3 +220,76 @@ describe("tela da proposta", () => {
     expect(screen.queryByRole("link", { name: "Execução que encontrou o achado" })).not.toBeInTheDocument();
   });
 });
+
+/** `count` propostas de `user` em `status`, de PSR-1 em diante, a mais nova com o maior número. */
+function seedProposals(api: FakeApi, user: string, status: S["ProposalDetail"]["status"], count: number, from = 1) {
+  for (let n = from; n < from + count; n += 1) {
+    const id = `prop-${user}-${n}`;
+    const at = new Date(Date.parse(fx.T0) - (100 - n) * 60_000).toISOString();
+    const base = fx.proposal({ id, status, requested_by: fx.userId(user), created_at: at });
+    api.proposals.set(id, { ...base, payload: { ...base.payload, issue_key: `PSR-${n}` } });
+  }
+}
+
+const proposalRows = () => screen.getAllByRole("row").slice(1);
+
+describe("lista de propostas", () => {
+  it("mostra as minhas, pagina por cursor e filtra por status", async () => {
+    const api = new FakeApi();
+    seedProposals(api, "ana", "pending", 21);
+    seedProposals(api, "ana", "applied", 1, 50);
+    seedProposals(api, "bia", "pending", 1, 60);
+    const { events } = renderApp("/propostas", { user: "ana", api });
+
+    expect(await screen.findByRole("link", { name: "PSR-50" })).toBeInTheDocument();
+    expect(proposalRows()).toHaveLength(20);
+    expect(within(proposalRows()[0]).getByText("Aplicada no Jira")).toBeInTheDocument();
+    expect(within(proposalRows()[1]).getByText("Descrição")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "PSR-60" })).not.toBeInTheDocument();
+
+    await events.click(screen.getByRole("button", { name: "Carregar mais" }));
+    expect(await screen.findByRole("link", { name: "PSR-1" })).toBeInTheDocument();
+    expect(proposalRows()).toHaveLength(22);
+    expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
+    const pages = api.requestsTo("GET", "/api/v1/proposals").map((request) => request.query.get("cursor"));
+    expect(pages).toEqual([null, "20"]);
+
+    await events.selectOptions(screen.getByLabelText("Status"), "Aplicada no Jira");
+    await waitFor(() => expect(proposalRows()).toHaveLength(1));
+    expect(within(proposalRows()[0]).getByRole("link", { name: "PSR-50" })).toHaveAttribute(
+      "href",
+      "/propostas/prop-ana-50",
+    );
+    expect(api.requestsTo("GET", "/api/v1/proposals").at(-1)!.query.get("status")).toBe("applied");
+  });
+});
+
+describe("painel", () => {
+  it("lista as propostas pendentes que eu pedi", async () => {
+    const api = new FakeApi();
+    seedProposals(api, "ana", "pending", 1, 7);
+    seedProposals(api, "ana", "applied", 1, 8);
+    renderApp("/", { user: "ana", api });
+
+    const section = (await screen.findByRole("heading", { name: "Propostas pendentes que eu pedi" })).parentElement!;
+    expect(await within(section).findByRole("link", { name: "PSR-7" })).toHaveAttribute("href", "/propostas/prop-ana-7");
+    expect(within(section).queryByRole("link", { name: "PSR-8" })).not.toBeInTheDocument();
+    expect(api.requestsTo("GET", "/api/v1/proposals")[0].query.get("status")).toBe("pending");
+  });
+});
+
+describe("Jira e escrita", () => {
+  it.each([
+    [true, "Permitida", false],
+    [false, "Não permitida", true],
+  ])("can_write=%s mostra %s e oferece reconectar só sem escrita", async (canWrite, shown, offers) => {
+    const api = new FakeApi();
+    api.jira = { status: "connected", account_id: "acc-1", cloud_id: "cloud-1", can_write: canWrite, updated_at: fx.T0 };
+    renderApp("/jira", { user: "ana", api });
+
+    const write = await screen.findByText("Escrita no Jira", { selector: "dt" });
+    expect(write.nextElementSibling).toHaveTextContent(new RegExp(`^${shown}$`));
+    expect(screen.queryByRole("button", { name: "Reconectar o Jira" }) !== null).toBe(offers);
+    expect(screen.queryByText(/só permite leitura/) !== null).toBe(offers);
+  });
+});

@@ -1,0 +1,83 @@
+import { useState } from "react";
+import { Link } from "react-router";
+import { useProposalList } from "../api/queries";
+import type { ProposalStatus, ProposalSummary } from "../api/types";
+import { PROPOSAL_STATUS, PROPOSAL_STATUSES } from "../domain/vocab";
+import { SelectField } from "../ui/fields";
+import { LoadMore, PageHeader, Time, usePageTitle } from "../ui/layout";
+import { ErrorNotice, Loading } from "../ui/status";
+import { ProposalStatusBadge } from "./ProposalPage";
+
+export function ProposalTable({ proposals }: { proposals: ProposalSummary[] }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Issue</th>
+            <th scope="col">Regra</th>
+            <th scope="col">Campo</th>
+            <th scope="col">Status</th>
+            <th scope="col">Vence em</th>
+          </tr>
+        </thead>
+        <tbody>
+          {proposals.map((proposal) => (
+            <tr key={proposal.id}>
+              <td>
+                <Link to={`/propostas/${proposal.id}`}>{proposal.issue_key}</Link>
+              </td>
+              <td>{proposal.mandate_id}</td>
+              <td>{proposal.field_name}</td>
+              <td>
+                <ProposalStatusBadge status={proposal.status} />
+              </td>
+              <td>
+                <Time value={proposal.expires_at} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function ProposalsPage() {
+  usePageTitle("Propostas");
+  const [status, setStatus] = useState<ProposalStatus | null>(null);
+  const proposals = useProposalList(status);
+  const items = proposals.data?.pages.flatMap((page) => page.items) ?? [];
+
+  return (
+    <>
+      <PageHeader
+        title="Propostas"
+        subtitle="As propostas de correção que você pediu ou decidiu. Nada vai para o Jira sem aprovação."
+      />
+      <div className="filters">
+        <SelectField
+          label="Status"
+          value={status ?? ""}
+          onChange={(event) => setStatus((event.target.value || null) as ProposalStatus | null)}
+        >
+          <option value="">Todos</option>
+          {PROPOSAL_STATUSES.map((value) => (
+            <option key={value} value={value}>
+              {PROPOSAL_STATUS[value].label}
+            </option>
+          ))}
+        </SelectField>
+      </div>
+      {proposals.isPending && <Loading />}
+      {proposals.isError && <ErrorNotice error={proposals.error} />}
+      {proposals.data &&
+        (items.length ? <ProposalTable proposals={items} /> : <p className="muted">Nenhuma proposta.</p>)}
+      <LoadMore
+        hasMore={proposals.hasNextPage}
+        loading={proposals.isFetchingNextPage}
+        onClick={() => proposals.fetchNextPage()}
+      />
+    </>
+  );
+}

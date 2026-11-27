@@ -4,6 +4,7 @@ import { isApiError } from "../api/errors";
 import { useApproveProposal, useJiraConnection, useMe, useProposal, useRejectProposal } from "../api/queries";
 import type { ProposalDetail, ProposalEvent, ProposalStatus } from "../api/types";
 import { lineDiff, type DiffKind } from "../domain/diff";
+import { jiraReadOnly } from "../domain/roles";
 import { DECISION_CONFLICT, PROPOSAL_ERROR, PROPOSAL_STATUS } from "../domain/vocab";
 import { Dialog } from "../ui/Dialog";
 import { TextArea } from "../ui/fields";
@@ -186,7 +187,7 @@ function Decision({
   const connection = useJiraConnection();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
-  const readOnly = connection.data && connection.data.status !== "not_connected" && !connection.data.can_write;
+  const readOnly = jiraReadOnly(connection.data);
 
   function submit(event: FormEvent) {
     event.preventDefault();

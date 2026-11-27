@@ -8,6 +8,7 @@ import { JiraPage, JiraReturnPage } from "../pages/JiraPage";
 import { LoginPage, OidcCallbackPage } from "../pages/LoginPage";
 import { MandatesPage, NotFoundPage } from "../pages/MandatesPage";
 import { ProposalPage } from "../pages/ProposalPage";
+import { ProposalsPage } from "../pages/ProposalsPage";
 import { RunAgentPage } from "../pages/RunAgentPage";
 import { RunPage } from "../pages/RunPage";
 import { RunsPage } from "../pages/RunsPage";
@@ -31,6 +32,7 @@ export const routes: RouteObject[] = [
       { path: "executar", element: <RunAgentPage /> },
       { path: "execucoes", element: <RunsPage /> },
       { path: "execucoes/:runId", element: <RunPage /> },
+      { path: "propostas", element: <ProposalsPage /> },
       { path: "propostas/:proposalId", element: <ProposalPage /> },
       { path: "jira", element: <JiraPage /> },
       { path: "jira/retorno", element: <JiraReturnPage /> },

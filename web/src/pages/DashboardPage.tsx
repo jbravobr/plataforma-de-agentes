@@ -1,11 +1,12 @@
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { caseQuery, critiqueQuery, useMe, useRecentRuns, useSuites } from "../api/queries";
+import { caseQuery, critiqueQuery, useMe, usePendingProposals, useRecentRuns, useSuites } from "../api/queries";
 import { useApi } from "../app/context";
 import { isOwner } from "../domain/roles";
 import { CRITIQUE_KIND, CRITIQUE_TARGET } from "../domain/vocab";
 import { PageHeader, Time, usePageTitle } from "../ui/layout";
 import { ErrorNotice, Loading } from "../ui/status";
+import { ProposalTable } from "./ProposalsPage";
 import { RunTable } from "./RunsPage";
 
 export function DashboardPage() {
@@ -13,6 +14,7 @@ export function DashboardPage() {
   const api = useApi();
   const me = useMe();
   const runs = useRecentRuns();
+  const pending = usePendingProposals();
   const suites = useSuites();
   const mine = (suites.data ?? []).filter((suite) => isOwner(suite, me.data?.subject));
   const critiques = useQueries({ queries: mine.map((suite) => critiqueQuery(api, suite.id, "open")) });
@@ -31,7 +33,7 @@ export function DashboardPage() {
     <>
       <PageHeader
         title="Painel"
-        subtitle="Suas execuções e o que espera por você nos gabaritos."
+        subtitle="Suas execuções, suas propostas pendentes e o que espera por você nos gabaritos."
         actions={
           <Link to="/executar" className="button">
             Executar agente
@@ -54,6 +56,21 @@ export function DashboardPage() {
           ) : (
             <p className="muted">Você ainda não executou nenhum agente.</p>
           ))}
+      </section>
+
+      <section aria-labelledby="propostas-pendentes" className="section">
+        <h2 id="propostas-pendentes">Propostas pendentes que eu pedi</h2>
+        {pending.isPending && <Loading />}
+        {pending.isError && <ErrorNotice error={pending.error} />}
+        {pending.data &&
+          (pending.data.items.length ? (
+            <ProposalTable proposals={pending.data.items} />
+          ) : (
+            <p className="muted">Nenhuma proposta esperando decisão.</p>
+          ))}
+        <p>
+          <Link to="/propostas">Ver todas as propostas</Link>
+        </p>
       </section>
 
       {suites.isError && <ErrorNotice error={suites.error} />}

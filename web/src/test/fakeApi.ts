@@ -7,7 +7,7 @@ import * as fx from "./fixtures";
 type S = components["schemas"];
 type RunStatus = S["RunSummary"]["status"];
 /** `page`: a URL que a aba mostrava quando a requisição saiu. */
-type Recorded = { method: string; path: string; headers: Headers; body: unknown; page: string };
+type Recorded = { method: string; path: string; query: URLSearchParams; headers: Headers; body: unknown; page: string };
 /** `proposalFor`: run de proposta, pedido a partir de um achado de outro run. */
 type FakeRun = {
   detail: S["RunDetail"];
@@ -282,7 +282,7 @@ export class FakeApi {
         const body = text ? JSON.parse(text) : undefined;
         const url = new URL(request.url);
         const page = window.location.pathname + window.location.search;
-        this.requests.push({ method: method.toUpperCase(), path: url.pathname, headers: request.headers, body, page });
+        this.requests.push({ method: method.toUpperCase(), path: url.pathname, query: url.searchParams, headers: request.headers, body, page });
         const forced = this.failures.get(`${method.toUpperCase()} ${url.pathname}`)?.shift();
         if (forced) return this.error(forced.status, forced.code, forced.message);
         const user = request.headers.get("X-Dev-User") ?? "";
