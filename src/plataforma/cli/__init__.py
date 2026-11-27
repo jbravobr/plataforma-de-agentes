@@ -3,6 +3,7 @@ import sys
 import typer
 
 from plataforma.cli.evaluate import evaluate
+from plataforma.cli.gabarito import gabarito_app
 from plataforma.cli.jira_fields import jira_app
 
 app = typer.Typer(
@@ -19,3 +20,4 @@ def main() -> None:
 
 app.command()(evaluate)
 app.add_typer(jira_app, name="jira-fields")
+app.add_typer(gabarito_app, name="gabarito")

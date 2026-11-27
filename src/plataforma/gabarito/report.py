@@ -1,0 +1,78 @@
+from plataforma.gabarito.types import (
+    OUTCOMES,
+    Agreed,
+    AgreementReport,
+    Disputed,
+    EvalRun,
+    OutcomeStats,
+)
+
+WIDTH = {outcome: len(outcome) + 2 for outcome in OUTCOMES}
+
+
+def _stats_row(name: str, stats: OutcomeStats) -> str:
+    cells = "".join(f"{stats.counts[outcome]:>{WIDTH[outcome]}}" for outcome in OUTCOMES)
+    return f"{name:<12}{stats.total:>7}{cells}"
+
+
+def _expected(result) -> str:
+    match result.expected:
+        case Agreed(verdict=verdict):
+            return verdict
+        case Disputed(votes=votes):
+            return "disputado (" + ", ".join(f"{a}={v}" for a, v in sorted(votes.items())) + ")"
+        case _:
+            return "sem rótulo"
+
+
+def render_run(run: EvalRun) -> str:
+    metrics = run.metrics
+    lines = [
+        f"run {run.id} | suite {run.suite_id}",
+        f"início {run.started_at.isoformat()} | modelo {run.model_alias} | "
+        f"prompt {run.prompt_version} | git {run.git_sha or '-'}",
+        "mandates: " + ", ".join(f"{key} v{value}" for key, value in run.mandate_versions.items()),
+        f"casos pontuados: {metrics.cases_scored}",
+        "",
+        f"{'':<12}{'total':>7}" + "".join(f"{o:>{WIDTH[o]}}" for o in OUTCOMES),
+        _stats_row("suite", metrics.suite),
+        *(_stats_row(name, stats) for name, stats in metrics.by_mandate.items()),
+        "",
+        f"gate: {'PASSOU' if metrics.gate.passed else 'FALHOU'}",
+    ]
+    for check in metrics.gate.checks:
+        mark = "ok  " if check.passed else "FALHA"
+        operator = ">=" if check.name == "min_cases" else "<="
+        lines.append(f"  [{mark}] {check.name:<22} {check.value:.3f} {operator} {check.limit:.3f}")
+    lines += ["", "regressões vs run anterior:"]
+    lines += [
+        f"  {item.case_id} {item.mandate_id}: {item.before} -> {item.after}"
+        for item in metrics.regressions
+    ] or ["  nenhuma"]
+    pending = [result for result in run.results if result.outcome == "excluded"]
+    lines += ["", "pendências (disputado ou sem rótulo, fora da métrica):"]
+    lines += [
+        f"  {result.case_id} {result.mandate_id}: {_expected(result)}" for result in pending
+    ] or ["  nenhuma"]
+    misses = [result for result in run.results if result.outcome not in ("correct", "excluded")]
+    lines += ["", "erros do avaliador:"]
+    lines += [
+        f"  {result.case_id} {result.mandate_id}: esperado {_expected(result)}, "
+        f"previsto {result.predicted.status}"
+        + (f" ({result.predicted.reason})" if result.predicted.reason else "")
+        + f" -> {result.outcome}"
+        for result in misses
+    ] or ["  nenhum"]
+    return "\n".join(lines)
+
+
+def render_agreement(report: AgreementReport) -> str:
+    lines = [f"concordância entre autores | suite {report.suite_id}"]
+    for item in report.mandates:
+        rate = "-" if item.agreement_rate is None else f"{item.agreement_rate:.0%}"
+        disputed = ", ".join(item.disputed) or "nenhum"
+        lines.append(
+            f"  {item.mandate_id}: {item.cases_with_multiple_authors} caso(s) com 2+ autores, "
+            f"concordância {rate}, disputados: {disputed}"
+        )
+    return "\n".join(lines)
