@@ -51,13 +51,15 @@ def home(confluence) -> str:
     return confluence.parent_id(Destination(space_key="ARQ", parent_title="Arquitetura"))
 
 
-def test_a_page_is_found_by_its_artifact_property_never_by_its_title(confluence):
+def test_a_page_is_found_by_its_artifact_property_not_by_its_title(confluence):
     parent = home(confluence)
-    same_title = confluence.create("ARQ", parent, "[PSR-1] Nota — Migrar", "<p>humana</p>")
+    title = "[PSR-1] Nota — Migrar"
+    other = confluence.create("ARQ", parent, title, "<p>de outro artefato</p>")
+    confluence.set_property(other.id, ARTIFACT_PROPERTY, "agente:PSR-9:nota")
     ours = confluence.create("ARQ", parent, "Renomeada por alguém", "<p>gerada</p>")
     confluence.set_property(ours.id, ARTIFACT_PROPERTY, "agente:PSR-1:nota")
 
-    found = confluence.find_artifact(parent, "agente:PSR-1:nota")
+    found = confluence.find_artifact(parent, "agente:PSR-1:nota", title)
 
     assert (found.id, found.title, found.version, found.payload_hash) == (
         ours.id,
@@ -65,8 +67,17 @@ def test_a_page_is_found_by_its_artifact_property_never_by_its_title(confluence)
         1,
         None,
     )
-    assert same_title.id != ours.id
-    assert confluence.find_artifact(parent, "agente:PSR-2:nota") is None
+    assert confluence.find_artifact(parent, "agente:PSR-2:nota", title) is None
+
+
+def test_an_unmarked_page_with_the_exact_title_is_the_orphan_of_a_dead_worker(confluence):
+    parent = home(confluence)
+    orphan = confluence.create("ARQ", parent, "[PSR-1] Nota — Migrar", "<p>gerada</p>")
+
+    assert confluence.find_artifact(parent, "agente:PSR-1:nota", "[PSR-1] Nota — Migrar").id == (
+        orphan.id
+    )
+    assert confluence.find_artifact(parent, "agente:PSR-1:nota", "[PSR-1] Nota") is None
 
 
 def test_update_needs_the_next_version_and_the_payload_hash_reads_back(confluence):
@@ -81,7 +92,7 @@ def test_update_needs_the_next_version_and_the_payload_hash_reads_back(confluenc
 
     assert (updated.version, updated.body) == (2, "<p>v2</p>")
     assert confluence.page(page.id).body == "<p>v2</p>"
-    assert confluence.find_artifact(home(confluence), "a").payload_hash == "h2"
+    assert confluence.find_artifact(home(confluence), "a", "x").payload_hash == "h2"
     assert confluence.page("424242") is None
 
 
@@ -155,7 +166,7 @@ def test_rest_turns_a_transport_failure_into_a_confluence_error():
     )
 
     with pytest.raises(ConfluenceError, match="não respondeu"):
-        client.find_artifact(HOME, "a")
+        client.find_artifact(HOME, "a", "x")
 
 
 def test_a_missing_parent_title_is_a_config_error():

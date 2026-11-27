@@ -21,6 +21,7 @@ from plataforma.confluence.ports import (
     ConfluenceRejectedError,
     Page,
     PageConflictError,
+    pick_artifact,
 )
 from plataforma.generation.types import Attachment
 
@@ -132,12 +133,11 @@ class ConfluenceClient:
             )
         return str(found[0]["id"])
 
-    def find_artifact(self, parent_id: str, artifact_id: str) -> Page | None:
+    def find_artifact(self, parent_id: str, artifact_id: str, title: str) -> Page | None:
         found, base = self._search(f"parent={int(parent_id)} and type=page", CHILD_EXPAND)
-        for raw in found:
-            if _property(raw, ARTIFACT_PROPERTY) == artifact_id:
-                return self._page(raw, base)
-        return None
+        children = [(_property(raw, ARTIFACT_PROPERTY), raw["title"], raw) for raw in found]
+        raw = pick_artifact(children, artifact_id, title)
+        return None if raw is None else self._page(raw, base)
 
     def _space_id(self, parent_id: str, space_key: str) -> str:
         found, _ = self._search(f"id={int(parent_id)}", "space")

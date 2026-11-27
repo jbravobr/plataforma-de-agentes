@@ -1,4 +1,4 @@
-from typing import Protocol
+from typing import Protocol, TypeVar
 
 from plataforma.config import Destination
 from plataforma.domain import Frozen
@@ -20,6 +20,20 @@ class Page(Frozen):
     body: str
     url: str
     payload_hash: str | None = None
+
+
+T = TypeVar("T")
+
+
+def pick_artifact(
+    children: list[tuple[str | None, str, T]], artifact_id: str, title: str
+) -> T | None:
+    """Entre as filhas (propriedade do artefato, título, página), a marcada com o artefato;
+    sem ela, a que tem o título exato e nenhuma marca (criada por um worker que morreu antes
+    de marcá-la)."""
+    marked = (page for mark, _, page in children if mark == artifact_id)
+    orphan = (page for mark, name, page in children if mark is None and name == title)
+    return next(marked, None) or next(orphan, None)
 
 
 class ConfluenceError(Exception):
@@ -49,9 +63,11 @@ class Confluence(Protocol):
         """O id da página-pai do destino; ConfigError se ela não existe."""
         ...
 
-    def find_artifact(self, parent_id: str, artifact_id: str) -> Page | None:
+    def find_artifact(self, parent_id: str, artifact_id: str, title: str) -> Page | None:
         """A filha de `parent_id` cuja propriedade `plataforma.artifact` é `artifact_id`, com
-        `payload_hash` preenchido; nunca pelo título."""
+        `payload_hash` preenchido. Sem ela, a filha com exatamente `title` e SEM a propriedade:
+        a página que um worker criou e morreu antes de marcar. Uma página de outro artefato,
+        ou renomeada, nunca é achada pelo título."""
         ...
 
     def create(self, space_key: str, parent_id: str, title: str, body: str) -> Page: ...

@@ -11,6 +11,7 @@ from plataforma.confluence.ports import (
     ConfluenceRejectedError,
     Page,
     PageConflictError,
+    pick_artifact,
 )
 from plataforma.domain import Frozen
 from plataforma.generation.types import Attachment
@@ -92,14 +93,14 @@ class ConfluenceLocal:
                 return page.id
         return self.create(destination.space_key, None, destination.parent_title, "").id
 
-    def find_artifact(self, parent_id: str, artifact_id: str) -> Page | None:
-        for page in self._stored():
-            if (
-                page.parent_id == parent_id
-                and page.properties.get(ARTIFACT_PROPERTY) == artifact_id
-            ):
-                return self._page(page)
-        return None
+    def find_artifact(self, parent_id: str, artifact_id: str, title: str) -> Page | None:
+        children = [
+            (page.properties.get(ARTIFACT_PROPERTY), page.title, page)
+            for page in self._stored()
+            if page.parent_id == parent_id
+        ]
+        found = pick_artifact(children, artifact_id, title)
+        return None if found is None else self._page(found)
 
     def create(self, space_key: str, parent_id: str | None, title: str, body: str) -> Page:
         stored = self._stored()
