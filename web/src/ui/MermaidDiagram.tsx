@@ -24,8 +24,8 @@ function asXml(svg: string): string {
   return root ? new XMLSerializer().serializeToString(root) : svg;
 }
 
-/** A largura do desenho: a imagem fica no tamanho em que o Mermaid desenhou, com rolagem
- * quando passa da coluna, para o texto continuar legível. */
+/** A largura em que o Mermaid desenhou: a imagem cabe na coluna sem passar dela e, em
+ * tamanho real, rola dentro do quadro para o texto de um diagrama largo ficar legível. */
 function svgWidth(svg: string): number | undefined {
   const width = Number(/viewBox="[\d.-]+ [\d.-]+ ([\d.]+) /.exec(svg)?.[1]);
   return width > 0 ? Math.ceil(width) : undefined;
@@ -40,6 +40,7 @@ type Drawing = { state: "drawing" } | { state: "drawn"; svg: string } | { state:
 /** Desenha o Mermaid no navegador. `id` vira id de elemento: só letras, dígitos e hífen. */
 export function MermaidDiagram({ id, source, title }: { id: string; source: string; title: string }) {
   const [drawing, setDrawing] = useState<Drawing>({ state: "drawing" });
+  const [actualSize, setActualSize] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -64,14 +65,20 @@ export function MermaidDiagram({ id, source, title }: { id: string; source: stri
       </div>
     );
   }
+  const width = svgWidth(drawing.svg);
   return (
-    <div className="diagram-frame">
-      <img
-        className="diagram"
-        src={svgDataUrl(drawing.svg)}
-        alt={`Diagrama: ${title}`}
-        style={{ width: svgWidth(drawing.svg) }}
-      />
+    <div>
+      <div className="diagram-frame">
+        <img
+          className="diagram"
+          src={svgDataUrl(drawing.svg)}
+          alt={`Diagrama: ${title}`}
+          style={actualSize ? { width, maxWidth: "none" } : { maxWidth: width }}
+        />
+      </div>
+      <button type="button" className="button link small" onClick={() => setActualSize(!actualSize)}>
+        {actualSize ? "Ajustar à largura" : "Ver em tamanho real"}
+      </button>
     </div>
   );
 }

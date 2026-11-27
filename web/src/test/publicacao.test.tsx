@@ -110,13 +110,16 @@ describe("proposta de publicação no Confluence", () => {
   });
 
   it("cada .mmd vira imagem com o código ao lado e os anexos para baixar", async () => {
-    open(withPage());
+    const { events } = open(withPage());
 
     const c4 = await screen.findByRole("heading", { level: 3, name: "C4 nível 1 (contexto)" });
     const card = c4.closest("article")!;
     const image = await within(card).findByRole("img", { name: "Diagrama: C4 nível 1 (contexto)" });
     expect(image.getAttribute("src")).toMatch(/^data:image\/svg\+xml;charset=utf-8,/);
-    expect(image).toHaveStyle({ width: "320px" });
+    expect(image).toHaveStyle({ maxWidth: "320px" });
+    await events.click(within(card).getByRole("button", { name: "Ver em tamanho real" }));
+    expect(image).toHaveStyle({ width: "320px", maxWidth: "none" });
+    expect(within(card).getByRole("button", { name: "Ajustar à largura" })).toBeInTheDocument();
     expect(within(card).getByText("Código Mermaid").closest("figure")!.querySelector("code")!.textContent).toBe(
       fx.C4_CONTEXT_MMD,
     );
