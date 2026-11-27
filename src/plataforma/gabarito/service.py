@@ -114,12 +114,18 @@ class GabaritoService:
                 f"{actor} não é owner da suite {suite.id} (owners: {', '.join(suite.owners)})"
             )
 
+    def _active(self, today: date | None = None) -> dict[str, Mandate]:
+        """Os Mandates aprovados e vigentes, lidos do catálogo agora."""
+        return {m.id: m for m in self._catalog.active(today or self._clock().date())}
+
+    def _versions(self) -> dict[str, int]:
+        return {mandate_id: mandate.version for mandate_id, mandate in self._active().items()}
+
     def _check_mandates(
         self, mandate_ids: list[str], today: date | None = None
     ) -> dict[str, Mandate]:
-        """Os Mandates aprovados e vigentes, lidos do catálogo agora; recusa id sem versão
-        vigente."""
-        active = {m.id: m for m in self._catalog.active(today or self._clock().date())}
+        """Recusa id sem versão aprovada e vigente; devolve os vigentes por id."""
+        active = self._active(today)
         unknown = [mandate_id for mandate_id in mandate_ids if mandate_id not in active]
         if unknown:
             raise DomainError(f"Mandate(s) sem versão aprovada e vigente: {', '.join(unknown)}")
@@ -218,7 +224,7 @@ class GabaritoService:
             case = self._case(repo, case_id)
             suite = self._suite(repo, case.suite_id)
             labels = repo.labels_for([case_id])
-        versions = {m.id: m.version for m in self._catalog.active(self._clock().date())}
+        versions = self._versions()
         return {
             mandate_id: expected(labels, mandate_id, versions.get(mandate_id))
             for mandate_id in suite.mandate_ids
@@ -416,7 +422,7 @@ class GabaritoService:
         with self._store.transaction() as repo:
             suite = self._suite(repo, suite_id)
             _, labels_by_case = self._accepted_with_labels(repo, suite_id)
-        return agreement(suite_id, suite.mandate_ids, labels_by_case)
+        return agreement(suite_id, suite.mandate_ids, labels_by_case, self._versions())
 
     def run_suite(
         self,

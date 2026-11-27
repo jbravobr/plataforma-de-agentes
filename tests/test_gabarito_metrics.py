@@ -24,6 +24,7 @@ from plataforma.gabarito.types import (
 )
 
 T0 = datetime(2026, 11, 27, tzinfo=UTC)
+VERSIONS = {"ARQ-014": 3, "ARQ-021": 2}
 
 
 def label(
@@ -255,9 +256,17 @@ def test_agreement_report():
         "c3": [label("e", "ana", "pass", case="c3")],
     }
 
-    report = agreement("s", ["ARQ-014", "ARQ-021"], labels_by_case)
+    report = agreement("s", ["ARQ-014", "ARQ-021"], labels_by_case, VERSIONS)
 
     first, second = report.mandates
     assert (first.cases_with_multiple_authors, first.agreement_rate) == (2, 0.5)
     assert first.disputed == ["c2"]
     assert (second.cases_with_multiple_authors, second.agreement_rate) == (0, None)
+
+
+def test_agreement_compares_only_labels_of_the_version_in_force():
+    labels_by_case = {"c1": [label("a", "ana", "fail", version=2), label("b", "bia", "pass", 1)]}
+
+    [report] = agreement("s", ["ARQ-014"], labels_by_case, VERSIONS).mandates
+
+    assert (report.cases_with_multiple_authors, report.disputed) == (0, [])

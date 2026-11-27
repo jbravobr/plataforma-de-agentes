@@ -144,9 +144,7 @@ def gate(stats: OutcomeStats, cases_scored: int, thresholds: Thresholds) -> Gate
     return Gate(passed=all(check.passed for check in checks), checks=checks)
 
 
-def regressions(
-    previous: list[CaseResult] | None, current: list[CaseResult]
-) -> list[Regression]:
+def regressions(previous: list[CaseResult] | None, current: list[CaseResult]) -> list[Regression]:
     before = {(result.case_id, result.mandate_id): result.outcome for result in previous or []}
     return [
         Regression(
@@ -182,14 +180,23 @@ def compute_metrics(
 
 
 def agreement(
-    suite_id: str, mandate_ids: list[str], labels_by_case: dict[str, list[Label]]
+    suite_id: str,
+    mandate_ids: list[str],
+    labels_by_case: dict[str, list[Label]],
+    versions: dict[str, int],
 ) -> AgreementReport:
+    """Concordância entre autores, só com os rótulos vigentes da versão em vigor de cada
+    Mandate (`versions`); rótulo de outra versão não conta como voto."""
     report = []
     for mandate_id in mandate_ids:
         multi_author = 0
         disputed: list[str] = []
         for case_id, labels in sorted(labels_by_case.items()):
-            current = current_labels([label for label in labels if label.mandate_id == mandate_id])
+            current = [
+                label
+                for label in current_labels([lb for lb in labels if lb.mandate_id == mandate_id])
+                if label.mandate_version == versions.get(mandate_id)
+            ]
             if len(current) < 2:
                 continue
             multi_author += 1
