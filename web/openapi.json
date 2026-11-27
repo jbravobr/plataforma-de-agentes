@@ -4256,7 +4256,8 @@
               "draft",
               "review",
               "approved",
-              "retired"
+              "retired",
+              "discarded"
             ],
             "title": "Status"
           },

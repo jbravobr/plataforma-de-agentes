@@ -7,7 +7,7 @@ from plataforma.domain import Frozen, canonical_hash
 
 LogicalField = str
 Severity = Literal["mandatory", "guidance"]
-MandateStatus = Literal["draft", "review", "approved", "retired"]
+MandateStatus = Literal["draft", "review", "approved", "retired", "discarded"]
 FindingStatus = Literal["pass", "fail", "inconclusive"]
 InconclusiveReason = Literal[
     "field_unmapped",
