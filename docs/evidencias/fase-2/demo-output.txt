@@ -1,0 +1,33 @@
+1. executar PSR-431 como ana
+shot 01-executar
+  execução: /execucoes/9d4c1255-624a-400a-a804-89698d31300c
+shot 02-execucao-concluida
+2. discordar do achado ARQ-014
+shot 03-discordo-dialogo
+  caso proposto: /casos/965ee5936bc3
+shot 04-discordo-enviado
+3. caso aparece proposto para o owner arquitetura
+shot 05-painel-owner-caso-proposto
+  status do caso antes: Proposto
+shot 06-caso-proposto
+4. owner aceita o caso
+  status do caso depois: Aceito
+shot 07-caso-aceito
+5. eval do gabarito e relatório
+  execução de gabarito: /execucoes-gabarito/28805bd1-6fb4-4a47-9a3f-2fa6ab7e6cb9
+  Gate: Passou
+  Mín. de casos pontuados
+shot 08-relatorio-eval
+extra A. crítica ao rótulo de ana liga ao caso
+  link do rótulo para o caso: /casos/965ee5936bc3
+shot 09-critica-rotulo-liga-caso
+extra B. conectar o Jira sem app OAuth
+  HTTP 503 GET /api/v1/jira/connect
+shot 10-jira-503
+extra C. volta da Atlassian por /jira/retorno
+  HTTP 503 POST /api/v1/jira/callback
+  URL final: /jira
+shot 11-jira-retorno
+erros de console: 2
+  Failed to load resource: the server responded with a status of 503 (Service Unavailable)
+  Failed to load resource: the server responded with a status of 503 (Service Unavailable)
