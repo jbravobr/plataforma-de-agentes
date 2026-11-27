@@ -2612,6 +2612,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/Unlabeled"
+                },
+                {
+                  "$ref": "#/components/schemas/Stale"
                 }
               ],
               "discriminator": {
@@ -2619,6 +2622,7 @@
                 "mapping": {
                   "agreed": "#/components/schemas/Agreed",
                   "disputed": "#/components/schemas/Disputed",
+                  "stale": "#/components/schemas/Stale",
                   "unlabeled": "#/components/schemas/Unlabeled"
                 }
               }
@@ -2695,6 +2699,9 @@
               },
               {
                 "$ref": "#/components/schemas/Unlabeled"
+              },
+              {
+                "$ref": "#/components/schemas/Stale"
               }
             ],
             "title": "Expected",
@@ -2703,6 +2710,7 @@
               "mapping": {
                 "agreed": "#/components/schemas/Agreed",
                 "disputed": "#/components/schemas/Disputed",
+                "stale": "#/components/schemas/Stale",
                 "unlabeled": "#/components/schemas/Unlabeled"
               }
             }
@@ -3302,7 +3310,7 @@
             },
             "type": "array",
             "title": "Pending",
-            "description": "Disputados ou sem rótulo, fora da métrica."
+            "description": "Disputados, sem rótulo ou com rótulo de versão antiga, fora da métrica."
           },
           "errors": {
             "items": {
@@ -5612,6 +5620,30 @@
           "issue_key"
         ],
         "title": "SolutionArchitectInput"
+      },
+      "Stale": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "stale",
+            "title": "Kind",
+            "default": "stale"
+          },
+          "versions": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Versions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "versions"
+        ],
+        "title": "Stale",
+        "description": "Os rótulos vigentes são de outras versões do Mandate: o caso pede rotular de novo."
       },
       "Suite": {
         "properties": {

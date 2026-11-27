@@ -19,8 +19,8 @@ from plataforma.gabarito.metrics import (
     agreement,
     case_results,
     compute_metrics,
-    consensus,
     current_labels,
+    expected,
 )
 from plataforma.gabarito.store import Repository, Store
 from plataforma.gabarito.types import (
@@ -212,7 +212,7 @@ class GabaritoService:
             suite = self._suite(repo, case.suite_id)
             labels = repo.labels_for([case_id])
         return {
-            mandate_id: consensus([label for label in labels if label.mandate_id == mandate_id])
+            mandate_id: expected(labels, mandate_id, self._catalog[mandate_id].version)
             for mandate_id in suite.mandate_ids
         }
 

@@ -26,12 +26,14 @@ from plataforma.gabarito.types import (
 T0 = datetime(2026, 11, 27, tzinfo=UTC)
 
 
-def label(label_id, author, verdict, minute=0, supersedes=None, mandate="ARQ-014", case="c1"):
+def label(
+    label_id, author, verdict, minute=0, supersedes=None, mandate="ARQ-014", case="c1", version=3
+):
     return Label(
         id=label_id,
         case_id=case,
         mandate_id=mandate,
-        mandate_version=3,
+        mandate_version=version,
         verdict=verdict,
         rationale="r",
         author=author,
@@ -107,7 +109,10 @@ def test_case_results_fill_not_applicable_mandates():
         prompt_version="p",
         snapshot_hash="h",
     )
-    labels = [label("s1", "seed", "inconclusive"), label("s2", "seed", "pass", mandate="ARQ-021")]
+    labels = [
+        label("s1", "seed", "inconclusive"),
+        label("s2", "seed", "pass", mandate="ARQ-021", version=2),
+    ]
 
     results = case_results("c1", evaluation, {"ARQ-014": 3, "ARQ-021": 2}, labels)
 
@@ -116,6 +121,35 @@ def test_case_results_fill_not_applicable_mandates():
         ("ARQ-021", "no_applicable_mandates", "inconclusive"),
     ]
     assert results[1].predicted.mandate_version == 2
+
+
+def evaluated(*findings):
+    return Evaluation(
+        issue_key="PSR-9",
+        overall="pass",
+        overall_reason=None,
+        findings=list(findings),
+        mandates_used=[(item.mandate_id, item.mandate_version) for item in findings],
+        model_alias="m",
+        prompt_version="p",
+        snapshot_hash="h",
+    )
+
+
+def test_label_for_an_old_version_is_not_expected_for_the_new_one():
+    labels = [label("v2", "seed", "fail", version=2)]
+
+    [only] = case_results("c1", evaluated(finding("pass")), {"ARQ-014": 3}, labels)
+
+    assert (only.expected.kind, only.outcome) == ("stale", "excluded")
+
+
+def test_old_version_label_of_one_author_does_not_dispute_the_current_one():
+    labels = [label("a1", "ana", "fail", version=2), label("b1", "bia", "pass", 1)]
+
+    [only] = case_results("c1", evaluated(finding("pass")), {"ARQ-014": 3}, labels)
+
+    assert (only.expected, only.outcome) == (Agreed(verdict="pass"), "correct")
 
 
 def result(outcome_name, case="c1", mandate="ARQ-014"):

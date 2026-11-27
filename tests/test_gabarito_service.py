@@ -4,13 +4,14 @@ from itertools import count
 import pytest
 from builders import mandate, snapshot, sqlite_engine
 
+from plataforma.db import make_engine
 from plataforma.domain import DomainError
 from plataforma.evaluation.ports import Claims
 from plataforma.evaluation.types import ClaimedFinding, Quote
 from plataforma.gabarito.bundle import Bundle, dump_bundle, load_bundle
 from plataforma.gabarito.service import GabaritoService, NotFoundError, PermissionDeniedError
 from plataforma.gabarito.store import Store
-from plataforma.gabarito.types import Disputed, Suite, Thresholds, Unlabeled
+from plataforma.gabarito.types import Disputed, Stale, Suite, Thresholds, Unlabeled
 
 T0 = datetime(2026, 11, 27, 12, tzinfo=UTC)
 CATALOG = [
@@ -198,6 +199,14 @@ class TestIncrement:
         assert active.list_cases(SUITE.id, "proposed") == []
         with pytest.raises(NotFoundError):
             active.list_cases("nada")
+
+    def test_consensus_asks_to_relabel_when_the_label_is_for_an_old_version(self, active, tmp_path):
+        case = accepted_case(active)
+        active.label("bia", case.id, "ARQ-014", "pass", "tem motivo")
+        newer = [CATALOG[0].model_copy(update={"version": 4}), CATALOG[1]]
+        later = GabaritoService(Store(make_engine(f"sqlite:///{tmp_path}/var/db.sqlite")), newer)
+
+        assert later.case_consensus(case.id)["ARQ-014"] == Stale(versions=[3])
 
 
 class TestCritique:

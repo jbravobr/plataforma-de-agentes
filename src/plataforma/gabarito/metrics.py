@@ -16,6 +16,7 @@ from plataforma.gabarito.types import (
     Outcome,
     OutcomeStats,
     Regression,
+    Stale,
     Thresholds,
     Unlabeled,
 )
@@ -38,6 +39,16 @@ def consensus(labels: list[Label]) -> Consensus:
     if len(set(votes.values())) == 1:
         return Agreed(verdict=next(iter(votes.values())))
     return Disputed(votes=votes)
+
+
+def expected(labels: list[Label], mandate_id: str, version: int) -> Consensus:
+    """Consenso dos rótulos vigentes dados para a versão avaliada do Mandate. O rótulo vigente
+    de outra versão não conta; se só há desses, o caso pede rotular de novo."""
+    current = current_labels([label for label in labels if label.mandate_id == mandate_id])
+    same = [label for label in current if label.mandate_version == version]
+    if current and not same:
+        return Stale(versions=sorted({label.mandate_version for label in current}))
+    return consensus(same)
 
 
 def outcome(expected: Consensus, predicted: Finding) -> Outcome:
@@ -71,15 +82,15 @@ def case_results(
     findings = {finding.mandate_id: finding for finding in evaluation.findings}
     results = []
     for mandate_id, version in mandate_versions.items():
-        expected = consensus([label for label in labels if label.mandate_id == mandate_id])
+        wanted = expected(labels, mandate_id, version)
         predicted = findings.get(mandate_id) or not_applicable(mandate_id, version)
         results.append(
             CaseResult(
                 case_id=case_id,
                 mandate_id=mandate_id,
-                expected=expected,
+                expected=wanted,
                 predicted=predicted,
-                outcome=outcome(expected, predicted),
+                outcome=outcome(wanted, predicted),
             )
         )
     return results

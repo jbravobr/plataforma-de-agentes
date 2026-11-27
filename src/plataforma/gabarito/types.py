@@ -120,7 +120,14 @@ class Unlabeled(Frozen):
     kind: Literal["unlabeled"] = "unlabeled"
 
 
-Consensus = Annotated[Agreed | Disputed | Unlabeled, Field(discriminator="kind")]
+class Stale(Frozen):
+    """Os rótulos vigentes são de outras versões do Mandate: o caso pede rotular de novo."""
+
+    kind: Literal["stale"] = "stale"
+    versions: list[int]
+
+
+Consensus = Annotated[Agreed | Disputed | Unlabeled | Stale, Field(discriminator="kind")]
 
 
 class CaseResult(Frozen):

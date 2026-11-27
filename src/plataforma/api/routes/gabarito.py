@@ -153,7 +153,9 @@ class EvalRunSummary(BaseModel):
 class EvalRunDetail(EvalRunSummary):
     started_at: datetime | None
     report: EvalRun | None
-    pending: list[CaseResult] = Field(description="Disputados ou sem rótulo, fora da métrica.")
+    pending: list[CaseResult] = Field(
+        description="Disputados, sem rótulo ou com rótulo de versão antiga, fora da métrica."
+    )
     errors: list[CaseResult] = Field(description="Onde o avaliador errou contra o consenso.")
 
 

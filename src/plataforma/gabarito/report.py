@@ -6,6 +6,7 @@ from plataforma.gabarito.types import (
     Disputed,
     EvalRun,
     OutcomeStats,
+    Stale,
 )
 
 WIDTH = {outcome: len(outcome) + 2 for outcome in OUTCOMES}
@@ -22,12 +23,16 @@ def _expected(result) -> str:
             return verdict
         case Disputed(votes=votes):
             return "disputado (" + ", ".join(f"{a}={v}" for a, v in sorted(votes.items())) + ")"
+        case Stale(versions=versions):
+            old = ", ".join(f"v{version}" for version in versions)
+            return f"rótulo de versão antiga ({old}): rotular de novo"
         case _:
             return "sem rótulo"
 
 
 def pending(run: EvalRun) -> list[CaseResult]:
-    """Disputados ou sem rótulo: ficam fora da métrica e pedem curadoria."""
+    """Disputados, sem rótulo ou com rótulo de versão antiga: ficam fora da métrica e pedem
+    curadoria."""
     return [result for result in run.results if result.outcome == "excluded"]
 
 
@@ -61,7 +66,7 @@ def render_run(run: EvalRun) -> str:
         f"  {item.case_id} {item.mandate_id}: {item.before} -> {item.after}"
         for item in metrics.regressions
     ] or ["  nenhuma"]
-    lines += ["", "pendências (disputado ou sem rótulo, fora da métrica):"]
+    lines += ["", "pendências (disputado, sem rótulo ou rótulo antigo, fora da métrica):"]
     lines += [
         f"  {result.case_id} {result.mandate_id}: {_expected(result)}" for result in pending(run)
     ] or ["  nenhuma"]
