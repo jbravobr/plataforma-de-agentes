@@ -4,7 +4,7 @@ from datetime import timedelta
 
 import pytest
 from builders import mandate, snapshot, user_id
-from fake_jira import FakeJira, Put, adf
+from fake_jira import FakeJira, Put, WorkerKilled, adf
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 from test_run_queue import Clock
@@ -347,3 +347,26 @@ def test_worker_lost_after_the_interrupt_waits_again_instead_of_resuming(lab):
     assert (again.status, again.attempts, proposal.status) == ("waiting", 2, "pending")
     assert lab.count_proposals() == 1
     assert lab.jira.puts == []
+
+
+def test_after_a_death_before_waiting_the_write_still_survives_a_killed_worker(lab):
+    """Com max_attempts=3, um worker morto antes da espera e outro depois do PUT gastam as
+    três tentativas; a retomada precisa de tentativas próprias para reconciliar."""
+    run = lab.request()
+    lab.runner()(lab.queue.claim())
+    lab.clock.advance(LEASE + timedelta(seconds=1))
+    assert lab.worker().run_once()
+    proposal = lab.proposals.get(lab.queue.get(run.id).proposal_id)
+    lab.approve(proposal, lab.bia)
+    lab.jira.put_failure = "killed_after_write"
+    with pytest.raises(WorkerKilled):
+        lab.runner()(lab.queue.claim())
+    lab.jira.put_failure = None
+    lab.clock.advance(LEASE + timedelta(seconds=1))
+
+    assert lab.worker().run_once()
+
+    assert lab.proposals.get(proposal.id).status == "applied"
+    assert lab.jira.puts == [Put(lab.bia, "PSR-431", "cf_description", PROPOSED)]
+    done = lab.queue.get(run.id)
+    assert (done.status, done.attempts) == ("succeeded", 4)

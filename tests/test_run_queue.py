@@ -1,13 +1,15 @@
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 from builders import snapshot, user_id
+from sqlalchemy.orm import Session
 
 from plataforma.db import make_engine
 from plataforma.domain import DomainError
 from plataforma.evaluation.types import Evaluation
 from plataforma.runs.queue import IdempotencyConflictError, RunQueue
-from plataforma.runs.types import AgentRunInput, Failed, Succeeded
+from plataforma.runs.types import AgentRunInput, Failed, Succeeded, Waiting
 
 pytestmark = pytest.mark.postgres
 
@@ -137,6 +139,26 @@ def test_expired_lease_requeues_then_gives_up_as_worker_lost(queue, clock, ana):
     lost = queue.get(run.id)
     assert (lost.status, lost.error_code, lost.finished_at) == ("failed", "worker_lost", clock.now)
     assert kinds(queue, run.id) == ["queued", "started", "requeued", "started", "failed"]
+
+
+def test_a_resumed_run_gets_the_whole_attempt_budget_again(queue, engine, clock, ana):
+    """Um run de proposta gasta tentativas antes de esperar a decisão, inclusive por worker
+    morto; depois de retomado, a escrita tem de novo max_attempts claims até worker_lost."""
+    run, _ = queue.enqueue(ana, JOB, "k1")
+    queue.claim()
+    clock.advance(LEASE + timedelta(seconds=1))
+    queue.reap_expired()
+    before_wait = queue.claim()
+    queue.finish(before_wait, Waiting(proposal_id=uuid4(), model_alias="m", prompt_version="v"))
+    with Session(engine) as session, session.begin():
+        assert queue.settle_waiting(session, run.id, "resume")
+
+    for attempt, status in ((3, "queued"), (4, "failed")):
+        assert queue.claim().attempt == attempt
+        clock.advance(LEASE + timedelta(seconds=1))
+        assert queue.reap_expired() == [(run.id, status)]
+
+    assert queue.get(run.id).error_code == "worker_lost"
 
 
 def test_late_worker_cannot_overwrite_the_new_owner(queue, clock, ana):

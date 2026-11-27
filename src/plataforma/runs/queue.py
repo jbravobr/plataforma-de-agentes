@@ -88,6 +88,8 @@ class RunQueue:
         now = self._clock()
         row.status = transition_run(row.status, event)
         row.lease_until = now + self._lease if row.status == "running" else None
+        if event == "resume":
+            row.resumed_at_attempt = row.attempts
         if row.status in FINAL:
             row.finished_at = now
         if error_code := ERROR_OF.get(event):
@@ -235,7 +237,8 @@ class RunQueue:
             return True
 
     def reap_expired(self) -> list[tuple[UUID, RunStatus]]:
-        """Runs `running` com lease vencido voltam para a fila ou falham com worker_lost."""
+        """Runs `running` com lease vencido voltam para a fila ou falham com worker_lost. Run
+        retomado depois da espera conta as tentativas desde a retomada."""
         with Session(self._engine) as session, session.begin():
             rows = session.scalars(
                 select(RunRow)
@@ -243,7 +246,8 @@ class RunQueue:
                 .with_for_update(skip_locked=True)
             ).all()
             for row in rows:
-                self._apply(session, row, on_lease_expired(row.attempts, self._max_attempts))
+                spent = row.attempts - row.resumed_at_attempt
+                self._apply(session, row, on_lease_expired(spent, self._max_attempts))
             return [(row.id, row.status) for row in rows]
 
     # -- leitura -----------------------------------------------------------

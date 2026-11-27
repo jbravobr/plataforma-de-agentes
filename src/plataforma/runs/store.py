@@ -11,6 +11,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -41,6 +42,8 @@ class RunRow(Base):
     request_hash: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(20))
     attempts: Mapped[int] = mapped_column(Integer)
+    resumed_at_attempt: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    """`attempts` quando o run voltou da espera: o reaper conta as tentativas a partir dele."""
     lease_until: Mapped[datetime | None] = mapped_column(UtcDateTime())
     error_code: Mapped[str | None] = mapped_column(String(50))
     evaluation: Mapped[dict | None] = mapped_column(JSON)
