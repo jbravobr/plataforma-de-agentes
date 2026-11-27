@@ -1,0 +1,58 @@
+1. ana importa tests/fixtures/rovo/prompts.yaml
+  2 prompts lidos: Observabilidade em serviços novos; Retenção de dados pessoais.
+  2 criados e 0 ignorados.
+  ROVO-1 v1 Criado como rascunho
+  ROVO-2 v1 Criado como rascunho
+shot 01-importacao-rovo
+  importar de novo: 0 criados e 2 ignorados, já importados da mesma página com o mesmo prompt.
+2. origem de ROVO-1
+  ana abre ROVO-1: Última versão v1 · Rascunho · em vigor: nenhuma versão · todas as regras
+  link do Confluence: https://exemplo.atlassian.net/wiki/spaces/ARQ/pages/1001/Observabilidade
+shot 02-origem-rovo
+3. ana estrutura ROVO-1 e envia para revisão
+  HTTP 409 POST /api/v1/mandates/ROVO-1/versions/1/submit
+  enviar sem estruturar: Falta conteúdo para enviar à revisão. Severidade, escopo, campos lógicos, vigência, fonte e área responsável são obrigatórios. ROVO-1 v1 incompleto: severity: Input should be 'mandatory' or 'guidance', scope: Input should be a valid dictionary or instance of MandateScope, fields: Input should be a valid list, valid_from: Input should be a valid date, owner: Input should be a valid string Código incomplete_mandate · request_id 4fb2c431c5b5435298903a7333c404a9
+shot 03-rascunho-em-edicao
+  Versão v1 · Em revisão
+4. ana tenta aprovar
+  HTTP 409 POST /api/v1/mandates/ROVO-1/versions/1/approve
+  recusa: Você fez a última edição desta versão. Outro owner da regra precisa aprovar. ana fez a última edição de ROVO-1 v1 Código same_editor_cannot_approve · request_id 775ed552cbf944999e6faf84230c07df
+shot 04-ana-recusada-ao-aprovar
+5. bia aprova ROVO-1
+  bia abre ROVO-1: Última versão v1 · Em revisão · em vigor: nenhuma versão · todas as regras
+  Versão v1 · Aprovada
+  versões: v1 approved
+shot 05-bia-aprova
+  histórico: 27/11/2026, 14:08:00 · v1 · Rascunho criado por ana · nota: importado do Rovo
+  histórico: 27/11/2026, 14:08:01 · v1 · Em revisão por ana
+  histórico: 27/11/2026, 14:08:02 · v1 · Aprovada por bia
+shot 06-historico-rovo-1
+6. bia avalia PSR-431
+  execução /execucoes/20e410e5-fb6a-4765-a3ad-1660a4ad1396: usou ARQ-014 v3, ARQ-021 v2, ROVO-1 v1
+  achados: ARQ-014 v3=fail, ARQ-021 v2=fail, ROVO-1 v1=fail
+shot 07-avaliacao-com-rovo-1
+7. v4 de ARQ-014
+  ana abre ARQ-014: Última versão v3 · Aprovada · em vigor: v3 · todas as regras
+  Versão v4 · Rascunho
+  Versão v4 · Em revisão
+  versões antes da aprovação: v3 approved, v4 review
+  arquitetura abre ARQ-014: Última versão v4 · Em revisão · em vigor: v3 · todas as regras
+  Versão v4 · Aprovada
+  versões depois da aprovação: v3 retired (substituída pela v4), v4 approved
+  1 campo mudou da v3 para a v4: Texto.
+  diff: Sem mudança: A descrição informa contexto e motivação.
+  diff: + Adicionada: E diz o que acontece se a mudança não for feita.
+shot 08-versoes-e-diff-arq-014
+8. arquitetura avalia PSR-431
+  execução /execucoes/8f2bc398-76e4-48f3-a0c7-86b92bd3e28d: usou ARQ-014 v4, ARQ-021 v2, ROVO-1 v1
+  achados: ARQ-014 v4=fail, ARQ-021 v2=fail, ROVO-1 v1=fail
+shot 09-avaliacao-com-arq-014-v4
+9. lista de regras
+  regra: ARQ-014 Descrição explica contexto e motivação v4 Aprovada v4 Obrigatória 27/11/2026, 14:08:05
+  regra: ARQ-021 Critérios de aceite verificáveis v2 Aprovada v2 Obrigatória 27/11/2026, 14:07:54
+  regra: ROVO-1 Observabilidade em serviços novos v1 Aprovada v1 Obrigatória 27/11/2026, 14:08:02
+  regra: ROVO-2 Retenção de dados pessoais v1 Rascunho nenhuma — 27/11/2026, 14:08:00
+shot 10-lista-de-regras
+erros de console: 2
+  Failed to load resource: the server responded with a status of 409 (Conflict)
+  Failed to load resource: the server responded with a status of 409 (Conflict)
