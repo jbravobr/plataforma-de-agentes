@@ -9,7 +9,7 @@ As fontes são estas:
 - os logs de verificação de cada execução, em `.audit/`
 - o histórico do Git, que `git log --oneline --all` mostra
 
-Os desenhos detalhados das fases 1 e 2 estão em `docs/desenho/fase-1.md` e `docs/desenho/fase-2.md` desde o commit `ae97e90`. Esta página resume o que eles fixam. As fases 3 a 7 ainda não têm desenho, e as entregas e os gates delas mudam quando o desenho de cada uma for escrito.
+Os desenhos detalhados das fases 1 e 2 estão em `docs/desenho/fase-1.md` e `docs/desenho/fase-2.md` desde o commit `ae97e90`. O desenho da fase 3 está em `docs/desenho/fase-3.md` desde o commit `b11b9f1`. Esta página resume o que eles fixam. As fases 4 a 7 ainda não têm desenho, e as entregas e os gates delas mudam quando o desenho de cada uma for escrito.
 
 Atualize o estado de uma fase no mesmo commit que muda esse estado.
 
@@ -21,7 +21,7 @@ Atualize o estado de uma fase no mesmo commit que muda esse estado.
 | 1 | Núcleo de avaliação read-only e gabaritos | Concluída | `fase-1/nucleo-avaliacao` |
 | 1B | Validação do LiteLLM e do modelo real | Planejada | nenhuma |
 | 2 | API, worker, OAuth Jira e web | Concluída, com pendências | `fase-2/api-worker-web` |
-| 3 | Proposta, aprovação humana e escrita no Jira | Planejada | nenhuma |
+| 3 | Proposta, aprovação humana e escrita no Jira | Concluída, com pendências | `fase-3/proposta-aprovacao` |
 | 4 | Gestão de Mandates e migração dos prompts Rovo | Planejada | nenhuma |
 | 5 | Segundo agente | Planejada | nenhuma |
 | 6 | Endurecimento | Planejada | nenhuma |
@@ -270,36 +270,90 @@ A linha `demo` de `.audit/fase-2-integracao.tsv` registra o roteiro e os screens
 
 ## Fase 3: proposta, aprovação humana e escrita no Jira
 
-Estado: planejada.
+Estado: concluída, com pendências, na branch `fase-3/proposta-aprovacao`. O último commit de código é `6aebc9b`. Nesse commit, o backend passa 596 testes contra o Postgres 17 de `TEST_DATABASE_URL`, e a web passa 63 testes em 9 arquivos. Para contar de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida. Para contar os testes da web, rode `npm test` em `web/`.
 
-Objetivo: o agente propõe uma alteração na issue, uma pessoa aprova, e a plataforma escreve no Jira com o token de quem aprovou.
+O gate escrito passou inteiro. A escrita, porém, nunca falou com um Jira Cloud real, e o `LlmProposer` nunca chamou o modelo real. As duas lacunas estão em [Pendências conhecidas](#pendências-conhecidas).
 
-Dependências: a fase 2. A fase usa o OAuth por usuário da unidade 2B, o worker e o checkpointer Postgres da unidade 2A, e a web da unidade 2C.
+Objetivo: a partir de um achado `fail`, o agente propõe um texto novo para um campo da issue. Uma pessoa vê o diff e aprova. A plataforma escreve no Jira com o token de quem aprovou, e só escreve se o payload aprovado e o valor-base continuam os mesmos. Nada chega ao Jira sem aprovação.
 
-### Entregas da fase 3
+Dependências: a fase 2. A fase usa a fila `runs`, o worker com lease e o checkpointer Postgres da unidade 2A, o OAuth por usuário da unidade 2B e a web da unidade 2C. Nenhuma regra da avaliação muda.
 
-A fase entrega estas peças:
+### Como a escrita se protege
 
-- A máquina de estados da aprovação, gravada no banco.
-- O hash do payload e o hash do valor-base. O valor-base é o conteúdo do campo no Jira quando a proposta é criada. A escrita é invalidada se a issue mudou desde então.
-- O interrupt e o resume do grafo LangGraph, ligados por `approval_id`.
-- A escrita com reconciliação. Como o Jira não oferece idempotency key, a plataforma lê a issue antes de repetir uma escrita e confere se a escrita anterior já aconteceu.
-- A tela de diff.
-- O escopo OAuth `write:jira-work`.
-- A expiração da aprovação, configurável e com padrão de 24h.
+Proposta e aprovação são uma entidade só, a tabela `proposals`, com status. O banco guarda o payload e o status. O estado do grafo guarda só o `proposal_id`. Três mecanismos protegem a escrita:
+
+- O `payload_hash` prende a aprovação ao conteúdo que a tela mostrou. A escrita recalcula o hash e não chama o Jira se ele mudou.
+- O `base_hash` é o hash do valor do campo no Jira quando a proposta abre. Se o campo mudou desde então, a proposta termina `stale`, sem PUT.
+- Antes de cada PUT, a escrita relê o campo. Se o valor já é o proposto, ela marca a proposta `applied` sem PUT. Essa reconciliação faz o papel da idempotency key, que o Jira não tem.
+
+A aprovação vence 24 horas depois de a proposta abrir. O prazo vem de `[approvals] ttl_hours`, em `config/platform.toml`.
+
+### Unidades da fase 3
+
+| Unidade | Escopo | Depende de | Estado | Commits |
+| --- | --- | --- | --- | --- |
+| 3A | Backend: tipos e máquina de estados da proposta, migração `0003`, portas `Proposer` e `FieldWriter`, overlay local do modo snapshot, grafo e `ProposalRunner`, varredura de expiração, rotas e OpenAPI. O `FieldWriter` do Jira fica como stub, que a 3B troca. | Fase 2 | Concluída | `9367a16`, `12b8aa1`, `3b42817`, `f18d7d1` e `16df749` |
+| 3B | `JiraFieldWriter` real, com editmeta, ADF e PUT. `text_to_adf`. Escopo `write:jira-work` no OAuth, coluna `scopes` e `can_write`. Migração `0004`, com a coluna `runs.resumed_at_attempt`, que devolve à escrita as tentativas que a espera gastou. A varredura do worker encerra a proposta presa em `writing`. | 3A | Concluída | `bbbfdd3`, `e880fac`, `bf3c737`, `5e6ccec`, `99142db` e `ffc32f8`, com o merge `b56991e` |
+| 3C | A web: diff linha a linha pela maior subsequência comum (LCS), tela da proposta, botão **Propor correção**, lista de propostas, propostas pendentes no painel e aviso de escrita na página do Jira. Os testes usam Vitest, Testing Library e MSW. | 3A. Roda em paralelo com 3B. | Concluída | `9c1a63e`, `bcda97e`, `e469c08`, `2ca50ae` e `27f6f20`, com o merge `68bb5fe` |
+
+No fim da unidade 3A, o backend passava 533 testes. No fim da unidade 3B, passava 584. No fim da unidade 3C, a web passava 58 testes em 9 arquivos.
+
+### Rodada de integração da fase 3
+
+Depois do merge `68bb5fe`, com 584 testes no backend e 58 na web, a rodada de integração fez estes commits:
+
+- `a8d2a95`: um achado tem no máximo uma proposta em andamento. Um pedido de proposta para um run de origem e um Mandate que já têm run não terminado devolve esse run, com 200. A rodada escolheu o 200 no lugar do 409 por ser o mais simples: o contrato 200 do pedido repetido já existia, e a web já navega para o run devolvido. A checagem trava o run de origem com `FOR NO KEY UPDATE`, então dois pedidos simultâneos entram um de cada vez. `RunDetail.proposals` lista os pedidos de proposta da avaliação, com `run_id`, `mandate_id`, `run_status`, `proposal_id` e `status`. A web mostra o último pedido no achado e só oferece **Propor correção** quando ele terminou. Os testes são `tests/test_run_queue.py::test_a_finding_has_at_most_one_live_proposal_run`, `tests/test_run_queue.py::test_a_request_waits_for_another_one_on_the_same_finding` e `tests/test_api_proposals.py::test_a_finding_keeps_one_live_proposal_and_the_evaluation_points_to_it`. Na web, são os testes "depois de recarregar, o achado aponta para a proposta em andamento e não pede outra" e "proposta já decidida volta a oferecer Propor correção, ao lado do link para a anterior", em `web/src/test/proposta.test.tsx`. O backend passa 587 testes, e a web passa 60.
+- `e690d70`: `RunSummary` e `RunDetail` ganham `kind`, com os valores `agent_run`, `suite_eval` e `proposal`, além de `source_run_id` e `mandate_id`. `GET /runs` lista avaliações e propostas. A lista de execuções da web ganha a coluna **Tipo**, e a execução de uma proposta liga para a execução de origem. Os testes são `tests/test_api_proposals.py::test_runs_say_their_kind_and_a_proposal_says_where_it_came_from` e, na web, "a lista distingue avaliação de proposta, e a execução da proposta aponta para a de origem". O backend passa 588 testes, e a web passa 61.
+- `ebe80a3`: na resposta da API, `requested_by`, `decided_by` e o `actor` dos eventos viram `Person`, com `id` e `display_name`. O schema do evento passa a ser `ProposalEventView`. O nome vem da tabela `users` a cada leitura. A web mostra o nome, ou "você". Os testes são `tests/test_api_proposals.py::test_people_on_the_proposal_come_with_the_name_in_the_users_table` e, na web, "mostra quem pediu, quem decidiu e quem agiu pelo nome, não pelo identificador". O backend passa 589 testes, e a web passa 62.
+- `0d2f2c8`: correção de dois estados presos. Antes, uma proposta `pending` cujo run morria antes de `waiting` ficava `pending` para sempre. Uma proposta `approved` cujo run terminava antes de `begin_write` só saía no TTL. Agora a varredura do worker, `Proposals.fail_abandoned`, leva a `failed` toda proposta viva cujo run terminou. A varredura roda no mesmo ciclo do reaper. As propostas `pending` e `approved` recebem o código novo `run_ended`, porque nada chegou ao Jira. A proposta em `writing` recebe `write_unconfirmed`. As transições novas são `(pending, fail)` e `(approved, fail)`, e a tabela passa de 9 para 11 transições. O mesmo commit atualiza `docs/desenho/fase-3.md` e dá à web a mensagem do código `run_ended`. Os testes são `tests/test_proposal_runner.py::test_a_pending_proposal_whose_run_gives_up_before_waiting_fails_in_the_sweep` e `tests/test_proposal_runner.py::test_an_approved_proposal_whose_run_ends_before_writing_fails_in_the_sweep`, nos casos `[cancel]` e `[give_up]`. O backend passa 592 testes, e a web passa 63.
+- `6aebc9b`: um timeout do httpx numa leitura do Jira virava `internal_error` no run. Agora vira `jira_error`. A correção vale para `JiraClient` e para `can_read_issue`, que chama `/mypermissions`. O PUT continua deixando o timeout para a releitura. Os testes são `tests/test_jira.py::test_a_read_that_never_answers_becomes_jira_error` e os casos de timeout em `/mypermissions`, `/field` e `/issue/PSR-431` de `tests/test_jira_oauth.py::test_worker_failures_from_oauth_have_stable_codes`. O backend passa 596 testes, e a API não muda.
+- `ef4057c`: evidências da [demo local da fase 3](#demo-local-da-fase-3).
+
+Em cada commit que mudou a API, `uv run plataforma openapi` e `npm run gen:api` rodaram, e `npm run check:api` passou.
+
+Para listar os commits atuais da fase, rode `git log --oneline fase-2/api-worker-web..fase-3/proposta-aprovacao`.
 
 ### Gate de saída da fase 3
 
-Os testes provam estes comportamentos:
+O gate de `docs/desenho/fase-3.md` foi cumprido no commit `6aebc9b`:
 
-- Uma transição inválida da máquina de estados da aprovação falha.
-- Um payload alterado depois da aprovação não chega ao Jira.
-- Uma issue alterada no Jira depois da proposta invalida a escrita.
-- Uma aprovação vencida não escreve.
-- A escrita usa o token de quem aprovou, inclusive quando o solicitante aprova a própria proposta.
-- Um worker morto durante a escrita não causa escrita duplicada, porque a retomada reconcilia com o estado da issue.
+| Item | Resultado | Evidência |
+| --- | --- | --- |
+| `uv run pytest` e `uv run ruff check` passam contra Postgres. Na web, `npm run check:api`, `npm run typecheck`, `npm run lint`, `npm test` e `npm run build` passam. | **Passou** | `uv run pytest`, com `TEST_DATABASE_URL` apontando para o Postgres 17 local, deu `596 passed`. `uv run ruff check` deu `All checks passed!`. Os cinco comandos da web saem com código 0, e `npm test` roda 63 testes em 9 arquivos. |
+| Uma transição inválida da proposta falha, com a tabela inteira coberta. | **Passou** | `tests/test_proposal_rules.py::test_every_pair_of_the_table_is_either_a_transition_or_refused` e `tests/test_proposal_rules.py::test_the_table_has_the_eleven_transitions_of_the_design_and_finals_are_dead_ends` |
+| Um payload alterado no banco depois da aprovação não chega ao Jira. | **Passou** | `tests/test_proposal_runner.py::test_payload_changed_in_the_database_after_approval_never_reaches_jira` |
+| `approve` com um `payload_hash` diferente do exibido recebe 409, e a proposta continua `pending`. | **Passou** | `tests/test_api_proposals.py::test_approve_with_a_hash_other_than_the_shown_one_is_refused` |
+| Uma issue alterada no Jira depois da proposta deixa a proposta `stale`, sem PUT. | **Passou** | `tests/test_proposal_runner.py::test_issue_changed_in_jira_after_the_proposal_is_stale`. Pela API, com o overlay do modo snapshot: `tests/test_api_proposals.py::test_a_base_changed_by_hand_in_the_overlay_makes_the_proposal_stale`. |
+| Uma aprovação vencida não escreve, tanto vencida antes de aprovar quanto vencida entre aprovar e escrever. | **Passou** | `tests/test_proposal_runner.py::test_approval_expired_before_approving_never_writes` e `tests/test_proposal_runner.py::test_approval_expired_between_approving_and_writing_never_writes`, este com e sem a varredura. Pela API: `tests/test_api_proposals.py::test_approval_after_expiry_is_refused_and_the_proposal_expires`. |
+| A escrita usa o acesso de `approved_by`, inclusive quando o solicitante aprova a própria proposta. Quando outra pessoa aprova, o PUT sai com o token dela. | **Passou** | `tests/test_proposal_runner.py::test_the_write_uses_the_access_of_who_approved`, nos casos `[ana]` e `[bia]`, e `tests/test_jira_writing.py::test_the_put_goes_out_with_the_token_of_whoever_approved`, nos casos `[bia]` e `[ana]` |
+| Um worker morto depois do PUT e antes de gravar `applied` não causa segundo PUT. O worker novo reconcilia, e a contagem de PUT fica em 1. | **Passou** | `tests/test_proposal_durability.py::test_worker_killed_after_the_put_reconciles_and_never_puts_twice`, que mata um processo de verdade, e `tests/test_jira_writing.py::test_a_worker_killed_after_the_put_reconciles_and_never_puts_twice`, contra a Atlassian falsa |
+| Um worker morto antes de `open_proposal` gravar o checkpoint não cria duas propostas. | **Passou** | `tests/test_proposal_durability.py::test_worker_killed_before_the_open_checkpoint_keeps_one_proposal` |
+| Quem não lê a issue recebe 404 no detalhe e no `approve`. | **Passou** | `tests/test_api_proposals.py::test_who_cannot_read_the_issue_gets_404_on_detail_and_approve` |
+| Uma conexão sem `write:jira-work` recebe 409 `jira_write_scope_missing` no `approve`. | **Passou** | `tests/test_api_proposals.py::test_a_connection_without_write_scope_cannot_approve` |
+| Um campo fora de `mandate.fields`, sugerido pelo modelo, é recusado. | **Passou** | `tests/test_proposal_runner.py::test_a_field_outside_the_mandate_suggested_by_the_model_is_refused` |
+| `adf_to_text(text_to_adf(t))` preserva o texto, com casos de listas, linhas vazias e acentos. | **Passou** | `tests/test_adf.py::test_text_to_adf_round_trips_through_adf_to_text`, com a tabela de casos, e `tests/test_adf.py::test_text_to_adf_round_trips_random_texts`, com 2000 textos sorteados por semente fixa |
+| Na web, a tela de diff mostra o valor atual e o valor proposto antes da aprovação. | **Passou** | O teste "mostra cabeçalho, justificativa e o diff legível sem cor, com o texto do Jira como texto", em `web/src/test/proposta.test.tsx` |
+| Uma demo local roda API, worker e web em modo dev, com o avaliador e o proponente fake e o Jira em snapshot com overlay. O roteiro propõe a correção de um achado `fail`, mostra o diff, aprova e chega a `applied`. A avaliação seguinte lê o campo novo. Uma segunda proposta, com o valor-base mudado à mão no overlay, termina `stale`. | **Passou** | Em 2026-11-27, com o roteiro de [Demo local da fase 3](#demo-local-da-fase-3). |
 
-Na web, a tela de diff mostra o valor atual e o valor proposto antes da aprovação.
+Dois pontos do objetivo da fase ficam **Não verificados**, porque não há site Jira Cloud de teste nem `ANTHROPIC_API_KEY`:
+
+- A escrita nunca falou com um Jira Cloud real. Ela só rodou contra a Atlassian falsa de `tests/atlassian.py` e contra o modo snapshot.
+- O `LlmProposer` nunca chamou o modelo real, assim como o `LlmEvaluator`. Os testes e a demo usam proponentes fake.
+
+#### Demo local da fase 3
+
+A demo rodou API, worker e web (Vite) em modo dev, com o avaliador e o proponente fake e `JIRA_ACCESS=snapshot`. O overlay de escrita ficou num diretório fora do repositório. O banco foi um Postgres criado só para a demo, `plataforma_demo_fase3`, e apagado no fim. O Chrome instalado, dirigido por Playwright, fez estes passos:
+
+1. `ana` avaliou PSR-431. Os achados ARQ-014 e ARQ-021 deram `fail`.
+2. `ana` pediu a correção de ARQ-014, e o run da proposta parou em `waiting`.
+3. A proposta mostrou o diff, com 0 linhas removidas e 2 adicionadas.
+4. Depois de recarregar a avaliação, o achado ARQ-014 apontou para a proposta e não ofereceu outro pedido. O achado ARQ-021 ainda ofereceu **Propor correção**.
+5. `bia` aprovou a proposta, que terminou `applied`. O overlay ganhou a descrição nova, e `ana` viu o nome `bia` na decisão.
+6. A reavaliação leu o campo novo, e ARQ-014 passou.
+7. A segunda proposta, para ARQ-021, teve o valor-base mudado à mão no overlay antes da aprovação. Ela terminou `stale`, e o overlay não mudou.
+8. A lista de execuções distinguiu avaliação de proposta.
+
+O console do navegador não mostrou erro. Os screenshots vão de `docs/evidencias/fase-3/01-avaliacao-concluida.png` a `docs/evidencias/fase-3/10-lista-de-propostas.png`. A saída do roteiro está em `docs/evidencias/fase-3/demo-output.txt`. A linha `demo` de `.audit/fase-3-integracao.tsv` registra o roteiro.
 
 ## Fase 4: gestão de Mandates e migração dos prompts Rovo
 
@@ -408,15 +462,20 @@ Estes itens ficaram sem verificação ou sem correção:
 
 | Item | O que ficou de fora | Motivo | Fecha em |
 | --- | --- | --- | --- |
-| LLM real | Nenhuma avaliação chamou o modelo real. O `LlmEvaluator`, o reparo de JSON, a recusa e o `output_config` só rodaram com fakes. | Não há `ANTHROPIC_API_KEY`. | Fase 1B |
+| LLM real | Nenhuma avaliação e nenhuma proposta chamaram o modelo real. O `LlmEvaluator`, o `LlmProposer`, o reparo de JSON, a recusa e o `output_config` só rodaram com fakes. | Não há `ANTHROPIC_API_KEY`. | Fase 1B |
 | Jira real | `ApiTokenAccess`, `plataforma jira-fields scan` e `plataforma jira-fields check` nunca falaram com um Jira. O formato da resposta do createmeta é suposição: `fields_of_type`, em `src/plataforma/jira/access.py`, aceita a lista de campos em `fields` ou em `values`. | Não há credencial de Jira. Jira Data Center em container não substitui o Jira Cloud, porque a API dele é diferente: não tem ADF nem OAuth 3LO. | Primeiro acesso a um Jira Cloud real |
+| Escrita no Jira Cloud real | A escrita só rodou contra a Atlassian falsa de `tests/atlassian.py` e contra o modo snapshot. Quatro suposições sobre a API do Jira ficaram sem conferência, como registra a linha `suposicoes` de `.audit/fase-3b.tsv`. O editmeta traz `type`, `system` e `custom` em `fields.<id>.schema`. Os campos textarea, `description` e `environment` só aceitam ADF na API v3. O PUT responde 204, responde 400 para valor inválido ou campo fora da tela, e responde 403 sem permissão. O GET da issue devolve o mesmo ADF entre leituras sem edição. O `base_hash` depende dessa última suposição: se o Jira normalizar o ADF entre leituras, toda proposta termina `stale`. | Não há site Jira Cloud de teste. `FakeJiraApi` e `EDITMETA`, em `tests/atlassian.py`, codificam as suposições e são o lugar a ajustar. `field_kind`, em `src/plataforma/proposals/writers.py`, decide o formato do valor no PUT. | Primeiro acesso a um Jira Cloud real |
 | Compose | `infra/docker-compose.yml` nunca subiu. | A máquina não tem Docker, e o `wslc` não suporta compose. | Fase 1B |
 | Imagem do LiteLLM | A imagem usa `ghcr.io/berriai/litellm:main-stable`, uma tag móvel. Cada pull pode trazer outra versão. | O LiteLLM nunca subiu, então nenhuma versão foi testada para ser fixada. | Fase 1B |
 | Acento no stderr | Mensagens de erro da CLI saem com acento quebrado no console do Windows, como `vari�vel`. | `src/plataforma/cli/__init__.py` reconfigura só `sys.stdout` para UTF-8. Os erros saem por `sys.stderr`, em `src/plataforma/cli/common.py`. Não há correção ainda. | Sem fase definida |
 | Rótulo de versão antiga de Mandate | Um rótulo dado para uma versão antiga de um Mandate conta como esperado para a versão atual. | `case_results`, em `src/plataforma/gabarito/metrics.py`, filtra os rótulos só por `mandate_id` e ignora `mandate_version`. Hoje o defeito não aparece, porque cada Mandate tem uma única versão no catálogo YAML. | Antes da fase 4 |
 | OIDC real | A autenticação OIDC nunca validou um token de um provedor real. Os testes assinam JWT próprios, e a demo usou o modo dev. | Não há provedor de identidade configurado. | Primeiro ambiente com provedor de identidade |
-| Atlassian real | Nenhuma parte do OAuth 3LO falou com a Atlassian: o connect, o callback, o refresh com rotação e o estado `needs_reconnect`. | Não há app OAuth registrado nem site Jira Cloud de teste. | Primeiro acesso a um Jira Cloud real |
+| Atlassian real | Nenhuma parte do OAuth 3LO falou com a Atlassian: o connect, o callback, o refresh com rotação, o estado `needs_reconnect` e a gravação dos escopos concedidos. Duas suposições da linha `suposicoes` de `.audit/fase-3b.tsv` tratam dos escopos: a resposta de token traz `scope` separado por espaço, e `accessible-resources` lista os escopos por site. | Não há app OAuth registrado nem site Jira Cloud de teste. | Primeiro acesso a um Jira Cloud real |
 | `account_id` nulo | A conexão grava `account_id` nulo, e a tela do Jira mostra `—`. | O `account_id` vem de `/me`, que exige o escopo `read:me`. Esse escopo fica fora dos escopos fixos, `read:jira-work` e `offline_access`. | Decisão de pedir `read:me`, sem fase definida |
-| 429 sem retry | Um 429 do Jira vira `JiraError`, e o run falha sem nova tentativa e sem espera. A conexão continua válida, como prova `tests/test_jira_oauth.py::test_jira_429_is_a_jira_error_that_keeps_the_connection`. | O desenho da fase 2 não pede retry. | Fase 6 |
+| 429 sem retry | Um 429 do Jira numa leitura vira `JiraError`, e o run falha sem nova tentativa e sem espera. A conexão continua válida, como prova `tests/test_jira_oauth.py::test_jira_429_is_a_jira_error_that_keeps_the_connection`. Na escrita, um 429 no PUT leva a uma releitura. Se o valor proposto não está no campo, a proposta termina `failed` com `jira_error`, sem nova tentativa. | Os desenhos das fases 2 e 3 não pedem retry. | Fase 6 |
 | Troca de `PLATAFORMA_SECRET_KEY` | Depois da troca, as conexões gravadas continuam com status `connected`. `ConnectionKeys.decrypt`, em `src/plataforma/jira/oauth.py`, não decifra o refresh token delas. Cada run de uma pessoa conectada falha com `config_error`, e ela não recebe o aviso de reconectar. | A troca de chave não marca as conexões como `needs_reconnect`. | Sem fase definida |
 | Paginação com **Carregar mais** | As listas de execuções, em `web/src/pages/RunsPage.tsx`, e de casos do gabarito, em `web/src/pages/SuitePage.tsx`, paginam por cursor com o botão **Carregar mais**. Só os testes com MSW cobrem a segunda página. | A demo não teve itens bastantes para passar da primeira página. | Teste contra a API real com mais de uma página |
+| `/mypermissions` a cada leitura da proposta | No modo OAuth, cada `GET /proposals/{id}` chama `/mypermissions` no Jira para conferir se a pessoa lê a issue. A tela da proposta repete esse GET, com backoff, enquanto a proposta está `approved` ou `writing`. O custo e o limite de taxa não foram medidos. | `OAuthGate`, em `src/plataforma/runtime.py`, chama o Jira a cada checagem e não guarda a resposta. A unidade 3A deixou assim. | Fase 6 |
+| Modo de acesso fora de `GET /jira/connection` | A resposta de `GET /jira/connection` não diz se o acesso ao Jira é `snapshot` ou `oauth`. A web esconde **Aprovar** só quando a conexão existe e `can_write` é false. | No modo snapshot, o status da conexão é `not_connected`, mas a aprovação funciona. Sem o modo na resposta, a web não distingue os dois casos. A unidade 3C não mudou o backend. | Sem fase definida |
+| Janela de uma proposta por achado | A regra de uma proposta em andamento por achado olha o status do run. Entre o fim do run e a varredura seguinte do worker, a proposta antiga pode seguir `pending` ou `approved`, e um pedido novo para o mesmo achado já é aceito. A proposta antiga não pode mais ser escrita, e a varredura a leva a `failed` com `run_ended`. | Comportamento conhecido. A janela dura até a varredura seguinte, que roda no intervalo de poll do worker. | Sem fase definida |
+| Cancelar o run de uma proposta aprovada | A API permite cancelar um run de proposta que voltou à fila depois da aprovação. A proposta termina `failed` com `run_ended` na varredura. Com o run em `waiting`, a API recusa o cancelamento. | Comportamento conhecido. A decisão de produto está aberta: talvez o cancelamento depois da aprovação devesse ser recusado, como já é em `waiting`. | Decisão de produto, sem fase definida |
