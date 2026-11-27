@@ -26,6 +26,47 @@ const diffLines = async () =>
 
 const approveBodies = (api: FakeApi) => api.requestsTo("POST", "/api/v1/proposals/prop-1/approve").map((r) => r.body);
 
+describe("propor correção na execução", () => {
+  it("achado fail pede a proposta com idempotency_key, abre a execução dela e leva ao diff", async () => {
+    const api = new FakeApi();
+    const [arq014, arq021] = fx.evaluation("PSR-431").findings;
+    api.addFinishedRun("run-1", "ana", [arq014, { ...arq021, status: "pass", evidence: [] }]);
+    api.fail("POST /api/v1/runs/run-1/findings/ARQ-014/proposals", 409, "jira_not_connected", "conecte o Jira");
+    const { where, events } = renderApp("/execucoes/run-1", { user: "ana", api });
+
+    const card = (mandateId: string) =>
+      screen.getByRole("heading", { name: new RegExp(`^Regra ${mandateId} v\\d`) }).closest("li")!;
+    const propose = await screen.findByRole("button", { name: "Propor correção para a regra ARQ-014" });
+    expect(within(card("ARQ-021")).queryByRole("button", { name: /Propor correção/ })).not.toBeInTheDocument();
+
+    await events.click(propose);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("A proposta não foi pedida");
+    expect(within(alert).getByRole("link", { name: "Conectar o Jira" })).toHaveAttribute("href", "/jira");
+
+    await events.click(within(card("ARQ-014")).getByRole("button", { name: /Propor correção/ }));
+    await waitFor(() => expect(where.pathname).toBe("/execucoes/run-2"));
+    const keys = api
+      .requestsTo("POST", "/api/v1/runs/run-1/findings/ARQ-014/proposals")
+      .map((request) => (request.body as S["CreateProposal"]).idempotency_key);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+
+    expect(await screen.findByText("Aguardando decisão", { selector: ".run-status .badge" })).toBeInTheDocument();
+    const timeline = screen.getByRole("heading", { name: "Linha do tempo" }).parentElement!;
+    expect(await within(timeline).findByText("Aguardando decisão sobre a proposta")).toBeInTheDocument();
+    const polls = api.requestsTo("GET", "/api/v1/runs/run-2").length;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(api.requestsTo("GET", "/api/v1/runs/run-2")).toHaveLength(polls);
+
+    await events.click(screen.getByRole("link", { name: "Ver a proposta" }));
+    expect(await screen.findByRole("heading", { name: "Proposta · PSR-431" })).toBeInTheDocument();
+    expect(where.pathname).toMatch(/^\/propostas\/prop-\d+$/);
+    expect(await diffLines()).toContain("−Removida: Contexto curto.");
+  });
+});
+
 describe("tela da proposta", () => {
   it("mostra cabeçalho, justificativa e o diff legível sem cor, com o texto do Jira como texto", async () => {
     openProposal(withProposal());

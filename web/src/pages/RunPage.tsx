@@ -1,6 +1,14 @@
 import { useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router";
-import { useCancelRun, useGiveFeedback, useMandates, useRun, useRunEvents, useSuites } from "../api/queries";
+import { Link, useNavigate, useParams } from "react-router";
+import {
+  useCancelRun,
+  useGiveFeedback,
+  useMandates,
+  useRequestProposal,
+  useRun,
+  useRunEvents,
+  useSuites,
+} from "../api/queries";
 import type {
   Evidence,
   Finding,
@@ -12,6 +20,7 @@ import type {
   Verdict,
 } from "../api/types";
 import { highlight } from "../domain/highlight";
+import { useIdempotencyKey } from "../domain/idempotency";
 import {
   ERROR_ACTION,
   fieldLabel,
@@ -62,6 +71,14 @@ export function RunPage() {
           </span>
         )}
       </p>
+      {data.proposal_id && (
+        <Notice tone={data.status === "waiting" ? "warn" : "info"}>
+          {data.status === "waiting" && <p>O agente abriu uma proposta de correção e ela espera uma decisão.</p>}
+          <p>
+            <Link to={`/propostas/${data.proposal_id}`}>Ver a proposta</Link>
+          </p>
+        </Notice>
+      )}
       {data.error && (
         <div role="alert" className="notice notice-bad">
           <p className="notice-title">{RUN_ERROR[data.error.code]}</p>
@@ -198,7 +215,41 @@ function FindingCard({
         </div>
       )}
       <FeedbackControls run={run} finding={finding} feedback={feedback} />
+      {run.status === "succeeded" && finding.status === "fail" && (
+        <ProposeButton runId={run.id} mandateId={finding.mandate_id} />
+      )}
     </li>
+  );
+}
+
+/** Pede ao agente um novo texto para o campo que falhou e abre a execução da proposta. */
+function ProposeButton({ runId, mandateId }: { runId: string; mandateId: string }) {
+  const request = useRequestProposal(runId);
+  const keyFor = useIdempotencyKey();
+  const navigate = useNavigate();
+
+  function propose() {
+    request.mutate(
+      { mandateId, idempotencyKey: keyFor({ runId, mandateId }) },
+      { onSuccess: ({ data }) => navigate(`/execucoes/${data.run_id}`) },
+    );
+  }
+
+  return (
+    <div className="feedback stack">
+      <div className="actions">
+        <button
+          type="button"
+          className="button"
+          aria-label={`Propor correção para a regra ${mandateId}`}
+          onClick={propose}
+          disabled={request.isPending}
+        >
+          {request.isPending ? "Pedindo…" : "Propor correção"}
+        </button>
+      </div>
+      {request.isError && <ErrorNotice title="A proposta não foi pedida" error={request.error} />}
+    </div>
   );
 }
 
