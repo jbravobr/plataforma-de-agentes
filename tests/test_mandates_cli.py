@@ -100,3 +100,33 @@ def test_load_yaml_refuses_a_loaded_version_with_other_content(workspace, tmp_pa
 
 def test_load_yaml_needs_an_author(workspace):
     assert "PLATAFORMA_USER" in cli("mandates", "load-yaml", code=2)
+
+
+ROVO = ROOT / "tests" / "fixtures" / "rovo" / "prompts.yaml"
+
+
+def test_rovo_prompts_become_drafts_with_their_origin_and_reimport_is_a_no_op(workspace, engine):
+    cli("mandates", "load-yaml", "--author", "arquitetura")
+
+    first = cli("mandates", "import-rovo", str(ROVO), "--author", "ana")
+    again = cli("mandates", "import-rovo", str(ROVO), "--author", "bia")
+
+    assert first.splitlines() == ["ROVO-1 v1: gravado", "ROVO-2 v1: gravado"]
+    assert again.splitlines() == ["ROVO-1 v1: já estava igual", "ROVO-2 v1: já estava igual"]
+    imported = [r for r in reader(engine).latest() if r.provenance.kind == "rovo"]
+    assert [(r.id, r.version, r.status, r.owners) for r in imported] == [
+        ("ROVO-1", 1, "draft", ["ana"]),
+        ("ROVO-2", 1, "draft", ["ana"]),
+    ]
+    origin = imported[0].provenance
+    assert origin.confluence_url.startswith("https://exemplo.atlassian.net/wiki/")
+    assert origin.prompt == imported[0].body.text
+    assert (origin.page_title, origin.imported_by) == (imported[0].body.title, "ana")
+    assert [m.id for m in DbCatalog(engine).active(TODAY)] == ["ARQ-014", "ARQ-021"]
+
+
+def test_import_rovo_reports_a_bad_file(workspace, tmp_path):
+    broken = tmp_path / "ruim.yaml"
+    broken.write_text("- confluence_url: https://exemplo.atlassian.net/wiki/x\n", "utf-8")
+
+    assert "page_title" in cli("mandates", "import-rovo", str(broken), "--author", "ana", code=2)

@@ -11,7 +11,7 @@ from plataforma.evaluation.types import Mandate, MandateStatus
 from plataforma.gabarito.service import NotFoundError
 from plataforma.jira.fields import FieldLayer
 from plataforma.mandates.lifecycle import OPEN, NotOwnerError, decide, transition_mandate
-from plataforma.mandates.rules import as_mandate, complete, draft_of
+from plataforma.mandates.rules import as_mandate, complete, draft_of, next_rovo_id, prompt_hash
 from plataforma.mandates.store import MandateEventRow, MandateRow
 from plataforma.mandates.types import (
     Loaded,
@@ -20,6 +20,7 @@ from plataforma.mandates.types import (
     MandateRecord,
     MandateTransition,
     Provenance,
+    RovoPrompt,
 )
 
 EVALUATED: set[MandateStatus] = {"approved", "retired"}
@@ -244,6 +245,68 @@ class Mandates:
             row.updated_at = now
             self._event(session, row, now, actor, note)
             return record_from_row(row)
+
+    # -- importação Rovo -------------------------------------------------
+
+    def import_rovo(self, actor: str, prompts: list[RovoPrompt]) -> list[Loaded]:
+        """Cada prompt vira rascunho, nunca aprovado. Idempotente pelo hash do prompt: a mesma
+        URL com o mesmo prompt não cria nada; com prompt novo, cria a próxima versão do mesmo
+        id. Tudo ou nada."""
+        now = self._clock()
+        with Session(self._engine) as session, session.begin():
+            query = select(MandateRow).order_by(MandateRow.id, MandateRow.version).with_for_update()
+            records = [record_from_row(row) for row in session.scalars(query)]
+            return [self._import_prompt(session, records, actor, prompt, now) for prompt in prompts]
+
+    def _import_prompt(
+        self,
+        session: Session,
+        records: list[MandateRecord],
+        actor: str,
+        prompt: RovoPrompt,
+        now: datetime,
+    ) -> Loaded:
+        digest = prompt_hash(prompt.prompt)
+        same_page = [
+            record
+            for record in records
+            if record.provenance.kind == "rovo"
+            and record.provenance.confluence_url == prompt.confluence_url
+        ]
+        seen = [record for record in same_page if record.provenance.prompt_hash == digest]
+        if seen:
+            return Loaded(mandate_id=seen[-1].id, version=seen[-1].version, result="unchanged")
+        mandate_id = prompt.id or (
+            same_page[-1].id if same_page else next_rovo_id(record.id for record in records)
+        )
+        versions = [record for record in records if record.id == mandate_id]
+        _check_no_open(versions, mandate_id)
+        latest = versions[-1] if versions else None
+        text = {"title": prompt.page_title, "text": prompt.prompt, "source": prompt.confluence_url}
+        record = MandateRecord(
+            id=mandate_id,
+            version=latest.version + 1 if latest else 1,
+            status="draft",
+            body=latest.body.model_copy(update=text) if latest else MandateDraft(**text),
+            owners=latest.owners if latest else [actor],
+            created_by=actor,
+            edited_by=actor,
+            provenance=Provenance(
+                kind="rovo",
+                confluence_url=prompt.confluence_url,
+                page_title=prompt.page_title,
+                prompt=prompt.prompt,
+                prompt_hash=digest,
+                captured_at=prompt.captured_at,
+                imported_by=actor,
+                imported_at=now,
+            ),
+            created_at=now,
+            updated_at=now,
+        )
+        self._insert(session, record, "importado do Rovo")
+        records.append(record)
+        return Loaded(mandate_id=mandate_id, version=record.version, result="created")
 
     # -- carga do YAML ---------------------------------------------------
 

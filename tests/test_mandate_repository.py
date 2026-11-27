@@ -17,7 +17,7 @@ from plataforma.mandates.lifecycle import NotOwnerError, SameEditorError
 from plataforma.mandates.repository import DbCatalog, Mandates, OpenDraftExistsError
 from plataforma.mandates.rules import IncompleteMandateError, UnknownFieldError
 from plataforma.mandates.store import MandateRow
-from plataforma.mandates.types import MandateDraft
+from plataforma.mandates.types import MandateDraft, RovoPrompt
 
 pytestmark = pytest.mark.postgres
 
@@ -270,3 +270,63 @@ class TestDrafts:
         assert latest == {"T-1": (2, "draft"), "T-2": (1, "draft")}
         assert [r.id for r in repo.latest(q="outra")] == ["T-2"]
         assert [r.id for r in repo.latest(status="approved") if r.id.startswith("T-")] == []
+
+
+def rovo(prompt="Aponte falha se faltar o plano de rollback.", **extra) -> RovoPrompt:
+    return RovoPrompt(
+        confluence_url="https://exemplo.atlassian.net/wiki/spaces/ARQ/pages/1003/Rollback",
+        page_title="Plano de rollback",
+        prompt=prompt,
+        captured_at=T0,
+        **extra,
+    )
+
+
+class TestRovoImport:
+    def test_a_new_prompt_for_an_imported_page_is_the_next_draft_of_the_same_id(self, repo):
+        [first] = repo.import_rovo("ana", [rovo()])
+        repo.transition("ana", first.mandate_id, 1, "discard")
+
+        [second] = repo.import_rovo("ana", [rovo("Aponte falha sem rollback testado.")])
+        [same] = repo.import_rovo("bia", [rovo("Aponte falha sem rollback testado.")])
+
+        assert (second.mandate_id, second.version, second.result) == (
+            first.mandate_id,
+            2,
+            "created",
+        )
+        assert (same.version, same.result) == (2, "unchanged")
+        record = repo.version(first.mandate_id, 2)
+        assert (record.status, record.provenance.prompt) == (
+            "draft",
+            "Aponte falha sem rollback testado.",
+        )
+
+    def test_a_new_prompt_while_the_draft_is_open_is_refused(self, repo):
+        repo.import_rovo("ana", [rovo()])
+
+        with pytest.raises(OpenDraftExistsError):
+            repo.import_rovo("ana", [rovo("Outro texto.")])
+
+    def test_import_into_an_approved_rule_opens_a_draft_and_keeps_the_approved_one(
+        self, repo, catalog
+    ):
+        [loaded] = repo.import_rovo("ana", [rovo(id="ARQ-014")])
+
+        assert (loaded.mandate_id, loaded.version, loaded.result) == ("ARQ-014", 4, "created")
+        draft = repo.version("ARQ-014", 4)
+        assert (draft.status, draft.body.title, draft.body.fields) == (
+            "draft",
+            "Plano de rollback",
+            ["description"],
+        )
+        assert ("ARQ-014", 3) in [(m.id, m.version) for m in catalog.active(TODAY)]
+
+    def test_the_provenance_survives_the_edits_of_the_draft(self, repo):
+        [loaded] = repo.import_rovo("ana", [rovo()])
+
+        repo.edit("bia", loaded.mandate_id, 1, {"title": "Rollback testado", "text": "outra"})
+
+        record = repo.version(loaded.mandate_id, 1)
+        assert record.provenance.prompt == "Aponte falha se faltar o plano de rollback."
+        assert record.provenance.page_title == "Plano de rollback"
