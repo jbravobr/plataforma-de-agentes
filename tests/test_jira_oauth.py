@@ -72,20 +72,23 @@ APP_SCOPES = {
     "read:confluence-user",
     "read:confluence-groups",
     "readonly:content.attachment:confluence",
+    "read:page:confluence",
+    "write:page:confluence",
 }
 """Os escopos que o app OAuth real tem marcados (Jira e os clássicos do Confluence, informados
-pelo usuário em 2026-11-27). Pedir um que não está aqui faz a Atlassian recusar o
-consentimento."""
+pelo usuário em 2026-11-27, e os dois granulares de página, marcados para a G3). Pedir um que
+não está aqui faz a Atlassian recusar o consentimento."""
 ASKED = (
     "read:jira-work write:jira-work read:confluence-content.all read:confluence-props "
-    "search:confluence write:confluence-file offline_access"
+    "search:confluence write:confluence-file read:page:confluence write:page:confluence "
+    "offline_access"
 )
 
 
 def test_the_app_asks_only_for_scopes_the_real_oauth_app_has():
     assert set(SCOPES.split()) <= APP_SCOPES
-    assert not set(PAGE_SCOPES) & set(SCOPES.split())
-    assert set(PAGE_SCOPES) <= PUBLISH_SCOPES
+    assert set(PAGE_SCOPES) <= set(SCOPES.split())
+    assert set(SCOPES.split()) >= PUBLISH_SCOPES
 
 
 def test_authorization_url_asks_for_read_write_and_offline_access_with_consent():

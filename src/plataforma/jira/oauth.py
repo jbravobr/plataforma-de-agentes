@@ -36,10 +36,16 @@ ATTACHMENT_SCOPE = "write:confluence-file"
 """Clássico: anexo pela v1 (PUT content/{id}/child/attachment)."""
 PAGE_SCOPES = ("read:page:confluence", "write:page:confluence")
 """Granulares: criar e atualizar página e gravar propriedade só existem na v2, e a v2 não
-aceita escopo clássico. Ficam fora de SCOPES enquanto o app OAuth não os tiver: pedir escopo
-que o app não tem faz a Atlassian recusar o consentimento."""
+aceita escopo clássico."""
 SCOPES = " ".join(
-    (READ_SCOPE, WRITE_SCOPE, *CONFLUENCE_READ_SCOPES, ATTACHMENT_SCOPE, "offline_access")
+    (
+        READ_SCOPE,
+        WRITE_SCOPE,
+        *CONFLUENCE_READ_SCOPES,
+        ATTACHMENT_SCOPE,
+        *PAGE_SCOPES,
+        "offline_access",
+    )
 )
 PUBLISH_SCOPES = frozenset((WRITE_SCOPE, ATTACHMENT_SCOPE, *PAGE_SCOPES))
 """Publicar a página e comentar o link na issue."""

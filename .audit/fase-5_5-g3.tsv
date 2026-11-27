@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-11-27T20:24:50Z	baseline	Baseline da G3 em d9ff062 na branch fase-5_5/agentes-geradores, checkout principal; log desta execução em .audit/fase-5_5-g3.tsv	Medir antes de mudar; o kickoff pede este log e proíbe tocar no decisions.tsv	uv run pytest com TEST_DATABASE_URL; uv run ruff check; uv run plataforma agents check	904 passed; ruff All checks passed; agents check ok (2 agentes)
