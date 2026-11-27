@@ -4,7 +4,17 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from atlassian import CLIENT, CLOUD, OTHER_CLOUD, REDIRECT_URI, FakeAtlassian, site, state_of
+from atlassian import (
+    CLIENT,
+    CLOUD,
+    OTHER_CLOUD,
+    READ_ONLY,
+    READ_WRITE,
+    REDIRECT_URI,
+    FakeAtlassian,
+    site,
+    state_of,
+)
 from builders import user_id
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
@@ -25,6 +35,7 @@ from plataforma.jira.oauth import (
     AtlassianOAuth,
     ConnectionKeys,
     InvalidStateError,
+    JiraSite,
     SiteNotAllowedError,
     choose_site,
 )
@@ -42,7 +53,7 @@ KEYS = ConnectionKeys(SecretStr(OAUTH["secret_key"]))
 # -- protocolo, sem banco ----------------------------------------------------
 
 
-def test_authorization_url_asks_for_read_and_offline_access_with_consent():
+def test_authorization_url_asks_for_read_write_and_offline_access_with_consent():
     url = AtlassianOAuth(APP, cloud_id=None).authorization_url("o-state")
 
     parts = urlsplit(url)
@@ -50,7 +61,7 @@ def test_authorization_url_asks_for_read_and_offline_access_with_consent():
     assert parse_qs(parts.query) == {
         "audience": ["api.atlassian.com"],
         "client_id": ["app-id"],
-        "scope": ["read:jira-work offline_access"],
+        "scope": ["read:jira-work write:jira-work offline_access"],
         "redirect_uri": [REDIRECT_URI],
         "state": ["o-state"],
         "response_type": ["code"],
@@ -113,6 +124,16 @@ def test_only_sites_with_jira_read_scope_count():
 
     with pytest.raises(SiteNotAllowedError, match="vieram 0"):
         oauth.jira_site(grant.access_token)
+
+
+@pytest.mark.parametrize("scopes", [READ_ONLY, READ_WRITE])
+def test_the_site_comes_with_the_scopes_granted_on_it(scopes):
+    atlassian = FakeAtlassian(sites=[site(CLOUD, scopes), site(OTHER_CLOUD, READ_WRITE)])
+    oauth = AtlassianOAuth(APP, cloud_id=CLOUD, transport=atlassian.transport)
+    grant = oauth.exchange(atlassian.authorize(), NOW)
+
+    assert oauth.jira_site(grant.access_token) == JiraSite(cloud_id=CLOUD, scopes=list(scopes))
+    assert grant.scopes == ["read:jira-work", "offline_access"]
 
 
 def test_exchange_turns_a_bad_code_into_a_jira_error():
@@ -203,6 +224,37 @@ def test_refresh_rotates_the_refresh_token_each_time(engine, connections, atlass
     assert (token.cloud_id, again.cloud_id) == (CLOUD, CLOUD)
     assert stored_refresh_token(engine, ana) == atlassian.issued[-1]
     assert connections.get(ana).status == "connected"
+
+
+@postgres
+@pytest.mark.parametrize(("scopes", "can_write"), [(READ_ONLY, False), (READ_WRITE, True)])
+def test_connecting_needs_only_read_and_stores_the_site_scopes(
+    settings, engine, ana, scopes, can_write
+):
+    atlassian = FakeAtlassian(scopes=scopes)
+    connections = jira_connections(settings, engine, atlassian.transport)
+
+    connection = connect(connections, atlassian)
+
+    assert connection.scopes == list(scopes)
+    assert connections.get(ana).scopes == list(scopes)
+    assert (connection.can_write, connections.get(ana).can_write) == (can_write, can_write)
+
+
+@postgres
+def test_refresh_replaces_the_scopes_only_when_the_response_has_them(settings, engine, ana):
+    atlassian = FakeAtlassian(scopes=READ_WRITE)
+    connections = jira_connections(settings, engine, atlassian.transport)
+    connect(connections, atlassian)
+
+    atlassian.token_scope = None
+    connections.access_token(ana)
+    assert connections.get(ana).scopes == list(READ_WRITE)
+
+    atlassian.token_scope = "read:jira-work offline_access"
+    connections.access_token(ana)
+    assert connections.get(ana).scopes == ["read:jira-work", "offline_access"]
+    assert connections.get(ana).can_write is False
 
 
 @postgres

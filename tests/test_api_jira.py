@@ -2,7 +2,7 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from atlassian import CLOUD, OTHER_CLOUD, FakeAtlassian, site, state_of
+from atlassian import CLOUD, OTHER_CLOUD, READ_ONLY, READ_WRITE, FakeAtlassian, site, state_of
 from builders import as_user
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -77,7 +77,7 @@ def test_connect_gives_the_atlassian_url_with_a_signed_state(oauth_api):
     url = urlsplit(response.json()["authorization_url"])
     query = parse_qs(url.query)
     assert url.netloc == "auth.atlassian.com"
-    assert query["scope"] == ["read:jira-work offline_access"]
+    assert query["scope"] == ["read:jira-work write:jira-work offline_access"]
     assert KEYS.read_state(query["state"][0], clock()).subject == "ana"
 
 
@@ -202,6 +202,17 @@ def test_connection_status_and_disconnect(oauth_api, atlassian, rows):
     assert rows() == []
     status = oauth_api.get("/api/v1/jira/connection", headers=headers).json()
     assert status["status"] == "not_connected"
+
+
+@pytest.mark.parametrize(("scopes", "can_write"), [(READ_ONLY, False), (READ_WRITE, True)])
+def test_can_write_follows_the_scopes_granted_on_the_site(db_url, scopes, can_write):
+    atlassian = FakeAtlassian(scopes=scopes)
+    with oauth_client(db_url, atlassian) as api:
+        connected = callback(api, start(api), code=atlassian.authorize()).json()
+        status = api.get("/api/v1/jira/connection", headers=as_user("ana")).json()
+
+    assert (connected["status"], connected["can_write"]) == ("connected", can_write)
+    assert (status["status"], status["can_write"]) == ("connected", can_write)
 
 
 def test_each_person_sees_only_their_own_connection(oauth_api, atlassian):

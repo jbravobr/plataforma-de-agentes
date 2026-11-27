@@ -25,7 +25,7 @@ RESOURCES_URL = "https://api.atlassian.com/oauth/token/accessible-resources"
 JIRA_API_URL = "https://api.atlassian.com/ex/jira/{cloud_id}"
 READ_SCOPE = "read:jira-work"
 WRITE_SCOPE = "write:jira-work"
-SCOPES = f"{READ_SCOPE} offline_access"
+SCOPES = f"{READ_SCOPE} {WRITE_SCOPE} offline_access"
 STATE_TTL = timedelta(minutes=10)
 STATE_AUDIENCE = "plataforma:jira-oauth-state"
 
@@ -49,15 +49,26 @@ class OAuthState(Frozen):
 
 
 class TokenGrant(Frozen):
+    """`scopes`: os do campo `scope` da resposta, quando a Atlassian o manda."""
+
     access_token: SecretStr
     refresh_token: SecretStr
     expires_at: datetime
+    scopes: list[str] | None = None
+
+
+class JiraSite(Frozen):
+    """O site Jira da conexão e os escopos que a pessoa concedeu nele."""
+
+    cloud_id: str
+    scopes: list[str]
 
 
 class _TokenResponse(BaseModel):
     access_token: SecretStr
     refresh_token: SecretStr | None = None
     expires_in: int = Field(gt=0)
+    scope: str | None = None
 
 
 class _Resource(BaseModel):
@@ -188,6 +199,7 @@ class AtlassianOAuth:
             access_token=data.access_token,
             refresh_token=refresh_token,
             expires_at=now + timedelta(seconds=data.expires_in),
+            scopes=data.scope.split() if data.scope is not None else None,
         )
 
     def exchange(self, code: str, now: datetime) -> TokenGrant:
@@ -203,7 +215,8 @@ class AtlassianOAuth:
         body = {"grant_type": "refresh_token", "refresh_token": refresh_token.get_secret_value()}
         return self._grant(body, now, previous=refresh_token)
 
-    def jira_site(self, access_token: SecretStr) -> str:
+    def jira_site(self, access_token: SecretStr) -> JiraSite:
+        """Conectar exige só leitura no site; a escrita fica visível nos escopos devolvidos."""
         response = self._send(
             "GET",
             RESOURCES_URL,
@@ -218,8 +231,9 @@ class AtlassianOAuth:
             resources = [_Resource.model_validate(item) for item in response.json()]
         except (ValueError, TypeError, ValidationError):
             raise JiraError("a Atlassian devolveu os sites num formato inesperado") from None
-        sites = list(dict.fromkeys(item.id for item in resources if READ_SCOPE in item.scopes))
-        return choose_site(sites, self._cloud_id)
+        readable = {item.id: item.scopes for item in resources if READ_SCOPE in item.scopes}
+        cloud_id = choose_site(list(readable), self._cloud_id)
+        return JiraSite(cloud_id=cloud_id, scopes=readable[cloud_id])
 
     def jira_client(
         self,

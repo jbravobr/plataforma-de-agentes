@@ -29,13 +29,20 @@ class Put(NamedTuple):
     text: str
 
 
+class WorkerKilled(BaseException):
+    """Sai do worker sem passar pelo tratamento de erro, como um processo morto: sem
+    resultado gravado, sem heartbeat, e o lease vence."""
+
+
 PUT_FAILURES = {
     "forbidden": WriteForbiddenError("403"),
     "rejected": WriteRejectedError("400"),
     "lost": JiraError("503"),
     "timeout_after_write": httpx.ReadTimeout("timeout"),
     "lost_and_unreadable": JiraError("503"),
+    "killed_after_write": WorkerKilled(),
 }
+WRITTEN_ANYWAY = {"timeout_after_write", "killed_after_write"}
 
 
 class FakeJira:
@@ -74,7 +81,7 @@ class FakeWriter:
         jira = self._jira
         jira.puts.append(Put(self._user, issue_key, field_id, text))
         failure = jira.put_failure
-        if failure == "timeout_after_write":
+        if failure in WRITTEN_ANYWAY:
             jira.values[(issue_key, field_id)] = text
         if failure == "lost_and_unreadable":
             jira.read_failure = JiraError("503")
