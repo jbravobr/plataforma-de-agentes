@@ -29,7 +29,7 @@ MEDIA_TYPES = {
 def figure_files(name: str, model: DiagramModel, svg: str | None) -> dict[str, str]:
     """Nome do anexo -> conteúdo: Mermaid e draw.io sempre; o SVG quando existe."""
     files = {f"{name}.mmd": to_mermaid(model), f"{name}.drawio": to_drawio(model)}
-    if svg is not None:
+    if svg:
         files[f"{name}.svg"] = svg
     return files
 
