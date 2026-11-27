@@ -5,6 +5,7 @@ import typer
 from plataforma.cli.evaluate import evaluate
 from plataforma.cli.gabarito import gabarito_app
 from plataforma.cli.jira_fields import jira_app
+from plataforma.cli.server import api, db_app, openapi, worker
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -19,5 +20,9 @@ def main() -> None:
 
 
 app.command()(evaluate)
+app.command()(api)
+app.command()(worker)
+app.command()(openapi)
+app.add_typer(db_app, name="db")
 app.add_typer(jira_app, name="jira-fields")
 app.add_typer(gabarito_app, name="gabarito")

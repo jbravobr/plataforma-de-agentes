@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from plataforma.config import PlatformConfig
-from plataforma.db import make_engine, upgrade
+from plataforma.db import make_engine, sqlalchemy_url, upgrade
 from plataforma.evaluation.heuristic import HeuristicEvaluator
 from plataforma.evaluation.llm import build_llm_evaluator
 from plataforma.evaluation.mandates import load_mandates
@@ -30,9 +30,10 @@ def clock() -> datetime:
 
 
 def migrate(database_url: str) -> None:
-    """Schema da plataforma (Alembic) e tabelas do checkpointer do LangGraph."""
+    """Schema da plataforma (Alembic) e, no Postgres, tabelas do checkpointer do LangGraph."""
     upgrade(database_url)
-    setup_checkpointer(database_url)
+    if sqlalchemy_url(database_url).get_backend_name() == "postgresql":
+        setup_checkpointer(database_url)
 
 
 def build_evaluator(config: PlatformConfig, fake: bool, env: Env) -> Evaluator:

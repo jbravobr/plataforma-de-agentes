@@ -1,6 +1,6 @@
 import logging
 import re
-from contextvars import ContextVar
+import time
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
@@ -12,12 +12,12 @@ from starlette.exceptions import HTTPException
 from plataforma.auth import AuthError, AuthUnavailableError
 from plataforma.domain import DomainError
 from plataforma.gabarito.service import NotFoundError, PermissionDeniedError
+from plataforma.logs import bound
 from plataforma.runs.queue import IdempotencyConflictError
 from plataforma.runs.service import FeedbackExistsError
 
 logger = logging.getLogger(__name__)
 
-request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
 REQUEST_ID_HEADER = "X-Request-ID"
 _CLIENT_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
@@ -51,7 +51,7 @@ HTTP_CODES = {404: "not_found", 405: "method_not_allowed"}
 
 
 def error_response(request: Request, status: int, code: str, message: str) -> JSONResponse:
-    request_id = getattr(request.state, "request_id", request_id_var.get())
+    request_id = getattr(request.state, "request_id", "-")
     body = ErrorBody(code=code, message=message, request_id=request_id)
     return JSONResponse(
         body.model_dump(), status_code=status, headers={REQUEST_ID_HEADER: request_id}
@@ -90,7 +90,9 @@ async def _http(request: Request, exc: Exception) -> JSONResponse:
 
 
 async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
-    logger.error("erro inesperado", exc_info=exc, extra={"error_code": "internal_error"})
+    request_id = getattr(request.state, "request_id", "-")
+    extra = {"error_code": "internal_error", "request_id": request_id}
+    logger.error("erro inesperado", exc_info=exc, extra=extra)
     return error_response(request, 500, "internal_error", "erro interno; informe o request_id")
 
 
@@ -102,16 +104,26 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(Exception, _unexpected)
 
 
-def install_request_id(app: FastAPI) -> None:
+def install_request_context(app: FastAPI) -> None:
+    """request_id em toda resposta e em todo log da requisição, mais uma linha por requisição."""
+
     @app.middleware("http")
-    async def request_id(request: Request, call_next):
+    async def request_context(request: Request, call_next):
         incoming = request.headers.get(REQUEST_ID_HEADER, "")
         value = incoming if _CLIENT_REQUEST_ID.match(incoming) else uuid4().hex
         request.state.request_id = value
-        token = request_id_var.set(value)
-        try:
+        started = time.monotonic()
+        with bound(request_id=value):
             response = await call_next(request)
-        finally:
-            request_id_var.reset(token)
+            route = request.scope.get("route")
+            logger.info(
+                "requisição",
+                extra={
+                    "method": request.method,
+                    "route": getattr(route, "path", "sem rota"),
+                    "status": response.status_code,
+                    "duration_ms": round((time.monotonic() - started) * 1000),
+                },
+            )
         response.headers[REQUEST_ID_HEADER] = value
         return response

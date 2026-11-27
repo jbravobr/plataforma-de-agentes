@@ -16,6 +16,7 @@ from plataforma.evaluation.ports import Evaluator, IssueNotFoundError, IssueSour
 from plataforma.evaluation.types import Mandate
 from plataforma.gabarito.service import GabaritoService
 from plataforma.jira.access import JiraError, JiraNotConnectedError
+from plataforma.logs import bound
 from plataforma.runs.queue import RunQueue
 from plataforma.runs.types import AgentRunInput, Claim, ErrorCode, Failed, Outcome, Succeeded
 
@@ -83,7 +84,9 @@ class AgentRunner:
             for update in updates:
                 for node in update:
                     finished = time.monotonic()
-                    self._queue.record_node(claim, node, round((finished - started) * 1000))
+                    duration_ms = round((finished - started) * 1000)
+                    self._queue.record_node(claim, node, duration_ms)
+                    logger.info("nó concluído", extra={"node": node, "duration_ms": duration_ms})
                     started = finished
             state = graph.get_state(config)
         values = state.values
@@ -148,41 +151,31 @@ class Worker:
         except Exception as exc:
             code = error_code(exc)
             log = logger.exception if code == "internal_error" else logger.warning
-            log(
-                "execução falhou",
-                extra={
-                    "run_id": str(claim.run.id),
-                    "error_code": code,
-                    "error": type(exc).__name__,
-                },
-            )
+            log("execução falhou", extra={"error_code": code, "error": type(exc).__name__})
             return Failed(error_code=code)
 
     def run_once(self) -> bool:
         """Devolve lease vencido à fila, pega um run e o executa. False se a fila está vazia."""
-        self._queue.reap_expired()
+        for run_id, status in self._queue.reap_expired():
+            logger.warning("lease vencido", extra={"run_id": str(run_id), "result": status})
         claim = self._queue.claim()
         if claim is None:
             return False
-        context = {
-            "run_id": str(claim.run.id),
-            "thread_id": str(claim.run.thread_id),
-            "attempt": claim.attempt,
-        }
-        logger.info("execução iniciada", extra=context)
-        started = time.monotonic()
-        with _heartbeat(self._queue, claim, self._heartbeat_every):
-            outcome = self._execute(claim)
-        recorded = self._queue.finish(claim, outcome)
-        logger.info(
-            "execução terminada" if recorded else "resultado descartado: lease perdido",
-            extra={
-                **context,
-                "result": outcome.kind,
-                "error_code": getattr(outcome, "error_code", None),
-                "duration_ms": round((time.monotonic() - started) * 1000),
-            },
-        )
+        run = claim.run
+        with bound(run_id=str(run.id), thread_id=str(run.thread_id), attempt=claim.attempt):
+            logger.info("execução iniciada")
+            started = time.monotonic()
+            with _heartbeat(self._queue, claim, self._heartbeat_every):
+                outcome = self._execute(claim)
+            recorded = self._queue.finish(claim, outcome)
+            logger.info(
+                "execução terminada" if recorded else "resultado descartado: lease perdido",
+                extra={
+                    "result": outcome.kind,
+                    "error_code": getattr(outcome, "error_code", None),
+                    "duration_ms": round((time.monotonic() - started) * 1000),
+                },
+            )
         return True
 
     def run_forever(self, stop: threading.Event, poll_seconds: float) -> None:
