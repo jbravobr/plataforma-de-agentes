@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useProposalList } from "../api/queries";
 import type { ProposalStatus, ProposalSummary } from "../api/types";
-import { PROPOSAL_STATUS, PROPOSAL_STATUSES } from "../domain/vocab";
+import { PROPOSAL_KIND, PROPOSAL_STATUS, PROPOSAL_STATUSES } from "../domain/vocab";
 import { SelectField } from "../ui/fields";
 import { LoadMore, PageHeader, Time, usePageTitle } from "../ui/layout";
 import { ErrorNotice, Loading } from "../ui/status";
@@ -15,8 +15,9 @@ export function ProposalTable({ proposals }: { proposals: ProposalSummary[] }) {
         <thead>
           <tr>
             <th scope="col">Issue</th>
+            <th scope="col">Tipo</th>
+            <th scope="col">Campo ou página</th>
             <th scope="col">Regra</th>
-            <th scope="col">Campo</th>
             <th scope="col">Status</th>
             <th scope="col">Vence em</th>
           </tr>
@@ -27,8 +28,9 @@ export function ProposalTable({ proposals }: { proposals: ProposalSummary[] }) {
               <td>
                 <Link to={`/propostas/${proposal.id}`}>{proposal.issue_key}</Link>
               </td>
-              <td>{proposal.mandate_id}</td>
-              <td>{proposal.field_name}</td>
+              <td>{PROPOSAL_KIND[proposal.kind].label}</td>
+              <td>{proposal.kind === "page_publish" ? proposal.title : proposal.field_name}</td>
+              <td>{proposal.mandate_id ?? "—"}</td>
               <td>
                 <ProposalStatusBadge kind={proposal.kind} status={proposal.status} />
               </td>
@@ -53,7 +55,7 @@ export function ProposalsPage() {
     <>
       <PageHeader
         title="Propostas"
-        subtitle="As propostas de correção que você pediu ou decidiu. Nada vai para o Jira sem aprovação."
+        subtitle="As propostas que você pediu ou decidiu: correções de campo no Jira e publicações de página no Confluence. Nada é escrito sem aprovação."
       />
       <div className="filters">
         <SelectField

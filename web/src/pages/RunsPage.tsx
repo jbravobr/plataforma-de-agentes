@@ -65,7 +65,7 @@ export function RunsPage() {
     <>
       <PageHeader
         title="Minhas execuções"
-        subtitle="Avaliações e propostas de correção. Só você vê as suas execuções: elas usam a sua permissão no Jira."
+        subtitle="Avaliações, propostas de correção e gerações de artefato. Só você vê as suas execuções: elas usam a sua permissão na Atlassian."
         actions={
           <Link to="/executar" className="button">
             Executar agente

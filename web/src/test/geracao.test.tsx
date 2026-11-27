@@ -107,3 +107,56 @@ describe("pedir uma geração", () => {
     expect(heading.parentElement).toHaveTextContent("Nenhuma página do Confluence ligada à issue: o agente usou só a issue.");
   });
 });
+
+describe("listas com geração e publicação", () => {
+  it("a lista de propostas diz o tipo e mostra o título da página no lugar do campo", async () => {
+    const api = withGenerators();
+    api.proposals.set("prop-f", fx.proposal({ id: "prop-f", created_at: "2026-11-27T09:00:00Z" }));
+    api.proposals.set("prop-p", fx.pageProposal({ id: "prop-p", status: "applied", page_url: api.pageUrl }));
+    renderApp("/propostas", { user: "ana", api });
+
+    const page = (await screen.findByRole("cell", { name: fx.PAGE_TITLE })).closest("tr")!;
+    expect(within(page).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+      "PSR-2",
+      "Publicação no Confluence",
+      fx.PAGE_TITLE,
+      "—",
+      "Publicada no Confluence",
+      expect.stringMatching(/^28\/11\/2026/),
+    ]);
+    const field = screen.getByRole("cell", { name: "Descrição" }).closest("tr")!;
+    expect(within(field).getAllByRole("cell").map((cell) => cell.textContent).slice(0, 5)).toEqual([
+      "PSR-431",
+      "Correção de campo",
+      "Descrição",
+      "ARQ-014",
+      "Aguardando decisão",
+    ]);
+    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+      "Issue",
+      "Tipo",
+      "Campo ou página",
+      "Regra",
+      "Status",
+      "Vence em",
+    ]);
+  });
+
+  it("a lista de execuções diz que a execução é uma geração e de qual agente", async () => {
+    const api = withGenerators();
+    const { events } = renderApp("/executar", { user: "ana", api });
+    await events.selectOptions(await screen.findByLabelText("Agente"), "Redator de ADR");
+    await events.type(screen.getByLabelText(/Issue do Jira/), "PSR-2");
+    await events.click(screen.getByRole("button", { name: "Executar" }));
+    await screen.findByRole("heading", { name: "Execução · PSR-2" });
+
+    await events.click(screen.getByRole("link", { name: "Execuções" }));
+
+    const row = (await screen.findByRole("link", { name: "PSR-2" })).closest("tr")!;
+    expect(within(row).getAllByRole("cell").map((cell) => cell.textContent).slice(0, 3)).toEqual([
+      "PSR-2",
+      "Redator de ADR",
+      "Geração de artefato",
+    ]);
+  });
+});
