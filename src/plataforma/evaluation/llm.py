@@ -3,15 +3,16 @@ from typing import Any, TypeVar
 
 import anthropic
 
+from plataforma.agents import AgentDefinition
 from plataforma.config import ConfigError, Effort, ModelsConfig, PlatformConfig
 from plataforma.evaluation.ports import Claims, EvaluatorFailure, EvaluatorResult, Usage
 from plataforma.evaluation.prompt import (
-    PROMPT_VERSION,
-    SYSTEM_PROMPT,
     OutputError,
     build_user_message,
     parse_output,
+    prompt_version,
     repair_message,
+    system_prompt,
 )
 from plataforma.evaluation.types import IssueSnapshot, Mandate
 
@@ -98,8 +99,6 @@ class JsonQuestion:
 
 
 class LlmEvaluator:
-    prompt_version = PROMPT_VERSION
-
     def __init__(
         self,
         client: Any,
@@ -108,11 +107,14 @@ class LlmEvaluator:
         model: str,
         max_tokens: int,
         effort: Effort | None,
+        system: str,
+        prompt_version: str,
     ):
         self.model_alias = model_alias
         self.model = model
+        self.prompt_version = prompt_version
         self._question = JsonQuestion(
-            client, model=model, max_tokens=max_tokens, effort=effort, system=SYSTEM_PROMPT
+            client, model=model, max_tokens=max_tokens, effort=effort, system=system
         )
 
     def evaluate(self, snapshot: IssueSnapshot, mandates: list[Mandate]) -> EvaluatorResult:
@@ -140,13 +142,19 @@ def anthropic_client(env: Mapping[str, str]) -> tuple[anthropic.Anthropic, str]:
     return anthropic.Anthropic(base_url=base_url or None, api_key=api_key), base_url
 
 
-def build_llm_evaluator(config: PlatformConfig, env: Mapping[str, str]) -> LlmEvaluator:
+def build_llm_evaluator(
+    config: PlatformConfig, env: Mapping[str, str], agent: AgentDefinition
+) -> LlmEvaluator:
+    """O avaliador do agente: papel, alias e esforço do TOML dele; sem alias ou esforço no
+    TOML, os de [models] do platform.toml."""
     client, base_url = anthropic_client(env)
-    alias = config.models.evaluation
+    alias = agent.model.alias or config.models.evaluation
     return LlmEvaluator(
         client,
         model_alias=alias,
         model=resolve_model(config.models, alias, base_url),
         max_tokens=config.models.max_tokens,
-        effort=config.models.effort,
+        effort=agent.model.effort or config.models.effort,
+        system=system_prompt(agent.prompt.role),
+        prompt_version=prompt_version(agent.id),
     )

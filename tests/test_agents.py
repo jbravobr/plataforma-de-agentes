@@ -1,11 +1,13 @@
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from typer.testing import CliRunner
 
-from plataforma.agents import AgentNotFoundError, AgentRegistry
+from plataforma.agents import AgentNotFoundError, AgentRegistry, Flow
 from plataforma.cli import app
 from plataforma.config import ConfigError, ModelsConfig
+from plataforma.factory import FLOWS
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ModelsConfig(evaluation="avaliacao-padrao", direct={"avaliacao-padrao": "claude-x"})
@@ -92,3 +94,7 @@ def test_check_refuses_an_empty_directory(tmp_path):
 
     assert result.exit_code == 2
     assert "nenhum agente" in result.output
+
+
+def test_factory_has_a_builder_for_every_flow_the_toml_accepts():
+    assert set(FLOWS) == set(get_args(Flow))

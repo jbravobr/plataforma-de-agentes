@@ -9,6 +9,7 @@ from uuid import UUID
 import httpx
 from sqlalchemy import Engine
 
+from plataforma.agents import AgentDefinition, AgentRegistry
 from plataforma.config import PlatformConfig
 from plataforma.db import make_engine, sqlalchemy_url, upgrade
 from plataforma.evaluation.heuristic import HeuristicEvaluator
@@ -57,8 +58,14 @@ def migrate(database_url: str) -> None:
         setup_checkpointer(database_url)
 
 
-def build_evaluator(config: PlatformConfig, fake: bool, env: Env) -> Evaluator:
-    return HeuristicEvaluator() if fake else build_llm_evaluator(config, env)
+def build_evaluator(
+    config: PlatformConfig, fake: bool, env: Env, agent: AgentDefinition
+) -> Evaluator:
+    return HeuristicEvaluator() if fake else build_llm_evaluator(config, env, agent)
+
+
+def agent_registry(config: PlatformConfig) -> AgentRegistry:
+    return AgentRegistry.load(config.paths.agents_dir, config.models)
 
 
 def build_proposer(config: PlatformConfig, fake: bool, env: Env) -> Proposer:
@@ -198,11 +205,15 @@ def open_worker(
     evaluator: Evaluator | None = None,
     atlassian_transport: httpx.BaseTransport | None = None,
 ) -> Iterator[Worker]:
+    """`evaluator`, quando dado, substitui o avaliador de todos os agentes (testes)."""
+    agents = agent_registry(config)
     engine = make_engine(settings.database_url)
     queue = run_queue(settings, engine)
     catalog = DbCatalog(engine)
     fake = settings.evaluator == "fake"
-    evaluator = evaluator or build_evaluator(config, fake, env)
+    evaluators = {
+        agent.id: evaluator or build_evaluator(config, fake, env, agent) for agent in agents
+    }
     jira = jira_connections(settings, engine, atlassian_transport)
     sources = SOURCES[settings.jira_access](settings, config, env, jira)
     book = proposals(config, engine, queue)
@@ -219,14 +230,17 @@ def open_worker(
         with checkpointer(settings.database_url) as saver:
             handlers = {
                 "agent_run": AgentRunner(
+                    agents=agents,
                     sources=sources,
-                    evaluator=evaluator,
+                    evaluators=evaluators,
                     catalog=catalog,
                     checkpointer=saver,
                     queue=queue,
                     today=lambda: clock().date(),
                 ),
-                "suite_eval": SuiteEvalRunner(GabaritoService(Store(engine), catalog), evaluator),
+                "suite_eval": SuiteEvalRunner(
+                    GabaritoService(Store(engine), catalog), agents, evaluators
+                ),
                 "proposal": ProposalRunner(deps=deps, checkpointer=saver, queue=queue),
             }
             yield Worker(

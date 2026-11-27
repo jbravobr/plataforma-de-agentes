@@ -12,7 +12,7 @@ from plataforma.evaluation.graph import run_evaluation
 from plataforma.evaluation.mandates import MandateCatalog, StaticCatalog
 from plataforma.evaluation.ports import IssueSource, SnapshotIssueSource, load_snapshot
 from plataforma.mandates.repository import DbCatalog
-from plataforma.runtime import build_evaluator, jira_api_token_source
+from plataforma.runtime import agent_registry, build_evaluator, jira_api_token_source
 
 
 def evaluate(
@@ -23,12 +23,16 @@ def evaluate(
     fake: Annotated[
         bool, typer.Option("--fake", help="Avaliador heurístico determinístico, sem LLM.")
     ] = False,
+    agent_id: Annotated[str, typer.Option("--agent", help="Agente de agents/.")] = (
+        "solution_architect"
+    ),
 ) -> None:
     """Avalia uma issue contra os Mandates aplicáveis e imprime a avaliação em JSON.
 
     Com --snapshot, os Mandates vêm dos YAML de mandates/; sem, do banco."""
     with boundary():
         config = load_platform_config()
+        agent = agent_registry(config).get(agent_id)
         if snapshot:
             source: IssueSource = SnapshotIssueSource([load_snapshot(snapshot)])
             catalog: MandateCatalog = StaticCatalog.from_yaml(config.paths.mandates_dir)
@@ -39,7 +43,7 @@ def evaluate(
         evaluation = run_evaluation(
             issue_key,
             source=source,
-            evaluator=build_evaluator(config, fake, os.environ),
+            evaluator=build_evaluator(config, fake, os.environ, agent),
             catalog=catalog.active(today),
             today=today,
         )

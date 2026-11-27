@@ -19,6 +19,7 @@ def workspace(tmp_path, monkeypatch):
         '[models]\nevaluation = "avaliacao-padrao"\n'
         "[paths]\n"
         f'mandates_dir = "{(ROOT / "mandates").as_posix()}"\n'
+        f'agents_dir = "{(ROOT / "agents").as_posix()}"\n'
         f'jira_fields = "{(ROOT / "tests" / "fixtures" / "jira_fields.toml").as_posix()}"\n'
         'database = "var/plataforma.db"\n',
         encoding="utf-8",

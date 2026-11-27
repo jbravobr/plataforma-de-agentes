@@ -10,11 +10,12 @@ from uuid import UUID
 import anthropic
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
+from plataforma.agents import AgentRegistry
 from plataforma.config import ConfigError
 from plataforma.domain import DomainError
-from plataforma.evaluation.graph import build_graph
 from plataforma.evaluation.mandates import MandateCatalog
 from plataforma.evaluation.ports import Evaluator, IssueNotFoundError, IssueSource
+from plataforma.factory import build_agent_graph
 from plataforma.gabarito.service import GabaritoService
 from plataforma.jira.access import JiraError, JiraNotConnectedError, JiraReconnectRequiredError
 from plataforma.logs import bound
@@ -64,7 +65,7 @@ def run_graph(graph: Any, payload: Any, config: dict, queue: RunQueue, claim: Cl
 
 
 class AgentRunner:
-    """Roda o grafo da avaliação com checkpoint no thread do run.
+    """Roda o grafo do agente do run, montado pela factory, com checkpoint no thread do run.
 
     Lê os Mandates vigentes do catálogo a cada run: uma aprovação vale sem reiniciar o
     worker. Se um worker anterior morreu no meio, o grafo continua do último nó gravado.
@@ -73,15 +74,17 @@ class AgentRunner:
     def __init__(
         self,
         *,
+        agents: AgentRegistry,
         sources: SourceFactory,
-        evaluator: Evaluator,
+        evaluators: Mapping[str, Evaluator],
         catalog: MandateCatalog,
         checkpointer: BaseCheckpointSaver,
         queue: RunQueue,
         today: Callable[[], date],
     ):
+        self._agents = agents
         self._sources = sources
-        self._evaluator = evaluator
+        self._evaluators = evaluators
         self._catalog = catalog
         self._checkpointer = checkpointer
         self._queue = queue
@@ -90,12 +93,14 @@ class AgentRunner:
     def __call__(self, claim: Claim) -> Outcome:
         run = claim.run
         assert isinstance(run.job, AgentRunInput)
-        today = self._today()
-        graph = build_graph(
-            self._sources(run.requested_by),
-            self._evaluator,
-            self._catalog.active(today),
-            today,
+        agent = self._agents.get(run.job.agent_id)
+        evaluator = self._evaluators[agent.id]
+        graph = build_agent_graph(
+            agent,
+            source=self._sources(run.requested_by),
+            evaluator=evaluator,
+            catalog=self._catalog,
+            today=self._today(),
             checkpointer=self._checkpointer,
         )
         config = {"configurable": {"thread_id": str(run.thread_id)}}
@@ -109,26 +114,33 @@ class AgentRunner:
         return Succeeded(
             evaluation=values["evaluation"],
             snapshot=values["snapshot"],
-            model_alias=self._evaluator.model_alias,
-            prompt_version=self._evaluator.prompt_version,
+            model_alias=evaluator.model_alias,
+            prompt_version=evaluator.prompt_version,
             usage=result.usage if result else None,
         )
 
 
 class SuiteEvalRunner:
-    """Roda o gabarito da fase 1; o EvalRun gravado tem o id do run da fila."""
+    """Roda o gabarito com o avaliador do agente da suite; o EvalRun gravado tem o id do run
+    da fila."""
 
-    def __init__(self, service: GabaritoService, evaluator: Evaluator):
+    def __init__(
+        self,
+        service: GabaritoService,
+        agents: AgentRegistry,
+        evaluators: Mapping[str, Evaluator],
+    ):
         self._service = service
-        self._evaluator = evaluator
+        self._agents = agents
+        self._evaluators = evaluators
 
     def __call__(self, claim: Claim) -> Outcome:
-        self._service.run_suite(
-            claim.run.job.suite_id, self._evaluator, git_sha=None, run_id=str(claim.run.id)
-        )
+        job = claim.run.job
+        evaluator = self._evaluators[self._agents.get(job.agent_id).id]
+        self._service.run_suite(job.suite_id, evaluator, git_sha=None, run_id=str(claim.run.id))
         return Succeeded(
-            model_alias=self._evaluator.model_alias,
-            prompt_version=self._evaluator.prompt_version,
+            model_alias=evaluator.model_alias,
+            prompt_version=evaluator.prompt_version,
         )
 
 

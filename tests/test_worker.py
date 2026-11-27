@@ -186,3 +186,14 @@ def test_run_survives_a_killed_worker_and_succeeds_once(db_url, queue, ana, tmp_
         ("node_finished", "validate", 2),
         ("succeeded", None, 2),
     ]
+
+
+def test_run_of_an_agent_missing_from_the_registry_fails_as_domain_rule(db_url, queue, ana):
+    job = AgentRunInput(agent_id="agente_removido", issue_key="PSR-431")
+    run, _ = queue.enqueue(ana, job, "k1")
+
+    with open_worker(worker_settings(db_url), CONFIG, {}) as worker:
+        worker.run_once()
+
+    failed = queue.get(run.id)
+    assert (failed.status, failed.error_code) == ("failed", "domain_rule")

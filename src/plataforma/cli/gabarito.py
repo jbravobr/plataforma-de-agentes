@@ -26,7 +26,7 @@ from plataforma.gabarito.types import (
     Thresholds,
 )
 from plataforma.mandates.repository import DbCatalog
-from plataforma.runtime import build_evaluator
+from plataforma.runtime import agent_registry, build_evaluator
 
 EXIT_GATE_FAILED = 1
 
@@ -293,10 +293,13 @@ def run_command(
         bool, typer.Option("--fake", help="Avaliador heurístico determinístico, sem LLM.")
     ] = False,
 ) -> None:
-    """Avalia os casos aceitos, grava o EvalRun e sai com 1 se o gate falhar."""
+    """Avalia os casos aceitos com o avaliador do agente da suite, grava o EvalRun e sai com
+    1 se o gate falhar."""
     with boundary():
         service, config = _service()
-        run = service.run_suite(suite, build_evaluator(config, fake, os.environ), _git_sha())
+        agent = agent_registry(config).get(service.get_suite(suite)[0].agent_id)
+        evaluator = build_evaluator(config, fake, os.environ, agent)
+        run = service.run_suite(suite, evaluator, _git_sha())
     typer.echo(render_run(run))
     if not run.metrics.gate.passed:
         raise typer.Exit(EXIT_GATE_FAILED)
