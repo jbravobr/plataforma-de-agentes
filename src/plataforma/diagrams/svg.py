@@ -1,11 +1,3 @@
-"""Mermaid em SVG pelo mermaid-cli (`mmdc`), num subprocesso com timeout.
-
-Usa o `mmdc` do PATH ou, sem ele, `npx` com a versão fixada. O navegador vem de
-`PUPPETEER_EXECUTABLE_PATH` ou do Chrome/Chromium/Edge instalado; o download do Chromium do
-puppeteer fica desligado. Qualquer falha devolve None e registra o motivo: a página publicada
-leva então só o código Mermaid e os anexos.
-"""
-
 import json
 import logging
 import os

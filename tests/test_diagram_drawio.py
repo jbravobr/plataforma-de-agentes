@@ -5,7 +5,7 @@ import pytest
 
 from plataforma.diagrams.drawio import to_drawio
 from plataforma.diagrams.examples import EXAMPLES
-from plataforma.diagrams.layout import Box, Rect, detours, layered
+from plataforma.diagrams.layout import Box, Group, Rect, detours, layered
 from plataforma.diagrams.model import DIAGRAM_ADAPTER, messages
 
 
@@ -269,11 +269,11 @@ def test_layered_layout_puts_each_node_after_its_predecessors():
 
 def test_layered_layout_breaks_cycles_and_sizes_groups_by_content():
     boxes = [
-        Box("g", None),
+        Group("g", None),
         Box("a", "g", (100, 50)),
         Box("b", "g", (100, 50)),
         Box("c", None, (100, 50)),
-        Box("vazio", None),
+        Group("vazio", None),
     ]
     rects = layered(boxes, [("a", "b"), ("b", "a"), ("b", "c")], "LR")
 
@@ -290,9 +290,9 @@ def test_long_edge_through_a_node_gets_a_detour_and_short_ones_do_not():
 
     routes = detours(boxes, rects, links, "TB")
 
-    assert set(routes) == {2}
-    [first, *_, last] = routes[2].points
+    assert [route is not None for route in routes] == [False, False, True]
+    [first, *_, last] = routes[2].absolute_points
     assert first[1] > rects["a"].y + rects["a"].height
     assert last[1] < rects["c"].y
-    lane = routes[2].points[1][0]
+    lane = routes[2].absolute_points[1][0]
     assert lane < rects["b"].x or lane > rects["b"].x + rects["b"].width

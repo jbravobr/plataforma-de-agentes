@@ -1,9 +1,3 @@
-"""Um diagrama realista por tipo, do mesmo sistema de pedidos.
-
-Servem de amostra para os testes, para a revisão humana em `docs/evidencias/fase-5_5/diagramas/`
-e para o gerador determinístico do modo local.
-"""
-
 from plataforma.diagrams.model import DIAGRAM_ADAPTER, DiagramKind, DiagramModel
 
 _AWS = "aws"

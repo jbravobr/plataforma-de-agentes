@@ -1,12 +1,3 @@
-"""Layout determinístico em camadas, com contêineres aninhados.
-
-Cada contêiner (a raiz ou um grupo) arruma só os filhos diretos: as arestas entre descendentes
-sobem até o filho que os contém, o posto de cada filho é o caminho mais longo vindo dos
-predecessores (ordem topológica, com ciclo quebrado no primeiro pendente na ordem do modelo), e
-cada posto vira uma coluna (LR) ou uma linha (TB). O tamanho de um grupo sai do que está dentro
-dele. As posições são relativas ao pai, como o draw.io espera.
-"""
-
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
@@ -23,11 +14,18 @@ EMPTY_GROUP = (160, 80)
 
 @dataclass(frozen=True)
 class Box:
-    """Nó com tamanho fixo, ou grupo (`size=None`) dimensionado pelos filhos."""
-
     id: str
     parent: str | None
-    size: tuple[int, int] | None = None
+    size: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class Group:
+    id: str
+    parent: str | None
+
+
+Item = Box | Group
 
 
 @dataclass(frozen=True)
@@ -81,9 +79,8 @@ def _place(
 
 
 def layered(
-    boxes: Sequence[Box], links: Sequence[tuple[str, str]], direction: Direction
+    boxes: Sequence[Item], links: Sequence[tuple[str, str]], direction: Direction
 ) -> dict[str, Rect]:
-    """Retângulo de cada caixa, relativo ao pai. Os pais têm de existir e não formar ciclo."""
     by_id = {box.id: box for box in boxes}
     children: dict[str | None, list[str]] = {}
     for box in boxes:
@@ -108,7 +105,10 @@ def layered(
         items = children.get(container, [])
         if not items:
             return EMPTY_GROUP
-        sizes = {item: by_id[item].size or arrange(item) for item in items}
+        sizes = {
+            item: box.size if isinstance(box := by_id[item], Box) else arrange(item)
+            for item in items
+        }
         lifted: dict[tuple[str, str], None] = {}
         for source, target in links:
             pair = (owner(source, container), owner(target, container))
@@ -130,16 +130,12 @@ LANE_STEP = 12
 
 @dataclass(frozen=True)
 class Detour:
-    """Rota por fora para a aresta cujo segmento reto atravessaria outro nó. Sai da origem para
-    o vão depois dela, corre pela faixa lateral e entra no destino pelo vão antes dele; `exit` e
-    `entry` são frações do nó e `points` são absolutos."""
-
-    exit: tuple[float, float]
-    entry: tuple[float, float]
-    points: tuple[tuple[int, int], ...]
+    exit_fraction: tuple[float, float]
+    entry_fraction: tuple[float, float]
+    absolute_points: tuple[tuple[int, int], ...]
 
 
-def absolute(boxes: Sequence[Box], rects: dict[str, Rect]) -> dict[str, Rect]:
+def absolute(boxes: Sequence[Item], rects: dict[str, Rect]) -> dict[str, Rect]:
     parents = {box.id: box.parent for box in boxes}
     placed: dict[str, Rect] = {}
 
@@ -159,8 +155,9 @@ def _center(rect: Rect) -> tuple[float, float]:
     return rect.x + rect.width / 2, rect.y + rect.height / 2
 
 
-def _crosses(start: tuple[float, float], end: tuple[float, float], rect: Rect) -> bool:
-    """Liang-Barsky: o segmento passa pelo interior do retângulo?"""
+def _segment_crosses_interior(
+    start: tuple[float, float], end: tuple[float, float], rect: Rect
+) -> bool:
     (x, y), (dx, dy) = start, (end[0] - start[0], end[1] - start[1])
     low, high = 0.0, 1.0
     for p, q in (
@@ -186,23 +183,23 @@ def _interval(rect: Rect, axis: int) -> tuple[int, int]:
 
 
 def detours(
-    boxes: Sequence[Box],
+    boxes: Sequence[Item],
     rects: dict[str, Rect],
     links: Sequence[tuple[str, str]],
     direction: Direction,
-) -> dict[int, Detour]:
-    """Desvio por índice de aresta, só para as que atravessariam um nó no caminho reto. A faixa
-    passa além de todos os nós do trecho, do lado mais perto da origem; faixas do mesmo lado
-    ficam afastadas uma da outra."""
+) -> list[Detour | None]:
     placed = absolute(boxes, rects)
-    solid = [box.id for box in boxes if box.size is not None]
+    solid = [box.id for box in boxes if isinstance(box, Box)]
     along, across = (0, 1) if direction == "LR" else (1, 0)
     used = {True: 0, False: 0}
-    found: dict[int, Detour] = {}
-    for index, (source, target) in enumerate(links):
+    found: list[Detour | None] = []
+    for source, target in links:
         start, end = _center(placed[source]), _center(placed[target])
         others = [placed[box_id] for box_id in solid if box_id not in (source, target)]
-        if source == target or not any(_crosses(start, end, rect) for rect in others):
+        if source == target or not any(
+            _segment_crosses_interior(start, end, rect) for rect in others
+        ):
+            found.append(None)
             continue
         low, high = sorted((start[along], end[along]))
         between = [placed[source], placed[target]] + [
@@ -220,8 +217,8 @@ def detours(
         into = _interval(placed[target], along)[0] - LANE_GAP
         if direction == "LR":
             path = ((out, int(start[1])), (out, lane), (into, lane), (into, int(end[1])))
-            found[index] = Detour((1.0, 0.5), (0.0, 0.5), path)
+            found.append(Detour((1.0, 0.5), (0.0, 0.5), path))
         else:
             path = ((int(start[0]), out), (lane, out), (lane, into), (int(end[0]), into))
-            found[index] = Detour((0.5, 1.0), (0.5, 0.0), path)
+            found.append(Detour((0.5, 1.0), (0.5, 0.0), path))
     return found

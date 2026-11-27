@@ -1,8 +1,3 @@
-"""Grava `.mmd`, `.drawio` e `.svg` de cada exemplo para revisão humana:
-
-uv run python -m plataforma.diagrams docs/evidencias/fase-5_5/diagramas
-"""
-
 import sys
 import time
 from pathlib import Path

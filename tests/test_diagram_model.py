@@ -107,7 +107,6 @@ VALID = [INFRA, ONPREM, CONTEXT, CONTAINER, WORKFLOW, SEQUENCE]
 
 
 def changed(base, path, value):
-    """Cópia de `base` com `value` no caminho (chaves e índices) dado."""
     data = copy.deepcopy(base)
     target = data
     for key in path[:-1]:
@@ -246,6 +245,7 @@ def test_each_rule_rejects_the_invalid_case_naming_the_element(data, expected):
 INVALID_SHAPES = [
     ("id com hífen", changed(INFRA, ["nodes", 0, "id"], "usu-arios"), "nodes.0.id"),
     ("id começando por número", changed(CONTEXT, ["nodes", 0, "id"], "1cliente"), "nodes.0.id"),
+    ("id começando por _", changed(CONTEXT, ["nodes", 0, "id"], "_end"), "nodes.0.id"),
     ("rótulo vazio", changed(INFRA, ["nodes", 0, "label"], "   "), "nodes.0.label"),
     ("tipo de nó fora do kind", changed(INFRA, ["nodes", 0, "type"], "rack"), "nodes.0.type"),
     ("grupo de nuvem no on-prem", changed(ONPREM, ["groups", 0, "type"], "vpc"), "groups.0.type"),

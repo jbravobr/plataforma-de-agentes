@@ -1,11 +1,3 @@
-"""`DiagramModel` em código Mermaid.
-
-Infra e workflow saem em flowchart (o `architecture-beta` não tem rótulo de aresta), C4 em
-`C4Context`/`C4Container` e sequência em `sequenceDiagram`. Os escapes foram medidos com o
-mermaid-cli 12.2.0 (mermaid 12.4.0): flowchart e sequência aceitam entidades `#código;`; o C4
-não decodifica `#quot;` e quebra com `\\"`, e o `title` do C4 quebra com `#` ou `;`.
-"""
-
 import json
 from collections.abc import Sequence
 
@@ -42,6 +34,8 @@ RESERVED = frozenset(
     }
 )  # fmt: skip
 
+# mermaid-cli 12.2.0 (mermaid 12.4.0): flowchart e sequência decodificam entidades `#código;`;
+# o C4 não decodifica `#quot;` e quebra com `\"`, e o `title` do C4 quebra com `#` ou `;`.
 TEXT_ESCAPES = str.maketrans(
     {
         "#": "#35;",
@@ -88,8 +82,6 @@ ARROWS = {"sync": "->>", "async": "-)", "return": "-->>"}
 
 
 def mermaid_id(element_id: str) -> str:
-    """Id do modelo como id Mermaid; palavra reservada ganha `_` na frente, o que nunca colide
-    porque id do modelo começa por letra."""
     return f"_{element_id}" if element_id.casefold() in RESERVED else element_id
 
 

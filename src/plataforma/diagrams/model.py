@@ -1,10 +1,3 @@
-"""Modelo estruturado de diagrama: a fonte de verdade.
-
-O gerador produz um `DiagramModel`; Mermaid e draw.io saem dele por código. Cada `kind` tem a
-sua classe, então o tipo já restringe o que cabe; o que o tipo não alcança (referências,
-numeração, ciclos) é conferido no validador e recusado com uma linha por problema.
-"""
-
 from collections import Counter
 from collections.abc import Iterator, Sequence
 from typing import Annotated, Literal, Self
@@ -166,7 +159,6 @@ Loop.model_rebuild()
 
 
 def messages(steps: Sequence[Step]) -> Iterator[Message]:
-    """As mensagens na ordem em que acontecem, entrando nos blocos."""
     for step in steps:
         match step:
             case Message():
@@ -302,8 +294,6 @@ class InfraOnpremDiagram(_Diagram):
 
 
 class C4ContextDiagram(_Diagram):
-    """C4 nível 1: só pessoas e sistemas, externos ou não."""
-
     kind: Literal["c4_context"]
     title: Text
     nodes: list[C4Element] = Field(min_length=1)
@@ -322,9 +312,6 @@ class C4ContextDiagram(_Diagram):
 
 
 class C4ContainerDiagram(_Diagram):
-    """C4 nível 2: os contêineres ficam dentro da única fronteira `system`; pessoas e
-    sistemas ficam fora dela."""
-
     kind: Literal["c4_container"]
     title: Text
     system: C4Boundary

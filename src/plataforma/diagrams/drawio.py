@@ -1,11 +1,3 @@
-"""`DiagramModel` em XML do draw.io (`mxfile`, sem compressão).
-
-Ids de célula: o próprio id do modelo para nós, grupos e participantes; `origem-destino` (com
-`-2`, `-3`... nas repetidas) para arestas; `msg-N`, `loop-N` e `alt-N` na sequência. Como id do
-modelo não tem hífen nem começa por dígito, nenhum desses colide com outro nem com as células
-raiz `0` e `1`. Os estilos de ícone AWS, de grupo e de C4 são os da biblioteca do draw.io.
-"""
-
 import html
 import xml.etree.ElementTree as ET
 from collections import Counter
@@ -13,7 +5,16 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from itertools import count
 
-from plataforma.diagrams.layout import MARGIN, Box, Direction, Rect, detours, layered
+from plataforma.diagrams.layout import (
+    MARGIN,
+    Box,
+    Direction,
+    Group,
+    Item,
+    Rect,
+    detours,
+    layered,
+)
 from plataforma.diagrams.model import (
     Alt,
     C4ContainerDiagram,
@@ -250,7 +251,7 @@ def _caption(edge: Edge) -> str:
 
 def _edges(
     edges: Sequence[Edge],
-    boxes: Sequence[Box],
+    boxes: Sequence[Item],
     rects: dict[str, Rect],
     direction: Direction,
     style: str,
@@ -258,16 +259,15 @@ def _edges(
 ) -> list[ET.Element]:
     routes = detours(boxes, rects, [(edge.source, edge.target) for edge in edges], direction)
     cells = []
-    for index, (cell_id, edge) in enumerate(zip(_edge_ids(edges), edges, strict=True)):
-        route = routes.get(index)
+    for cell_id, edge, route in zip(_edge_ids(edges), edges, routes, strict=True):
         extra, points = "", ()
         if route:
-            (exit_x, exit_y), (entry_x, entry_y) = route.exit, route.entry
+            (exit_x, exit_y), (entry_x, entry_y) = route.exit_fraction, route.entry_fraction
             extra = (
                 f"exitX={exit_x:g};exitY={exit_y:g};exitPerimeter=0;"
                 f"entryX={entry_x:g};entryY={entry_y:g};entryPerimeter=0;"
             )
-            points = route.points
+            points = route.absolute_points
         cells.append(_edge(cell_id, value(edge), style + extra, edge.source, edge.target, points))
     return cells
 
@@ -298,7 +298,7 @@ def _depth(group: CloudGroup | OnpremGroup, parents: dict[str, str | None]) -> i
 def _infra(model: InfraCloudDiagram | InfraOnpremDiagram) -> list[ET.Element]:
     shapes = {node.id: _infra_shape(node) for node in model.nodes}
     boxes = [
-        *(Box(group.id, group.parent) for group in model.groups),
+        *(Group(group.id, group.parent) for group in model.groups),
         *(Box(node.id, node.group, shapes[node.id].footprint) for node in model.nodes),
     ]
     rects = layered(boxes, [(edge.source, edge.target) for edge in model.edges], "LR")
@@ -350,9 +350,9 @@ def _c4(model: C4ContextDiagram | C4ContainerDiagram) -> list[ET.Element]:
     def parent(node: C4Element) -> str | None:
         return system.id if system and node.is_container else None
 
-    boxes = [Box(node.id, parent(node), C4_SIZES[node.type]) for node in model.nodes]
+    boxes: list[Item] = [Box(node.id, parent(node), C4_SIZES[node.type]) for node in model.nodes]
     if system:
-        boxes.insert(0, Box(system.id, None))
+        boxes.insert(0, Group(system.id, None))
     rects = layered(boxes, [(edge.source, edge.target) for edge in model.edges], "TB")
     cells = []
     if system:
