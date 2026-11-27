@@ -14,7 +14,7 @@ from plataforma.proposals.types import (
     MAX_VALUE_LENGTH,
     Draft,
     FieldBase,
-    Proposal,
+    FieldProposal,
     ProposalPayload,
 )
 from plataforma.runs.types import Run
@@ -85,7 +85,7 @@ def check_draft(
     )
 
 
-def next_write_step(current: JsonValue, proposal: Proposal, now: datetime) -> WriteStep:
+def next_write_step(current: JsonValue, proposal: FieldProposal, now: datetime) -> WriteStep:
     """Reconciliação antes de qualquer PUT: o Jira não tem idempotency key, então o valor atual
     diz se a escrita já aconteceu, se a issue mudou desde a proposta, ou se ainda dá para
     escrever."""

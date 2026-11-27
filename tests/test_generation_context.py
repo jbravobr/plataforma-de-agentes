@@ -1,0 +1,94 @@
+from builders import snapshot
+
+from plataforma.config import GenerationConfig
+from plataforma.confluence.ports import Page
+from plataforma.confluence.storage import paragraphs
+from plataforma.generation.context import load_context, page_refs
+from plataforma.generation.fake import FakeGenerator, NoteArtifact
+
+WIKI = "https://org.atlassian.net/wiki/spaces/ARQ/pages"
+
+
+class Pages:
+    """Confluence que só lê: as páginas que a pessoa vê, e quais ids foram pedidos."""
+
+    def __init__(self, **texts: str):
+        self.pages = {
+            pid.removeprefix("p"): Page(
+                id=pid.removeprefix("p"),
+                title=f"Página {pid}",
+                version=1,
+                body=paragraphs(text),
+                url=f"{WIKI}/{pid.removeprefix('p')}",
+            )
+            for pid, text in texts.items()
+        }
+        self.asked: list[str] = []
+
+    def page(self, page_id: str) -> Page | None:
+        self.asked.append(page_id)
+        return self.pages.get(page_id)
+
+
+LIMITS = GenerationConfig(max_page_chars=10, max_context_chars=25)
+
+
+def test_refs_come_from_remote_links_then_issue_text_each_page_once():
+    issue = snapshot(
+        "PSR-1",
+        summary="Migrar",
+        description=f"Ver {WIKI}/2/Visao e {WIKI}/1. Curto: https://org.atlassian.net/wiki/x/Ab",
+    )
+    links = [f"{WIKI}/1/Arq", "https://github.com/org/repo", "appId=abc&pageId=3"]
+
+    assert page_refs(links, issue) == (["1", "3", "2"], ["https://org.atlassian.net/wiki/x/Ab"])
+
+
+def test_a_linked_page_the_person_cannot_read_stays_out_and_is_recorded():
+    issue = snapshot("PSR-1", summary="Migrar", description=f"{WIKI}/1 e {WIKI}/2")
+    confluence = Pages(p1="Visão geral.")
+
+    context = load_context(issue, [], confluence, GenerationConfig())
+
+    assert [page.page_id for page in context.pages] == ["1"]
+    assert [(item.ref, item.reason) for item in context.skipped] == [("2", "unreadable")]
+    assert context.summary() == {
+        "pages": "1",
+        "truncated": "",
+        "skipped": "2:unreadable",
+        "chars": 12,
+    }
+
+
+def test_page_and_total_limits_cut_the_text_and_leave_the_rest_unread():
+    issue = snapshot("PSR-1", description=" ".join(f"{WIKI}/{n}" for n in (1, 2, 3, 4)))
+    confluence = Pages(p1="a" * 30, p2="b" * 5, p3="c" * 30, p4="d")
+
+    context = load_context(issue, [], confluence, LIMITS)
+
+    assert [(page.page_id, page.text, page.truncated) for page in context.pages] == [
+        ("1", "a" * 10, True),
+        ("2", "b" * 5, False),
+        ("3", "c" * 10, True),
+    ]
+    assert [(item.ref, item.reason) for item in context.skipped] == [("4", "context_full")]
+    assert confluence.asked == ["1", "2", "3"]
+
+
+def test_fake_generator_summarizes_the_issue_and_the_pages_it_read():
+    issue = snapshot("PSR-1", summary="Migrar banco", description=f"{WIKI}/1")
+    context = load_context(issue, [], Pages(p1="Visão geral.\nMais."), GenerationConfig())
+
+    artifact, usage = FakeGenerator().generate(context, {})
+
+    assert usage is None
+    assert isinstance(artifact, NoteArtifact)
+    assert artifact.sections() == {
+        "resumo": "Migrar banco",
+        "contexto": "Página p1: Visão geral.",
+        "fontes": f"{WIKI}/1",
+    }
+    [attachment] = artifact.attachments()
+    assert (attachment.name, attachment.content) == ("PSR-1-nota.md", artifact.render_text())
+    assert artifact.problems() == []
+    assert NoteArtifact.model_validate(artifact.model_dump(mode="json")) == artifact

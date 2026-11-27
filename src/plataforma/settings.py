@@ -21,6 +21,7 @@ ENV_NAMES = {
     "jira_cloud_id": "JIRA_CLOUD_ID",
     "snapshot_dir": "PLATAFORMA_SNAPSHOT_DIR",
     "snapshot_write_dir": "PLATAFORMA_SNAPSHOT_WRITE_DIR",
+    "confluence_local_dir": "PLATAFORMA_CONFLUENCE_LOCAL_DIR",
     "evaluator": "PLATAFORMA_EVALUATOR",
     "run_max_attempts": "PLATAFORMA_RUN_MAX_ATTEMPTS",
     "run_lease_seconds": "PLATAFORMA_RUN_LEASE_SECONDS",
@@ -72,6 +73,7 @@ class Settings(Frozen):
     jira_cloud_id: str | None = None
     snapshot_dir: Path = Path("eval/seed")
     snapshot_write_dir: Path = Path("var/jira-local")
+    confluence_local_dir: Path = Path("var/confluence-local")
     evaluator: EvaluatorMode = "llm"
     run_max_attempts: int = Field(default=3, ge=1)
     run_lease_seconds: float = Field(default=60.0, gt=0)

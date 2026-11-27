@@ -37,6 +37,8 @@ class RunRow(Base):
     suite_id: Mapped[str | None] = mapped_column(ForeignKey(SuiteRow.id))
     source_run_id: Mapped[UUID | None] = mapped_column(ForeignKey("runs.id"))
     mandate_id: Mapped[str | None] = mapped_column(String(50))
+    options: Mapped[dict | None] = mapped_column(JSON)
+    """Run de geração: as opções que o agente aceita (ex.: os tipos de diagrama)."""
     requested_by: Mapped[UUID] = mapped_column(ForeignKey(UserRow.id))
     idempotency_key: Mapped[str | None] = mapped_column(String(200))
     request_hash: Mapped[str] = mapped_column(String(64))

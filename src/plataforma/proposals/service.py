@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
 from plataforma.agents import AgentRegistry
@@ -10,7 +10,13 @@ from plataforma.gabarito.service import NotFoundError
 from plataforma.identity import User
 from plataforma.proposals.repository import Position, Proposals
 from plataforma.proposals.rules import failed_finding
-from plataforma.proposals.types import FindingProposal, Proposal, ProposalEvent, ProposalStatus
+from plataforma.proposals.types import (
+    FindingProposal,
+    Proposal,
+    ProposalEvent,
+    ProposalKind,
+    ProposalStatus,
+)
 from plataforma.runs.service import RunService
 from plataforma.runs.types import ProposalInput, Run
 
@@ -19,12 +25,38 @@ class WriteScopeMissingError(DomainError):
     """A conexão com o Jira não tem o escopo write:jira-work."""
 
 
+class PublishScopeMissingError(DomainError):
+    """A conexão não tem os escopos de publicar no Confluence e comentar na issue."""
+
+
 class IssueGate(Protocol):
     """O que o Jira deixa cada pessoa fazer, com o acesso dela."""
 
     def can_read(self, user_id: UUID, issue_key: str) -> bool: ...
 
     def can_write(self, user_id: UUID) -> bool: ...
+
+    def can_publish(self, user_id: UUID) -> bool: ...
+
+
+ScopeCheck = tuple[Callable[[IssueGate, UUID], bool], type[DomainError], str]
+SCOPE_OF: dict[ProposalKind, ScopeCheck] = {
+    "field_update": (
+        lambda gate, user_id: gate.can_write(user_id),
+        WriteScopeMissingError,
+        "reconecte o Jira para permitir escrita",
+    ),
+    "page_publish": (
+        lambda gate, user_id: gate.can_publish(user_id),
+        PublishScopeMissingError,
+        "reconecte a Atlassian para permitir publicar no Confluence",
+    ),
+}
+"""O que a conexão de quem aprova precisa ter, pelo tipo da proposta."""
+MANDATES_OF: dict[ProposalKind, Callable[[Any], list[tuple[str, int]]]] = {
+    "field_update": lambda proposal: [(proposal.mandate_id, proposal.mandate_version)],
+    "page_publish": lambda proposal: [(f.mandate_id, f.mandate_version) for f in proposal.findings],
+}
 
 
 class ProposalService:
@@ -86,15 +118,19 @@ class ProposalService:
 
     def detail(
         self, user: User, proposal_id: UUID
-    ) -> tuple[Proposal, Mandate | None, list[ProposalEvent]]:
+    ) -> tuple[Proposal, list[Mandate], list[ProposalEvent]]:
+        """A proposta, as regras que ela cita (a do achado, ou as dos achados do artefato)
+        e os eventos."""
         proposal = self.visible(user, proposal_id)
-        mandate = self._catalog.get(proposal.mandate_id, proposal.mandate_version)
-        return proposal, mandate, self._proposals.events(proposal_id)
+        found = (self._catalog.get(*ref) for ref in MANDATES_OF[proposal.kind](proposal))
+        mandates = [mandate for mandate in found if mandate is not None]
+        return proposal, mandates, self._proposals.events(proposal_id)
 
     def approve(self, user: User, proposal_id: UUID, payload_hash: str) -> Proposal:
-        self.visible(user, proposal_id)
-        if not self._gate.can_write(user.id):
-            raise WriteScopeMissingError("reconecte o Jira para permitir escrita")
+        proposal = self.visible(user, proposal_id)
+        allowed, error, message = SCOPE_OF[proposal.kind]
+        if not allowed(self._gate, user.id):
+            raise error(message)
         return self._proposals.approve(proposal_id, user.id, payload_hash)
 
     def reject(self, user: User, proposal_id: UUID, note: str) -> Proposal:

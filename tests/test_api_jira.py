@@ -13,7 +13,7 @@ from workers import CONFIG, OAUTH, worker_settings
 from plataforma.api.app import create_app
 from plataforma.db import make_engine
 from plataforma.jira.connection import JiraConnectionRow
-from plataforma.jira.oauth import ConnectionKeys
+from plataforma.jira.oauth import SCOPES, ConnectionKeys
 from plataforma.runtime import clock
 
 pytestmark = pytest.mark.postgres
@@ -77,7 +77,7 @@ def test_connect_gives_the_atlassian_url_with_a_signed_state(oauth_api):
     url = urlsplit(response.json()["authorization_url"])
     query = parse_qs(url.query)
     assert url.netloc == "auth.atlassian.com"
-    assert query["scope"] == ["read:jira-work write:jira-work offline_access"]
+    assert query["scope"] == [SCOPES]
     assert KEYS.read_state(query["state"][0], clock()).subject == "ana"
 
 
@@ -191,6 +191,7 @@ def test_connection_status_and_disconnect(oauth_api, atlassian, rows):
         "account_id": None,
         "cloud_id": None,
         "can_write": False,
+        "can_publish": False,
         "updated_at": None,
     }
     callback(oauth_api, start(oauth_api), code=atlassian.authorize())

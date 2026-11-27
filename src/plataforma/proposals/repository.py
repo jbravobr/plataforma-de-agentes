@@ -8,17 +8,22 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from plataforma.domain import DomainError, InvalidTransitionError
-from plataforma.evaluation.types import Mandate
+from plataforma.evaluation.types import Finding, Mandate
+from plataforma.generation.types import Attachment
 from plataforma.jira.adf import jira_value_to_text
 from plataforma.proposals.lifecycle import transition_proposal
 from plataforma.proposals.rules import raw_hash
 from plataforma.proposals.store import ProposalEventRow, ProposalRow
 from plataforma.proposals.types import (
     FieldBase,
+    FieldProposal,
     FindingProposal,
+    PagePayload,
+    PageProposal,
     Proposal,
     ProposalErrorCode,
     ProposalEvent,
+    ProposalKind,
     ProposalPayload,
     ProposalStatus,
     ProposalTransition,
@@ -36,7 +41,6 @@ ABANDONED: dict[ProposalStatus, ProposalErrorCode] = {
 }
 """Proposta viva cujo run já terminou: ninguém mais a leva adiante. Antes de `writing` nada
 chegou ao Jira; em `writing` um PUT pode ter chegado."""
-PROPOSAL_COLUMNS = tuple(field for field in Proposal.model_fields if field != "payload")
 Position = tuple[datetime, UUID]
 
 
@@ -48,15 +52,32 @@ class ProposalExpiredError(DomainError):
     pass
 
 
-def _payload(row: ProposalRow) -> ProposalPayload:
+def _field_payload(row: ProposalRow) -> ProposalPayload:
     values = {column: getattr(row, column) for column in PAYLOAD_COLUMNS}
     return ProposalPayload.model_validate(values)
 
 
+def _page_payload(row: ProposalRow) -> PagePayload:
+    return PagePayload.model_validate(row.page)
+
+
+KINDS: dict[ProposalKind, tuple[type[Proposal], Callable[[ProposalRow], Any]]] = {
+    "field_update": (FieldProposal, _field_payload),
+    "page_publish": (PageProposal, _page_payload),
+}
+"""Por tipo: o modelo da proposta e como o payload sai das colunas."""
+
+
+def _payload(row: ProposalRow) -> ProposalPayload | PagePayload:
+    return KINDS[row.kind][1](row)
+
+
 def proposal_from_row(row: ProposalRow) -> Proposal:
-    data: dict[str, Any] = {column: getattr(row, column) for column in PROPOSAL_COLUMNS}
-    data["payload"] = _payload(row)
-    return Proposal.model_validate(data)
+    model, payload = KINDS[row.kind]
+    data: dict[str, Any] = {
+        column: getattr(row, column) for column in model.model_fields if column != "payload"
+    }
+    return model.model_validate({**data, "payload": payload(row)})
 
 
 class Proposals:
@@ -138,19 +159,54 @@ class Proposals:
         self, run: Run, mandate: Mandate, payload: ProposalPayload, base: FieldBase, rationale: str
     ) -> UUID:
         """Idempotente por run: reexecutar o nó depois de worker morto devolve a mesma proposta."""
+        return self._insert(
+            run,
+            {
+                "source_run_id": run.job.source_run_id,
+                "mandate_id": mandate.id,
+                "mandate_version": mandate.version,
+                **payload.model_dump(),
+                "field_name": base.name,
+                "payload_hash": payload.payload_hash(),
+                "base_hash": raw_hash(base.raw),
+                "base_text": jira_value_to_text(base.raw),
+                "rationale": rationale,
+            },
+        )
+
+    def open_page(
+        self,
+        run: Run,
+        payload: PagePayload,
+        attachments: list[Attachment],
+        findings: list[Finding],
+        base_text: str | None,
+        rationale: str,
+    ) -> UUID:
+        """Proposta de publicação de página; idempotente por run como `open`. O conteúdo dos
+        anexos tem de bater com os hashes do payload."""
+        if [attachment.digest() for attachment in attachments] != payload.attachments:
+            raise DomainError("os anexos não batem com os hashes do payload")
+        return self._insert(
+            run,
+            {
+                "kind": "page_publish",
+                "issue_key": payload.issue_key,
+                "page": payload.model_dump(mode="json"),
+                "attachments": [attachment.model_dump(mode="json") for attachment in attachments],
+                "findings": [finding.model_dump(mode="json") for finding in findings],
+                "payload_hash": payload.payload_hash(),
+                "base_text": base_text,
+                "rationale": rationale,
+            },
+        )
+
+    def _insert(self, run: Run, columns: dict[str, Any]) -> UUID:
         now = self._clock()
         values = {
             "id": self._new_id(),
             "run_id": run.id,
-            "source_run_id": run.job.source_run_id,
-            "mandate_id": mandate.id,
-            "mandate_version": mandate.version,
-            **payload.model_dump(),
-            "field_name": base.name,
-            "payload_hash": payload.payload_hash(),
-            "base_hash": raw_hash(base.raw),
-            "base_text": jira_value_to_text(base.raw),
-            "rationale": rationale,
+            **columns,
             "status": "pending",
             "requested_by": run.requested_by,
             "created_at": now,
@@ -185,10 +241,13 @@ class Proposals:
         proposal_id: UUID,
         event: ProposalTransition,
         error_code: ProposalErrorCode | None = None,
+        page_url: str | None = None,
     ) -> Proposal:
+        """`page_url`: a página que a publicação escreveu ou achou já escrita."""
         with Session(self._engine) as session, session.begin():
             row = self._locked(session, proposal_id)
             self._apply(session, row, event, self._clock(), error_code=error_code)
+            row.page_url = page_url or row.page_url
             return proposal_from_row(row)
 
     def expire_overdue(self) -> list[UUID]:

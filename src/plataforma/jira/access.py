@@ -107,6 +107,14 @@ class JiraClient:
     def get_issue(self, issue_key: str, field_ids: list[str]) -> dict[str, Any]:
         return self._get(f"/issue/{issue_key}", {"fields": ",".join(field_ids)})
 
+    def remote_links(self, issue_key: str) -> list[str]:
+        """URL e globalId de cada remote link da issue (o Confluence põe o pageId no
+        globalId)."""
+        links = self._get(f"/issue/{issue_key}/remotelink")
+        refs = [(link.get("object") or {}).get("url") for link in links]
+        refs += [link.get("globalId") for link in links]
+        return [ref for ref in refs if isinstance(ref, str) and ref]
+
     def edit_meta(self, issue_key: str) -> dict[str, Any]:
         """Os campos que quem chama pode editar na issue, cada um com o seu `schema`."""
         return self._get(f"/issue/{issue_key}/editmeta").get("fields", {})

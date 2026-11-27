@@ -10,7 +10,9 @@ import httpx
 from sqlalchemy import Engine
 
 from plataforma.agents import AgentDefinition, AgentRegistry
-from plataforma.config import PlatformConfig
+from plataforma.config import ConfigError, PlatformConfig
+from plataforma.confluence.client import ConfluenceClient
+from plataforma.confluence.local import ConfluenceLocal
 from plataforma.db import make_engine, sqlalchemy_url, upgrade
 from plataforma.evaluation.heuristic import HeuristicEvaluator
 from plataforma.evaluation.llm import build_llm_evaluator
@@ -22,6 +24,12 @@ from plataforma.evaluation.ports import (
 )
 from plataforma.gabarito.service import GabaritoService
 from plataforma.gabarito.store import Store
+from plataforma.generation.comments import JiraComments, LocalComments, NoRemoteLinks
+from plataforma.generation.fake import FakeGenerator
+from plataforma.generation.graph import GenerationDeps
+from plataforma.generation.ports import Generator, Workspace
+from plataforma.generation.publishing import WorkspaceFactory
+from plataforma.generation.runner import GenerationRunner
 from plataforma.jira.access import ApiTokenAccess, JiraClient
 from plataforma.jira.connection import JiraConnections
 from plataforma.jira.fields import FieldLayer, load_fields_config, resolve_fields
@@ -70,6 +78,15 @@ def agent_registry(config: PlatformConfig) -> AgentRegistry:
 
 def build_proposer(config: PlatformConfig, fake: bool, env: Env) -> Proposer:
     return HeuristicProposer() if fake else build_llm_proposer(config, env)
+
+
+def build_generator(
+    config: PlatformConfig, fake: bool, env: Env, agent: AgentDefinition
+) -> Generator:
+    """O gerador de um agente gerador. Só o fake existe até os agentes concretos (G3)."""
+    if fake:
+        return FakeGenerator()
+    raise ConfigError(f"o agente {agent.id} não tem gerador por LLM; use PLATAFORMA_EVALUATOR=fake")
 
 
 def jira_api_token_source(config: PlatformConfig, env: Env) -> IssueSource:
@@ -135,6 +152,44 @@ WRITERS: dict[JiraAccessMode, WriterBuilder] = {
 }
 
 
+def _local_workspace(settings: Settings) -> Workspace:
+    """JIRA_ACCESS=snapshot: páginas e comentários em arquivos; sem remote links."""
+    return Workspace(
+        confluence=ConfluenceLocal(settings.confluence_local_dir),
+        links=NoRemoteLinks(),
+        comments=LocalComments(settings.snapshot_write_dir / "comments"),
+    )
+
+
+def _api_token_workspace(env: Env) -> Workspace:
+    access = ApiTokenAccess.from_env(env)
+    return Workspace(
+        confluence=ConfluenceClient(access.client),
+        links=JiraClient(access),
+        comments=JiraComments(access),
+    )
+
+
+def _oauth_workspaces(connections: JiraConnections) -> WorkspaceFactory:
+    def workspace(user_id: UUID) -> Workspace:
+        access = connections.access_for(user_id)
+        return Workspace(
+            confluence=ConfluenceClient(access.confluence_client),
+            links=JiraClient(access),
+            comments=JiraComments(access),
+        )
+
+    return workspace
+
+
+WorkspaceBuilder = Callable[[Settings, Env, JiraConnections], WorkspaceFactory]
+WORKSPACES: dict[JiraAccessMode, WorkspaceBuilder] = {
+    "snapshot": lambda settings, _env, _jira: _shared(_local_workspace(settings)),
+    "api_token": lambda _settings, env, _jira: _shared(_api_token_workspace(env)),
+    "oauth": lambda _settings, _env, jira: _oauth_workspaces(jira),
+}
+
+
 class OAuthGate:
     """JIRA_ACCESS=oauth: lê a issue com o token de cada pessoa e escreve só com o escopo."""
 
@@ -148,6 +203,10 @@ class OAuthGate:
         connection = self._connections.get(user_id)
         return connection is not None and connection.can_write
 
+    def can_publish(self, user_id: UUID) -> bool:
+        connection = self._connections.get(user_id)
+        return connection is not None and connection.can_publish
+
 
 class SharedGate:
     """Modos locais: um acesso só para todos, sem escopo de escrita a conferir."""
@@ -159,6 +218,9 @@ class SharedGate:
         return self._can_read(issue_key)
 
     def can_write(self, user_id: UUID) -> bool:
+        return True
+
+    def can_publish(self, user_id: UUID) -> bool:
         return True
 
 
@@ -204,8 +266,10 @@ def open_worker(
     env: Env,
     evaluator: Evaluator | None = None,
     atlassian_transport: httpx.BaseTransport | None = None,
+    generator: Generator | None = None,
 ) -> Iterator[Worker]:
-    """`evaluator`, quando dado, substitui o avaliador de todos os agentes (testes)."""
+    """`evaluator` e `generator`, quando dados, substituem o avaliador de todos os agentes e
+    o gerador de todos os geradores (testes)."""
     agents = agent_registry(config)
     engine = make_engine(settings.database_url)
     queue = run_queue(settings, engine)
@@ -214,9 +278,24 @@ def open_worker(
     evaluators = {
         agent.id: evaluator or build_evaluator(config, fake, env, agent) for agent in agents
     }
+    generators = {
+        agent.id: generator or build_generator(config, fake, env, agent)
+        for agent in agents
+        if agent.flow == "generation"
+    }
     jira = jira_connections(settings, engine, atlassian_transport)
     sources = SOURCES[settings.jira_access](settings, config, env, jira)
     book = proposals(config, engine, queue)
+    generation = GenerationDeps(
+        sources=sources,
+        workspaces=WORKSPACES[settings.jira_access](settings, env, jira),
+        generators=generators,
+        evaluators=evaluators,
+        catalog=catalog,
+        proposals=book,
+        config=config.generation,
+        clock=clock,
+    )
     deps = ProposalDeps(
         runs=queue.get,
         sources=sources,
@@ -242,6 +321,9 @@ def open_worker(
                     GabaritoService(Store(engine), catalog), agents, evaluators
                 ),
                 "proposal": ProposalRunner(deps=deps, checkpointer=saver, queue=queue),
+                "generation": GenerationRunner(
+                    deps=generation, agents=agents, checkpointer=saver, queue=queue
+                ),
             }
             yield Worker(
                 queue,

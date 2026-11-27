@@ -1,0 +1,9 @@
+id = "gerador_teste"
+name = "Gerador de teste"
+description = "Gera uma nota a partir da issue e das páginas ligadas; só para os testes."
+flow = "generation"
+input = "issue_with_options"
+proposals = false
+
+[prompt]
+role = "Você gera uma nota de arquitetura a partir de uma issue do Jira."

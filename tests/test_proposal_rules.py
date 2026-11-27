@@ -26,7 +26,7 @@ from plataforma.proposals.rules import (
 from plataforma.proposals.types import (
     Draft,
     FieldBase,
-    Proposal,
+    FieldProposal,
     ProposalPayload,
     ProposalStatus,
     ProposalTransition,
@@ -130,8 +130,8 @@ def test_a_field_the_requester_cannot_edit_is_left_for_the_approver():
     assert check_draft("PSR-431", ARQ_014, base, draft()).field_id == "description"
 
 
-def proposal(base_raw="Migrar o banco.", expires_at=NOW + timedelta(hours=1)) -> Proposal:
-    return Proposal(
+def proposal(base_raw="Migrar o banco.", expires_at=NOW + timedelta(hours=1)) -> FieldProposal:
+    return FieldProposal(
         id=uuid4(),
         run_id=uuid4(),
         source_run_id=uuid4(),

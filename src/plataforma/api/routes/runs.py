@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, Field, model_validator
 
-from plataforma.agents import INPUTS, IssueInput
+from plataforma.agents import INPUTS, JOBS, Flow, IssueWithOptionsInput
 from plataforma.api.deps import Context, CurrentUser
 from plataforma.api.errors import ErrorBody
 from plataforma.api.pagination import Page, decode_cursor, encode_cursor
@@ -14,7 +14,6 @@ from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.types import Evaluation, FindingStatus, IssueSnapshot
 from plataforma.proposals.types import FindingProposal
 from plataforma.runs.types import (
-    AgentRunInput,
     ErrorCode,
     FindingFeedback,
     JobKind,
@@ -32,6 +31,7 @@ ERROR_MESSAGES: dict[ErrorCode, str] = {
     "jira_not_connected": "conecte sua conta do Jira para executar",
     "jira_reconnect_required": "reconecte sua conta do Jira",
     "jira_error": "o Jira respondeu com erro",
+    "confluence_error": "o Confluence respondeu com erro",
     "llm_error": "o modelo de linguagem não respondeu",
     "llm_refusal": "o modelo recusou propor a correção",
     "invalid_llm_output": "o modelo não devolveu a proposta no formato pedido",
@@ -46,13 +46,19 @@ class AgentView(BaseModel):
     id: str
     name: str
     description: str
+    flow: Flow = Field(
+        description="evaluation: avalia a issue; generation: gera um artefato e propõe "
+        "publicá-lo no Confluence."
+    )
     input_schema: dict
     proposals: bool = Field(description="Se oferece propor correção de um achado fail.")
     suite: str | None = Field(description="Gabarito padrão do agente.")
 
 
 class CreateRun(Frozen):
-    input: IssueInput
+    """`input.options` só para agente cujo `input_schema` as aceita."""
+
+    input: IssueWithOptionsInput
     idempotency_key: str = Field(min_length=1, max_length=200)
 
 
@@ -144,7 +150,7 @@ class FeedbackRequest(Frozen):
 def list_agents(ctx: Context) -> list[AgentView]:
     return [
         AgentView(
-            **agent.model_dump(include={"id", "name", "description", "proposals", "suite"}),
+            **agent.model_dump(include={"id", "name", "description", "flow", "proposals", "suite"}),
             input_schema=INPUTS[agent.input].model_json_schema(),
         )
         for agent in ctx.agents
@@ -161,12 +167,17 @@ def list_agents(ctx: Context) -> list[AgentView]:
             "description": "idempotency_conflict, ou Jira sem conexão utilizável: "
             "jira_not_connected ou jira_reconnect_required",
         },
+        422: {"model": ErrorBody, "description": "validation_error: opção que o agente não aceita"},
     },
 )
 def create_run(
     agent_id: str, body: CreateRun, user: CurrentUser, ctx: Context, response: Response
 ) -> RunAccepted:
-    job = AgentRunInput(agent_id=ctx.agents.get(agent_id).id, issue_key=body.input.issue_key)
+    """Avaliação (agent_run) ou geração (generation), pelo `flow` do agente. A geração para
+    em `waiting` com a proposta de publicação em `proposal_id`."""
+    agent = ctx.agents.get(agent_id)
+    given = INPUTS[agent.input].model_validate(body.input.model_dump(exclude_unset=True))
+    job = JOBS[agent.flow].model_validate({"agent_id": agent.id, **given.model_dump()})
     needs_jira = ctx.settings.jira_access == "oauth"
     run, created = ctx.runs.request(
         user,

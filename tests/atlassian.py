@@ -14,12 +14,14 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+from fake_confluence import FakeConfluenceApi
 
 CLOUD = "11223344-a1b2-3b33-c444-def123456789"
 OTHER_CLOUD = "99999999-0000-0000-0000-000000000000"
 REDIRECT_URI = "http://localhost:5173/api/v1/jira/callback"
 CLIENT = ("app-id", "app-secret")
 API_PREFIX = f"/ex/jira/{CLOUD}/rest/api/3"
+CONFLUENCE_PREFIX = f"/ex/confluence/{CLOUD}"
 
 FIELDS = [
     {"id": "summary", "name": "Summary"},
@@ -88,6 +90,8 @@ class FakeJiraApi:
     def __init__(self):
         self.issues = {"PSR-431": copy.deepcopy(ISSUE)}
         self.editmeta = copy.deepcopy(EDITMETA)
+        self.remote_links: dict[str, list[dict]] = {"PSR-431": []}
+        self.comments: dict[str, list[dict]] = {"PSR-431": []}
         self.status: dict[str, int] = {}
         self.requests: list[httpx.Request] = []
         self.timeout_after_put = False
@@ -112,10 +116,15 @@ class FakeJiraApi:
             return httpx.Response(200, json=FIELDS)
         key, _, tail = route.removeprefix("/issue/").partition("/")
         issue = self.issues.get(key) if route.startswith("/issue/") else None
-        if issue is None or tail not in ("", "editmeta"):
+        known = tail in ("", "editmeta", "remotelink", "comment") or tail.startswith("comment/")
+        if issue is None or not known:
             return httpx.Response(404, json={"errorMessages": ["não existe"]})
         if tail == "editmeta":
             return httpx.Response(200, json={"fields": self.editmeta})
+        if tail == "remotelink":
+            return httpx.Response(200, json=self.remote_links.get(key, []))
+        if tail.startswith("comment"):
+            return self._comment(request, key, tail.removeprefix("comment").strip("/"))
         if request.method == "PUT":
             return self._put(request, issue)
         wanted = request.url.params.get("fields")
@@ -123,6 +132,30 @@ class FakeJiraApi:
         if wanted is not None:
             fields = {name: fields[name] for name in wanted.split(",") if name in fields}
         return httpx.Response(200, json={"key": key, "fields": fields})
+
+    def comment_posts(self) -> list[httpx.Request]:
+        return [r for r in self.requests if r.method == "POST" and "/comment" in r.url.path]
+
+    def _comment(self, request: httpx.Request, key: str, comment_id: str) -> httpx.Response:
+        """Comentários da issue: lista paginada, criação e edição. O corpo tem de ser ADF."""
+        comments = self.comments.setdefault(key, [])
+        if request.method == "GET":
+            start = int(request.url.params.get("startAt", "0"))
+            size = int(request.url.params.get("maxResults", "50"))
+            page = comments[start : start + size]
+            body = {"startAt": start, "maxResults": size, "total": len(comments), "comments": page}
+            return httpx.Response(200, json=body)
+        body = json.loads(request.content)["body"]
+        if body.get("type") != "doc":
+            return httpx.Response(400, json={"errors": {"comment": "ADF"}})
+        if request.method == "POST":
+            comments.append({"id": str(10000 + len(comments)), "body": body})
+            return httpx.Response(201, json=comments[-1])
+        found = next((c for c in comments if c["id"] == comment_id), None)
+        if found is None:
+            return httpx.Response(404, json={"errorMessages": ["comentário não existe"]})
+        found["body"] = body
+        return httpx.Response(200, json=found)
 
     def _put(self, request: httpx.Request, issue: dict) -> httpx.Response:
         changes = json.loads(request.content)["fields"]
@@ -182,6 +215,7 @@ class FakeAtlassian:
         self.token_delay = token_delay
         self.jira = FakeJiraApi()
         self.api_status = self.jira.status
+        self.confluence = FakeConfluenceApi(self.bearer_owner)
         self.codes: dict[str, str] = {}
         self.owner: dict[str, str] = {}
         self.live_refresh: set[str] = set()
@@ -226,6 +260,8 @@ class FakeAtlassian:
             return self._resources(request)
         if url.host == "api.atlassian.com" and url.path.startswith("/ex/jira/"):
             return self._jira(request)
+        if url.host == "api.atlassian.com" and url.path.startswith("/ex/confluence/"):
+            return self._confluence(request)
         return httpx.Response(500, text=f"rota inesperada: {url}")
 
     def _token(self, body: dict) -> httpx.Response:
@@ -270,3 +306,11 @@ class FakeAtlassian:
         if not path.startswith(API_PREFIX):
             return httpx.Response(404, json={"errorMessages": ["site desconhecido"]})
         return self.jira.handle(request, path.removeprefix(API_PREFIX))
+
+    def _confluence(self, request: httpx.Request) -> httpx.Response:
+        if not self._authorized(request):
+            return httpx.Response(401, json={"code": 401, "message": "Unauthorized"})
+        path = request.url.path
+        if not path.startswith(CONFLUENCE_PREFIX + "/wiki/"):
+            return httpx.Response(404, json={"message": "site desconhecido"})
+        return self.confluence.handle(request, path.removeprefix(CONFLUENCE_PREFIX))

@@ -1,8 +1,8 @@
 """Propostas de correção: pedir a partir de um achado `fail`, ver o diff e decidir."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
@@ -13,13 +13,17 @@ from plataforma.api.deps import Context, CurrentUser
 from plataforma.api.errors import ErrorBody
 from plataforma.api.pagination import Page, decode_cursor, encode_cursor
 from plataforma.api.routes.runs import RunAccepted
+from plataforma.confluence.storage import storage_to_text
 from plataforma.domain import Frozen
 from plataforma.evaluation.types import Mandate
 from plataforma.identity import Person, people
 from plataforma.proposals.types import (
+    FieldProposal,
+    PageProposal,
     Proposal,
     ProposalErrorCode,
     ProposalEvent,
+    ProposalKind,
     ProposalStatus,
 )
 
@@ -44,12 +48,17 @@ class RejectProposal(Frozen):
 
 
 class ProposalSummary(BaseModel):
+    """`mandate_id`, `logical_field` e `field_name`: só em field_update; `title` (o da
+    página): só em page_publish."""
+
     id: UUID
     run_id: UUID
+    kind: ProposalKind
     issue_key: str
-    mandate_id: str
-    logical_field: str
-    field_name: str
+    mandate_id: str | None
+    logical_field: str | None
+    field_name: str | None
+    title: str | None
     status: ProposalStatus
     error_code: ProposalErrorCode | None
     requested_by: Person
@@ -62,7 +71,7 @@ class ProposalEventView(ProposalEvent):
     actor: Person | None
 
 
-class ProposalDetail(Proposal):
+class FieldProposalDetail(FieldProposal):
     """`payload.value` é o valor inteiro proposto e `base_text` o valor do campo quando a
     proposta foi aberta: o diff é entre os dois."""
 
@@ -70,6 +79,22 @@ class ProposalDetail(Proposal):
     decided_by: Person | None
     mandate: Mandate | None
     events: list[ProposalEventView]
+
+
+class PageProposalDetail(PageProposal):
+    """Para a tela de diff da publicação: `base_text` é a página atual em texto quando a
+    proposta foi aberta (None se ela ainda não existia) e `new_text` a página proposta em
+    texto; `attachments` traz o conteúdo de cada anexo; `findings` é o que as regras do
+    agente acharam do artefato (fail não bloqueia), com as regras em `mandates`."""
+
+    requested_by: Person
+    decided_by: Person | None
+    new_text: str
+    mandates: list[Mandate]
+    events: list[ProposalEventView]
+
+
+ProposalDetail = Annotated[FieldProposalDetail | PageProposalDetail, Field(discriminator="kind")]
 
 
 PEOPLE = {"requested_by", "decided_by"}
@@ -86,24 +111,52 @@ def _named(proposal: Proposal, found: People) -> dict[str, Person | None]:
     return {field: found[getattr(proposal, field)] for field in PEOPLE}
 
 
+SUMMARY_OF: dict[ProposalKind, Callable[[Any], dict[str, str | None]]] = {
+    "field_update": lambda proposal: {
+        "mandate_id": proposal.mandate_id,
+        "logical_field": proposal.payload.logical_field,
+        "field_name": proposal.field_name,
+        "title": None,
+    },
+    "page_publish": lambda proposal: {
+        "mandate_id": None,
+        "logical_field": None,
+        "field_name": None,
+        "title": proposal.payload.title,
+    },
+}
+DETAIL_OF: dict[ProposalKind, Callable[[Any, list[Mandate]], dict[str, Any]]] = {
+    "field_update": lambda _proposal, mandates: {"mandate": mandates[0] if mandates else None},
+    "page_publish": lambda proposal, mandates: {
+        "mandates": mandates,
+        "new_text": storage_to_text(proposal.payload.body),
+    },
+}
+DETAIL_MODEL: dict[ProposalKind, type[FieldProposalDetail] | type[PageProposalDetail]] = {
+    "field_update": FieldProposalDetail,
+    "page_publish": PageProposalDetail,
+}
+SUMMARY_FIELDS = {"id", "run_id", "kind", "status", "error_code", "created_at", "expires_at"}
+
+
 def _summary(proposal: Proposal, found: People) -> ProposalSummary:
     return ProposalSummary(
-        **proposal.model_dump(include=set(ProposalSummary.model_fields) - PEOPLE),
+        **proposal.model_dump(include=SUMMARY_FIELDS),
         **_named(proposal, found),
+        **SUMMARY_OF[proposal.kind](proposal),
         issue_key=proposal.payload.issue_key,
-        logical_field=proposal.payload.logical_field,
     )
 
 
 def _detail(ctx: Context, user: CurrentUser, proposal_id: UUID) -> ProposalDetail:
-    proposal, mandate, events = ctx.proposals.detail(user, proposal_id)
+    proposal, mandates, events = ctx.proposals.detail(user, proposal_id)
     found = _people(
         ctx, [proposal.requested_by, proposal.decided_by, *(event.actor for event in events)]
     )
-    return ProposalDetail(
+    return DETAIL_MODEL[proposal.kind](
         **proposal.model_dump(exclude=PEOPLE),
         **_named(proposal, found),
-        mandate=mandate,
+        **DETAIL_OF[proposal.kind](proposal, mandates),
         events=[
             ProposalEventView(**event.model_dump(exclude={"actor"}), actor=found[event.actor])
             for event in events
@@ -181,15 +234,16 @@ def get_proposal(proposal_id: UUID, user: CurrentUser, ctx: Context) -> Proposal
         **NOT_VISIBLE,
         409: {
             "model": ErrorBody,
-            "description": "payload_mismatch, proposal_expired, jira_write_scope_missing ou "
-            "invalid_transition",
+            "description": "payload_mismatch, proposal_expired, jira_write_scope_missing "
+            "(field_update), confluence_scope_missing (page_publish) ou invalid_transition",
         },
     },
 )
 def approve_proposal(
     proposal_id: UUID, body: ApproveProposal, user: CurrentUser, ctx: Context
 ) -> ProposalDetail:
-    """Aprova o payload exibido. A escrita sai depois, no worker, com o seu acesso ao Jira."""
+    """Aprova o payload exibido. A escrita sai depois, no worker, com o seu acesso: o PUT do
+    campo no Jira, ou a página no Confluence e o comentário com o link na issue."""
     ctx.proposals.approve(user, proposal_id, body.payload_hash)
     return _detail(ctx, user, proposal_id)
 

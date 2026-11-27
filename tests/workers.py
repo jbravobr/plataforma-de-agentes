@@ -15,7 +15,13 @@ from typing import NoReturn
 
 from cryptography.fernet import Fernet
 
-from plataforma.config import ModelsConfig, PathsConfig, PlatformConfig
+from plataforma.config import (
+    Destination,
+    GenerationConfig,
+    ModelsConfig,
+    PathsConfig,
+    PlatformConfig,
+)
 from plataforma.evaluation.heuristic import HeuristicEvaluator
 from plataforma.proposals.repository import Proposals
 from plataforma.proposals.writers import SnapshotFieldWriter
@@ -33,6 +39,21 @@ CONFIG = PlatformConfig(
     ),
 )
 AGENT_IDS = agent_registry(CONFIG).ids()
+GENERATOR = "gerador_teste"
+GEN_CONFIG = CONFIG.model_copy(
+    update={
+        "paths": CONFIG.paths.model_copy(
+            update={"agents_dir": ROOT / "tests" / "fixtures" / "agentes_geracao"}
+        ),
+        "generation": GenerationConfig(
+            max_page_chars=2_000,
+            max_context_chars=5_000,
+            destinations={GENERATOR: Destination(space_key="ARQ", parent_id="426096")},
+        ),
+    }
+)
+"""Config com só o agente gerador de teste (tests/fixtures/agentes_geracao), publicando
+abaixo da página 426096 do espaço ARQ."""
 NO_OVERLAY = ROOT / "tests" / "sem-overlay"
 """Overlay padrão dos testes que não escrevem: um arquivo aqui aparece no git status."""
 
