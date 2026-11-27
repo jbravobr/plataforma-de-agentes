@@ -22,8 +22,9 @@ from plataforma.proposals.types import (
     ProposalStatus,
     ProposalTransition,
 )
-from plataforma.runs.lifecycle import RunTransition
+from plataforma.runs.lifecycle import FINAL, RunTransition
 from plataforma.runs.queue import RunQueue
+from plataforma.runs.store import RunRow
 from plataforma.runs.types import Run
 
 PAYLOAD_COLUMNS = tuple(ProposalPayload.model_fields)
@@ -203,6 +204,27 @@ class Proposals:
                 self._apply(session, row, "expire", now)
                 expired.append(row.id)
         return expired
+
+    def fail_abandoned(self) -> list[UUID]:
+        """Proposta em `writing` cujo run já terminou (worker_lost, falha ou cancelamento) não
+        tem mais quem a reconcilie. Um PUT pode ter chegado ao Jira: `failed` com
+        write_unconfirmed. Run final não volta, então basta travar a proposta."""
+        now = self._clock()
+        with Session(self._engine) as session, session.begin():
+            rows = session.scalars(
+                select(ProposalRow)
+                .join(RunRow, RunRow.id == ProposalRow.run_id)
+                .where(ProposalRow.status == "writing", RunRow.status.in_(FINAL))
+                .with_for_update(of=ProposalRow, skip_locked=True)
+            ).all()
+            for row in rows:
+                self._apply(session, row, "fail", now, error_code="write_unconfirmed")
+            return [row.id for row in rows]
+
+    def sweep(self) -> list[UUID]:
+        """Varredura do worker, no ciclo do reaper: vence o que passou do prazo e encerra a
+        escrita que perdeu o run."""
+        return self.expire_overdue() + self.fail_abandoned()
 
     # -- pessoas: decidir --------------------------------------------------
 

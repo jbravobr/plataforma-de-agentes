@@ -6,6 +6,7 @@ import json
 import pytest
 from atlassian import READ_WRITE, FakeAtlassian
 from builders import as_user
+from fake_jira import WorkerKilled
 from test_api_jira import callback, oauth_client, start
 from test_worker import wait_for
 from workers import CONFIG, OAUTH, worker_settings
@@ -18,11 +19,6 @@ pytestmark = pytest.mark.postgres
 
 ANA = as_user("ana")
 PSR_431 = "/rest/api/3/issue/PSR-431"
-
-
-class WorkerKilled(BaseException):
-    """Sai do worker sem passar pelo tratamento de erro, como um processo morto: sem
-    resultado gravado, sem heartbeat, e o lease vence."""
 
 
 @pytest.fixture

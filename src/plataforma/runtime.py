@@ -233,7 +233,7 @@ def open_worker(
                 queue,
                 handlers,
                 heartbeat_every=settings.run_lease_seconds / 3,
-                sweep=book.expire_overdue,
+                sweep=book.sweep,
             )
     finally:
         engine.dispose()

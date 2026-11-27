@@ -96,7 +96,7 @@ class Lab:
             self.queue,
             {"proposal": self.runner(proposer)},
             heartbeat_every=60,
-            sweep=self.proposals.expire_overdue if sweep else list,
+            sweep=self.proposals.sweep if sweep else list,
         )
 
     def request(self, user=None):
@@ -370,3 +370,47 @@ def test_after_a_death_before_waiting_the_write_still_survives_a_killed_worker(l
     assert lab.jira.puts == [Put(lab.bia, "PSR-431", "cf_description", PROPOSED)]
     done = lab.queue.get(run.id)
     assert (done.status, done.attempts) == ("succeeded", 4)
+
+
+def test_a_write_whose_run_gives_up_fails_as_unconfirmed_in_the_same_cycle(lab):
+    """Toda retomada da escrita morre. Quando o reaper desiste do run (worker_lost), a
+    varredura do mesmo ciclo leva a proposta de writing a failed: ninguém mais vai
+    reconciliar, e um PUT pode ter chegado ao Jira."""
+    run_id, proposal = lab.waiting()
+    lab.approve(proposal, lab.bia)
+    lab.jira.read_failure = WorkerKilled()
+    deaths = 0
+    for _ in range(10):
+        try:
+            if not lab.worker().run_once():
+                break
+        except WorkerKilled:
+            deaths += 1
+        lab.clock.advance(LEASE + timedelta(seconds=1))
+    else:
+        pytest.fail("a fila não esvaziou")
+
+    assert deaths == 3
+    lost = lab.queue.get(run_id)
+    assert (lost.status, lost.error_code) == ("failed", "worker_lost")
+    failed = lab.proposals.get(proposal.id)
+    assert (failed.status, failed.error_code) == ("failed", "write_unconfirmed")
+    assert [e.kind for e in lab.proposals.events(proposal.id)][-2:] == ["writing", "failed"]
+    assert lab.jira.puts == []
+
+
+def test_a_write_whose_requeued_run_is_cancelled_fails_as_unconfirmed(lab):
+    run_id, proposal = lab.waiting()
+    lab.approve(proposal, lab.bia)
+    lab.jira.put_failure = "killed_after_write"
+    with pytest.raises(WorkerKilled):
+        lab.runner()(lab.queue.claim())
+    lab.clock.advance(LEASE + timedelta(seconds=1))
+    lab.queue.reap_expired()
+    lab.queue.cancel(run_id)
+
+    assert not lab.worker().run_once()
+
+    failed = lab.proposals.get(proposal.id)
+    assert (failed.status, failed.error_code) == ("failed", "write_unconfirmed")
+    assert len(lab.jira.puts) == 1
