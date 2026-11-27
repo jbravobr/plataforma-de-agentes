@@ -26,6 +26,19 @@ export function SuiteForm({
   const agents = useAgents();
   const set = <K extends keyof SuiteFormValues>(key: K, value: SuiteFormValues[K]) =>
     setValues((current) => ({ ...current, [key]: value }));
+  const rulesOf = (agentId: string) =>
+    (mandates.data ?? []).filter((mandate) => mandate.body.agents?.includes(agentId));
+  const offered = rulesOf(values.agent_id);
+
+  /** Trocar o agente tira as regras marcadas que não valem para o novo agente. */
+  function chooseAgent(agentId: string) {
+    const kept = new Set(rulesOf(agentId).map((mandate) => mandate.id));
+    setValues((current) => ({
+      ...current,
+      agent_id: agentId,
+      mandate_ids: current.mandate_ids.filter((id) => kept.has(id)),
+    }));
+  }
 
   function toggleMandate(id: string, checked: boolean) {
     set("mandate_ids", checked ? [...values.mandate_ids, id] : values.mandate_ids.filter((item) => item !== id));
@@ -52,7 +65,7 @@ export function SuiteForm({
           <SelectField
             label="Agente"
             value={values.agent_id}
-            onChange={(event) => set("agent_id", event.target.value)}
+            onChange={(event) => chooseAgent(event.target.value)}
             required
           >
             {(agents.data ?? []).map((agent) => (
@@ -80,9 +93,11 @@ export function SuiteForm({
       />
       <fieldset className="field">
         <legend>Regras cobertas</legend>
+        <p className="hint">A versão em vigor das regras que valem para o agente do gabarito.</p>
         {mandates.isPending && <Loading />}
         {mandates.isError && <ErrorNotice error={mandates.error} />}
-        {(mandates.data ?? []).map((mandate) => (
+        {mandates.data && offered.length === 0 && <p className="muted">Nenhuma regra em vigor vale para este agente.</p>}
+        {offered.map((mandate) => (
           <label key={mandate.id} className="checkbox">
             <input
               type="checkbox"

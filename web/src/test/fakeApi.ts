@@ -772,6 +772,24 @@ export class FakeApi {
       }),
 
       route("get", "/suites", () => HttpResponse.json([...this.suites.values()])),
+      route("post", "/suites", (ctx) => {
+        const body = ctx.body as S["SuiteCreate"];
+        if (this.suites.has(body.id)) return this.error(409, "domain_rule", `suite ${body.id} já existe`);
+        const ofAgent = this.mandateVersions.filter(
+          (record) => record.status === "approved" && (record.body.agents ?? []).includes(body.agent_id),
+        );
+        const outside = body.mandate_ids.filter((id) => !ofAgent.some((record) => record.id === id));
+        if (outside.length) {
+          return this.error(
+            409,
+            "domain_rule",
+            `Mandate(s) sem versão aprovada e vigente para o agente ${body.agent_id}: ${outside.join(", ")}`,
+          );
+        }
+        const suite: S["Suite"] = { ...body, status: "draft" };
+        this.suites.set(suite.id, suite);
+        return HttpResponse.json(suite, { status: 201 });
+      }),
       route("get", "/suites/:suiteId", (ctx) => {
         const suite = this.suites.get(p(ctx, "suiteId"));
         if (!suite) return this.error(404, "not_found", "suite não encontrada");

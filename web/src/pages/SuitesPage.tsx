@@ -5,6 +5,7 @@ import { newSuiteValues, toSuiteCreate } from "../domain/suiteForm";
 import { SUITE_STATUS } from "../domain/vocab";
 import { PageHeader, Subjects, usePageTitle } from "../ui/layout";
 import { Badge, ErrorNotice, Loading } from "../ui/status";
+import { AgentNames } from "./RunAgentPage";
 import { SuiteForm } from "./SuiteForm";
 
 export function SuitesPage() {
@@ -54,7 +55,9 @@ export function SuitesPage() {
                       <td>
                         <Badge tone={status.tone}>{status.label}</Badge>
                       </td>
-                      <td>{suite.agent_id}</td>
+                      <td>
+                        <AgentNames ids={[suite.agent_id]} />
+                      </td>
                       <td>{suite.mandate_ids.join(", ")}</td>
                       <td>
                         <Subjects values={suite.owners} />

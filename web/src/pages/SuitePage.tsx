@@ -31,6 +31,7 @@ import { SelectField, TextArea, TextField } from "../ui/fields";
 import { LoadMore, PageHeader, Subjects, Tabs, Time, usePageTitle } from "../ui/layout";
 import { Badge, ErrorNotice, Loading, Notice } from "../ui/status";
 import { CritiqueForm } from "./CritiqueForm";
+import { AgentNames } from "./RunAgentPage";
 import { RunStatusBadge } from "./RunsPage";
 import { SuiteForm } from "./SuiteForm";
 
@@ -55,7 +56,8 @@ export function SuitePage() {
         title={suite.name}
         subtitle={
           <>
-            Gabarito <code>{suite.id}</code> · agente {suite.agent_id} · <Badge tone={status.tone}>{status.label}</Badge>
+            Gabarito <code>{suite.id}</code> · agente <AgentNames ids={[suite.agent_id]} /> ·{" "}
+            <Badge tone={status.tone}>{status.label}</Badge>
           </>
         }
         actions={

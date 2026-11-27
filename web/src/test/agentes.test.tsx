@@ -4,7 +4,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { components } from "../api/schema";
 import { FakeApi } from "./fakeApi";
-import { dorMandate, mandateRecord } from "./fixtures";
+import { dorMandate, mandateRecord, OWNER, smokeSuite } from "./fixtures";
 import { renderApp } from "./render";
 
 type S = components["schemas"];
@@ -162,5 +162,47 @@ describe("regras por agente", () => {
     await events.click(within(result).getByRole("link", { name: "ROVO-1" }));
     expect(await versionHeading()).toHaveTextContent("Versão v1 · Rascunho");
     expect(factAfter("Agentes")).toHaveTextContent("Definition of Ready");
+  });
+});
+
+describe("gabaritos por agente", () => {
+  it("a lista e a página do gabarito mostram o agente pelo nome", async () => {
+    const api = dorApi();
+    const dorSuite = { ...smokeSuite(), id: "definition_of_ready-smoke", name: "Definition of Ready (smoke)" };
+    api.suites.set(dorSuite.id, { ...dorSuite, agent_id: DOR, mandate_ids: ["DOR-001"] });
+    const { events } = renderApp("/gabaritos", { user: "ana", api });
+
+    const dorRow = (await screen.findByRole("link", { name: "Definition of Ready (smoke)" })).closest("tr")!;
+    expect(await within(dorRow).findByRole("cell", { name: "Definition of Ready" })).toBeInTheDocument();
+    const saRow = screen.getByRole("link", { name: "Arquiteto de Soluções (smoke)" }).closest("tr")!;
+    expect(within(saRow).getByRole("cell", { name: "Arquiteto de Soluções" })).toBeInTheDocument();
+
+    await events.click(within(dorRow).getByRole("link", { name: "Definition of Ready (smoke)" }));
+    expect(await screen.findByRole("heading", { name: "Definition of Ready (smoke)", level: 1 })).toBeInTheDocument();
+    expect(screen.getByText(/· agente Definition of Ready ·/)).toBeInTheDocument();
+  });
+
+  it("o formulário só oferece as regras do agente escolhido e trocar o agente tira as de outro", async () => {
+    const { api, events, where } = renderApp("/gabaritos/novo", { user: OWNER, api: dorApi() });
+
+    const form = within(await screen.findByRole("form", { name: "Configuração do gabarito" }));
+    const rules = within(form.getByRole("group", { name: "Regras cobertas" }));
+    await events.click(await rules.findByLabelText("ARQ-014 v3 · A descrição explica contexto e motivação"));
+    expect(rules.queryByLabelText(/^DOR-001/)).not.toBeInTheDocument();
+
+    await events.selectOptions(form.getByLabelText("Agente"), "Definition of Ready");
+    expect(rules.getAllByRole("checkbox").map((box) => box.parentElement?.textContent)).toEqual([
+      "DOR-001 v1 · Critérios de aceite existem e são verificáveis",
+    ]);
+    expect(form.getByRole("button", { name: "Criar gabarito" })).toBeDisabled();
+    await events.click(rules.getByLabelText(/^DOR-001/));
+    await events.type(form.getByLabelText("Identificador"), "dor-piloto");
+    await events.type(form.getByLabelText("Nome"), "DoR piloto");
+    await events.click(form.getByRole("button", { name: "Criar gabarito" }));
+
+    expect(await screen.findByRole("heading", { name: "DoR piloto", level: 1 })).toBeInTheDocument();
+    expect(where.pathname).toBe("/gabaritos/dor-piloto");
+    expect(api.requestsTo("POST", "/api/v1/suites")[0].body).toMatchObject({ agent_id: DOR, mandate_ids: ["DOR-001"] });
+    expect(screen.getByText(/· agente Definition of Ready ·/)).toBeInTheDocument();
   });
 });
