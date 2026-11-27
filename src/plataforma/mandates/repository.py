@@ -11,9 +11,10 @@ from plataforma.evaluation.types import Mandate, MandateStatus
 from plataforma.gabarito.service import NotFoundError
 from plataforma.jira.fields import FieldLayer
 from plataforma.mandates.lifecycle import OPEN, NotOwnerError, decide, transition_mandate
-from plataforma.mandates.rules import as_mandate, complete
+from plataforma.mandates.rules import as_mandate, complete, draft_of
 from plataforma.mandates.store import MandateEventRow, MandateRow
 from plataforma.mandates.types import (
+    Loaded,
     MandateDraft,
     MandateEvent,
     MandateRecord,
@@ -243,6 +244,59 @@ class Mandates:
             row.updated_at = now
             self._event(session, row, now, actor, note)
             return record_from_row(row)
+
+    # -- carga do YAML ---------------------------------------------------
+
+    def load_yaml(self, actor: str, mandates: list[Mandate]) -> list[Loaded]:
+        """Carga do catálogo curado em git: cada arquivo vira a versão dele, com o status do
+        arquivo. A revisão aconteceu no git, então a separação de quem edita e quem aprova
+        não se aplica aqui. Versão já carregada com o mesmo conteúdo não muda; com outro
+        conteúdo, é erro."""
+        now = self._clock()
+        loaded: list[Loaded] = []
+        with Session(self._engine) as session, session.begin():
+            for mandate in mandates:
+                loaded.append(self._load_one(session, actor, mandate, now))
+        return loaded
+
+    def _load_one(self, session: Session, actor: str, mandate: Mandate, now: datetime) -> Loaded:
+        rows = self._locked(session, mandate.id)
+        versions = [record_from_row(row) for row in rows]
+        body = draft_of(mandate)
+        same = next((record for record in versions if record.version == mandate.version), None)
+        if same is not None:
+            if same.body != body:
+                raise DomainError(
+                    f"{mandate.id} v{mandate.version} já está no banco com outro conteúdo; "
+                    "suba a versão no arquivo"
+                )
+            return Loaded(mandate_id=mandate.id, version=mandate.version, result="unchanged")
+        if mandate.status in OPEN:
+            _check_no_open(versions, mandate.id)
+        if mandate.status == "approved":
+            newer = [r for r in versions if r.status == "approved" and r.version > mandate.version]
+            if newer:
+                raise DomainError(
+                    f"{mandate.id} já tem a v{newer[0].version} aprovada, mais nova que o arquivo"
+                )
+            self._supersede(session, rows, mandate.version, actor, now)
+        reviewed = mandate.status in EVALUATED
+        record = MandateRecord(
+            id=mandate.id,
+            version=mandate.version,
+            status=mandate.status,
+            body=body,
+            owners=versions[-1].owners if versions else [actor],
+            created_by=actor,
+            edited_by=actor,
+            approved_by=actor if reviewed else None,
+            approved_at=now if reviewed else None,
+            provenance=Provenance(kind="yaml", imported_by=actor, imported_at=now),
+            created_at=now,
+            updated_at=now,
+        )
+        self._insert(session, record, "carga do YAML")
+        return Loaded(mandate_id=mandate.id, version=mandate.version, result="created")
 
     # -- leitura -----------------------------------------------------------
 
