@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { isApiError } from "../api/errors";
 import { useJiraCallback, useJiraConnect, useJiraConnection, useJiraDisconnect } from "../api/queries";
-import { jiraReadOnly } from "../domain/roles";
+import { cannotApprove, jiraReadOnly } from "../domain/roles";
 import { JIRA_STATUS, jiraReturn } from "../domain/vocab";
 import { PageHeader, Time, usePageTitle } from "../ui/layout";
 import { Badge, ErrorNotice, Loading, Notice } from "../ui/status";
@@ -20,6 +20,7 @@ export function JiraPage() {
   }, [returned, setParams]);
 
   const readOnly = jiraReadOnly(connection.data);
+  const cannotPublish = cannotApprove("page_publish", connection.data);
 
   function start() {
     connect.mutate(undefined, { onSuccess: ({ authorization_url }) => window.location.assign(authorization_url) });
@@ -29,7 +30,7 @@ export function JiraPage() {
     <>
       <PageHeader
         title="Conectar Jira"
-        subtitle="A plataforma lê as issues com a sua permissão no Jira (escopo read:jira-work). Só escreve quando você aprova uma proposta, com o seu acesso (escopo write:jira-work)."
+        subtitle="A plataforma lê as issues e as páginas do Confluence ligadas a elas com a sua permissão na Atlassian. Só escreve quando você aprova uma proposta, com o seu acesso: o campo no Jira, ou a página no Confluence e o comentário com o link na issue."
       />
       {returned && (
         <Notice tone={returned.tone}>
@@ -59,6 +60,12 @@ export function JiraPage() {
               escrita.
             </Notice>
           )}
+          {cannotPublish && (
+            <Notice tone="warn">
+              A sua conexão não permite publicar no Confluence. Reconecte para aprovar publicações de página: a Atlassian
+              vai pedir as permissões do Confluence.
+            </Notice>
+          )}
           {connection.data.status !== "not_connected" && (
             <dl className="facts">
               <dt>Conta Atlassian</dt>
@@ -71,6 +78,8 @@ export function JiraPage() {
               </dd>
               <dt>Escrita no Jira</dt>
               <dd>{connection.data.can_write ? "Permitida" : "Não permitida"}</dd>
+              <dt>Publicar no Confluence</dt>
+              <dd>{connection.data.can_publish ? "Permitido" : "Não permitido"}</dd>
               <dt>Atualizada em</dt>
               <dd>
                 <Time value={connection.data.updated_at} />
@@ -83,7 +92,7 @@ export function JiraPage() {
                 Conectar o Jira
               </button>
             )}
-            {(connection.data.status === "needs_reconnect" || readOnly) && (
+            {(connection.data.status === "needs_reconnect" || readOnly || cannotPublish) && (
               <button type="button" className="button" onClick={start} disabled={connect.isPending}>
                 Reconectar o Jira
               </button>

@@ -375,16 +375,28 @@ describe("painel", () => {
 
 describe("Jira e escrita", () => {
   it.each([
-    [true, "Permitida", false],
-    [false, "Não permitida", true],
-  ])("can_write=%s mostra %s e oferece reconectar só sem escrita", async (canWrite, shown, offers) => {
-    const api = new FakeApi();
-    api.jira = { status: "connected", account_id: "acc-1", cloud_id: "cloud-1", can_write: canWrite, can_publish: false, updated_at: fx.T0 };
-    renderApp("/jira", { user: "ana", api });
+    [true, true, "Permitida", "Permitido", false],
+    [false, true, "Não permitida", "Permitido", true],
+    [true, false, "Permitida", "Não permitido", true],
+  ])(
+    "can_write=%s e can_publish=%s mostram %s e %s; reconectar só quando falta uma das duas",
+    async (canWrite, canPublish, write, publish, offers) => {
+      const api = new FakeApi();
+      api.jira = { status: "connected", account_id: "acc-1", cloud_id: "cloud-1", can_write: canWrite, can_publish: canPublish, updated_at: fx.T0 };
+      const { events } = renderApp("/jira", { user: "ana", api });
 
-    const write = await screen.findByText("Escrita no Jira", { selector: "dt" });
-    expect(write.nextElementSibling).toHaveTextContent(new RegExp(`^${shown}$`));
-    expect(screen.queryByRole("button", { name: "Reconectar o Jira" }) !== null).toBe(offers);
-    expect(screen.queryByText(/só permite leitura/) !== null).toBe(offers);
-  });
+      const writing = await screen.findByText("Escrita no Jira", { selector: "dt" });
+      expect(writing.nextElementSibling).toHaveTextContent(new RegExp(`^${write}$`));
+      const publishing = screen.getByText("Publicar no Confluence", { selector: "dt" });
+      expect(publishing.nextElementSibling).toHaveTextContent(new RegExp(`^${publish}$`));
+      expect(screen.queryByText(/só permite leitura/) !== null).toBe(!canWrite);
+      expect(screen.queryByText(/não permite publicar no Confluence/) !== null).toBe(!canPublish);
+      const reconnect = screen.queryByRole("button", { name: "Reconectar o Jira" });
+      expect(reconnect !== null).toBe(offers);
+      if (!reconnect) return;
+      api.fail("GET /api/v1/jira/connect", 503, "jira_oauth_not_configured", "sem app OAuth neste teste");
+      await events.click(reconnect);
+      await waitFor(() => expect(api.requestsTo("GET", "/api/v1/jira/connect")).toHaveLength(1));
+    },
+  );
 });
