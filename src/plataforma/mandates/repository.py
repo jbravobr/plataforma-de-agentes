@@ -1,0 +1,290 @@
+from collections.abc import Callable, Iterable
+from datetime import date, datetime
+from typing import Any
+
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
+
+from plataforma.domain import DomainError, InvalidTransitionError
+from plataforma.evaluation.mandates import active_mandates
+from plataforma.evaluation.types import Mandate, MandateStatus
+from plataforma.gabarito.service import NotFoundError
+from plataforma.jira.fields import FieldLayer
+from plataforma.mandates.lifecycle import OPEN, NotOwnerError, decide, transition_mandate
+from plataforma.mandates.rules import as_mandate, complete
+from plataforma.mandates.store import MandateEventRow, MandateRow
+from plataforma.mandates.types import (
+    MandateDraft,
+    MandateEvent,
+    MandateRecord,
+    MandateTransition,
+    Provenance,
+)
+
+EVALUATED: set[MandateStatus] = {"approved", "retired"}
+"""Versões que já passaram por aprovação e podem ter avaliado alguma issue."""
+
+
+class OpenDraftExistsError(DomainError):
+    pass
+
+
+def record_from_row(row: MandateRow) -> MandateRecord:
+    return MandateRecord.model_validate(row, from_attributes=True)
+
+
+def _row(record: MandateRecord) -> MandateRow:
+    values = record.model_dump()
+    values.update(record.model_dump(mode="json", include={"body", "provenance"}))
+    return MandateRow(**values)
+
+
+def _owners(first: str, others: Iterable[str]) -> list[str]:
+    return list(dict.fromkeys([first, *others]))
+
+
+def _check_no_open(versions: list[MandateRecord], mandate_id: str) -> None:
+    for record in versions:
+        if record.status in OPEN:
+            raise OpenDraftExistsError(
+                f"{mandate_id} já tem a v{record.version} em {record.status}"
+            )
+
+
+class DbCatalog:
+    """O catálogo lido do banco a cada chamada: uma aprovação vale na próxima leitura."""
+
+    def __init__(self, engine: Engine):
+        self._engine = engine
+
+    def active(self, today: date) -> list[Mandate]:
+        query = select(MandateRow).where(MandateRow.status == "approved")
+        with Session(self._engine) as session:
+            approved = [as_mandate(record_from_row(row)) for row in session.scalars(query)]
+        return active_mandates(approved, today)
+
+    def get(self, mandate_id: str, version: int) -> Mandate | None:
+        query = select(MandateRow).where(
+            MandateRow.id == mandate_id,
+            MandateRow.version == version,
+            MandateRow.status.in_(EVALUATED),
+        )
+        with Session(self._engine) as session:
+            row = session.scalar(query)
+            return None if row is None else as_mandate(record_from_row(row))
+
+
+class Mandates:
+    """Os Mandates no banco, fonte de verdade do catálogo.
+
+    Cada escrita trava as versões do id na transação. Toda mudança de status grava um evento
+    na mesma transação, e aprovar a versão N aposenta a aprovada anterior junto.
+    """
+
+    def __init__(self, engine: Engine, *, clock: Callable[[], datetime], fields: list[FieldLayer]):
+        self._engine = engine
+        self._clock = clock
+        self._fields = fields
+
+    # -- apoio -------------------------------------------------------------
+
+    @staticmethod
+    def _locked(session: Session, mandate_id: str) -> list[MandateRow]:
+        query = (
+            select(MandateRow)
+            .where(MandateRow.id == mandate_id)
+            .order_by(MandateRow.version)
+            .with_for_update()
+        )
+        return list(session.scalars(query))
+
+    @staticmethod
+    def _one(rows: list[MandateRow], mandate_id: str, version: int) -> MandateRow:
+        row = next((row for row in rows if row.version == version), None)
+        if row is None:
+            raise NotFoundError(f"Mandate {mandate_id} v{version} não encontrado")
+        return row
+
+    @staticmethod
+    def _event(
+        session: Session, row: MandateRow, at: datetime, actor: str, note: str | None = None
+    ) -> None:
+        session.add(
+            MandateEventRow(
+                mandate_id=row.id,
+                version=row.version,
+                at=at,
+                kind=row.status,
+                actor=actor,
+                note=note,
+            )
+        )
+
+    def _insert(self, session: Session, record: MandateRecord, note: str | None = None) -> None:
+        row = _row(record)
+        session.add(row)
+        session.flush()
+        self._event(session, row, record.created_at, record.created_by, note)
+
+    def _supersede(
+        self, session: Session, rows: list[MandateRow], version: int, actor: str, now: datetime
+    ) -> None:
+        """A aprovada atual vira retired, substituída pela `version`. Grava antes de a nova
+        virar aprovada, por causa do índice de uma aprovada por id."""
+        for row in rows:
+            if row.status == "approved":
+                row.status = transition_mandate(row.status, "retire")
+                row.superseded_by = version
+                row.updated_at = now
+                self._event(session, row, now, actor, f"substituída pela v{version}")
+        session.flush()
+
+    # -- pessoas: criar, editar e decidir -----------------------------------
+
+    def create(
+        self, actor: str, mandate_id: str, body: MandateDraft, owners: Iterable[str] = ()
+    ) -> MandateRecord:
+        """Regra nova: rascunho v1, com quem criou como primeiro owner."""
+        now = self._clock()
+        record = MandateRecord(
+            id=mandate_id,
+            version=1,
+            status="draft",
+            body=body,
+            owners=_owners(actor, owners),
+            created_by=actor,
+            edited_by=actor,
+            provenance=Provenance(kind="manual", imported_by=actor, imported_at=now),
+            created_at=now,
+            updated_at=now,
+        )
+        with Session(self._engine) as session, session.begin():
+            if self._locked(session, mandate_id):
+                raise DomainError(f"Mandate {mandate_id} já existe; edite com um novo rascunho")
+            self._insert(session, record)
+        return record
+
+    def new_draft(self, actor: str, mandate_id: str) -> MandateRecord:
+        """Rascunho `última + 1` copiado da maior versão aprovada ou aposentada, com os mesmos
+        owners e a mesma proveniência."""
+        now = self._clock()
+        with Session(self._engine) as session, session.begin():
+            versions = [record_from_row(row) for row in self._locked(session, mandate_id)]
+            if not versions:
+                raise NotFoundError(f"Mandate {mandate_id} não encontrado")
+            _check_no_open(versions, mandate_id)
+            bases = [record for record in versions if record.status in EVALUATED]
+            if not bases:
+                raise DomainError(f"{mandate_id} não tem versão aprovada ou aposentada")
+            record = bases[-1].model_copy(
+                update={
+                    "version": versions[-1].version + 1,
+                    "status": "draft",
+                    "created_by": actor,
+                    "edited_by": actor,
+                    "approved_by": None,
+                    "approved_at": None,
+                    "superseded_by": None,
+                    "review_note": None,
+                    "created_at": now,
+                    "updated_at": now,
+                }
+            )
+            self._insert(session, record)
+        return record
+
+    def edit(
+        self,
+        actor: str,
+        mandate_id: str,
+        version: int,
+        changes: dict[str, Any],
+        owners: list[str] | None = None,
+    ) -> MandateRecord:
+        """Só rascunho muda. `changes` vem em JSON e cobre só os campos enviados. Trocar os
+        owners exige ser owner."""
+        with Session(self._engine) as session, session.begin():
+            row = self._one(self._locked(session, mandate_id), mandate_id, version)
+            if row.status != "draft":
+                raise InvalidTransitionError(
+                    f"{mandate_id} v{version} está {row.status}; só rascunho aceita edição"
+                )
+            if owners is not None:
+                if actor not in row.owners:
+                    raise NotOwnerError(f"{actor} não é owner de {mandate_id}")
+                row.owners = owners
+            row.body = MandateDraft.model_validate({**row.body, **changes}).model_dump(mode="json")
+            row.edited_by = actor
+            row.updated_at = self._clock()
+            return record_from_row(row)
+
+    def transition(
+        self,
+        actor: str,
+        mandate_id: str,
+        version: int,
+        event: MandateTransition,
+        note: str | None = None,
+    ) -> MandateRecord:
+        now = self._clock()
+        with Session(self._engine) as session, session.begin():
+            rows = self._locked(session, mandate_id)
+            row = self._one(rows, mandate_id, version)
+            record = record_from_row(row)
+            status = decide(record, event, actor)
+            if event == "submit":
+                complete(record, self._fields)
+            if event == "approve":
+                self._supersede(session, rows, version, actor, now)
+                row.approved_by, row.approved_at = actor, now
+            if event in ("approve", "request_changes"):
+                row.review_note = note
+            row.status = status
+            row.updated_at = now
+            self._event(session, row, now, actor, note)
+            return record_from_row(row)
+
+    # -- leitura -----------------------------------------------------------
+
+    def latest(
+        self, status: MandateStatus | None = None, q: str | None = None
+    ) -> list[MandateRecord]:
+        """A última versão de cada id, filtrada pelo status dela e por trecho do id ou do
+        título."""
+        query = select(MandateRow).order_by(MandateRow.id, MandateRow.version)
+        with Session(self._engine) as session:
+            last = {row.id: record_from_row(row) for row in session.scalars(query)}
+        needle = (q or "").casefold()
+        return [
+            record
+            for record in last.values()
+            if (status is None or record.status == status)
+            and needle in f"{record.id} {record.body.title}".casefold()
+        ]
+
+    def versions(self, mandate_id: str) -> list[MandateRecord]:
+        query = select(MandateRow).where(MandateRow.id == mandate_id).order_by(MandateRow.version)
+        with Session(self._engine) as session:
+            found = [record_from_row(row) for row in session.scalars(query)]
+        if not found:
+            raise NotFoundError(f"Mandate {mandate_id} não encontrado")
+        return found
+
+    def version(self, mandate_id: str, version: int) -> MandateRecord:
+        with Session(self._engine) as session:
+            row = session.get(MandateRow, (mandate_id, version))
+            if row is None:
+                raise NotFoundError(f"Mandate {mandate_id} v{version} não encontrado")
+            return record_from_row(row)
+
+    def events(self, mandate_id: str) -> list[MandateEvent]:
+        query = (
+            select(MandateEventRow)
+            .where(MandateEventRow.mandate_id == mandate_id)
+            .order_by(MandateEventRow.id)
+        )
+        with Session(self._engine) as session:
+            return [
+                MandateEvent.model_validate(row, from_attributes=True)
+                for row in session.scalars(query)
+            ]

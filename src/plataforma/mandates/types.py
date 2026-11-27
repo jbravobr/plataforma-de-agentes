@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
@@ -70,3 +70,30 @@ class MandateEvent(Frozen):
     kind: MandateStatus
     actor: str
     note: str | None = None
+
+
+MandateId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$", max_length=50)]
+
+
+class RovoPrompt(Frozen):
+    """Um prompt Rovo como foi capturado da página do Confluence."""
+
+    confluence_url: str = Field(min_length=1)
+    page_title: str = Field(min_length=1)
+    prompt: str = Field(min_length=1)
+    captured_at: datetime
+    id: MandateId | None = None
+
+
+class Loaded(Frozen):
+    """O que a importação fez com um item: criou a versão ou achou uma igual."""
+
+    mandate_id: str
+    version: int
+    result: Literal["created", "unchanged"]
+
+
+class FieldChange(Frozen):
+    field: str
+    before: Any
+    after: Any

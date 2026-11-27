@@ -1,5 +1,6 @@
 from datetime import date
 from pathlib import Path
+from typing import Protocol
 
 import yaml
 from pydantic import ValidationError
@@ -28,12 +29,18 @@ def load_mandates(directory: Path) -> list[Mandate]:
     return mandates
 
 
-def is_applicable(mandate: Mandate, project: str, issue_type: str, today: date) -> bool:
-    scope = mandate.scope
+def in_force(mandate: Mandate, today: date) -> bool:
     return (
         mandate.status == "approved"
         and mandate.valid_from <= today
         and (mandate.valid_to is None or today < mandate.valid_to)
+    )
+
+
+def is_applicable(mandate: Mandate, project: str, issue_type: str, today: date) -> bool:
+    scope = mandate.scope
+    return (
+        in_force(mandate, today)
         and (scope.projects is None or project in scope.projects)
         and (scope.issue_types is None or issue_type in scope.issue_types)
     )
@@ -43,3 +50,40 @@ def select_applicable(
     mandates: list[Mandate], project: str, issue_type: str, today: date
 ) -> list[Mandate]:
     return [mandate for mandate in mandates if is_applicable(mandate, project, issue_type, today)]
+
+
+def active_mandates(mandates: list[Mandate], today: date) -> list[Mandate]:
+    """Aprovados e vigentes em `today`; de cada id, só a maior versão. Ordem por id."""
+    best: dict[str, Mandate] = {}
+    for mandate in mandates:
+        current = best.get(mandate.id)
+        if in_force(mandate, today) and (current is None or mandate.version > current.version):
+            best[mandate.id] = mandate
+    return [best[mandate_id] for mandate_id in sorted(best)]
+
+
+class MandateCatalog(Protocol):
+    """O catálogo que a avaliação lê. Quem roda por muito tempo (API, worker) pergunta a cada
+    uso, para uma aprovação valer sem reinício."""
+
+    def active(self, today: date) -> list[Mandate]: ...
+
+    def get(self, mandate_id: str, version: int) -> Mandate | None: ...
+
+
+class StaticCatalog:
+    """Catálogo fixo em memória: os YAML de mandates/ na CLI `evaluate --snapshot` e nos
+    testes."""
+
+    def __init__(self, mandates: list[Mandate]):
+        self._mandates = mandates
+
+    @classmethod
+    def from_yaml(cls, directory: Path) -> "StaticCatalog":
+        return cls(load_mandates(directory))
+
+    def active(self, today: date) -> list[Mandate]:
+        return active_mandates(self._mandates, today)
+
+    def get(self, mandate_id: str, version: int) -> Mandate | None:
+        return next((m for m in self._mandates if (m.id, m.version) == (mandate_id, version)), None)
