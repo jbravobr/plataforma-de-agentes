@@ -82,7 +82,8 @@ class FakeJiraApi:
     editmeta responde 400.
 
     `status` força uma resposta: a chave é a rota ("/field") ou método e rota
-    ("PUT /issue/PSR-431"). `timeout_after_put` grava o PUT e não responde."""
+    ("PUT /issue/PSR-431"). `timeout_after_put` grava o PUT e não responde. Uma rota em
+    `timeouts` não responde."""
 
     def __init__(self):
         self.issues = {"PSR-431": copy.deepcopy(ISSUE)}
@@ -90,12 +91,15 @@ class FakeJiraApi:
         self.status: dict[str, int] = {}
         self.requests: list[httpx.Request] = []
         self.timeout_after_put = False
+        self.timeouts: set[str] = set()
 
     def puts(self) -> list[httpx.Request]:
         return [request for request in self.requests if request.method == "PUT"]
 
     def handle(self, request: httpx.Request, route: str) -> httpx.Response:
         self.requests.append(request)
+        if route in self.timeouts:
+            raise httpx.ReadTimeout("o Jira não respondeu", request=request)
         status = self.status.get(f"{request.method} {route}") or self.status.get(route)
         if status:
             return _refused(status)

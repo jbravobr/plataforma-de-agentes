@@ -29,11 +29,19 @@ class JiraAccess(Protocol):
     def can_read(self, issue_key: str) -> bool: ...
 
 
+def _read(http: httpx.Client, path: str, params: dict[str, str] | None = None) -> httpx.Response:
+    """GET na API do Jira. Falha de transporte (timeout, conexão recusada) vira JiraError, como
+    a resposta de erro: o run falha com jira_error, não com internal_error."""
+    try:
+        return http.get(f"{API}{path}", params=params)
+    except httpx.HTTPError as exc:
+        raise JiraError(f"o Jira não respondeu em {path} ({type(exc).__name__})") from None
+
+
 def can_read_issue(http: httpx.Client, issue_key: str) -> bool:
     """Pergunta ao Jira se a pessoa vê a issue. 403 e 404 do próprio Jira valem como não."""
-    response = http.get(
-        f"{API}/mypermissions",
-        params={"issueKey": issue_key, "permissions": "BROWSE_PROJECTS"},
+    response = _read(
+        http, "/mypermissions", {"issueKey": issue_key, "permissions": "BROWSE_PROJECTS"}
     )
     if response.status_code in (403, 404):
         return False
@@ -91,7 +99,7 @@ class JiraClient:
 
     def _get(self, path: str, params: dict[str, str] | None = None) -> Any:
         with self.access.client() as http:
-            return _json(http.get(f"{API}{path}", params=params))
+            return _json(_read(http, path, params))
 
     def list_fields(self) -> list[JiraField]:
         return [JiraField(id=raw["id"], name=raw["name"]) for raw in self._get("/field")]

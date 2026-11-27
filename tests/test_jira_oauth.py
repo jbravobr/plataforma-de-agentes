@@ -417,6 +417,9 @@ def test_worker_reads_the_issue_with_the_requester_token(
         ("PSR-431", lambda atlassian: atlassian.revoke_refresh_tokens(), "jira_reconnect_required"),
         ("PSR-77", lambda atlassian: None, "issue_not_found"),
         ("PSR-431", lambda atlassian: atlassian.api_status.update({"/field": 429}), "jira_error"),
+        ("PSR-431", lambda atlassian: atlassian.jira.timeouts.add("/mypermissions"), "jira_error"),
+        ("PSR-431", lambda atlassian: atlassian.jira.timeouts.add("/field"), "jira_error"),
+        ("PSR-431", lambda atlassian: atlassian.jira.timeouts.add("/issue/PSR-431"), "jira_error"),
     ],
 )
 def test_worker_failures_from_oauth_have_stable_codes(

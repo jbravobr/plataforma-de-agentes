@@ -95,6 +95,14 @@ def test_from_env_lists_missing_variables():
         ApiTokenAccess.from_env({"JIRA_BASE_URL": "https://x"})
 
 
+def test_a_read_that_never_answers_becomes_jira_error():
+    def handler(request):
+        raise httpx.ReadTimeout("sem resposta", request=request)
+
+    with pytest.raises(JiraError, match="ReadTimeout"):
+        JiraClient(access(handler)).get_issue("PSR-431", ["summary"])
+
+
 def test_client_error_status_becomes_jira_error():
     jira = JiraClient(access(lambda request: httpx.Response(401, text="unauthorized")))
 
