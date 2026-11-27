@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import get_args
 
 import pytest
+import yaml
 from typer.testing import CliRunner
 
 from plataforma.agents import AgentNotFoundError, AgentRegistry, Flow
@@ -98,3 +99,19 @@ def test_check_refuses_an_empty_directory(tmp_path):
 
 def test_factory_has_a_builder_for_every_flow_the_toml_accepts():
     assert set(FLOWS) == set(get_args(Flow))
+
+
+def test_ci_runs_the_agents_check_before_lint_and_tests():
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text("utf-8"))
+
+    backend = [step.get("run") for step in workflow["jobs"]["backend"]["steps"]]
+    web = [step.get("run") for step in workflow["jobs"]["web"]["steps"]]
+    assert backend[-3:] == ["uv run plataforma agents check", "uv run ruff check", "uv run pytest"]
+    assert workflow["jobs"]["backend"]["services"]["postgres"]["image"] == "postgres:17"
+    assert web[-5:] == [
+        "npm run check:api",
+        "npm run typecheck",
+        "npm run lint",
+        "npm test",
+        "npm run build",
+    ]
