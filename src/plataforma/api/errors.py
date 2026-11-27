@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 from starlette.exceptions import HTTPException
 
+from plataforma.agents import AgentNotFoundError
 from plataforma.auth import AuthError, AuthUnavailableError
 from plataforma.domain import DomainError, InvalidTransitionError
 from plataforma.gabarito.service import NotFoundError, PermissionDeniedError
@@ -49,6 +50,7 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     AuthUnavailableError: (503, "auth_unavailable"),
     PermissionDeniedError: (403, "permission_denied"),
     NotFoundError: (404, "not_found"),
+    AgentNotFoundError: (404, "not_found"),
     IdempotencyConflictError: (409, "idempotency_conflict"),
     FeedbackExistsError: (409, "feedback_exists"),
     JiraNotConnectedError: (409, "jira_not_connected"),

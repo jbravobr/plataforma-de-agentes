@@ -25,6 +25,7 @@ class ModelsConfig(Frozen):
 
 class PathsConfig(Frozen):
     mandates_dir: Path
+    agents_dir: Path = Path("agents")
     jira_fields: Path
     database: Path
 

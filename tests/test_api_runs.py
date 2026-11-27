@@ -40,6 +40,8 @@ def test_agents_list_the_input_schema(api):
     [agent] = api.get("/api/v1/agents", headers=as_user("ana")).json()
 
     assert agent["id"] == "solution_architect"
+    assert agent["name"] == "Arquiteto de Soluções"
+    assert (agent["proposals"], agent["suite"]) == (True, "solution_architect-smoke")
     assert agent["input_schema"]["required"] == ["issue_key"]
 
 

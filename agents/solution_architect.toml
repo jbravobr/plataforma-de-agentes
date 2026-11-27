@@ -1,0 +1,10 @@
+id = "solution_architect"
+name = "Arquiteto de Soluções"
+description = "Avalia uma issue do Jira contra os Mandates aplicáveis, sem escrever no Jira."
+flow = "evaluation"
+input = "issue"
+proposals = true
+suite = "solution_architect-smoke"
+
+[prompt]
+role = "Você avalia uma issue do Jira contra regras corporativas chamadas Mandates."

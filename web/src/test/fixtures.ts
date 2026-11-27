@@ -77,6 +77,8 @@ export const agents: S["AgentView"][] = [
     name: "Arquiteto de Soluções",
     description: "Avalia uma issue do Jira contra os Mandates aplicáveis, sem escrever no Jira.",
     input_schema: {},
+    proposals: true,
+    suite: "solution_architect-smoke",
   },
 ];
 

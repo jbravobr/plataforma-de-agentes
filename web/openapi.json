@@ -3106,6 +3106,23 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Input Schema"
+          },
+          "proposals": {
+            "type": "boolean",
+            "title": "Proposals",
+            "description": "Se oferece propor correção de um achado fail."
+          },
+          "suite": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suite",
+            "description": "Gabarito padrão do agente."
           }
         },
         "type": "object",
@@ -3113,7 +3130,9 @@
           "id",
           "name",
           "description",
-          "input_schema"
+          "input_schema",
+          "proposals",
+          "suite"
         ],
         "title": "AgentView"
       },
@@ -3518,7 +3537,7 @@
       "CreateRun": {
         "properties": {
           "input": {
-            "$ref": "#/components/schemas/SolutionArchitectInput"
+            "$ref": "#/components/schemas/IssueInput"
           },
           "idempotency_key": {
             "type": "string",
@@ -4626,6 +4645,22 @@
         ],
         "title": "Integrations",
         "description": "Só lê a configuração; não chama LiteLLM nem Jira."
+      },
+      "IssueInput": {
+        "properties": {
+          "issue_key": {
+            "type": "string",
+            "maxLength": 50,
+            "pattern": "^[A-Z][A-Z0-9_]*-[1-9][0-9]*$",
+            "title": "Issue Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "issue_key"
+        ],
+        "title": "IssueInput"
       },
       "IssueSnapshot": {
         "properties": {
@@ -7096,22 +7131,6 @@
           "finished_at"
         ],
         "title": "RunSummary"
-      },
-      "SolutionArchitectInput": {
-        "properties": {
-          "issue_key": {
-            "type": "string",
-            "maxLength": 50,
-            "pattern": "^[A-Z][A-Z0-9_]*-[1-9][0-9]*$",
-            "title": "Issue Key"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "issue_key"
-        ],
-        "title": "SolutionArchitectInput"
       },
       "Stale": {
         "properties": {

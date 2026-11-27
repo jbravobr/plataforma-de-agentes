@@ -3,6 +3,7 @@ from collections.abc import Mapping
 import httpx
 from fastapi import APIRouter, FastAPI
 
+from plataforma.agents import AgentRegistry
 from plataforma.api.deps import AppContext, authenticator
 from plataforma.api.errors import ErrorBody, install_error_handlers, install_request_context
 from plataforma.api.routes import gabarito, health, identity, jira, mandates, proposals, runs
@@ -49,6 +50,7 @@ def create_app(
         settings=settings,
         engine=engine,
         authenticate=authenticator(settings, verifier),
+        agents=AgentRegistry.load(config.paths.agents_dir, config.models),
         mandates=Mandates(engine, clock=clock, fields=load_fields_config(config.paths.jira_fields)),
         gabarito=gabarito_,
         runs=runs_,

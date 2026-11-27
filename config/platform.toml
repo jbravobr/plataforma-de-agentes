@@ -11,5 +11,6 @@ ttl_hours = 24
 
 [paths]
 mandates_dir = "mandates"
+agents_dir = "agents"
 jira_fields = "config/jira_fields.toml"
 database = "var/plataforma.db"

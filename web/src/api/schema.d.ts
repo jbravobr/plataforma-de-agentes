@@ -860,6 +860,16 @@ export interface components {
             input_schema: {
                 [key: string]: unknown;
             };
+            /**
+             * Proposals
+             * @description Se oferece propor correção de um achado fail.
+             */
+            proposals: boolean;
+            /**
+             * Suite
+             * @description Gabarito padrão do agente.
+             */
+            suite: string | null;
         };
         /** Agreed */
         Agreed: {
@@ -1004,7 +1014,7 @@ export interface components {
         };
         /** CreateRun */
         CreateRun: {
-            input: components["schemas"]["SolutionArchitectInput"];
+            input: components["schemas"]["IssueInput"];
             /** Idempotency Key */
             idempotency_key: string;
         };
@@ -1388,6 +1398,11 @@ export interface components {
              * @enum {string}
              */
             jira: "configured" | "not_configured";
+        };
+        /** IssueInput */
+        IssueInput: {
+            /** Issue Key */
+            issue_key: string;
         };
         /**
          * IssueSnapshot
@@ -2231,11 +2246,6 @@ export interface components {
             created_at: string;
             /** Finished At */
             finished_at: string | null;
-        };
-        /** SolutionArchitectInput */
-        SolutionArchitectInput: {
-            /** Issue Key */
-            issue_key: string;
         };
         /**
          * Stale

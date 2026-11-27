@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-11-27T17:43:43Z	5a	baseline antes da 5A: pytest e ruff verdes na branch fase-5/segundo-agente	estado sabidamente bom antes da primeira mudança	9cf10f6; uv run pytest (sem falha); uv run ruff check (All checks passed)	verde

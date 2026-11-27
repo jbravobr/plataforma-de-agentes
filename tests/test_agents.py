@@ -1,0 +1,94 @@
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from plataforma.agents import AgentNotFoundError, AgentRegistry
+from plataforma.cli import app
+from plataforma.config import ConfigError, ModelsConfig
+
+ROOT = Path(__file__).resolve().parents[1]
+MODELS = ModelsConfig(evaluation="avaliacao-padrao", direct={"avaliacao-padrao": "claude-x"})
+TOML = """\
+id = "{id}"
+name = "Agente"
+description = "Faz algo."
+flow = "{flow}"
+input = "issue"
+proposals = true
+{extra}
+[prompt]
+role = "Você revisa."
+"""
+
+
+def write(directory: Path, name: str, *, agent_id: str = "", flow: str = "evaluation", extra=""):
+    text = TOML.format(id=agent_id or name, flow=flow, extra=extra)
+    (directory / f"{name}.toml").write_text(text, encoding="utf-8")
+
+
+def check(*args: str):
+    return CliRunner().invoke(app, ["agents", "check", *args])
+
+
+def test_repo_agents_pass_the_check():
+    result = check(str(ROOT / "agents"))
+
+    assert result.exit_code == 0, result.output
+    assert "solution_architect: ok (evaluation, suite solution_architect-smoke)" in result.output
+
+
+def test_registry_loads_solution_architect_with_the_same_name_and_description_as_before():
+    registry = AgentRegistry.load(ROOT / "agents", MODELS)
+
+    agent = registry.get("solution_architect")
+    assert (agent.name, agent.flow, agent.input, agent.proposals) == (
+        "Arquiteto de Soluções",
+        "evaluation",
+        "issue",
+        True,
+    )
+    assert agent.description == (
+        "Avalia uma issue do Jira contra os Mandates aplicáveis, sem escrever no Jira."
+    )
+    with pytest.raises(AgentNotFoundError):
+        registry.get("nada")
+
+
+@pytest.mark.parametrize(
+    ("files", "message"),
+    [
+        ([("a", {"extra": "temperatura = 0.2"})], "a.toml: temperatura: Extra inputs"),
+        ([("a", {"flow": "chat"})], "a.toml: flow: Input should be 'evaluation'"),
+        ([("a", {"agent_id": "b"})], "a.toml: id: 'b' difere do nome do arquivo (a)"),
+        ([("a", {}), ("b", {"agent_id": "a"})], "b.toml: id: 'a' duplicado; já definido em"),
+        ([("a", {"extra": '[model]\nalias = "nenhum"'})], "a.toml: model.alias: 'nenhum' não é"),
+    ],
+    ids=["campo-desconhecido", "flow-desconhecido", "id-diferente", "id-duplicado", "alias"],
+)
+def test_check_refuses_invalid_toml_naming_file_and_field(tmp_path, files, message):
+    for name, fields in files:
+        write(tmp_path, name, **fields)
+
+    result = check(str(tmp_path))
+
+    assert result.exit_code == 2
+    assert message in result.output
+    with pytest.raises(ConfigError, match="agentes inválidos"):
+        AgentRegistry.load(tmp_path, MODELS)
+
+
+def test_check_only_warns_about_a_suite_missing_from_the_seed(tmp_path):
+    write(tmp_path, "a", extra='suite = "a-smoke"')
+
+    result = check(str(tmp_path), "--seed-dir", str(ROOT / "eval" / "seed"))
+
+    assert result.exit_code == 0, result.output
+    assert "aviso: a: suite: 'a-smoke' não está em" in result.output
+
+
+def test_check_refuses_an_empty_directory(tmp_path):
+    result = check(str(tmp_path))
+
+    assert result.exit_code == 2
+    assert "nenhum agente" in result.output

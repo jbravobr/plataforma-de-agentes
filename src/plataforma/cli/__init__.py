@@ -2,6 +2,7 @@ import sys
 
 import typer
 
+from plataforma.cli.agents import agents_app
 from plataforma.cli.evaluate import evaluate
 from plataforma.cli.gabarito import gabarito_app
 from plataforma.cli.jira_fields import jira_app
@@ -28,3 +29,4 @@ app.add_typer(db_app, name="db")
 app.add_typer(jira_app, name="jira-fields")
 app.add_typer(gabarito_app, name="gabarito")
 app.add_typer(mandates_app, name="mandates")
+app.add_typer(agents_app, name="agents")

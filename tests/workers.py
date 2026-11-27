@@ -27,6 +27,7 @@ CONFIG = PlatformConfig(
     models=ModelsConfig(evaluation="avaliacao-padrao"),
     paths=PathsConfig(
         mandates_dir=ROOT / "mandates",
+        agents_dir=ROOT / "agents",
         jira_fields=ROOT / "tests" / "fixtures" / "jira_fields.toml",
         database=ROOT / "var" / "unused.db",
     ),

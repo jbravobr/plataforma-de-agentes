@@ -5,14 +5,13 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, Field, model_validator
 
-from plataforma.agents import AGENTS, SolutionArchitectInput
+from plataforma.agents import INPUTS, IssueInput
 from plataforma.api.deps import Context, CurrentUser
 from plataforma.api.errors import ErrorBody
 from plataforma.api.pagination import Page, decode_cursor, encode_cursor
 from plataforma.domain import Frozen
 from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.types import Evaluation, FindingStatus, IssueSnapshot
-from plataforma.gabarito.service import NotFoundError
 from plataforma.proposals.types import FindingProposal
 from plataforma.runs.types import (
     AgentRunInput,
@@ -48,10 +47,12 @@ class AgentView(BaseModel):
     name: str
     description: str
     input_schema: dict
+    proposals: bool = Field(description="Se oferece propor correção de um achado fail.")
+    suite: str | None = Field(description="Gabarito padrão do agente.")
 
 
 class CreateRun(Frozen):
-    input: SolutionArchitectInput
+    input: IssueInput
     idempotency_key: str = Field(min_length=1, max_length=200)
 
 
@@ -140,15 +141,13 @@ class FeedbackRequest(Frozen):
 
 
 @router.get("/agents")
-def list_agents() -> list[AgentView]:
+def list_agents(ctx: Context) -> list[AgentView]:
     return [
         AgentView(
-            id=agent.id,
-            name=agent.name,
-            description=agent.description,
-            input_schema=agent.input_model.model_json_schema(),
+            **agent.model_dump(include={"id", "name", "description", "proposals", "suite"}),
+            input_schema=INPUTS[agent.input].model_json_schema(),
         )
-        for agent in AGENTS.values()
+        for agent in ctx.agents
     ]
 
 
@@ -167,9 +166,7 @@ def list_agents() -> list[AgentView]:
 def create_run(
     agent_id: str, body: CreateRun, user: CurrentUser, ctx: Context, response: Response
 ) -> RunAccepted:
-    if agent_id not in AGENTS:
-        raise NotFoundError(f"agente {agent_id} não encontrado")
-    job = AgentRunInput(agent_id=agent_id, issue_key=body.input.issue_key)
+    job = AgentRunInput(agent_id=ctx.agents.get(agent_id).id, issue_key=body.input.issue_key)
     needs_jira = ctx.settings.jira_access == "oauth"
     run, created = ctx.runs.request(
         user,
