@@ -1,3 +1,4 @@
+import os
 import subprocess
 from pathlib import Path
 from typing import Annotated, get_args
@@ -8,6 +9,7 @@ import yaml
 from plataforma.cli.common import boundary
 from plataforma.cli.evaluate import build_evaluator
 from plataforma.config import PlatformConfig, load_platform_config
+from plataforma.db import database_url, open_database
 from plataforma.domain import DomainError
 from plataforma.evaluation.mandates import load_mandates
 from plataforma.evaluation.ports import load_snapshot
@@ -15,7 +17,7 @@ from plataforma.evaluation.types import FindingStatus
 from plataforma.gabarito.bundle import dump_bundle, load_bundle
 from plataforma.gabarito.report import render_agreement, render_run
 from plataforma.gabarito.service import GabaritoService
-from plataforma.gabarito.store import Store, init_db
+from plataforma.gabarito.store import Store
 from plataforma.gabarito.types import (
     CaseEvent,
     CritiqueKind,
@@ -54,7 +56,7 @@ def _actor(author: str | None) -> str:
 
 def _service() -> tuple[GabaritoService, PlatformConfig]:
     config = load_platform_config()
-    store = Store(init_db(config.paths.database))
+    store = Store(open_database(database_url(config, os.environ)))
     return GabaritoService(store, load_mandates(config.paths.mandates_dir)), config
 
 

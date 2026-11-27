@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Plataforma de agentes: avaliação de issues Jira contra Mandates e gabaritos de qualidade"
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    "alembic>=1.14",
     "anthropic>=2.14,<3",
     "httpx>=0.28",
     "langgraph>=1.2,<2",

@@ -1,26 +1,21 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
-from pathlib import Path
+from datetime import datetime
 from typing import Any, TypeVar
 
 from pydantic import BaseModel
 from sqlalchemy import (
     JSON,
-    DateTime,
     Engine,
     ForeignKey,
     Integer,
     String,
     Text,
-    create_engine,
-    event,
     select,
 )
-from sqlalchemy.engine.interfaces import Dialect
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
-from sqlalchemy.types import TypeDecorator
+from sqlalchemy.orm import Mapped, Session, mapped_column
 
+from plataforma.db import Base, UtcDateTime
 from plataforma.gabarito.types import (
     Case,
     CaseStatus,
@@ -32,29 +27,6 @@ from plataforma.gabarito.types import (
 )
 
 M = TypeVar("M", bound=BaseModel)
-
-
-class UtcDateTime(TypeDecorator[datetime]):
-    """Grava sempre em UTC; o SQLite devolve sem fuso e aqui o fuso volta."""
-
-    impl = DateTime(timezone=True)
-    cache_ok = True
-
-    def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
-        if value is None:
-            return None
-        if value.tzinfo is None:
-            raise ValueError("datetime sem fuso horário")
-        return value.astimezone(UTC)
-
-    def process_result_value(self, value: datetime | None, dialect: Dialect) -> datetime | None:
-        if value is None or value.tzinfo is not None:
-            return value
-        return value.replace(tzinfo=UTC)
-
-
-class Base(DeclarativeBase):
-    pass
 
 
 class SuiteRow(Base):
@@ -142,18 +114,6 @@ def _row(model: BaseModel) -> Base:
 
 def _model(model_type: type[M], row: Any) -> M:
     return model_type.model_validate(row, from_attributes=True)
-
-
-def init_db(path: Path) -> Engine:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    engine = create_engine(f"sqlite:///{path}")
-
-    @event.listens_for(engine, "connect")
-    def _foreign_keys(connection: Any, _record: Any) -> None:
-        connection.execute("PRAGMA foreign_keys=ON")
-
-    Base.metadata.create_all(engine)
-    return engine
 
 
 class Repository:

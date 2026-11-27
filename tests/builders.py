@@ -1,5 +1,9 @@
 from datetime import UTC, date, datetime
+from pathlib import Path
 
+from sqlalchemy import Engine
+
+from plataforma.db import make_engine, metadata
 from plataforma.evaluation.types import IssueSnapshot, Mandate, MandateScope
 
 FETCHED = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
@@ -47,3 +51,10 @@ def mandate(
         source="teste",
         owner="arquitetura",
     )
+
+
+def sqlite_engine(path: Path) -> Engine:
+    """Schema por create_all, rápido; test_migrations prova que é o mesmo das migrações."""
+    engine = make_engine(f"sqlite:///{path.as_posix()}")
+    metadata().create_all(engine)
+    return engine

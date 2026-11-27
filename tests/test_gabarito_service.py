@@ -2,14 +2,14 @@ from datetime import UTC, datetime, timedelta
 from itertools import count
 
 import pytest
-from builders import mandate, snapshot
+from builders import mandate, snapshot, sqlite_engine
 
 from plataforma.domain import DomainError
 from plataforma.evaluation.ports import Claims
 from plataforma.evaluation.types import ClaimedFinding, Quote
 from plataforma.gabarito.bundle import Bundle, dump_bundle, load_bundle
 from plataforma.gabarito.service import GabaritoService, NotFoundError, PermissionDeniedError
-from plataforma.gabarito.store import Store, init_db
+from plataforma.gabarito.store import Store
 from plataforma.gabarito.types import Suite, Thresholds
 
 T0 = datetime(2026, 11, 27, 12, tzinfo=UTC)
@@ -47,7 +47,7 @@ def service(tmp_path):
     ticks = count()
     ids = count(1)
     return GabaritoService(
-        Store(init_db(tmp_path / "var" / "db.sqlite")),
+        Store(sqlite_engine(tmp_path / "var" / "db.sqlite")),
         CATALOG,
         clock=lambda: T0 + timedelta(seconds=next(ticks)),
         new_id=lambda: f"id{next(ids)}",
@@ -290,7 +290,7 @@ class TestYaml:
         path = tmp_path / "suite.yaml"
         path.write_text(dump_bundle(exported), encoding="utf-8")
 
-        fresh = GabaritoService(Store(init_db(tmp_path / "other.sqlite")), CATALOG)
+        fresh = GabaritoService(Store(sqlite_engine(tmp_path / "other.sqlite")), CATALOG)
         first = fresh.import_bundle("ana", load_bundle(path))
         again = fresh.import_bundle("ana", load_bundle(path))
 
