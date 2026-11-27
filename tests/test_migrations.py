@@ -19,6 +19,8 @@ TABLES = {
     "jira_oauth_nonces",
     "proposals",
     "proposal_events",
+    "mandates",
+    "mandate_events",
 }
 
 
