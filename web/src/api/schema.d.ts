@@ -66,8 +66,8 @@ export interface paths {
         put?: never;
         /**
          * Create Run
-         * @description Avaliação (agent_run) ou geração (generation), pelo `flow` do agente. A geração para
-         *     em `waiting` com a proposta de publicação em `proposal_id`.
+         * @description Avaliação (agent_run) ou geração (generation), pelo `flow` que sai do workflow do agente.
+         *     A geração para em `waiting` com a proposta de publicação em `proposal_id`.
          */
         post: operations["create_run_api_v1_agents__agent_id__runs_post"];
         delete?: never;
@@ -158,6 +158,26 @@ export interface paths {
         put?: never;
         /** Give Feedback */
         post: operations["give_feedback_api_v1_runs__run_id__findings__mandate_id__feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Skills
+         * @description O catálogo que os workflows de agente podem usar: Skills e roteadores do registro.
+         */
+        get: operations["list_skills_api_v1_skills_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -859,13 +879,18 @@ export interface components {
         AgentView: {
             /** Id */
             id: string;
+            /**
+             * Version
+             * @description Versão SemVer do TOML do agente.
+             */
+            version: string;
             /** Name */
             name: string;
             /** Description */
             description: string;
             /**
              * Flow
-             * @description evaluation: avalia a issue; generation: gera um artefato e propõe publicá-lo no Confluence.
+             * @description Sai do workflow. evaluation: avalia a issue; generation: um nó gera um artefato (Skill artifact.generate.*) e o agente propõe publicá-lo no Confluence.
              * @enum {string}
              */
             flow: "evaluation" | "generation";
@@ -880,7 +905,7 @@ export interface components {
             sections: string[];
             /**
              * Proposals
-             * @description Se oferece propor correção de um achado fail.
+             * @description Se oferece propor correção de um achado fail: jira.issue.propose_update@1 nas permissões do agente.
              */
             proposals: boolean;
             /**
@@ -888,6 +913,13 @@ export interface components {
              * @description Gabarito padrão do agente.
              */
             suite: string | null;
+            /**
+             * Skills
+             * @description As Skills que as permissões do agente liberam.
+             */
+            skills: string[];
+            /** @description Os nós (cada um uma Skill) e as arestas. */
+            workflow: components["schemas"]["WorkflowView"];
         };
         /** Agreed */
         Agreed: {
@@ -1065,6 +1097,21 @@ export interface components {
              * @description O texto foi cortado pelo limite da página ou do total.
              */
             truncated: boolean;
+        };
+        /** ContractField */
+        ContractField: {
+            /**
+             * Name
+             * @description Chave do estado do grafo.
+             */
+            name: string;
+            /** Type */
+            type: string;
+            /**
+             * Required
+             * @description Entrada sem padrão: tem de chegar ao nó.
+             */
+            required: boolean;
         };
         /** CreateProposal */
         CreateProposal: {
@@ -2281,6 +2328,25 @@ export interface components {
             /** Note */
             note: string;
         };
+        /** RouterView */
+        RouterView: {
+            /**
+             * Id
+             * @description O que o TOML cita em `conditional`.
+             */
+            id: string;
+            /** Purpose */
+            purpose: string;
+            /** Owner */
+            owner: string;
+            /** Input */
+            input: components["schemas"]["ContractField"][];
+            /**
+             * Outcomes
+             * @description As chaves que `paths` tem de cobrir.
+             */
+            outcomes: string[];
+        };
         /**
          * RovoPrompt
          * @description Um prompt Rovo como foi capturado da página do Confluence.
@@ -2455,6 +2521,42 @@ export interface components {
             /** Finished At */
             finished_at: string | null;
         };
+        /** SkillCatalog */
+        SkillCatalog: {
+            /** Skills */
+            skills: components["schemas"]["SkillView"][];
+            /** Routers */
+            routers: components["schemas"]["RouterView"][];
+        };
+        /** SkillView */
+        SkillView: {
+            /**
+             * Id
+             * @description domínio.capacidade@versão; é o que o TOML cita em nodes.
+             */
+            id: string;
+            /** Purpose */
+            purpose: string;
+            /** Owner */
+            owner: string;
+            /**
+             * Effect
+             * @description read: não muda nada fora da plataforma; propose: abre proposta; write: muda Jira ou Confluence e exige aprovação antes.
+             * @enum {string}
+             */
+            effect: "read" | "propose" | "write";
+            /**
+             * Scopes
+             * @description Escopos OAuth do Atlassian que a Skill usa.
+             */
+            scopes: string[];
+            /** Requires Approval */
+            requires_approval: boolean;
+            /** Input */
+            input: components["schemas"]["ContractField"][];
+            /** Output */
+            output: components["schemas"]["ContractField"][];
+        };
         /**
          * Stale
          * @description Os rótulos vigentes são de outras versões do Mandate: o caso pede rotular de novo.
@@ -2602,6 +2704,42 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** WorkflowEdge */
+        WorkflowEdge: {
+            /** Source */
+            source: string;
+            /**
+             * Target
+             * @description Nome de um nó ou END.
+             */
+            target: string;
+            /**
+             * Router
+             * @description Aresta condicional: o roteador.
+             */
+            router?: string | null;
+            /**
+             * Outcome
+             * @description O resultado que leva a `target`.
+             */
+            outcome?: string | null;
+        };
+        /** WorkflowNode */
+        WorkflowNode: {
+            /** Name */
+            name: string;
+            /** Skill */
+            skill: string;
+        };
+        /** WorkflowView */
+        WorkflowView: {
+            /** Entrypoint */
+            entrypoint: string;
+            /** Nodes */
+            nodes: components["schemas"]["WorkflowNode"][];
+            /** Edges */
+            edges: components["schemas"]["WorkflowEdge"][];
         };
     };
     responses: never;
@@ -2910,6 +3048,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FindingFeedback"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_skills_api_v1_skills_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillCatalog"];
                 };
             };
             /** @description Default Response */

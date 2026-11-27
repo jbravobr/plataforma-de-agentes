@@ -5,7 +5,16 @@ from fastapi import APIRouter, FastAPI
 
 from plataforma.api.deps import AppContext, authenticator
 from plataforma.api.errors import ErrorBody, install_error_handlers, install_request_context
-from plataforma.api.routes import gabarito, health, identity, jira, mandates, proposals, runs
+from plataforma.api.routes import (
+    gabarito,
+    health,
+    identity,
+    jira,
+    mandates,
+    proposals,
+    runs,
+    skills,
+)
 from plataforma.auth import OidcVerifier
 from plataforma.config import PlatformConfig, load_platform_config
 from plataforma.db import make_engine
@@ -69,7 +78,7 @@ def create_app(
         clock=clock,
     )
     api = APIRouter(prefix=API_PREFIX, responses={"default": {"model": ErrorBody}})
-    for module in (identity, runs, proposals, gabarito, mandates, jira, health):
+    for module in (identity, runs, skills, proposals, gabarito, mandates, jira, health):
         api.include_router(module.router)
     app.include_router(api)
     install_error_handlers(app)

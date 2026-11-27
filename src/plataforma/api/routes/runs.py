@@ -9,6 +9,7 @@ from plataforma.agents import JOBS, Flow, IssueWithOptionsInput
 from plataforma.api.deps import Context, CurrentUser
 from plataforma.api.errors import ErrorBody
 from plataforma.api.pagination import Page, decode_cursor, encode_cursor
+from plataforma.api.routes.skills import WorkflowView, workflow_view
 from plataforma.domain import Frozen
 from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.types import Evaluation, FindingStatus, IssueSnapshot
@@ -45,19 +46,25 @@ Limit = Annotated[int, Query(ge=1, le=100)]
 
 class AgentView(BaseModel):
     id: str
+    version: str = Field(description="Versão SemVer do TOML do agente.")
     name: str
     description: str
     flow: Flow = Field(
-        description="evaluation: avalia a issue; generation: gera um artefato e propõe "
-        "publicá-lo no Confluence."
+        description="Sai do workflow. evaluation: avalia a issue; generation: um nó gera um "
+        "artefato (Skill artifact.generate.*) e o agente propõe publicá-lo no Confluence."
     )
     input_schema: dict
     sections: list[str] = Field(
         description="Gerador: as seções do artefato, os campos lógicos que as regras dele "
         "citam em `fields`. Avaliação: vazia; os campos vêm de /jira/fields."
     )
-    proposals: bool = Field(description="Se oferece propor correção de um achado fail.")
+    proposals: bool = Field(
+        description="Se oferece propor correção de um achado fail: jira.issue.propose_update@1 "
+        "nas permissões do agente."
+    )
     suite: str | None = Field(description="Gabarito padrão do agente.")
+    skills: list[str] = Field(description="As Skills que as permissões do agente liberam.")
+    workflow: WorkflowView = Field(description="Os nós (cada um uma Skill) e as arestas.")
 
 
 class CreateRun(Frozen):
@@ -157,11 +164,14 @@ def list_agents(ctx: Context) -> list[AgentView]:
     return [
         AgentView(
             id=agent.id,
+            version=agent.version,
             name=agent.name,
             description=agent.description,
             flow=agent.flow,
             proposals=agent.proposals,
             suite=agent.suite,
+            skills=list(agent.permissions.skills),
+            workflow=workflow_view(agent.workflow),
             input_schema=input_model(agent).model_json_schema(),
             sections=list(sections.get(agent.id, ())),
         )
@@ -185,8 +195,8 @@ def list_agents(ctx: Context) -> list[AgentView]:
 def create_run(
     agent_id: str, body: CreateRun, user: CurrentUser, ctx: Context, response: Response
 ) -> RunAccepted:
-    """Avaliação (agent_run) ou geração (generation), pelo `flow` do agente. A geração para
-    em `waiting` com a proposta de publicação em `proposal_id`."""
+    """Avaliação (agent_run) ou geração (generation), pelo `flow` que sai do workflow do agente.
+    A geração para em `waiting` com a proposta de publicação em `proposal_id`."""
     agent = ctx.agents.get(agent_id)
     given = input_model(agent).model_validate(body.input.model_dump(exclude_unset=True))
     job = JOBS[agent.flow].model_validate({"agent_id": agent.id, **given.model_dump(mode="json")})

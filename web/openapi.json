@@ -114,7 +114,7 @@
           "execuções"
         ],
         "summary": "Create Run",
-        "description": "Avaliação (agent_run) ou geração (generation), pelo `flow` do agente. A geração para\nem `waiting` com a proposta de publicação em `proposal_id`.",
+        "description": "Avaliação (agent_run) ou geração (generation), pelo `flow` que sai do workflow do agente.\nA geração para em `waiting` com a proposta de publicação em `proposal_id`.",
         "operationId": "create_run_api_v1_agents__agent_id__runs_post",
         "security": [
           {
@@ -498,6 +498,38 @@
               }
             },
             "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/skills": {
+      "get": {
+        "tags": [
+          "skills"
+        ],
+        "summary": "List Skills",
+        "description": "O catálogo que os workflows de agente podem usar: Skills e roteadores do registro.",
+        "operationId": "list_skills_api_v1_skills_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillCatalog"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -3188,6 +3220,11 @@
             "type": "string",
             "title": "Id"
           },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "Versão SemVer do TOML do agente."
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -3203,7 +3240,7 @@
               "generation"
             ],
             "title": "Flow",
-            "description": "evaluation: avalia a issue; generation: gera um artefato e propõe publicá-lo no Confluence."
+            "description": "Sai do workflow. evaluation: avalia a issue; generation: um nó gera um artefato (Skill artifact.generate.*) e o agente propõe publicá-lo no Confluence."
           },
           "input_schema": {
             "additionalProperties": true,
@@ -3221,7 +3258,7 @@
           "proposals": {
             "type": "boolean",
             "title": "Proposals",
-            "description": "Se oferece propor correção de um achado fail."
+            "description": "Se oferece propor correção de um achado fail: jira.issue.propose_update@1 nas permissões do agente."
           },
           "suite": {
             "anyOf": [
@@ -3234,18 +3271,33 @@
             ],
             "title": "Suite",
             "description": "Gabarito padrão do agente."
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skills",
+            "description": "As Skills que as permissões do agente liberam."
+          },
+          "workflow": {
+            "$ref": "#/components/schemas/WorkflowView",
+            "description": "Os nós (cada um uma Skill) e as arestas."
           }
         },
         "type": "object",
         "required": [
           "id",
+          "version",
           "name",
           "description",
           "flow",
           "input_schema",
           "sections",
           "proposals",
-          "suite"
+          "suite",
+          "skills",
+          "workflow"
         ],
         "title": "AgentView"
       },
@@ -3729,6 +3781,31 @@
           "truncated"
         ],
         "title": "ContextPage"
+      },
+      "ContractField": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Chave do estado do grafo."
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required",
+            "description": "Entrada sem padrão: tem de chegar ao nó."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "type",
+          "required"
+        ],
+        "title": "ContractField"
       },
       "CreateProposal": {
         "properties": {
@@ -7239,6 +7316,47 @@
         ],
         "title": "RejectProposal"
       },
+      "RouterView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "O que o TOML cita em `conditional`."
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          },
+          "owner": {
+            "type": "string",
+            "title": "Owner"
+          },
+          "input": {
+            "items": {
+              "$ref": "#/components/schemas/ContractField"
+            },
+            "type": "array",
+            "title": "Input"
+          },
+          "outcomes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Outcomes",
+            "description": "As chaves que `paths` tem de cobrir."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "purpose",
+          "owner",
+          "input",
+          "outcomes"
+        ],
+        "title": "RouterView"
+      },
       "RovoPrompt": {
         "properties": {
           "confluence_url": {
@@ -7770,6 +7888,95 @@
         ],
         "title": "RunSummary"
       },
+      "SkillCatalog": {
+        "properties": {
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillView"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "routers": {
+            "items": {
+              "$ref": "#/components/schemas/RouterView"
+            },
+            "type": "array",
+            "title": "Routers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "skills",
+          "routers"
+        ],
+        "title": "SkillCatalog"
+      },
+      "SkillView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "domínio.capacidade@versão; é o que o TOML cita em nodes."
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          },
+          "owner": {
+            "type": "string",
+            "title": "Owner"
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "read",
+              "propose",
+              "write"
+            ],
+            "title": "Effect",
+            "description": "read: não muda nada fora da plataforma; propose: abre proposta; write: muda Jira ou Confluence e exige aprovação antes."
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopes",
+            "description": "Escopos OAuth do Atlassian que a Skill usa."
+          },
+          "requires_approval": {
+            "type": "boolean",
+            "title": "Requires Approval"
+          },
+          "input": {
+            "items": {
+              "$ref": "#/components/schemas/ContractField"
+            },
+            "type": "array",
+            "title": "Input"
+          },
+          "output": {
+            "items": {
+              "$ref": "#/components/schemas/ContractField"
+            },
+            "type": "array",
+            "title": "Output"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "purpose",
+          "owner",
+          "effect",
+          "scopes",
+          "requires_approval",
+          "input",
+          "output"
+        ],
+        "title": "SkillView"
+      },
       "Stale": {
         "properties": {
           "kind": {
@@ -8213,6 +8420,96 @@
           "created_at"
         ],
         "title": "User"
+      },
+      "WorkflowEdge": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target",
+            "description": "Nome de um nó ou END."
+          },
+          "router": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Router",
+            "description": "Aresta condicional: o roteador."
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome",
+            "description": "O resultado que leva a `target`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "title": "WorkflowEdge"
+      },
+      "WorkflowNode": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "skill": {
+            "type": "string",
+            "title": "Skill"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "skill"
+        ],
+        "title": "WorkflowNode"
+      },
+      "WorkflowView": {
+        "properties": {
+          "entrypoint": {
+            "type": "string",
+            "title": "Entrypoint"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowEdge"
+            },
+            "type": "array",
+            "title": "Edges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entrypoint",
+          "nodes",
+          "edges"
+        ],
+        "title": "WorkflowView"
       }
     },
     "securitySchemes": {

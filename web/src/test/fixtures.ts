@@ -91,9 +91,48 @@ export function mandateRecord(mandate: S["Mandate"]): S["MandateRecord"] {
   };
 }
 
+const PROPOSE_UPDATE = "jira.issue.propose_update@1";
+const EVALUATION_NODES = [
+  ["load_issue", "jira.issue.read@1"],
+  ["select_mandates", "mandates.select@1"],
+  ["evaluate", "mandates.evaluate@1"],
+  ["validate", "mandates.consolidate@1"],
+];
+
+function generationNodes(kind: string): string[][] {
+  return [
+    ["load_context", "confluence.context.read@1"],
+    ["draft", `artifact.generate.${kind}@1`],
+    ["check_artifact", "artifact.check@1"],
+    ["review_rules", "mandates.review_artifact@1"],
+    ["open_proposal", "confluence.page.propose_publish@1"],
+    ["await_approval", "core.approval@1"],
+    ["publish", "confluence.page.publish@1"],
+  ];
+}
+
+/** O workflow linear que os agentes de agents/ declaram: cada nó leva ao seguinte e o último a END. */
+function chain(nodes: string[][], permitted: string[] = []): Pick<S["AgentView"], "skills" | "workflow"> {
+  const names = nodes.map(([name]) => name);
+  return {
+    skills: [...nodes.map(([, skill]) => skill), ...permitted],
+    workflow: {
+      entrypoint: names[0],
+      nodes: nodes.map(([name, skill]) => ({ name, skill })),
+      edges: names.map((source, index) => ({
+        source,
+        target: names[index + 1] ?? "END",
+        router: null,
+        outcome: null,
+      })),
+    },
+  };
+}
+
 export const agents: S["AgentView"][] = [
   {
     id: "solution_architect",
+    version: "1.0.0",
     name: "Arquiteto de Soluções",
     description: "Avalia uma issue do Jira contra os Mandates aplicáveis, sem escrever no Jira.",
     flow: "evaluation",
@@ -101,9 +140,11 @@ export const agents: S["AgentView"][] = [
     sections: [],
     proposals: true,
     suite: "solution_architect-smoke",
+    ...chain(EVALUATION_NODES, [PROPOSE_UPDATE]),
   },
   {
     id: "definition_of_ready",
+    version: "1.0.0",
     name: "Definition of Ready",
     description: "Avalia se a Story está pronta para entrar na sprint.",
     flow: "evaluation",
@@ -111,6 +152,7 @@ export const agents: S["AgentView"][] = [
     sections: [],
     proposals: true,
     suite: "definition_of_ready-smoke",
+    ...chain(EVALUATION_NODES, [PROPOSE_UPDATE]),
   },
 ];
 
@@ -318,6 +360,7 @@ const ISSUE_INPUT = {
 export const generators: S["AgentView"][] = [
   {
     id: "architecture_diagrams",
+    version: "1.0.0",
     name: "Diagramas de arquitetura",
     description: "Gera diagramas de arquitetura em Mermaid e draw.io e propõe publicá-los no Confluence.",
     flow: "generation",
@@ -350,18 +393,21 @@ export const generators: S["AgentView"][] = [
       title: "DiagramsInput",
     },
     sections: ["infra_cloud", "infra_onprem", "c4_context", "c4_container", "workflow", "sequence"],
-    proposals: true,
+    proposals: false,
     suite: "architecture_diagrams-smoke",
+    ...chain(generationNodes("diagrams")),
   },
   {
     id: "adr_writer",
+    version: "1.0.0",
     name: "Redator de ADR",
     description: "Escreve um ADR no formato MADR e propõe publicá-lo no Confluence.",
     flow: "generation",
     input_schema: ISSUE_INPUT,
     sections: ["titulo", "contexto", "direcionadores", "opcoes", "decisao", "consequencias", "diagrama", "links"],
-    proposals: true,
+    proposals: false,
     suite: "adr_writer-smoke",
+    ...chain(generationNodes("adr")),
   },
 ];
 
