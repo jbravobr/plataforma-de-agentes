@@ -9,7 +9,7 @@ As fontes são estas:
 - os logs de verificação de cada execução, em `.audit/`
 - o histórico do Git, que `git log --oneline --all` mostra
 
-Os desenhos detalhados das fases 1 e 2 estão em `docs/desenho/fase-1.md` e `docs/desenho/fase-2.md` desde o commit `ae97e90`. O desenho da fase 3 está em `docs/desenho/fase-3.md` desde o commit `b11b9f1`. Esta página resume o que eles fixam. As fases 4 a 7 ainda não têm desenho, e as entregas e os gates delas mudam quando o desenho de cada uma for escrito.
+Os desenhos detalhados das fases 1 e 2 estão em `docs/desenho/fase-1.md` e `docs/desenho/fase-2.md` desde o commit `ae97e90`. O desenho da fase 3 está em `docs/desenho/fase-3.md` desde o commit `b11b9f1`, e o da fase 4 está em `docs/desenho/fase-4.md` desde o commit `a2c5090`. Esta página resume o que eles fixam. As fases 5 a 7 ainda não têm desenho, e as entregas e os gates delas mudam quando o desenho de cada uma for escrito.
 
 Atualize o estado de uma fase no mesmo commit que muda esse estado.
 
@@ -22,7 +22,7 @@ Atualize o estado de uma fase no mesmo commit que muda esse estado.
 | 1B | Validação do LiteLLM e do modelo real | Planejada | nenhuma |
 | 2 | API, worker, OAuth Jira e web | Concluída, com pendências | `fase-2/api-worker-web` |
 | 3 | Proposta, aprovação humana e escrita no Jira | Concluída, com pendências | `fase-3/proposta-aprovacao` |
-| 4 | Gestão de Mandates e migração dos prompts Rovo | Planejada | nenhuma |
+| 4 | Gestão de Mandates e migração dos prompts Rovo | Em andamento: 4A concluída; 4B e 4C pendentes | `fase-4/mandates` |
 | 5 | Segundo agente | Planejada | nenhuma |
 | 6 | Endurecimento | Planejada | nenhuma |
 | 7 | Itens por demanda | Planejada, sem ordem entre os itens | nenhuma |
@@ -376,20 +376,51 @@ O console do navegador não mostrou erro. Os screenshots vão de `docs/evidencia
 
 ## Fase 4: gestão de Mandates e migração dos prompts Rovo
 
-Estado: planejada.
+Estado: em andamento, na branch `fase-4/mandates`. A unidade 4A está concluída. As unidades 4B e 4C estão pendentes.
 
 Objetivo: os arquitetos mantêm os Mandates na plataforma, e os prompts Rovo em uso viram Mandates versionados.
 
-Dependências: a fase 2, os prompts Rovo reais e a baseline da fase 1B. A fase 2 dá a API e a web. Os prompts Rovo reais são uma decisão aberta da fase 0. A baseline serve de comparação para o eval. A pendência do rótulo de versão antiga de Mandate, em [Pendências conhecidas](#pendências-conhecidas), também precisa de correção antes, porque o defeito aparece quando um Mandate muda de versão.
+Dependências: a fase 2, os prompts Rovo reais e a baseline da fase 1B. A fase 2 dá a API e a web. Os prompts Rovo reais são uma decisão aberta da fase 0. A baseline serve de comparação para o eval. A pendência do rótulo de versão antiga de Mandate, em [Pendências conhecidas](#pendências-conhecidas), foi corrigida na unidade 4A.
 
 ### Entregas da fase 4
 
 A fase entrega estas peças:
 
 - O CRUD de Mandates, com versão.
-- O fluxo de aprovação de Mandate, com três estados nesta ordem: rascunho, revisão e aprovado.
+- O fluxo de aprovação de Mandate: rascunho, revisão e aprovado, mais aposentado e descartado. `docs/desenho/fase-4.md` fixa a tabela de transições.
 - O importador dos prompts Rovo, com proveniência. Cada Mandate importado guarda a URL da página do Confluence e o prompt de origem, como pede a página 28 da especificação.
 - O eval da suite re-rodado com os Mandates migrados.
+
+### Unidade 4A
+
+A unidade 4A tem os commits `f6cb21c`, `40c17ff`, `e86d743`, `72710e7`, `108f001`, `8f9d27c`, `79d3433`, `07b9bce`, `6e53ff1`, `46666d9` e `f7bd5a5`. No commit `f7bd5a5`, o backend passa 673 testes contra o Postgres de `TEST_DATABASE_URL`, e `uv run ruff check` não acha problema. Para contar de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida.
+
+A unidade entregou estas peças:
+
+- As tabelas `mandates` e `mandate_events`, na migração `0005`. Cada versão de um Mandate é imutável.
+- A máquina de estados do Mandate, numa tabela de transições, com os status `draft`, `review`, `approved`, `retired` e `discarded`. Aprovar a versão N aposenta a versão N-1 na mesma transação.
+- As regras de papel. Quem fez a última edição de uma versão não a aprova. Só um owner aprova, pede mudança ou aposenta.
+- A checagem do submit. O submit exige um Mandate completo, com cada campo lógico mapeado em `config/jira_fields.toml`.
+- A porta `MandateCatalog`, com duas implementações. `DbCatalog` lê o banco a cada chamada. `StaticCatalog` serve os YAML. O worker lê o catálogo a cada run.
+- Os comandos `plataforma mandates load-yaml` e `plataforma mandates import-rovo`.
+- As rotas `/api/v1/mandates` de `docs/desenho/fase-4.md`.
+- Dois prompts Rovo fictícios, em `tests/fixtures/rovo/prompts.yaml`.
+
+#### Carregue os Mandates no banco depois do upgrade
+
+Depois de `plataforma db upgrade`, rode `plataforma mandates load-yaml --author <subject>`. Sem esse comando, a API, o worker, a CLI `gabarito` e `plataforma evaluate` sem `--snapshot` não acham nenhum Mandate. `plataforma evaluate --snapshot` continua lendo os YAML de `mandates/`.
+
+#### Desvios do desenho
+
+A unidade se afasta de `docs/desenho/fase-4.md` nestes pontos:
+
+- O corpo de cada versão é sempre um `MandateDraft`. O `Mandate` completo é montado a partir do registro.
+- `catalog.get` devolve um `Mandate` ou nada, e só acha versões aprovadas ou aposentadas.
+- Um segundo índice parcial único garante uma só versão aprovada por id.
+- As cinco decisões usam uma rota só, `POST /mandates/{id}/versions/{v}/{ação}`.
+- `GET /mandates` devolve o registro inteiro da última versão.
+- Só um owner troca os `owners` de um rascunho.
+- `load-yaml` entrou antes da troca do catálogo, para que cada commit ficasse verde.
 
 ### Gate de saída da fase 4
 
@@ -487,7 +518,7 @@ Estes itens ficaram sem verificação ou sem correção:
 | Compose | `infra/docker-compose.yml` nunca subiu. | A máquina não tem Docker, e o `wslc` não suporta compose. | Fase 1B |
 | Imagem do LiteLLM | A imagem usa `ghcr.io/berriai/litellm:main-stable`, uma tag móvel. Cada pull pode trazer outra versão. | O LiteLLM nunca subiu, então nenhuma versão foi testada para ser fixada. | Fase 1B |
 | Acento no stderr | Mensagens de erro da CLI saem com acento quebrado no console do Windows, como `vari�vel`. | `src/plataforma/cli/__init__.py` reconfigura só `sys.stdout` para UTF-8. Os erros saem por `sys.stderr`, em `src/plataforma/cli/common.py`. Não há correção ainda. | Sem fase definida |
-| Rótulo de versão antiga de Mandate | Um rótulo dado para uma versão antiga de um Mandate conta como esperado para a versão atual. | `case_results`, em `src/plataforma/gabarito/metrics.py`, filtra os rótulos só por `mandate_id` e ignora `mandate_version`. Hoje o defeito não aparece, porque cada Mandate tem uma única versão no catálogo YAML. | Antes da fase 4 |
+| Rótulo de versão antiga de Mandate | Resolvido em 2026-11-27. Um rótulo agora só conta para a versão do Mandate que ele rotulou. Quando todos os rótulos vigentes de um caso são de outra versão, o caso vira a pendência "rotular de novo", com consenso `stale`, e fica fora da métrica. O teste é `tests/test_gabarito_metrics.py::test_label_for_an_old_version_is_not_expected_for_the_new_one`. | Antes, `case_results`, em `src/plataforma/gabarito/metrics.py`, filtrava os rótulos só por `mandate_id` e ignorava `mandate_version`. O commit `f6cb21c` corrigiu a métrica e a tela do caso. O commit `f7bd5a5` corrigiu a concordância entre autores. | Unidade 4A |
 | OIDC real | A autenticação OIDC nunca validou um token de um provedor real. Os testes assinam JWT próprios, e a demo usou o modo dev. | Não há provedor de identidade configurado. | Primeiro ambiente com provedor de identidade |
 | Atlassian real | Resolvido em parte em 2026-11-27. O connect, o callback, a gravação dos escopos e o refresh com rotação rodaram contra a Atlassian real, com uma conta só. Os escopos gravados foram `offline_access`, `read:jira-work` e `write:jira-work`. O estado `needs_reconnect` não rodou, porque a Atlassian não recusou nenhum refresh. | Provocar a recusa exige revogar o app na conta, e ninguém fez isso. | Revogação manual do app, sem fase definida |
 | `account_id` nulo | A conexão grava `account_id` nulo, e a tela do Jira mostra `—`. | O `account_id` vem de `/me`, que exige o escopo `read:me`. Esse escopo fica fora dos escopos fixos, `read:jira-work` e `offline_access`. | Decisão de pedir `read:me`, sem fase definida |
@@ -498,3 +529,5 @@ Estes itens ficaram sem verificação ou sem correção:
 | Modo de acesso fora de `GET /jira/connection` | A resposta de `GET /jira/connection` não diz se o acesso ao Jira é `snapshot` ou `oauth`. A web esconde **Aprovar** só quando a conexão existe e `can_write` é false. | No modo snapshot, o status da conexão é `not_connected`, mas a aprovação funciona. Sem o modo na resposta, a web não distingue os dois casos. A unidade 3C não mudou o backend. | Sem fase definida |
 | Janela de uma proposta por achado | A regra de uma proposta em andamento por achado olha o status do run. Entre o fim do run e a varredura seguinte do worker, a proposta antiga pode seguir `pending` ou `approved`, e um pedido novo para o mesmo achado já é aceito. A proposta antiga não pode mais ser escrita, e a varredura a leva a `failed` com `run_ended`. | Comportamento conhecido. A janela dura até a varredura seguinte, que roda no intervalo de poll do worker. | Sem fase definida |
 | `jira-fields check` com ID fixado | O `check` confere só se o ID fixado existe no Jira. Ele não confere o nome nem o tipo do campo. O exemplo antigo fixava o Epic em `customfield_10042`, que no site de teste é **Status pages**, um array do Service Management, e o `check` passava. | `_resolve_ref`, em `src/plataforma/jira/fields.py`, compara só o ID. O commit `096e01b` corrigiu a config, mas não a checagem. | Sem fase definida |
+| Tipos da web desatualizados | `web/openapi.json` foi reexportado, mas `web/src/api/schema.d.ts` não. O teste "estão em dia com openapi.json", em `web/src/api/schema.test.ts`, falha desde o commit `f6cb21c`. Com os tipos regerados por `npm run gen:api`, aparecem 18 erros de tipo: 14 em `web/src/pages/MandatesPage.tsx`, 1 em `web/src/pages/CasePage.tsx`, 1 em `web/src/pages/RunPage.tsx`, 1 em `web/src/pages/SuiteForm.tsx` e 1 em `web/src/domain/vocab.ts`, pelo status `discarded`. Os erros vêm de `GET /mandates`, que agora devolve o registro da versão. | A unidade 4A não muda `web/`. | Unidade 4B |
+| Edição de rascunho sem evento | `mandate_events` grava só as mudanças de status, como pede o desenho. O PATCH de um rascunho não aparece no histórico do Mandate. | Desenho da fase 4. | Sem fase definida |
