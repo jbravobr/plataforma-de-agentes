@@ -376,6 +376,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/critiques/{critique_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Critique */
+        get: operations["get_critique_api_v1_critiques__critique_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/critiques/{critique_id}/resolve": {
         parameters: {
             query?: never;
@@ -730,7 +747,10 @@ export interface components {
             /** Idempotency Key */
             idempotency_key: string;
         };
-        /** Critique */
+        /**
+         * Critique
+         * @description A crítica gravada mais o caso do alvo, que o servidor deriva a cada leitura.
+         */
         Critique: {
             /** Id */
             id: string;
@@ -771,6 +791,11 @@ export interface components {
             created_at: string;
             /** Resolved At */
             resolved_at?: string | null;
+            /**
+             * Case Id
+             * @description Caso alvo, ou o caso do rótulo alvo. Nulo para gabarito e regra.
+             */
+            case_id: string | null;
         };
         /** CritiqueCreate */
         CritiqueCreate: {
@@ -2341,6 +2366,37 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Critique"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_critique_api_v1_critiques__critique_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                critique_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

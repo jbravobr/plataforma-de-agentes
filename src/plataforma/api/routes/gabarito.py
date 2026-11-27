@@ -19,7 +19,6 @@ from plataforma.gabarito.types import (
     CaseSource,
     CaseStatus,
     Consensus,
-    Critique,
     CritiqueKind,
     CritiqueStatus,
     CritiqueTarget,
@@ -31,6 +30,7 @@ from plataforma.gabarito.types import (
     SuiteStatus,
     Thresholds,
 )
+from plataforma.gabarito.types import Critique as StoredCritique
 from plataforma.runs.types import Run, RunStatus
 
 router = APIRouter(tags=["gabaritos"])
@@ -117,6 +117,22 @@ class CritiqueCreate(Frozen):
 class CritiqueResolve(Frozen):
     accept: bool
     note: str
+
+
+class Critique(StoredCritique):
+    """A crítica gravada mais o caso do alvo, que o servidor deriva a cada leitura."""
+
+    case_id: str | None = Field(
+        description="Caso alvo, ou o caso do rótulo alvo. Nulo para gabarito e regra."
+    )
+
+
+def _shown(ctx: Context, critiques: list[StoredCritique]) -> list[Critique]:
+    cases = ctx.gabarito.cases_of(critiques)
+    return [
+        Critique(**critique.model_dump(), case_id=case_id)
+        for critique, case_id in zip(critiques, cases, strict=True)
+    ]
 
 
 class EvalRunRequest(Frozen):
@@ -256,12 +272,12 @@ def list_critiques(
     suite_id: str, _user: CurrentUser, ctx: Context, status: CritiqueStatus | None = None
 ) -> list[Critique]:
     ctx.gabarito.get_suite(suite_id)
-    return ctx.gabarito.list_critiques(suite_id, status)
+    return _shown(ctx, ctx.gabarito.list_critiques(suite_id, status))
 
 
 @router.post("/critiques", status_code=201)
 def open_critique(body: CritiqueCreate, user: CurrentUser, ctx: Context) -> Critique:
-    return ctx.gabarito.open_critique(
+    critique = ctx.gabarito.open_critique(
         user.subject,
         body.target,
         body.target_id,
@@ -270,13 +286,20 @@ def open_critique(body: CritiqueCreate, user: CurrentUser, ctx: Context) -> Crit
         body.proposed_verdict,
         body.suite_id,
     )
+    return _shown(ctx, [critique])[0]
+
+
+@router.get("/critiques/{critique_id}")
+def get_critique(critique_id: str, _user: CurrentUser, ctx: Context) -> Critique:
+    return _shown(ctx, [ctx.gabarito.get_critique(critique_id)])[0]
 
 
 @router.post("/critiques/{critique_id}/resolve")
 def resolve_critique(
     critique_id: str, body: CritiqueResolve, user: CurrentUser, ctx: Context
 ) -> Critique:
-    return ctx.gabarito.resolve_critique(user.subject, critique_id, body.accept, body.note)
+    critique = ctx.gabarito.resolve_critique(user.subject, critique_id, body.accept, body.note)
+    return _shown(ctx, [critique])[0]
 
 
 # -- medir --------------------------------------------------------------------

@@ -42,6 +42,7 @@ export const qk = {
     tag,
   ],
   critiques: (suiteId: string, status: CritiqueStatus | null) => ["suite", suiteId, "critiques", status],
+  critique: (id: string) => ["critique", id],
   agreement: (suiteId: string) => ["suite", suiteId, "agreement"],
   evalRuns: (suiteId: string) => ["suite", suiteId, "eval-runs"],
   case: (id: string) => ["case", id],
@@ -317,6 +318,15 @@ export function critiqueQuery(api: ReturnType<typeof useApi>, suiteId: string, s
   };
 }
 
+export function useCritique(id: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.critique(id),
+    queryFn: () =>
+      unwrap(api.GET("/api/v1/critiques/{critique_id}", { params: { path: { critique_id: id } } })),
+  });
+}
+
 export function useOpenCritique(suiteId: string) {
   const api = useApi();
   const client = useQueryClient();
@@ -337,7 +347,8 @@ export function useResolveCritique(suiteId: string) {
           body: { accept, note },
         }),
       ),
-    onSuccess: () => {
+    onSuccess: (resolved) => {
+      client.setQueryData(qk.critique(resolved.id), resolved);
       void client.invalidateQueries({ queryKey: qk.suite(suiteId) });
       void client.invalidateQueries({ queryKey: ["case"] });
     },

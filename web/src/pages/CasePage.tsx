@@ -292,12 +292,7 @@ function LabelForm({ item, suite }: { item: Case; suite: Suite }) {
 
 function CaseCritiques({ item, suite, labels }: { item: Case; suite: Suite; labels: Label[] }) {
   const critiques = useCritiques(suite.id, null);
-  const labelIds = new Set(labels.map((label) => label.id));
-  const mine = (critiques.data ?? []).filter(
-    (critique) =>
-      (critique.target === "case" && critique.target_id === item.id) ||
-      (critique.target === "label" && labelIds.has(critique.target_id)),
-  );
+  const mine = (critiques.data ?? []).filter((critique) => critique.case_id === item.id);
   const replaced = new Set(labels.flatMap((label) => (label.supersedes ? [label.supersedes] : [])));
   const targets: CritiqueTargetOption[] = [
     { target: "case", targetId: item.id, label: `Este caso (${item.id})` },

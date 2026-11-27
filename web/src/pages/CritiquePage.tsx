@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
-import { useCritiques, useMe, useResolveCritique, useSuite } from "../api/queries";
+import { useCritique, useMe, useResolveCritique, useSuite } from "../api/queries";
 import type { Critique } from "../api/types";
 import { isOwner } from "../domain/roles";
 import { CRITIQUE_KIND, CRITIQUE_STATUS, VERDICT } from "../domain/vocab";
@@ -20,22 +20,27 @@ function TargetLink({ critique }: { critique: Critique }) {
       return (
         <>
           rótulo <code>{critique.target_id}</code>
+          {critique.case_id && (
+            <>
+              {" "}
+              do <Link to={`/casos/${critique.case_id}`}>caso {critique.case_id}</Link>
+            </>
+          )}
         </>
       );
   }
 }
 
 export function CritiquePage() {
-  const { suiteId = "", critiqueId = "" } = useParams();
+  const { critiqueId = "" } = useParams();
   usePageTitle("Crítica");
-  const critiques = useCritiques(suiteId, null);
-  const suite = useSuite(suiteId);
+  const found = useCritique(critiqueId);
+  const suite = useSuite(found.data?.suite_id);
   const me = useMe();
 
-  if (critiques.isPending) return <Loading />;
-  if (critiques.isError) return <ErrorNotice title="Não foi possível abrir a crítica" error={critiques.error} />;
-  const critique = critiques.data.find((item) => item.id === critiqueId);
-  if (!critique) return <ErrorNotice title="Crítica não encontrada" error={new Error(`crítica ${critiqueId} não existe neste gabarito`)} />;
+  if (found.isPending) return <Loading />;
+  if (found.isError) return <ErrorNotice title="Não foi possível abrir a crítica" error={found.error} />;
+  const critique = found.data;
   const status = CRITIQUE_STATUS[critique.status ?? "open"];
   const owner = suite.data ? isOwner(suite.data.suite, me.data?.subject) : false;
 
@@ -45,7 +50,8 @@ export function CritiquePage() {
         title={`Crítica · ${CRITIQUE_KIND[critique.kind].label}`}
         subtitle={
           <>
-            Gabarito <Link to={`/gabaritos/${suiteId}/criticas`}>{suite.data?.suite.name ?? suiteId}</Link> ·{" "}
+            Gabarito{" "}
+            <Link to={`/gabaritos/${critique.suite_id}/criticas`}>{suite.data?.suite.name ?? critique.suite_id}</Link> ·{" "}
             <Badge tone={status.tone}>{status.label}</Badge>
           </>
         }

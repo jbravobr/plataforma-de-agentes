@@ -21,7 +21,8 @@ export class FakeApi {
   suites = new Map<string, S["Suite"]>([[fx.SUITE_ID, fx.smokeSuite()]]);
   cases = new Map<string, S["Case"]>();
   labels: S["Label"][] = [];
-  critiques: S["Critique"][] = [];
+  /** Como o servidor grava: sem case_id, que sai derivado em shown(). */
+  critiques: Omit<S["Critique"], "case_id">[] = [];
   runs = new Map<string, { detail: S["RunDetail"]; requestedBy: string; events: S["RunEvent"][] }>();
   evalRuns = new Map<string, S["EvalRunDetail"]>();
   private keys = new Map<string, string>();
@@ -61,6 +62,16 @@ export class FakeApi {
 
   requestsTo(method: string, path: string): Recorded[] {
     return this.requests.filter((request) => request.method === method && request.path === path);
+  }
+
+  private shown(critique: Omit<S["Critique"], "case_id">): S["Critique"] {
+    const caseId = {
+      case: critique.target_id,
+      label: this.labels.find((label) => label.id === critique.target_id)?.case_id ?? null,
+      suite: null,
+      mandate: null,
+    }[critique.target];
+    return { ...critique, case_id: caseId };
   }
 
   private owner(suiteId: string, user: string): boolean {
@@ -368,8 +379,14 @@ export class FakeApi {
       route("get", "/suites/:suiteId/critiques", (ctx) => {
         const status = q(ctx, "status");
         return HttpResponse.json(
-          this.critiques.filter((item) => item.suite_id === p(ctx, "suiteId") && (!status || item.status === status)),
+          this.critiques
+            .filter((item) => item.suite_id === p(ctx, "suiteId") && (!status || item.status === status))
+            .map((item) => this.shown(item)),
         );
+      }),
+      route("get", "/critiques/:critiqueId", (ctx) => {
+        const critique = this.critiques.find((item) => item.id === p(ctx, "critiqueId"));
+        return critique ? HttpResponse.json(this.shown(critique)) : this.error(404, "not_found", "crítica não encontrada");
       }),
       route("post", "/critiques", (ctx) => {
         const body = ctx.body as S["CritiqueCreate"];
@@ -381,7 +398,7 @@ export class FakeApi {
           mandate: body.suite_id,
         }[body.target];
         if (!suiteId) return this.error(404, "not_found", "alvo não encontrado");
-        const critique: S["Critique"] = {
+        const critique: Omit<S["Critique"], "case_id"> = {
           id: this.next("crit"),
           suite_id: suiteId,
           target: body.target,
@@ -397,7 +414,7 @@ export class FakeApi {
           resolved_at: null,
         };
         this.critiques.push(critique);
-        return HttpResponse.json(critique, { status: 201 });
+        return HttpResponse.json(this.shown(critique), { status: 201 });
       }),
       route("post", "/critiques/:critiqueId/resolve", (ctx) => {
         const index = this.critiques.findIndex((item) => item.id === p(ctx, "critiqueId"));
@@ -411,7 +428,7 @@ export class FakeApi {
           const label = this.labels.find((item) => item.id === critique.target_id)!;
           this.addLabel(label.case_id, label.mandate_id, critique.proposed_verdict, `crítica aceita: ${body.note}`, ctx.user, label.id);
         }
-        const resolved: S["Critique"] = {
+        const resolved: Omit<S["Critique"], "case_id"> = {
           ...critique,
           status: body.accept ? "accepted" : "rejected",
           resolution_note: body.note,
@@ -419,7 +436,7 @@ export class FakeApi {
           resolved_at: this.now(),
         };
         this.critiques[index] = resolved;
-        return HttpResponse.json(resolved);
+        return HttpResponse.json(this.shown(resolved));
       }),
       route("get", "/suites/:suiteId/agreement", (ctx) =>
         HttpResponse.json({

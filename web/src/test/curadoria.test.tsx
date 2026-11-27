@@ -68,6 +68,7 @@ describe("curadoria de um caso", () => {
     // Resolver como owner.
     await events.click(await screen.findByRole("link", { name: /Rótulo errado · rótulo/ }));
     expect(await screen.findByRole("heading", { name: "Crítica · Rótulo errado" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "caso case-9" })).toHaveAttribute("href", "/casos/case-9");
     const resolveForm = screen.getByRole("form", { name: "Resolver a crítica" });
     await events.click(within(resolveForm).getByLabelText("Aceitar"));
     await events.type(within(resolveForm).getByLabelText(/Nota/), "Concordo com a crítica.");

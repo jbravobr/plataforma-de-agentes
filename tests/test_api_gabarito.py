@@ -165,6 +165,51 @@ def test_critique_lifecycle(api, suite):
     assert open_ones == []
 
 
+def test_critique_shows_the_case_of_its_target(api, suite):
+    case_id = add_case(api, suite)["id"]
+    label = api.post(
+        f"/api/v1/cases/{case_id}/labels",
+        json={"mandate_id": "ARQ-014", "verdict": "pass", "rationale": "r"},
+        headers=BIA,
+    ).json()
+    targets = {
+        "label": (label["id"], "label_wrong", case_id),
+        "case": (case_id, "case_irrelevant", case_id),
+        "suite": (suite, "threshold_wrong", None),
+        "mandate": ("ARQ-014", "mandate_ambiguous", None),
+    }
+    opened = {
+        target: api.post(
+            "/api/v1/critiques",
+            json={
+                "target": target,
+                "target_id": target_id,
+                "kind": kind,
+                "body": "b",
+                "suite_id": suite,
+            },
+            headers=BIA,
+        ).json()
+        for target, (target_id, kind, _) in targets.items()
+    }
+
+    listed = api.get(f"/api/v1/suites/{suite}/critiques", headers=ANA).json()
+    one = api.get(f"/api/v1/critiques/{opened['label']['id']}", headers=ANA)
+    resolved = api.post(
+        f"/api/v1/critiques/{opened['label']['id']}/resolve",
+        json={"accept": False, "note": "n"},
+        headers=ANA,
+    ).json()
+    missing = api.get("/api/v1/critiques/nao-existe", headers=ANA)
+
+    expected = {target: case for target, (_, _, case) in targets.items()}
+    assert {target: critique["case_id"] for target, critique in opened.items()} == expected
+    assert {critique["target"]: critique["case_id"] for critique in listed} == expected
+    assert (one.status_code, one.json()) == (200, opened["label"])
+    assert resolved["case_id"] == case_id
+    assert (missing.status_code, missing.json()["code"]) == (404, "not_found")
+
+
 def test_eval_run_goes_through_the_queue(api, work, suite):
     case_id = add_case(api, suite)["id"]
     api.post(f"/api/v1/cases/{case_id}/accept", headers=ANA)

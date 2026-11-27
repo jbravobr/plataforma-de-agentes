@@ -66,6 +66,17 @@ def _found(item: Any, kind: str, key: str) -> Any:
     return item
 
 
+def _case_of(repo: Repository, critique: Critique) -> str | None:
+    """Caso do alvo da crítica: o próprio caso, ou o caso do rótulo. Derivado, nunca gravado."""
+    match critique.target:
+        case "case":
+            return critique.target_id
+        case "label":
+            return _found(repo.get_label(critique.target_id), "rótulo", critique.target_id).case_id
+        case "suite" | "mandate":
+            return None
+
+
 class GabaritoService:
     """Casca fina sobre o repositório: permissões simples e as regras puras do gabarito.
 
@@ -342,9 +353,7 @@ class GabaritoService:
             status = transition_critique(critique.status, accept)
             if accept:
                 label = repo.get_label(critique.target_id) if critique.target == "label" else None
-                case_id = critique.target_id if critique.target == "case" else None
-                if label:
-                    case_id = label.case_id
+                case_id = _case_of(repo, critique)
                 effect = accept_effect(
                     critique,
                     label=label,
@@ -373,6 +382,15 @@ class GabaritoService:
     ) -> list[Critique]:
         with self._store.transaction() as repo:
             return repo.list_critiques(suite_id, status)
+
+    def get_critique(self, critique_id: str) -> Critique:
+        with self._store.transaction() as repo:
+            return _found(repo.get_critique(critique_id), "crítica", critique_id)
+
+    def cases_of(self, critiques: list[Critique]) -> list[str | None]:
+        """O caso de cada crítica, na mesma ordem: o caso alvo, ou o caso do rótulo alvo."""
+        with self._store.transaction() as repo:
+            return [_case_of(repo, critique) for critique in critiques]
 
     # -- medir -------------------------------------------------------------
 

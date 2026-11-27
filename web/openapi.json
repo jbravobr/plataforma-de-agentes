@@ -1304,6 +1304,53 @@
         ]
       }
     },
+    "/api/v1/critiques/{critique_id}": {
+      "get": {
+        "tags": [
+          "gabaritos"
+        ],
+        "summary": "Get Critique",
+        "operationId": "get_critique_api_v1_critiques__critique_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "critique_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Critique Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Critique"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/v1/critiques/{critique_id}/resolve": {
       "post": {
         "tags": [
@@ -2413,6 +2460,18 @@
               }
             ],
             "title": "Resolved At"
+          },
+          "case_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Id",
+            "description": "Caso alvo, ou o caso do rótulo alvo. Nulo para gabarito e regra."
           }
         },
         "additionalProperties": false,
@@ -2425,9 +2484,11 @@
           "kind",
           "body",
           "author",
-          "created_at"
+          "created_at",
+          "case_id"
         ],
-        "title": "Critique"
+        "title": "Critique",
+        "description": "A crítica gravada mais o caso do alvo, que o servidor deriva a cada leitura."
       },
       "CritiqueCreate": {
         "properties": {
