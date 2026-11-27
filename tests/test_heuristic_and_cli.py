@@ -47,6 +47,21 @@ def test_acceptance_criteria_heuristic(criteria, status):
     assert result.findings[0].status == status
 
 
+def test_fake_gives_two_rules_on_the_same_field_their_own_verdict():
+    benefit = mandate("DOR-002", agents=("definition_of_ready",))
+    dependencies = mandate("DOR-003", agents=("definition_of_ready",))
+    issue = snapshot(
+        description="Como cliente, quero o boleto por e-mail, para que eu pague sem ir à loja."
+    )
+
+    result = HeuristicEvaluator().evaluate(issue, [benefit, dependencies])
+
+    assert [(f.mandate_id, f.status) for f in result.findings] == [
+        ("DOR-002", "pass"),
+        ("DOR-003", "fail"),
+    ]
+
+
 def test_cli_evaluate_with_snapshot_and_fake(tmp_path, monkeypatch):
     path = tmp_path / "psr-431.yaml"
     path.write_text(

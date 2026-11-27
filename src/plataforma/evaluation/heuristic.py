@@ -38,6 +38,18 @@ HEURISTICS: dict[LogicalField, Heuristic] = {
     ),
 }
 DEFAULT = Heuristic(fail_markers=(), pass_markers=None)
+HEURISTICS_BY_MANDATE: dict[str, Heuristic] = {
+    "DOR-002": Heuristic(
+        fail_markers=(), pass_markers=("para que", "so that", "benefici", "valor esperado")
+    ),
+    "DOR-003": Heuristic(fail_markers=(), pass_markers=("depend", "bloquead", "blocked by")),
+    "DOR-004": Heuristic(
+        fail_markers=("refatorar", "implementar", "endpoint", "tabela", "biblioteca", "script"),
+        pass_markers=None,
+    ),
+}
+"""Pistas por regra, para duas regras no mesmo campo terem veredito próprio; regra sem
+entrada usa as pistas do campo."""
 
 _SEGMENT = re.compile(r"(?<=[.!?])\s+|\n+")
 
@@ -70,7 +82,7 @@ class HeuristicEvaluator:
 
         if not text or not text.strip():
             return claim("fail", "campo vazio", Absent(field=field))
-        heuristic = HEURISTICS.get(field, DEFAULT)
+        heuristic = HEURISTICS_BY_MANDATE.get(mandate.id) or HEURISTICS.get(field, DEFAULT)
         first = _SEGMENT.split(text.strip())[0].strip()
         if bad := _segment_with(text, heuristic.fail_markers):
             return claim("fail", "termo vago", Quote(field=field, excerpt=bad))
