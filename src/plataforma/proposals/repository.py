@@ -182,9 +182,10 @@ class Proposals:
         findings: list[Finding],
         base_text: str | None,
         rationale: str,
+        page_url: str | None = None,
     ) -> UUID:
         """Proposta de publicação de página; idempotente por run como `open`. O conteúdo dos
-        anexos tem de bater com os hashes do payload."""
+        anexos tem de bater com os hashes do payload. `page_url`: a página que já existe."""
         if [attachment.digest() for attachment in attachments] != payload.attachments:
             raise DomainError("os anexos não batem com os hashes do payload")
         return self._insert(
@@ -198,6 +199,7 @@ class Proposals:
                 "payload_hash": payload.payload_hash(),
                 "base_text": base_text,
                 "rationale": rationale,
+                "page_url": page_url,
             },
         )
 

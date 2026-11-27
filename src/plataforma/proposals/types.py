@@ -122,8 +122,8 @@ class FieldProposal(ProposalBase):
 
 class PageProposal(ProposalBase):
     """Página gerada por um agente. `attachments` guarda o conteúdo que a publicação sobe;
-    `findings`, o que as regras do agente acharam do artefato; `page_url`, a página depois
-    de publicada."""
+    `findings`, o que as regras do agente acharam do artefato; `page_url`, a página que já
+    existia quando a proposta foi aberta e, depois da publicação, a publicada."""
 
     kind: Literal["page_publish"] = "page_publish"
     payload: PagePayload

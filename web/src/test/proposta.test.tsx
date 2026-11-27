@@ -349,7 +349,7 @@ describe("lista de propostas", () => {
     const pages = api.requestsTo("GET", "/api/v1/proposals").map((request) => request.query.get("cursor"));
     expect(pages).toEqual([null, "20"]);
 
-    await events.selectOptions(screen.getByLabelText("Status"), "Aplicada no Jira");
+    await events.selectOptions(screen.getByLabelText("Status"), "Aplicada");
     await waitFor(() => expect(proposalRows()).toHaveLength(1));
     expect(within(proposalRows()[0]).getByRole("link", { name: "PSR-50" })).toHaveAttribute(
       "href",

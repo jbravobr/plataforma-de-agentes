@@ -563,6 +563,54 @@ mark {
   color: var(--ok-text);
 }
 
+.finding-fail {
+  border: 2px solid var(--bad-text);
+}
+
+.page-text,
+.figure-source pre {
+  margin: 0.5rem 0 0;
+  padding: 0.6rem 0.75rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  max-height: 28rem;
+  overflow: auto;
+  font-size: 0.88rem;
+}
+
+.figure-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 1rem;
+  align-items: start;
+  margin-bottom: 0.75rem;
+}
+
+.figure-source {
+  margin: 0;
+}
+
+.diagram-frame {
+  overflow: auto;
+  max-height: 40rem;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.diagram {
+  display: block;
+  max-width: none;
+  height: auto;
+}
+
+@media (max-width: 52rem) {
+  .figure-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .tabs {
   display: flex;
   flex-wrap: wrap;

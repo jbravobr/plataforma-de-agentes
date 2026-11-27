@@ -138,6 +138,7 @@ def test_approval_publishes_the_page_and_comments_once_then_a_new_version_update
     local.confluence.update(linked.id, linked.title, paragraphs("Pedidos vai para o 16."), 2)
     _, second = local.generate("g2")
     assert second.payload.base_version == 1
+    assert second.page_url == page.url
     assert second.base_text.splitlines()[:4] == [
         "resumo",
         "Migrar banco de pedidos",

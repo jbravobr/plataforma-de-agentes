@@ -3,25 +3,31 @@ import { Link, useParams } from "react-router";
 import { isApiError } from "../api/errors";
 import { useApproveProposal, useJiraConnection, useMe, useProposal, useRejectProposal } from "../api/queries";
 import type {
+  FieldProposalDetail,
+  Finding,
   PageProposalDetail,
   Person as PersonT,
   ProposalDetail,
   ProposalEvent,
+  ProposalKind,
   ProposalStatus,
 } from "../api/types";
 import { lineDiff } from "../domain/diff";
-import { jiraReadOnly } from "../domain/roles";
-import { DECISION_CONFLICT, PROPOSAL_ERROR, PROPOSAL_STATUS } from "../domain/vocab";
+import { artifactAgent, fileDataUrl, figures, type Figure } from "../domain/generation";
+import { cannotApprove } from "../domain/roles";
+import { DECISION_CONFLICT, DIAGRAM_KIND, PROPOSAL_KIND, REASON, proposalError, proposalStatus } from "../domain/vocab";
 import { Dialog } from "../ui/Dialog";
 import { DiffLines, diffCounts } from "../ui/DiffLines";
+import { MermaidDiagram } from "../ui/MermaidDiagram";
 import { TextArea } from "../ui/fields";
 import { PageHeader, Time, usePageTitle } from "../ui/layout";
-import { Badge, ErrorNotice, Loading, Notice } from "../ui/status";
+import { Badge, ErrorNotice, Loading, Notice, VerdictBadge } from "../ui/status";
+import { AgentNames } from "./RunAgentPage";
 
 const SHORT_HASH = 12;
 
-export function ProposalStatusBadge({ status }: { status: ProposalStatus }) {
-  const term = PROPOSAL_STATUS[status];
+export function ProposalStatusBadge({ kind, status }: { kind: ProposalKind; status: ProposalStatus }) {
+  const term = proposalStatus(kind, status);
   return <Badge tone={term.tone}>{term.label}</Badge>;
 }
 
@@ -36,49 +42,27 @@ export function ProposalPage() {
   if (proposal.isPending) return <Loading />;
   if (proposal.isError) return <ErrorNotice title="Não foi possível abrir a proposta" error={proposal.error} />;
   const data = proposal.data;
-  if (data.kind === "page_publish") return <PageProposalNotice proposal={data} />;
-  const term = PROPOSAL_STATUS[data.status];
+  const term = proposalStatus(data.kind, data.status);
   const decisionError = approve.error ?? reject.error;
+  const published = data.kind === "page_publish" && data.status === "applied" ? data.page_url : null;
 
   return (
     <>
-      <PageHeader
-        title={`Proposta · ${data.payload.issue_key}`}
-        subtitle={
-          <>
-            Pedida em <Time value={data.created_at} /> por <Person person={data.requested_by} />
-          </>
-        }
-      />
-      <dl className="facts">
-        <dt>Issue</dt>
-        <dd>{data.payload.issue_key}</dd>
-        <dt>Regra</dt>
-        <dd>
-          {data.mandate_id} v{data.mandate_version}
-          {data.mandate && <span className="muted"> · {data.mandate.title}</span>}
-        </dd>
-        <dt>Campo</dt>
-        <dd>{data.field_name}</dd>
-        <dt>Status</dt>
-        <dd aria-live="polite">
-          <ProposalStatusBadge status={data.status} />
-        </dd>
-        <dt>Vence em</dt>
-        <dd>
-          <Time value={data.expires_at} />
-        </dd>
-        <dt>Hash do conteúdo</dt>
-        <dd>
-          <code title={data.payload_hash}>{data.payload_hash.slice(0, SHORT_HASH)}</code>
-        </dd>
-      </dl>
+      {data.kind === "page_publish" ? <PageFacts proposal={data} /> : <FieldFacts proposal={data} />}
 
       <Notice tone={term.tone}>
         <p>{term.explain}</p>
         {data.error_code && (
           <p>
-            {PROPOSAL_ERROR[data.error_code]} <span className="small muted">(código <code>{data.error_code}</code>)</span>
+            {proposalError(data.kind, data.error_code)}{" "}
+            <span className="small muted">(código <code>{data.error_code}</code>)</span>
+          </p>
+        )}
+        {published && (
+          <p>
+            <a href={published} target="_blank" rel="noreferrer">
+              Ver a página publicada
+            </a>
           </p>
         )}
       </Notice>
@@ -95,10 +79,7 @@ export function ProposalPage() {
         <p className="prewrap">{data.rationale}</p>
       </section>
 
-      <section aria-labelledby="diferencas" className="section">
-        <h2 id="diferencas">O que muda no campo {data.field_name}</h2>
-        <DiffView before={data.base_text} after={data.payload.value} />
-      </section>
+      {data.kind === "page_publish" ? <PageContent proposal={data} /> : <FieldContent proposal={data} />}
 
       {data.status === "pending" && (
         <Decision
@@ -120,33 +101,249 @@ export function ProposalPage() {
 
       <section aria-labelledby="historico" className="section">
         <h2 id="historico">Histórico</h2>
-        <Events events={data.events} />
+        <Events kind={data.kind} events={data.events} />
       </section>
 
-      {me.data?.id === data.requested_by.id && (
-        <p>
-          <Link to={`/execucoes/${data.source_run_id}`}>Execução que encontrou o achado</Link> ·{" "}
-          <Link to={`/execucoes/${data.run_id}`}>Execução da proposta</Link>
-        </p>
-      )}
+      {me.data?.id === data.requested_by.id &&
+        (data.kind === "page_publish" ? (
+          <p>
+            <Link to={`/execucoes/${data.run_id}`}>Execução da geração</Link>
+          </p>
+        ) : (
+          <p>
+            <Link to={`/execucoes/${data.source_run_id}`}>Execução que encontrou o achado</Link> ·{" "}
+            <Link to={`/execucoes/${data.run_id}`}>Execução da proposta</Link>
+          </p>
+        ))}
     </>
   );
 }
 
-/** Publicação de página no Confluence: a revisão dela ainda não tem tela; aqui, só o que a
- * proposta publica e em que pé está. */
-function PageProposalNotice({ proposal }: { proposal: PageProposalDetail }) {
+function Requested({ proposal }: { proposal: ProposalDetail }) {
   return (
     <>
-      <PageHeader title={`Proposta · ${proposal.payload.issue_key}`} subtitle={proposal.payload.title} />
-      <dl className="facts">
-        <dt>Status</dt>
-        <dd aria-live="polite">
-          <ProposalStatusBadge status={proposal.status} />
-        </dd>
-      </dl>
-      <Notice>Esta proposta publica uma página no Confluence. A revisão de páginas ainda não tem tela.</Notice>
+      Pedida em <Time value={proposal.created_at} /> por <Person person={proposal.requested_by} />
     </>
+  );
+}
+
+function StatusAndHash({ proposal }: { proposal: ProposalDetail }) {
+  return (
+    <>
+      <dt>Status</dt>
+      <dd aria-live="polite">
+        <ProposalStatusBadge kind={proposal.kind} status={proposal.status} />
+      </dd>
+      <dt>Vence em</dt>
+      <dd>
+        <Time value={proposal.expires_at} />
+      </dd>
+      <dt>Hash do conteúdo</dt>
+      <dd>
+        <code title={proposal.payload_hash}>{proposal.payload_hash.slice(0, SHORT_HASH)}</code>
+      </dd>
+    </>
+  );
+}
+
+function FieldFacts({ proposal }: { proposal: FieldProposalDetail }) {
+  return (
+    <>
+      <PageHeader title={`Proposta · ${proposal.payload.issue_key}`} subtitle={<Requested proposal={proposal} />} />
+      <dl className="facts">
+        <dt>Issue</dt>
+        <dd>{proposal.payload.issue_key}</dd>
+        <dt>Regra</dt>
+        <dd>
+          {proposal.mandate_id} v{proposal.mandate_version}
+          {proposal.mandate && <span className="muted"> · {proposal.mandate.title}</span>}
+        </dd>
+        <dt>Campo</dt>
+        <dd>{proposal.field_name}</dd>
+        <StatusAndHash proposal={proposal} />
+      </dl>
+    </>
+  );
+}
+
+function PageFacts({ proposal }: { proposal: PageProposalDetail }) {
+  const { payload } = proposal;
+  return (
+    <>
+      <PageHeader
+        title={`Proposta · ${payload.issue_key}`}
+        subtitle={
+          <>
+            {PROPOSAL_KIND.page_publish.label} · <Requested proposal={proposal} />
+          </>
+        }
+      />
+      <dl className="facts">
+        <dt>Issue</dt>
+        <dd>{payload.issue_key}</dd>
+        <dt>Agente</dt>
+        <dd>
+          <AgentNames ids={[artifactAgent(payload.artifact_id)]} />
+        </dd>
+        <dt>Título da página</dt>
+        <dd>{payload.title}</dd>
+        <dt>Espaço</dt>
+        <dd>
+          <code>{payload.space_key}</code> <span className="muted">· sob a página {payload.parent_id}</span>
+        </dd>
+        <dt>Página</dt>
+        <dd>
+          {payload.base_version === null ? "Nova: a publicação cria a página." : `Existente, na versão ${payload.base_version}.`}
+          {payload.base_version !== null && proposal.page_url && proposal.status !== "applied" && (
+            <>
+              {" "}
+              <a href={proposal.page_url} target="_blank" rel="noreferrer">
+                Abrir a página atual
+              </a>
+            </>
+          )}
+        </dd>
+        <StatusAndHash proposal={proposal} />
+      </dl>
+    </>
+  );
+}
+
+function FieldContent({ proposal }: { proposal: FieldProposalDetail }) {
+  return (
+    <section aria-labelledby="diferencas" className="section">
+      <h2 id="diferencas">O que muda no campo {proposal.field_name}</h2>
+      <DiffView before={proposal.base_text} after={proposal.payload.value} />
+    </section>
+  );
+}
+
+/** A página proposta: o diff contra a página atual quando ela existe, o texto novo, os
+ * diagramas e, logo acima da decisão, o que as regras acharam. */
+function PageContent({ proposal }: { proposal: PageProposalDetail }) {
+  const exists = proposal.base_text !== null;
+  return (
+    <>
+      {exists && (
+        <section aria-labelledby="diferencas" className="section">
+          <h2 id="diferencas">O que muda na página</h2>
+          <DiffView before={proposal.base_text} after={proposal.new_text} />
+        </section>
+      )}
+      <section aria-labelledby="conteudo" className="section">
+        <h2 id="conteudo">Conteúdo novo da página</h2>
+        <details open={!exists}>
+          <summary>Texto da página proposta</summary>
+          <pre className="page-text prewrap">{proposal.new_text}</pre>
+        </details>
+      </section>
+      <Figures attachments={proposal.attachments} />
+      <RuleFindings proposal={proposal} />
+    </>
+  );
+}
+
+/** Cada figura com o Mermaid desenhado, o código ao lado e os arquivos para baixar. */
+function Figures({ attachments }: { attachments: PageProposalDetail["attachments"] }) {
+  const items = useMemo(() => figures(attachments), [attachments]);
+  if (!items.length) return null;
+  return (
+    <section aria-labelledby="diagramas" className="section">
+      <h2 id="diagramas">Diagramas e anexos</h2>
+      <p className="muted">
+        Cada diagrama é desenhado aqui a partir do Mermaid da proposta. O texto vem do modelo; a tela mostra o desenho
+        como imagem e não executa nada dele.
+      </p>
+      <div className="stack">
+        {items.map((figure, index) => (
+          <FigureCard key={figure.name} figure={figure} id={`diagrama-${index}`} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function FigureCard({ figure, id }: { figure: Figure; id: string }) {
+  return (
+    <article className="card figure" aria-labelledby={`${id}-titulo`}>
+      <h3 id={`${id}-titulo`}>{figure.title}</h3>
+      {figure.mermaid !== null && (
+        <div className="figure-grid">
+          <MermaidDiagram id={id} source={figure.mermaid} title={figure.title} />
+          <figure className="figure-source">
+            <figcaption className="small muted">Código Mermaid</figcaption>
+            <pre>
+              <code>{figure.mermaid}</code>
+            </pre>
+          </figure>
+        </div>
+      )}
+      <p className="actions">
+        <span>Baixar:</span>
+        {figure.files.map((file) => (
+          <a key={file.name} className="button secondary" href={fileDataUrl(file)} download={file.name}>
+            {file.name}
+          </a>
+        ))}
+      </p>
+    </article>
+  );
+}
+
+const ORDER: Record<Finding["status"], number> = { fail: 0, inconclusive: 1, pass: 2 };
+
+/** O que as regras do agente acharam do artefato, fail primeiro e em destaque. Fail não
+ * bloqueia a aprovação: quem aprova decide sabendo dele. */
+function RuleFindings({ proposal }: { proposal: PageProposalDetail }) {
+  const byId = new Map(proposal.mandates.map((mandate) => [mandate.id, mandate]));
+  const sorted = [...proposal.findings].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
+  const failed = sorted.filter((finding) => finding.status === "fail").length;
+  return (
+    <section aria-labelledby="achados" className="section">
+      <h2 id="achados">O que as regras acharam</h2>
+      {!sorted.length && <p className="muted">Nenhuma regra do agente se aplica a este artefato.</p>}
+      {failed > 0 && (
+        <Notice tone="bad">
+          <p className="notice-title">
+            {failed === 1 ? "1 regra não atendida" : `${failed} regras não atendidas`}
+          </p>
+          <p>A publicação não é bloqueada. Aprove só se o que a regra pede não fizer falta aqui; senão, rejeite.</p>
+        </Notice>
+      )}
+      <ul className="findings">
+        {sorted.map((finding) => {
+          const mandate = byId.get(finding.mandate_id);
+          const headingId = `achado-${finding.mandate_id}`;
+          return (
+            <li key={finding.mandate_id} className={`card finding finding-${finding.status}`} aria-labelledby={headingId}>
+              <h3 id={headingId}>
+                Regra {finding.mandate_id} v{finding.mandate_version}
+                {mandate && <span className="muted"> · {mandate.title}</span>}
+              </h3>
+              <p>
+                <VerdictBadge verdict={finding.status} />
+                {finding.reason && <span className="muted"> · {REASON[finding.reason]}</span>}
+              </p>
+              <p className="prewrap">{finding.rationale}</p>
+              {finding.evidence?.map((evidence, index) =>
+                evidence.kind === "absent" ? (
+                  <p key={index}>
+                    <strong>{DIAGRAM_KIND[evidence.field] ?? evidence.field}</strong>: ausente ou vazio no artefato.
+                  </p>
+                ) : (
+                  <figure key={index} className="quote">
+                    <figcaption>
+                      <strong>{DIAGRAM_KIND[evidence.field] ?? evidence.field}</strong>
+                    </figcaption>
+                    <blockquote className="prewrap">{evidence.excerpt}</blockquote>
+                  </figure>
+                ),
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -156,7 +353,8 @@ function Person({ person }: { person: PersonT | null }) {
   return <span>{me.data?.id === person.id ? "você" : person.display_name}</span>;
 }
 
-/** Diff linha a linha do valor atual para o proposto. O texto vem do Jira e do modelo. */
+/** Diff linha a linha do valor atual para o proposto. O texto vem do Jira, do Confluence e do
+ * modelo. */
 function DiffView({ before, after }: { before: string | null; after: string }) {
   const diff = useMemo(() => lineDiff(before, after), [before, after]);
   const { removed, added } = diffCounts(diff);
@@ -194,7 +392,8 @@ function Decision({
   const connection = useJiraConnection();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
-  const readOnly = jiraReadOnly(connection.data);
+  const blocked = cannotApprove(proposal.kind, connection.data);
+  const terms = PROPOSAL_KIND[proposal.kind];
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -205,17 +404,16 @@ function Decision({
     <section aria-labelledby="decisao" className="section card stack">
       <h2 id="decisao">Decisão</h2>
       <p>
-        Aprovar vale só para o conteúdo acima (hash <code>{proposal.payload_hash.slice(0, SHORT_HASH)}</code>). A
-        plataforma escreve no Jira com o seu acesso e só se o campo ainda estiver como estava na proposta.
+        Aprovar vale só para o conteúdo acima (hash <code>{proposal.payload_hash.slice(0, SHORT_HASH)}</code>).{" "}
+        {terms.consequence}
       </p>
-      {readOnly && (
+      {blocked && (
         <Notice tone="warn">
-          A sua conexão com o Jira só permite leitura, então você não pode aprovar.{" "}
-          <Link to="/jira">Reconectar o Jira</Link> com permissão de escrita.
+          {terms.missingScope} <Link to="/jira">Reconectar o Jira</Link> {terms.reconnectFor}.
         </Notice>
       )}
       <div className="actions">
-        {!readOnly && (
+        {!blocked && (
           <button type="button" className="button" onClick={onApprove} disabled={approving || rejecting}>
             {approving ? "Aprovando…" : "Aprovar"}
           </button>
@@ -281,13 +479,13 @@ function DecisionRecord({ proposal }: { proposal: ProposalDetail }) {
   );
 }
 
-function Events({ events }: { events: ProposalEvent[] }) {
+function Events({ kind, events }: { kind: ProposalKind; events: ProposalEvent[] }) {
   if (!events.length) return <p className="muted">Nenhum evento ainda.</p>;
   return (
     <ol className="timeline">
       {events.map((event) => (
         <li key={event.id}>
-          <Time value={event.at} /> · <strong>{PROPOSAL_STATUS[event.kind].label}</strong>
+          <Time value={event.at} /> · <strong>{proposalStatus(kind, event.kind).label}</strong>
           {event.actor && (
             <>
               {" "}

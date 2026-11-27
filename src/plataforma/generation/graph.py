@@ -176,6 +176,7 @@ def build_generation_graph(
             state["findings"],
             storage_to_text(page.body) if page else None,
             rationale,
+            page.url if page else None,
         )
         return {"proposal_id": str(proposal_id)}
 

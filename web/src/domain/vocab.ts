@@ -15,6 +15,7 @@ import type {
   MandateStatus,
   Outcome,
   ProposalErrorCode,
+  ProposalKind,
   ProposalStatus,
   ProvenanceKind,
   RunErrorCode,
@@ -135,40 +136,21 @@ export const ERROR_ACTION: Partial<Record<string, { to: string; label: string }>
   jira_not_connected: { to: "/jira", label: "Conectar o Jira" },
   jira_reconnect_required: { to: "/jira", label: "Reconectar o Jira" },
   jira_write_scope_missing: { to: "/jira", label: "Reconectar o Jira" },
+  confluence_scope_missing: { to: "/jira", label: "Reconectar o Jira" },
 };
 
-/** Status da proposta, com o que a tela diz sobre ele. `pending` espera uma pessoa; depois da
- * aprovação o worker escreve sozinho (`active`) até um status final. */
-export const PROPOSAL_STATUS: Record<ProposalStatus, Term & { phase: Phase; explain: string }> = {
-  pending: {
-    label: "Aguardando decisão",
-    tone: "warn",
-    phase: "waiting",
-    explain: "Nada foi escrito no Jira. Revise o diff e aprove ou rejeite.",
-  },
-  approved: {
-    label: "Aprovada",
-    tone: "info",
-    phase: "active",
-    explain: "Aprovada. A escrita no Jira sai em seguida, com o acesso de quem aprovou.",
-  },
-  writing: { label: "Escrevendo no Jira", tone: "info", phase: "active", explain: "Escrevendo no Jira…" },
-  applied: { label: "Aplicada no Jira", tone: "ok", phase: "final", explain: "O Jira tem o valor aprovado." },
-  rejected: { label: "Rejeitada", tone: "neutral", phase: "final", explain: "Rejeitada. Nada foi escrito no Jira." },
-  expired: {
-    label: "Vencida",
-    tone: "neutral",
-    phase: "final",
-    explain: "A proposta venceu antes da escrita. Nada foi escrito no Jira.",
-  },
-  stale: {
-    label: "Desatualizada",
-    tone: "warn",
-    phase: "final",
-    explain:
-      "O campo mudou no Jira depois da proposta, então nada foi escrito. Rode a avaliação de novo e peça outra proposta.",
-  },
-  failed: { label: "Falhou", tone: "bad", phase: "final", explain: "A escrita no Jira não foi concluída." },
+/** Status da proposta: tom e fase valem para os dois tipos. `pending` espera uma pessoa; depois
+ * da aprovação o worker escreve sozinho (`active`) até um status final. O rótulo daqui é o do
+ * filtro; a tela de cada proposta usa `proposalStatus`, que diz onde ela escreve. */
+export const PROPOSAL_STATUS: Record<ProposalStatus, Term & { phase: Phase }> = {
+  pending: { label: "Aguardando decisão", tone: "warn", phase: "waiting" },
+  approved: { label: "Aprovada", tone: "info", phase: "active" },
+  writing: { label: "Escrevendo", tone: "info", phase: "active" },
+  applied: { label: "Aplicada", tone: "ok", phase: "final" },
+  rejected: { label: "Rejeitada", tone: "neutral", phase: "final" },
+  expired: { label: "Vencida", tone: "neutral", phase: "final" },
+  stale: { label: "Desatualizada", tone: "warn", phase: "final" },
+  failed: { label: "Falhou", tone: "bad", phase: "final" },
 };
 export const PROPOSAL_STATUSES = Object.keys(PROPOSAL_STATUS) as ProposalStatus[];
 
@@ -186,11 +168,92 @@ export const PROPOSAL_ERROR: Record<ProposalErrorCode, string> = {
     "A execução da proposta terminou antes da escrita; nada foi escrito no Jira. Peça outra proposta na execução de origem.",
 };
 
-/** Por que o Jira recusou a decisão (409), no título do aviso. */
+type KindTerms = {
+  label: string;
+  /** Rótulo (quando difere do de PROPOSAL_STATUS) e explicação de cada status. */
+  status: Record<ProposalStatus, { label?: string; explain: string }>;
+  /** Erros com outro texto neste tipo; os demais vêm de PROPOSAL_ERROR. */
+  errors: Partial<Record<ProposalErrorCode, string>>;
+  /** O que aprovar faz, ao lado do hash. */
+  consequence: string;
+  /** Por que a conexão de quem vê não aprova, e com que permissão reconectar. */
+  missingScope: string;
+  reconnectFor: string;
+};
+
+/** O que cada tipo de proposta diz: onde escreve, o que cada status quer dizer ali e o que
+ * aprovar exige. */
+export const PROPOSAL_KIND: Record<ProposalKind, KindTerms> = {
+  field_update: {
+    label: "Correção de campo",
+    status: {
+      pending: { explain: "Nada foi escrito no Jira. Revise o diff e aprove ou rejeite." },
+      approved: { explain: "Aprovada. A escrita no Jira sai em seguida, com o acesso de quem aprovou." },
+      writing: { label: "Escrevendo no Jira", explain: "Escrevendo no Jira…" },
+      applied: { label: "Aplicada no Jira", explain: "O Jira tem o valor aprovado." },
+      rejected: { explain: "Rejeitada. Nada foi escrito no Jira." },
+      expired: { explain: "A proposta venceu antes da escrita. Nada foi escrito no Jira." },
+      stale: {
+        explain:
+          "O campo mudou no Jira depois da proposta, então nada foi escrito. Rode a avaliação de novo e peça outra proposta.",
+      },
+      failed: { explain: "A escrita no Jira não foi concluída." },
+    },
+    errors: {},
+    consequence:
+      "A plataforma escreve no Jira com o seu acesso e só se o campo ainda estiver como estava na proposta.",
+    missingScope: "A sua conexão com o Jira só permite leitura, então você não pode aprovar.",
+    reconnectFor: "com permissão de escrita",
+  },
+  page_publish: {
+    label: "Publicação no Confluence",
+    status: {
+      pending: {
+        explain: "Nada foi publicado. Revise a página, os diagramas e os achados das regras, e aprove ou rejeite.",
+      },
+      approved: { explain: "Aprovada. A publicação no Confluence sai em seguida, com o acesso de quem aprovou." },
+      writing: {
+        label: "Publicando no Confluence",
+        explain: "Publicando a página no Confluence e comentando o link na issue…",
+      },
+      applied: {
+        label: "Publicada no Confluence",
+        explain: "A página está no Confluence e a issue tem um comentário com o link.",
+      },
+      rejected: { explain: "Rejeitada. Nada foi publicado no Confluence." },
+      expired: { explain: "A proposta venceu antes da publicação. Nada foi publicado no Confluence." },
+      stale: {
+        explain:
+          "A página mudou no Confluence depois da proposta, então nada foi publicado e a edição feita lá ficou. Gere o artefato de novo para propor sobre a versão atual.",
+      },
+      failed: { explain: "A publicação no Confluence não foi concluída." },
+    },
+    errors: {
+      write_unconfirmed: "Não deu para confirmar a publicação. Confira a página no Confluence e o comentário na issue.",
+      run_ended: "A execução da geração terminou antes da publicação; nada foi publicado. Gere o artefato de novo.",
+    },
+    consequence:
+      "A plataforma publica a página no Confluence e comenta o link na issue com o seu acesso, e só se a página ainda estiver como estava na proposta.",
+    missingScope: "A sua conexão com a Atlassian não permite publicar no Confluence, então você não pode aprovar.",
+    reconnectFor: "com permissão de publicar no Confluence",
+  },
+};
+
+export function proposalStatus(kind: ProposalKind, status: ProposalStatus): Term & { phase: Phase; explain: string } {
+  return { ...PROPOSAL_STATUS[status], ...PROPOSAL_KIND[kind].status[status] };
+}
+
+export function proposalError(kind: ProposalKind, code: ProposalErrorCode): string {
+  return PROPOSAL_KIND[kind].errors[code] ?? PROPOSAL_ERROR[code];
+}
+
+/** Por que a API recusou a decisão (409), no título do aviso. */
 export const DECISION_CONFLICT: Partial<Record<string, string>> = {
   payload_mismatch: "A proposta mudou desde que esta tela a mostrou. Revise o diff atualizado antes de aprovar.",
   proposal_expired: "A proposta venceu e não pode mais ser aprovada.",
   jira_write_scope_missing: "A sua conexão com o Jira não permite escrita. Reconecte o Jira para aprovar.",
+  confluence_scope_missing:
+    "A sua conexão com a Atlassian não permite publicar no Confluence. Reconecte o Jira para aprovar.",
   invalid_transition: "A proposta já foi decidida. Veja o status atualizado.",
 };
 

@@ -306,7 +306,7 @@ function FindingProposalLink({ request }: { request: FindingProposal }) {
   if (request.proposal_id && request.status) {
     return (
       <p>
-        Proposta de correção: <ProposalStatusBadge status={request.status} />{" "}
+        Proposta de correção: <ProposalStatusBadge kind="field_update" status={request.status} />{" "}
         <Link to={`/propostas/${request.proposal_id}`} aria-label={`Ver a proposta ${rule}`}>
           Ver a proposta
         </Link>

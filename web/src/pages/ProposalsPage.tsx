@@ -30,7 +30,7 @@ export function ProposalTable({ proposals }: { proposals: ProposalSummary[] }) {
               <td>{proposal.mandate_id}</td>
               <td>{proposal.field_name}</td>
               <td>
-                <ProposalStatusBadge status={proposal.status} />
+                <ProposalStatusBadge kind={proposal.kind} status={proposal.status} />
               </td>
               <td>
                 <Time value={proposal.expires_at} />

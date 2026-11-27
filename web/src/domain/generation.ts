@@ -1,4 +1,5 @@
-import type { AgentView, RunEvent } from "../api/types";
+import type { AgentView, Attachment, RunEvent } from "../api/types";
+import { DIAGRAM_KIND } from "./vocab";
 
 /** Uma opção do agente gerador que a tela mostra: uma lista de valores fechados, marcada de
  * saída com o padrão do agente. `min`: quantos valores o pedido precisa ter. */
@@ -64,4 +65,34 @@ export function readContext(events: RunEvent[]): ReadContext | null {
     }),
     chars: typeof chars === "number" ? chars : 0,
   };
+}
+
+/** Uma figura do artefato: os anexos com o mesmo nome sem extensão (`.mmd`, `.drawio`,
+ * `.svg`), com o Mermaid quando ela tem. */
+export type Figure = { name: string; title: string; mermaid: string | null; files: Attachment[] };
+
+/** Os anexos agrupados por figura, na ordem em que chegam. O título vem do tipo do diagrama no
+ * fim do nome (`PSR-2-c4_context`); sem tipo conhecido, é o nome. */
+export function figures(attachments: Attachment[]): Figure[] {
+  const groups = new Map<string, Figure>();
+  for (const file of attachments) {
+    const dot = file.name.lastIndexOf(".");
+    const name = dot > 0 ? file.name.slice(0, dot) : file.name;
+    const kind = Object.keys(DIAGRAM_KIND).find((key) => name.endsWith(`-${key}`));
+    const figure = groups.get(name) ?? { name, title: kind ? DIAGRAM_KIND[kind] : name, mermaid: null, files: [] };
+    figure.files.push(file);
+    if (file.name.endsWith(".mmd")) figure.mermaid = file.content;
+    groups.set(name, figure);
+  }
+  return [...groups.values()];
+}
+
+/** O arquivo para baixar como está, sem passar pelo servidor. */
+export function fileDataUrl(file: Attachment): string {
+  return `data:${file.media_type};charset=utf-8,${encodeURIComponent(file.content)}`;
+}
+
+/** O agente que gerou o artefato: o id lógico é `<agente>:<issue>:<tipo>`. */
+export function artifactAgent(artifactId: string): string {
+  return artifactId.split(":")[0];
 }
