@@ -59,8 +59,7 @@ export function MandatesPage() {
           ))}
         </SelectField>
         <TextField
-          label="Buscar"
-          hint="No identificador e no título."
+          label="Buscar por id ou título"
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -261,12 +260,13 @@ export function ImportRovoPage() {
 
 function ImportResult({ loaded }: { loaded: Loaded[] }) {
   const created = loaded.filter((item) => item.result === "created").length;
+  const ignored = loaded.length - created;
   return (
     <section aria-labelledby="resultado" className="section">
       <h2 id="resultado">Resultado da importação</h2>
       <p role="status">
-        {created} {created === 1 ? "criado" : "criados"} e {loaded.length - created}{" "}
-        {loaded.length - created === 1 ? "ignorado" : "ignorados"}, porque já estavam importados.
+        {created} {created === 1 ? "criado" : "criados"} e {ignored} {ignored === 1 ? "ignorado" : "ignorados"}
+        {ignored > 0 && ", já importados da mesma página com o mesmo prompt"}.
       </p>
       <div className="table-wrap">
         <table>

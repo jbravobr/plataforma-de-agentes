@@ -206,16 +206,20 @@ describe("aprovar a regra", () => {
     expect(history).toHaveTextContent("v1 · Aprovada por bia");
   });
 
-  it("pedir mudança exige uma nota, volta para rascunho e mostra a nota", async () => {
+  it("pedir mudança, só com o teclado, exige uma nota, volta para rascunho e mostra a nota", async () => {
     const api = apiWith(rovo({ status: "review", owners: ["ana", "bia"] }, STRUCTURED));
     const { events } = renderApp("/regras/ROVO-1", { user: "bia", api });
 
-    await events.click(await screen.findByRole("button", { name: "Pedir mudança" }));
+    (await screen.findByRole("button", { name: "Pedir mudança" })).focus();
+    await events.keyboard("{Enter}");
     const dialog = within(screen.getByRole("dialog", { name: "Pedir mudança" }));
     const confirm = dialog.getByRole("button", { name: "Pedir mudança" });
     expect(confirm).toBeDisabled();
-    await events.type(dialog.getByLabelText("Nota"), "Cite também os alertas.");
-    await events.click(confirm);
+    dialog.getByLabelText("Nota").focus();
+    await events.keyboard("Cite também os alertas.");
+    await events.tab();
+    expect(confirm).toHaveFocus();
+    await events.keyboard("{Enter}");
 
     await waitFor(async () => expect(await versionHeading()).toHaveTextContent("Versão v1 · Rascunho"));
     expect(screen.getByRole("note")).toHaveTextContent("Nota da revisão: Cite também os alertas.");
