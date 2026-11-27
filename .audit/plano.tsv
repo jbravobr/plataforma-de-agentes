@@ -1,0 +1,4 @@
+ts	phase	decision	why	evidence	result
+2026-11-27T06:27:20Z	plano	docs/plano.md escrito como referencia: fases 0 a 7 com 1B nova, principios, pendencias; gates das fases 3 a 7 derivados das entregas, sem prazo nem numero novo	Pedido do coordenador. Fases 3 a 7 nao tem desenho, entao o doc avisa que entregas e gates delas mudam	docs/plano.md	escrito, sem commit
+2026-11-27T06:27:20Z	plano	Conferi o gate da fase 1 numa copia de f1be8df: 221 testes, ruff limpo, import da semente como owner e run --fake com gate PASSOU	O doc afirma contagem e gate; rodei em vez de copiar do log	git archive fase-1/nucleo-avaliacao em scratchpad/f1-check	testes verdes
+2026-11-27T06:27:20Z	plano	Desenhos das fases 1 e 2 estao so no scratchpad temporario, fora do repositorio; o plano resume o que eles fixam	Um reboot apaga o scratchpad e o time perde o desenho detalhado	scratchpad/desenho-fase-1.md; scratchpad/desenho-fase-2.md	open
