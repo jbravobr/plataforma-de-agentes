@@ -291,8 +291,8 @@ class TestYaml:
         path.write_text(dump_bundle(exported), encoding="utf-8")
 
         fresh = GabaritoService(Store(init_db(tmp_path / "other.sqlite")), CATALOG)
-        first = fresh.import_bundle(load_bundle(path))
-        again = fresh.import_bundle(load_bundle(path))
+        first = fresh.import_bundle("ana", load_bundle(path))
+        again = fresh.import_bundle("ana", load_bundle(path))
 
         assert (first.suite_created, first.cases, first.labels, first.critiques) == (True, 1, 1, 1)
         assert (again.suite_created, again.cases, again.labels, again.skipped) == (False, 0, 0, 3)
@@ -320,7 +320,7 @@ class TestYaml:
                 }
             ],
         }
-        service.import_bundle(Bundle.model_validate(raw))
+        service.import_bundle("ana", Bundle.model_validate(raw))
         exported = service.export_bundle(SUITE.id)
 
         assert exported.cases[0].snapshot.fields == {"acceptance_criteria": None}
@@ -351,4 +351,144 @@ class TestYaml:
         }
 
         with pytest.raises(DomainError, match="fora da suite"):
-            service.import_bundle(Bundle.model_validate(raw))
+            service.import_bundle("ana", Bundle.model_validate(raw))
+
+
+OTHER = SUITE.model_copy(update={"id": "outra"})
+
+
+def raw_case(case_id, status="accepted", labels=()):
+    return {
+        "id": case_id,
+        "snapshot": SNAP.model_dump(mode="json"),
+        "status": status,
+        "created_by": "bia",
+        "created_at": T0.isoformat(),
+        "labels": [
+            {
+                "mandate_id": "ARQ-014",
+                "mandate_version": 3,
+                "verdict": "pass",
+                "rationale": "r",
+                "author": "bia",
+                **label,
+            }
+            for label in labels
+        ],
+    }
+
+
+def raw_critique(target, target_id, suite_id=SUITE.id):
+    return {
+        "id": f"cr-{target}",
+        "suite_id": suite_id,
+        "target": target,
+        "target_id": target_id,
+        "kind": "other",
+        "body": "b",
+        "author": "bia",
+        "created_at": T0.isoformat(),
+    }
+
+
+def bundle(suite=SUITE, cases=(), critiques=()):
+    return Bundle.model_validate(
+        {
+            "suite": suite.model_dump(mode="json"),
+            "cases": list(cases),
+            "critiques": list(critiques),
+        }
+    )
+
+
+class TestImportCuration:
+    @pytest.fixture
+    def other(self, service):
+        service.import_bundle(
+            "ana", bundle(OTHER, [raw_case("c-outra", labels=[{"id": "l-outra"}])])
+        )
+        return service
+
+    def assert_untouched(self, service):
+        with pytest.raises(NotFoundError):
+            service.get_suite(SUITE.id)
+
+    def test_owner_imports_with_file_status(self, service):
+        service.import_bundle("ana", bundle(cases=[raw_case("c1")]))
+
+        _, counts = service.get_suite(SUITE.id)
+
+        assert counts == {"accepted": 1}
+
+    def test_new_suite_requires_actor_among_bundle_owners(self, service):
+        with pytest.raises(PermissionDeniedError, match="bia"):
+            service.import_bundle("bia", bundle(cases=[raw_case("c1")]))
+        self.assert_untouched(service)
+
+    def test_existing_suite_requires_stored_owner(self, service):
+        service.create_suite("ana", SUITE)
+        takeover = SUITE.model_copy(update={"owners": ["bia"]})
+
+        with pytest.raises(PermissionDeniedError, match="bia"):
+            service.import_bundle("bia", bundle(takeover, [raw_case("c1")]))
+        assert service.get_suite(SUITE.id)[1] == {}
+
+    def test_case_id_from_another_suite_refuses_whole_bundle(self, other):
+        cases = [raw_case("c-nova"), raw_case("c-outra", labels=[{"verdict": "fail"}])]
+
+        with pytest.raises(DomainError, match="caso c-outra já existe na suite outra"):
+            other.import_bundle("ana", bundle(cases=cases))
+        self.assert_untouched(other)
+        assert len(other.export_bundle(OTHER.id).cases[0].labels) == 1
+
+    def test_label_id_from_another_suite_is_refused(self, other):
+        cases = [raw_case("c1", labels=[{"id": "l-outra"}])]
+
+        with pytest.raises(DomainError, match="rótulo l-outra já existe em outra suite"):
+            other.import_bundle("ana", bundle(cases=cases))
+        self.assert_untouched(other)
+
+    def test_label_superseding_label_of_another_suite_is_refused(self, other):
+        cases = [raw_case("c1", labels=[{"supersedes": "l-outra"}])]
+
+        with pytest.raises(DomainError, match="substitui rótulo fora da suite"):
+            other.import_bundle("ana", bundle(cases=cases))
+        self.assert_untouched(other)
+
+    @pytest.mark.parametrize(
+        ("target", "target_id"),
+        [("case", "c-outra"), ("label", "l-outra"), ("suite", "outra"), ("mandate", "ARQ-999")],
+    )
+    def test_critique_target_outside_suite_is_refused(self, other, target, target_id):
+        critiques = [raw_critique(target, target_id)]
+
+        with pytest.raises(DomainError, match=f"aponta para {target} {target_id} fora da suite"):
+            other.import_bundle("ana", bundle(cases=[raw_case("c1")], critiques=critiques))
+        self.assert_untouched(other)
+
+    def test_critique_id_from_another_suite_is_refused(self, service):
+        service.import_bundle(
+            "ana", bundle(OTHER, critiques=[raw_critique("suite", "outra", suite_id="outra")])
+        )
+
+        with pytest.raises(DomainError, match="crítica cr-suite é de outra suite"):
+            service.import_bundle("ana", bundle(critiques=[raw_critique("suite", SUITE.id)]))
+        self.assert_untouched(service)
+
+    def test_critique_targets_inside_suite_are_accepted(self, service):
+        label = {"id": "l1"}
+        critiques = [
+            raw_critique(target, target_id)
+            for target, target_id in [
+                ("case", "c1"),
+                ("label", "l1"),
+                ("suite", SUITE.id),
+                ("mandate", "ARQ-021"),
+            ]
+        ]
+
+        summary = service.import_bundle(
+            "ana", bundle(cases=[raw_case("c1", labels=[label])], critiques=critiques)
+        )
+
+        assert summary.critiques == 4

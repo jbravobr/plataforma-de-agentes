@@ -329,11 +329,15 @@ def report_command(
 
 
 @gabarito_app.command("import")
-def import_command(path: Annotated[Path, typer.Argument(help="Arquivo YAML do gabarito.")]) -> None:
-    """Importa suite, casos, rótulos e críticas; só insere o que ainda não existe."""
+def import_command(
+    path: Annotated[Path, typer.Argument(help="Arquivo YAML do gabarito.")],
+    author: Author = None,
+) -> None:
+    """Importa suite, casos, rótulos e críticas (owners); só insere o que ainda não existe."""
     with boundary():
+        actor = _actor(author)
         service, _ = _service()
-        summary = service.import_bundle(load_bundle(path))
+        summary = service.import_bundle(actor, load_bundle(path))
     created = "criada" if summary.suite_created else "já existia"
     typer.echo(
         f"suite {created}; inseridos: {summary.cases} caso(s), {summary.labels} rótulo(s), "

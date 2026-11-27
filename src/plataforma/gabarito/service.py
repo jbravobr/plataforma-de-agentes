@@ -11,6 +11,7 @@ from plataforma.gabarito.bundle import Bundle, pack, unpack
 from plataforma.gabarito.lifecycle import (
     accept_effect,
     check_critique_target,
+    imported_case_status,
     transition_case,
     transition_critique,
     transition_suite,
@@ -382,19 +383,68 @@ class GabaritoService:
 
     # -- YAML --------------------------------------------------------------
 
-    def import_bundle(self, bundle: Bundle) -> ImportSummary:
-        """Insere o que falta (suite, casos, rótulos, críticas por id); não altera o que existe."""
+    @staticmethod
+    def _check_import_scope(
+        repo: Repository,
+        suite: Suite,
+        cases: list[Case],
+        labels: list[Label],
+        critiques: list[Critique],
+    ) -> None:
+        """Recusa o bundle que gravaria em outra suite ou apontaria para fora da própria."""
+        stored_cases = repo.list_cases(suite.id)
+        case_ids = {case.id for case in stored_cases} | {case.id for case in cases}
+        label_ids = {label.id for label in repo.labels_for([case.id for case in stored_cases])}
+        label_ids |= {label.id for label in labels}
+        for case in cases:
+            stored = repo.get_case(case.id)
+            if stored and stored.suite_id != suite.id:
+                raise DomainError(f"caso {case.id} já existe na suite {stored.suite_id}")
+        for label in labels:
+            stored_label = repo.get_label(label.id)
+            if stored_label and stored_label.case_id not in case_ids:
+                raise DomainError(f"rótulo {label.id} já existe em outra suite")
+            if label.mandate_id not in suite.mandate_ids:
+                raise DomainError(f"rótulo {label.id} usa Mandate fora da suite")
+            if label.supersedes and label.supersedes not in label_ids:
+                raise DomainError(f"rótulo {label.id} substitui rótulo fora da suite")
+        scope: dict[CritiqueTarget, set[str]] = {
+            "suite": {suite.id},
+            "case": case_ids,
+            "label": label_ids,
+            "mandate": set(suite.mandate_ids),
+        }
+        for critique in critiques:
+            stored_critique = repo.get_critique(critique.id)
+            if critique.suite_id != suite.id or (
+                stored_critique and stored_critique.suite_id != suite.id
+            ):
+                raise DomainError(f"crítica {critique.id} é de outra suite")
+            if critique.target_id not in scope[critique.target]:
+                raise DomainError(
+                    f"crítica {critique.id} aponta para {critique.target} "
+                    f"{critique.target_id} fora da suite"
+                )
+
+    def import_bundle(self, actor: str, bundle: Bundle) -> ImportSummary:
+        """Insere o que falta (suite, casos, rótulos, críticas por id); não altera o que existe.
+
+        Suite existente: só owner dela importa. Suite nova: o ator precisa estar nos owners do
+        bundle. Tudo ou nada: qualquer item fora da suite recusa o bundle inteiro.
+        """
         self._check_mandates(bundle.suite.mandate_ids)
         cases, labels = unpack(bundle)
-        for label in labels:
-            if label.mandate_id not in bundle.suite.mandate_ids:
-                raise DomainError(f"rótulo {label.id} usa Mandate fora da suite")
-        for critique in bundle.critiques:
-            if critique.suite_id != bundle.suite.id:
-                raise DomainError(f"crítica {critique.id} é de outra suite")
         with self._store.transaction() as repo:
-            suite_created = repo.get_suite(bundle.suite.id) is None
-            if suite_created:
+            stored_suite = repo.get_suite(bundle.suite.id)
+            suite = stored_suite or bundle.suite
+            self._require_owner(suite, actor)
+            self._check_import_scope(repo, suite, cases, labels, bundle.critiques)
+            by_owner = actor in suite.owners
+            admitted = [
+                case.model_copy(update={"status": imported_case_status(case.status, by_owner)})
+                for case in cases
+            ]
+            if stored_suite is None:
                 repo.save(bundle.suite)
             counts = {"cases": 0, "labels": 0, "critiques": 0, "skipped": 0}
             getters = {
@@ -404,7 +454,7 @@ class GabaritoService:
             }
             ordered_labels = sorted(labels, key=lambda label: (label.created_at, label.id))
             for kind, items in (
-                ("cases", cases),
+                ("cases", admitted),
                 ("labels", ordered_labels),
                 ("critiques", bundle.critiques),
             ):
@@ -414,7 +464,7 @@ class GabaritoService:
                         counts[kind] += 1
                     else:
                         counts["skipped"] += 1
-        return ImportSummary(suite_created=suite_created, **counts)
+        return ImportSummary(suite_created=stored_suite is None, **counts)
 
     def export_bundle(self, suite_id: str) -> Bundle:
         with self._store.transaction() as repo:

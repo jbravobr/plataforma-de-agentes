@@ -28,7 +28,7 @@ def test_seed_runs_end_to_end_with_the_fake_evaluator(tmp_path):
     service = GabaritoService(
         Store(init_db(tmp_path / "db.sqlite")), load_mandates(ROOT / "mandates")
     )
-    service.import_bundle(load_bundle(SEED))
+    service.import_bundle("arquitetura", load_bundle(SEED))
 
     run = service.run_suite("solution_architect-smoke", HeuristicEvaluator(), None)
 

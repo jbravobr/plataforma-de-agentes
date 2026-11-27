@@ -88,7 +88,7 @@ def test_full_flow_configure_increment_critique_measure(workspace):
     exported = cli("gabarito", "export", "--suite", "sa")
     assert "acceptance_criteria: null" in exported
     (workspace / "sa.yaml").write_text(exported, encoding="utf-8")
-    assert "já existentes: 5" in cli("gabarito", "import", "sa.yaml")
+    assert "já existentes: 5" in cli("gabarito", "import", "sa.yaml", "--author", "ana")
     assert "[active]" in cli("gabarito", "suite", "list")
 
 
@@ -124,3 +124,12 @@ def test_invalid_slug_and_bad_target_are_clean_errors(workspace):
         "--body", "x", "--author", "ana", code=2,
     )
     assert "RUN_ID" in cli("gabarito", "report", code=2)
+
+
+def test_import_requires_author_who_owns_the_suite(workspace):
+    seed = str(ROOT / "eval" / "seed" / "solution_architect.yaml")
+
+    assert "PLATAFORMA_USER" in cli("gabarito", "import", seed, code=2)
+    assert "não é owner" in cli("gabarito", "import", seed, "--author", "bia", code=2)
+    assert "suite criada" in cli("gabarito", "import", seed, "--author", "arquitetura")
+    assert "gate: PASSOU" in cli("gabarito", "run", "--suite", "solution_architect-smoke", "--fake")
