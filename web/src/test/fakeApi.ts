@@ -42,6 +42,8 @@ export class FakeApi {
   };
   requests: Recorded[] = [];
 
+  /** O registry de agentes, como `GET /agents` devolve. */
+  agents: S["AgentView"][] = fx.agents.map((agent) => ({ ...agent }));
   suites = new Map<string, S["Suite"]>([[fx.SUITE_ID, fx.smokeSuite()]]);
   cases = new Map<string, S["Case"]>();
   labels: S["Label"][] = [];
@@ -197,10 +199,11 @@ export class FakeApi {
   }
 
   /** Avaliação já concluída de `user`, com os achados do fixture (ou os dados). */
-  addFinishedRun(id: string, user: string, findings?: S["Finding"][]): void {
+  addFinishedRun(id: string, user: string, findings?: S["Finding"][], agentId = "solution_architect"): void {
     const evaluation = fx.evaluation("PSR-431");
     if (findings) evaluation.findings = findings;
     const run = this.newRun(id, user, {
+      agent_id: agentId,
       status: "succeeded",
       overall: evaluation.overall,
       evaluation,
@@ -484,7 +487,7 @@ export class FakeApi {
       route("get", "/me", ({ user }) =>
         HttpResponse.json({ ...fx.person(user), subject: user, email: null, created_at: fx.T0 }),
       ),
-      route("get", "/agents", () => HttpResponse.json(fx.agents)),
+      route("get", "/agents", () => HttpResponse.json(this.agents)),
       route("get", "/mandates", (ctx) => {
         const status = q(ctx, "status");
         const needle = (q(ctx, "q") ?? "").toLowerCase();
@@ -652,6 +655,10 @@ export class FakeApi {
       }),
 
       route("post", "/agents/:agentId/runs", (ctx) => {
+        const agentId = p(ctx, "agentId");
+        if (!this.agents.some((agent) => agent.id === agentId)) {
+          return this.error(404, "not_found", `agente ${agentId} não encontrado`);
+        }
         const body = ctx.body as S["CreateRun"];
         const key = `${ctx.user}:${body.idempotency_key}`;
         const existing = this.keys.get(key);
@@ -660,12 +667,15 @@ export class FakeApi {
         }
         const id = `run-${this.runs.size + 1}`;
         this.keys.set(key, id);
-        this.newRun(id, ctx.user, { agent_id: p(ctx, "agentId"), issue_key: body.input.issue_key });
+        this.newRun(id, ctx.user, { agent_id: agentId, issue_key: body.input.issue_key });
         return HttpResponse.json({ run_id: id, status: "queued" }, { status: 202 });
       }),
       route("post", "/runs/:runId/findings/:mandateId/proposals", (ctx) => {
         const source = this.runs.get(p(ctx, "runId"));
         if (!source || source.requestedBy !== ctx.user) return this.error(404, "not_found", "execução não encontrada");
+        if (!this.agents.find((agent) => agent.id === source.detail.agent_id)?.proposals) {
+          return this.error(409, "domain_rule", `o agente ${source.detail.agent_id} não propõe correção`);
+        }
         const mandateId = p(ctx, "mandateId");
         const finding = source.detail.evaluation?.findings.find((item) => item.mandate_id === mandateId);
         if (!finding) return this.error(404, "not_found", `achado ${mandateId} não encontrado`);

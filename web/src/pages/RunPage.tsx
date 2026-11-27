@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import {
+  useAgents,
   useCancelRun,
   useGiveFeedback,
   useMandatesInForce,
@@ -40,6 +41,7 @@ import { RadioGroup, SelectField, TextArea } from "../ui/fields";
 import { PageHeader, Time, usePageTitle } from "../ui/layout";
 import { ErrorNotice, Loading, Notice, VerdictBadge } from "../ui/status";
 import { ProposalStatusBadge } from "./ProposalPage";
+import { AgentNames } from "./RunAgentPage";
 import { RunStatusBadge } from "./RunsPage";
 
 export function RunPage() {
@@ -47,6 +49,7 @@ export function RunPage() {
   const run = useRun(runId);
   const events = useRunEvents(runId, run.data?.status);
   const mandates = useMandatesInForce();
+  const agents = useAgents();
   usePageTitle(run.data ? `Execução ${run.data.issue_key}` : "Execução");
 
   if (run.isPending) return <Loading />;
@@ -54,6 +57,7 @@ export function RunPage() {
   const data = run.data;
   const byId = new Map((mandates.data ?? []).map((mandate) => [mandate.id, mandate]));
   const errorAction = data.error ? ERROR_ACTION[data.error.code] : undefined;
+  const proposes = agents.data?.find((agent) => agent.id === data.agent_id)?.proposals ?? false;
 
   return (
     <>
@@ -61,7 +65,8 @@ export function RunPage() {
         title={`Execução · ${data.issue_key}`}
         subtitle={
           <>
-            {JOB_KIND[data.kind]} · pedida em <Time value={data.created_at} />
+            {JOB_KIND[data.kind]} · pedida em <Time value={data.created_at} /> · agente{" "}
+            <AgentNames ids={[data.agent_id]} />
           </>
         }
         actions={data.status === "queued" && !data.proposal_id && <CancelButton runId={data.id} />}
@@ -127,6 +132,7 @@ export function RunPage() {
                 finding={finding}
                 mandate={byId.get(finding.mandate_id)}
                 feedback={data.feedback.find((item) => item.mandate_id === finding.mandate_id)}
+                proposes={proposes}
               />
             ))}
           </ul>
@@ -141,7 +147,9 @@ export function RunPage() {
             <code>{data.id}</code>
           </dd>
           <dt>Agente</dt>
-          <dd>{data.agent_id}</dd>
+          <dd>
+            <AgentNames ids={[data.agent_id]} /> · <code>{data.agent_id}</code>
+          </dd>
           <dt>Tentativas</dt>
           <dd>{data.attempts}</dd>
           <dt>Modelo (alias)</dt>
@@ -197,11 +205,14 @@ function FindingCard({
   finding,
   mandate,
   feedback,
+  proposes,
 }: {
   run: RunDetail;
   finding: Finding;
   mandate: MandateRecord | undefined;
   feedback: FindingFeedback | undefined;
+  /** O agente da execução oferece propor correção (`proposals` no TOML dele). */
+  proposes: boolean;
 }) {
   const headingId = `achado-${finding.mandate_id}`;
   const latest = run.proposals.filter((item) => item.mandate_id === finding.mandate_id).at(-1);
@@ -233,7 +244,7 @@ function FindingCard({
       )}
       <FeedbackControls run={run} finding={finding} feedback={feedback} />
       {latest && <FindingProposalLink request={latest} />}
-      {run.status === "succeeded" && finding.status === "fail" && !live && (
+      {proposes && run.status === "succeeded" && finding.status === "fail" && !live && (
         <ProposeButton runId={run.id} mandateId={finding.mandate_id} />
       )}
     </li>

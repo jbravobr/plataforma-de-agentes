@@ -6,6 +6,7 @@ import { JOB_KIND, RUN_STATUS, RUN_STATUSES } from "../domain/vocab";
 import { SelectField } from "../ui/fields";
 import { LoadMore, PageHeader, Time, usePageTitle } from "../ui/layout";
 import { Badge, ErrorNotice, Loading, VerdictBadge } from "../ui/status";
+import { AgentNames } from "./RunAgentPage";
 
 export function RunStatusBadge({ status }: { status: RunStatus }) {
   const term = RUN_STATUS[status];
@@ -19,6 +20,7 @@ export function RunTable({ runs }: { runs: RunSummary[] }) {
         <thead>
           <tr>
             <th scope="col">Issue</th>
+            <th scope="col">Agente</th>
             <th scope="col">Tipo</th>
             <th scope="col">Status</th>
             <th scope="col">Veredito</th>
@@ -30,6 +32,9 @@ export function RunTable({ runs }: { runs: RunSummary[] }) {
             <tr key={run.id}>
               <td>
                 <Link to={`/execucoes/${run.id}`}>{run.issue_key}</Link>
+              </td>
+              <td>
+                <AgentNames ids={[run.agent_id]} />
               </td>
               <td>
                 {JOB_KIND[run.kind]}

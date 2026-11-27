@@ -52,6 +52,24 @@ export const mandates: S["Mandate"][] = [
   },
 ];
 
+/** Regra de exemplo do Definition of Ready, ligada só a ele. */
+export const dorMandate: S["Mandate"] = {
+  id: "DOR-001",
+  version: 1,
+  title: "Critérios de aceite existem e são verificáveis",
+  text: "Cada critério de aceite descreve um resultado observável, sem termo vago.",
+  severity: "mandatory",
+  scope: { projects: ["PSR"], issue_types: ["Story"] },
+  fields: ["acceptance_criteria"],
+  agents: ["definition_of_ready"],
+  status: "approved",
+  valid_from: "2026-01-01",
+  valid_to: null,
+  source: "Exemplo da fase 5",
+  owner: "arquitetura",
+  example: true,
+};
+
 /** A versão no banco, como `GET /mandates` devolve: carregada do YAML e aprovada. */
 export function mandateRecord(mandate: S["Mandate"]): S["MandateRecord"] {
   const { id, version, status, ...body } = mandate;
@@ -81,6 +99,14 @@ export const agents: S["AgentView"][] = [
     input_schema: {},
     proposals: true,
     suite: "solution_architect-smoke",
+  },
+  {
+    id: "definition_of_ready",
+    name: "Definition of Ready",
+    description: "Avalia se a Story está pronta para entrar na sprint.",
+    input_schema: {},
+    proposals: true,
+    suite: "definition_of_ready-smoke",
   },
 ];
 

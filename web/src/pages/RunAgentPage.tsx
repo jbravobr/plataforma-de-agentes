@@ -6,6 +6,13 @@ import { SelectField, TextField } from "../ui/fields";
 import { PageHeader, usePageTitle } from "../ui/layout";
 import { ErrorNotice, Loading } from "../ui/status";
 
+/** O nome de cada agente, como o registry o dá; um id fora do registry aparece como está. */
+export function AgentNames({ ids }: { ids: readonly string[] }) {
+  const agents = useAgents();
+  const name = (id: string) => agents.data?.find((agent) => agent.id === id)?.name ?? id;
+  return <>{ids.map(name).join(", ")}</>;
+}
+
 export function RunAgentPage() {
   usePageTitle("Executar agente");
   const [params] = useSearchParams();
