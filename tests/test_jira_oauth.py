@@ -242,9 +242,7 @@ def test_connecting_needs_only_read_and_stores_the_site_scopes(
 
 
 @postgres
-def test_refresh_replaces_the_scopes_only_when_the_response_has_them(
-    settings, engine, ana
-):
+def test_refresh_replaces_the_scopes_only_when_the_response_has_them(settings, engine, ana):
     atlassian = FakeAtlassian(scopes=READ_WRITE)
     connections = jira_connections(settings, engine, atlassian.transport)
     connect(connections, atlassian)
