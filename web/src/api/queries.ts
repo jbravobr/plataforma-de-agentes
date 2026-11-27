@@ -57,7 +57,7 @@ export const qk = {
   consensus: (id: string) => ["case", id, "consensus"],
   evalRun: (id: string) => ["eval-run", id],
   mandates: ["mandates"],
-  mandateList: (status: MandateStatus | null, q: string) => ["mandates", "list", status, q],
+  mandateList: (status: MandateStatus | null, q: string, agent: string | null) => ["mandates", "list", status, q, agent],
   mandatesInForce: ["mandates", "in-force"],
   mandate: (id: string) => ["mandates", "detail", id],
   mandateDiff: (id: string, from: number, to: number) => ["mandates", "diff", id, from, to],
@@ -84,11 +84,11 @@ export function useAgents() {
   return useQuery({ queryKey: qk.agents, queryFn: () => unwrap(api.GET("/api/v1/agents")), staleTime: Infinity });
 }
 
-export function useMandateList(status: MandateStatus | null, q: string) {
+export function useMandateList(status: MandateStatus | null, q: string, agent: string | null) {
   const api = useApi();
   return useQuery({
-    queryKey: qk.mandateList(status, q),
-    queryFn: () => unwrap(api.GET("/api/v1/mandates", { params: { query: { status, q: q || null } } })),
+    queryKey: qk.mandateList(status, q, agent),
+    queryFn: () => unwrap(api.GET("/api/v1/mandates", { params: { query: { status, q: q || null, agent } } })),
     placeholderData: keepPreviousData,
   });
 }
@@ -610,9 +610,13 @@ export function useCreateMandate() {
   return useMandateWrite((body: MandateCreate) => unwrap(api.POST("/api/v1/mandates", { body })));
 }
 
+/** Regra nova nasce valendo para `agent`; versão nova de uma regra já importada mantém os
+ * agentes dela. */
 export function useImportRovo() {
   const api = useApi();
-  return useMandateWrite((body: RovoPrompt[]) => unwrap(api.POST("/api/v1/mandates/import", { body })));
+  return useMandateWrite(({ prompts, agent }: { prompts: RovoPrompt[]; agent: string }) =>
+    unwrap(api.POST("/api/v1/mandates/import", { params: { query: { agent } }, body: prompts })),
+  );
 }
 
 export function useNewDraft(id: string) {

@@ -9,6 +9,7 @@ export type MandateFormValues = {
   projects: string;
   issue_types: string;
   fields: string[];
+  agents: string[];
   valid_from: string;
   valid_to: string;
   source: string;
@@ -25,6 +26,7 @@ export function mandateValues(record: MandateRecord): MandateFormValues {
     projects: body.scope?.projects?.join(", ") ?? "",
     issue_types: body.scope?.issue_types?.join(", ") ?? "",
     fields: body.fields ?? [],
+    agents: body.agents ?? [],
     valid_from: body.valid_from ?? "",
     valid_to: body.valid_to ?? "",
     source: body.source ?? "",
@@ -48,6 +50,7 @@ export function toMandatePatch(values: MandateFormValues, record: MandateRecord)
     severity: values.severity || null,
     scope: { projects: listOrAll(values.projects), issue_types: listOrAll(values.issue_types) },
     fields: values.fields.length ? values.fields : null,
+    agents: values.agents.length ? values.agents : null,
     valid_from: values.valid_from || null,
     valid_to: values.valid_to || null,
     source: optional(values.source),

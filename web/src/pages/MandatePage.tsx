@@ -28,7 +28,8 @@ import { DiffLines, diffCounts } from "../ui/DiffLines";
 import { SelectField, TextArea, TextField } from "../ui/fields";
 import { PageHeader, Subjects, Tabs, Time, usePageTitle } from "../ui/layout";
 import { ErrorNotice, Loading, Notice } from "../ui/status";
-import { MandateError, MandateStatusBadge } from "./MandatesPage";
+import { AgentChoice, MandateError, MandateStatusBadge } from "./MandatesPage";
+import { AgentNames } from "./RunAgentPage";
 
 type MandateOutlet = { detail: MandateDetail; view: MandateView; subject: string | undefined };
 
@@ -114,6 +115,8 @@ function MandateFacts({ record }: { record: MandateRecord }) {
         <dd>{body.scope ? formatValue("scope", body.scope) : "não definido"}</dd>
         <dt>{MANDATE_FIELD.fields}</dt>
         <dd>{body.fields?.length ? formatValue("fields", body.fields) : "nenhum"}</dd>
+        <dt>{MANDATE_FIELD.agents}</dt>
+        <dd>{body.agents?.length ? <AgentNames ids={body.agents} /> : "nenhum"}</dd>
         <dt>Vigência</dt>
         <dd>
           {body.valid_from ? `desde ${body.valid_from}` : "início não definido"}
@@ -299,7 +302,7 @@ function MandateForm({ record, owner, onDone }: { record: MandateRecord; owner: 
     <form className="card stack" onSubmit={submit} aria-label={`Rascunho v${record.version}`}>
       <p className="muted">
         O rascunho aceita campos em branco. Para enviar à revisão, a regra precisa de tudo: severidade, escopo, campos
-        lógicos, vigência, fonte e área responsável.
+        lógicos, agentes, vigência, fonte e área responsável.
       </p>
       <TextField label={MANDATE_FIELD.title} value={values.title} onChange={(event) => set("title", event.target.value)} required />
       <TextArea
@@ -354,6 +357,7 @@ function MandateForm({ record, owner, onDone }: { record: MandateRecord; owner: 
           </label>
         ))}
       </fieldset>
+      <AgentChoice value={values.agents} onChange={(agents) => set("agents", agents)} />
       <fieldset className="field grid-2">
         <legend>Vigência</legend>
         <TextField

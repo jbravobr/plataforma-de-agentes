@@ -26,7 +26,7 @@ const MANDATE_MOVES: Record<MandateAction, Partial<Record<MandateStatus, Mandate
 };
 const OWNER_ONLY: MandateAction[] = ["approve", "request-changes", "retire"];
 const OPEN: MandateStatus[] = ["draft", "review"];
-const REQUIRED_BODY = ["severity", "scope", "fields", "valid_from", "source", "owner"] as const;
+const REQUIRED_BODY = ["severity", "scope", "fields", "agents", "valid_from", "source", "owner"] as const;
 
 export class FakeApi {
   /** Usuários que a API recusa com 401. */
@@ -360,7 +360,8 @@ export class FakeApi {
     };
   }
 
-  /** O que o submit exige: corpo completo e campos lógicos mapeados para o escopo. */
+  /** O que o submit exige: corpo completo, campos lógicos mapeados para o escopo e agentes do
+   * registry. */
   private incomplete(record: S["MandateRecord"]): { code: string; message: string } | null {
     const missing = REQUIRED_BODY.filter((key) => {
       const value = record.body[key];
@@ -379,6 +380,10 @@ export class FakeApi {
         code: "unknown_field",
         message: `campo(s) lógico(s) sem mapeamento em jira_fields.toml para o escopo: ${unknown.join(", ")}`,
       };
+    }
+    const strangers = (record.body.agents ?? []).filter((id) => !this.agents.some((agent) => agent.id === id));
+    if (strangers.length) {
+      return { code: "unknown_agent", message: `${record.id}: agente(s) fora de agents/: ${strangers.join(", ")}` };
     }
     return null;
   }
@@ -492,6 +497,7 @@ export class FakeApi {
         const status = q(ctx, "status");
         const needle = (q(ctx, "q") ?? "").toLowerCase();
         const inForce = q(ctx, "in_force") === "true";
+        const agent = q(ctx, "agent");
         const last = new Map<string, S["MandateRecord"]>();
         for (const record of this.mandateVersions) {
           if (!inForce || record.status === "approved") last.set(record.id, record);
@@ -499,7 +505,9 @@ export class FakeApi {
         return HttpResponse.json(
           [...last.values()].filter(
             (record) =>
-              (!status || record.status === status) && `${record.id} ${record.body.title}`.toLowerCase().includes(needle),
+              (!status || record.status === status) &&
+              (!agent || (record.body.agents ?? []).includes(agent)) &&
+              `${record.id} ${record.body.title}`.toLowerCase().includes(needle),
           ),
         );
       }),
@@ -538,6 +546,8 @@ export class FakeApi {
         return HttpResponse.json(record, { status: 201 });
       }),
       route("post", "/mandates/import", (ctx) => {
+        const agent = q(ctx, "agent") ?? "solution_architect";
+        if (!this.agents.some((item) => item.id === agent)) return this.error(404, "not_found", `agente ${agent} não encontrado`);
         const before = { versions: this.mandateVersions, events: [...this.mandateEvents] };
         const loaded: S["Loaded"][] = [];
         for (const prompt of ctx.body as S["RovoPrompt"][]) {
@@ -564,7 +574,7 @@ export class FakeApi {
             id,
             (latest?.version ?? 0) + 1,
             ctx.user,
-            latest ? { ...latest.body, ...text } : { ...text, example: false },
+            latest ? { ...latest.body, ...text } : { ...text, agents: [agent], example: false },
             latest?.owners ?? [ctx.user],
             {
               kind: "rovo",

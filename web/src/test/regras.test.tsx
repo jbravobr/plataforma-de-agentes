@@ -13,7 +13,8 @@ type S = components["schemas"];
 const ROVO_YAML = readFileSync(resolve(__dirname, "../../../tests/fixtures/rovo/prompts.yaml"), "utf8");
 const OBSERVABILITY = "https://exemplo.atlassian.net/wiki/spaces/ARQ/pages/1001/Observabilidade";
 
-/** ROVO-1 importado por ana; `changes` estrutura, muda status, owners ou autor da edição. */
+/** ROVO-1 importado por ana para o solution_architect; `changes` estrutura, muda status, owners
+ * ou autor da edição. */
 function rovo(changes: Partial<S["MandateRecord"]> = {}, body: Partial<S["MandateRecord"]["body"]> = {}): S["MandateRecord"] {
   return {
     id: "ROVO-1",
@@ -23,6 +24,7 @@ function rovo(changes: Partial<S["MandateRecord"]> = {}, body: Partial<S["Mandat
       title: "Observabilidade em serviços novos",
       text: "Verifique se a Story de um serviço novo diz como ele será observado.",
       source: OBSERVABILITY,
+      agents: ["solution_architect"],
       example: false,
       ...body,
     },
@@ -156,6 +158,7 @@ describe("estruturar e enviar o rascunho", () => {
       title: "Observabilidade em serviços novos",
       text: "Verifique se a Story de um serviço novo diz como ele será observado.",
       source: OBSERVABILITY,
+      agents: ["solution_architect"],
       valid_to: null,
       ...STRUCTURED,
       owners: ["ana", "bia"],
@@ -399,6 +402,8 @@ describe("lista de regras", () => {
     await events.type(form.getByLabelText("Título"), "Riscos listados");
     await events.type(form.getByLabelText("Texto"), "A Story lista os riscos.");
     await events.type(form.getByLabelText("Outros owners"), "bia");
+    expect(form.getByRole("button", { name: "Criar rascunho" })).toBeDisabled();
+    await events.click(await form.findByLabelText("Arquiteto de Soluções"));
     await events.click(form.getByRole("button", { name: "Criar rascunho" }));
 
     expect(await versionHeading()).toHaveTextContent("Versão v1 · Rascunho");
@@ -407,6 +412,7 @@ describe("lista de regras", () => {
       id: "ARQ-030",
       title: "Riscos listados",
       text: "A Story lista os riscos.",
+      agents: ["solution_architect"],
       owners: ["bia"],
       example: false,
     });

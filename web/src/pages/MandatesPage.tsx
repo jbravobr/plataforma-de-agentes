@@ -1,14 +1,15 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
-import { useCreateMandate, useImportRovo, useMandateList, useMandatesInForce, useMe } from "../api/queries";
+import { useAgents, useCreateMandate, useImportRovo, useMandateList, useMandatesInForce, useMe } from "../api/queries";
 import type { Loaded, MandateRecord, MandateStatus } from "../api/types";
 import { splitList } from "../domain/format";
 import { parseRovoYaml } from "../domain/rovo";
-import { MANDATE_CONFLICT, MANDATE_STATUS, MANDATE_STATUSES, SEVERITY } from "../domain/vocab";
+import { MANDATE_CONFLICT, MANDATE_FIELD, MANDATE_STATUS, MANDATE_STATUSES, SEVERITY } from "../domain/vocab";
 import { SelectField, TextArea, TextField } from "../ui/fields";
 import { PageHeader, Time, usePageTitle } from "../ui/layout";
 import { Badge, ErrorNotice, Loading, Notice } from "../ui/status";
 import { isApiError } from "../api/errors";
+import { AgentNames } from "./RunAgentPage";
 
 export function MandateStatusBadge({ status }: { status: MandateStatus }) {
   const term = MANDATE_STATUS[status];
@@ -21,11 +22,46 @@ export function MandateError({ error, fallback }: { error: unknown; fallback: st
   return <ErrorNotice title={title} error={error} />;
 }
 
+/** Os agentes em que a regra vale, marcados na lista do registry. Um id que saiu do registry
+ * continua na lista, desmarcável. */
+export function AgentChoice({ value, onChange }: { value: string[]; onChange: (agents: string[]) => void }) {
+  const agents = useAgents();
+  const listed = agents.data ?? [];
+  const choices = [
+    ...listed.map((agent) => ({ id: agent.id, label: agent.name })),
+    ...value
+      .filter((id) => !listed.some((agent) => agent.id === id))
+      .map((id) => ({ id, label: `${id} · agente que não existe na plataforma` })),
+  ];
+  return (
+    <fieldset className="field">
+      <legend>{MANDATE_FIELD.agents}</legend>
+      <p className="hint">A regra só entra na avaliação e nos gabaritos dos agentes marcados.</p>
+      {agents.isPending && <Loading />}
+      {agents.isError && <ErrorNotice error={agents.error} />}
+      {choices.map((choice) => (
+        <label key={choice.id} className="checkbox">
+          <input
+            type="checkbox"
+            checked={value.includes(choice.id)}
+            onChange={(event) =>
+              onChange(event.target.checked ? [...value, choice.id] : value.filter((id) => id !== choice.id))
+            }
+          />
+          {choice.label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 export function MandatesPage() {
   usePageTitle("Regras");
   const [status, setStatus] = useState<MandateStatus | null>(null);
   const [query, setQuery] = useState("");
-  const list = useMandateList(status, query.trim());
+  const [agent, setAgent] = useState<string | null>(null);
+  const agents = useAgents();
+  const list = useMandateList(status, query.trim(), agent);
   const inForce = useMandatesInForce();
   const versionInForce = new Map((inForce.data ?? []).map((record) => [record.id, record.version]));
 
@@ -58,6 +94,14 @@ export function MandatesPage() {
             </option>
           ))}
         </SelectField>
+        <SelectField label="Agente" value={agent ?? ""} onChange={(event) => setAgent(event.target.value || null)}>
+          <option value="">Todos</option>
+          {(agents.data ?? []).map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </SelectField>
         <TextField
           label="Buscar por id ou título"
           type="search"
@@ -86,6 +130,7 @@ function MandateTable({ records, versionInForce }: { records: MandateRecord[]; v
           <tr>
             <th scope="col">Regra</th>
             <th scope="col">Título</th>
+            <th scope="col">Agentes</th>
             <th scope="col">Última versão</th>
             <th scope="col">Status</th>
             <th scope="col">Em vigor</th>
@@ -102,6 +147,7 @@ function MandateTable({ records, versionInForce }: { records: MandateRecord[]; v
                   <Link to={`/regras/${record.id}`}>{record.id}</Link>
                 </td>
                 <td>{record.body.title}</td>
+                <td>{record.body.agents?.length ? <AgentNames ids={record.body.agents} /> : "nenhum"}</td>
                 <td>v{record.version}</td>
                 <td>
                   <MandateStatusBadge status={record.status} />
@@ -126,6 +172,7 @@ export function NewMandatePage() {
   const create = useCreateMandate();
   const navigate = useNavigate();
   const [values, setValues] = useState({ id: "", title: "", text: "", owners: "" });
+  const [agents, setAgents] = useState<string[]>([]);
   const set = (key: keyof typeof values) => (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setValues((current) => ({ ...current, [key]: event.target.value }));
 
@@ -133,7 +180,7 @@ export function NewMandatePage() {
     event.preventDefault();
     const id = values.id.trim();
     create.mutate(
-      { id, title: values.title.trim(), text: values.text, owners: splitList(values.owners), example: false },
+      { id, title: values.title.trim(), text: values.text, agents, owners: splitList(values.owners), example: false },
       { onSuccess: () => navigate(`/regras/${id}`) },
     );
   }
@@ -157,6 +204,7 @@ export function NewMandatePage() {
         />
         <TextField label="Título" value={values.title} onChange={set("title")} required />
         <TextArea label="Texto" hint="O que a regra exige, como o avaliador vai ler." value={values.text} onChange={set("text")} rows={5} required />
+        <AgentChoice value={agents} onChange={setAgents} />
         <TextField
           label="Outros owners"
           hint={
@@ -171,7 +219,7 @@ export function NewMandatePage() {
         />
         {create.isError && <MandateError error={create.error} fallback="A regra não foi criada" />}
         <div className="actions">
-          <button type="submit" className="button" disabled={create.isPending}>
+          <button type="submit" className="button" disabled={create.isPending || agents.length === 0}>
             Criar rascunho
           </button>
           <Link to="/regras" className="button secondary">
@@ -192,8 +240,11 @@ export function ImportRovoPage() {
   usePageTitle("Importar prompts Rovo");
   const [text, setText] = useState("");
   const [fileError, setFileError] = useState<string | null>(null);
+  const [chosen, setChosen] = useState("");
+  const agents = useAgents();
   const importRovo = useImportRovo();
   const parsed = text.trim() ? parseRovoYaml(text) : null;
+  const agent = chosen || agents.data?.[0]?.id || "";
 
   async function readFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -208,7 +259,7 @@ export function ImportRovoPage() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (parsed?.ok) importRovo.mutate(parsed.prompts);
+    if (parsed?.ok) importRovo.mutate({ prompts: parsed.prompts, agent });
   }
 
   return (
@@ -218,6 +269,20 @@ export function ImportRovoPage() {
         subtitle="Cada prompt vira uma regra em rascunho, com a página do Confluence e o prompt original como origem. Nenhuma regra importada nasce aprovada."
       />
       <form className="card stack" onSubmit={submit} aria-label="Importar prompts Rovo">
+        <SelectField
+          label="Agente"
+          hint="Regra nova vale para este agente. Versão nova de uma regra já importada mantém os agentes dela."
+          value={agent}
+          onChange={(event) => setChosen(event.target.value)}
+          required
+        >
+          {(agents.data ?? []).map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </SelectField>
+        {agents.isError && <ErrorNotice error={agents.error} />}
         <TextArea
           label="YAML dos prompts"
           hint="Uma lista; cada item com confluence_url, page_title, prompt e captured_at, e id opcional. A mesma página com o mesmo prompt não cria nada de novo."
@@ -245,7 +310,7 @@ export function ImportRovoPage() {
         )}
         {importRovo.isError && <MandateError error={importRovo.error} fallback="A importação não foi feita" />}
         <div className="actions">
-          <button type="submit" className="button" disabled={!parsed?.ok || importRovo.isPending}>
+          <button type="submit" className="button" disabled={!parsed?.ok || !agent || importRovo.isPending}>
             {importRovo.isPending ? "Importando…" : "Importar"}
           </button>
           <Link to="/regras" className="button secondary">

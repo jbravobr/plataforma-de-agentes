@@ -1,4 +1,6 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { components } from "../api/schema";
 import { FakeApi } from "./fakeApi";
@@ -8,6 +10,10 @@ import { renderApp } from "./render";
 type S = components["schemas"];
 
 const DOR = "definition_of_ready";
+const ROVO_YAML = readFileSync(resolve(__dirname, "../../../tests/fixtures/rovo/prompts.yaml"), "utf8");
+
+const versionHeading = () => screen.findByRole("heading", { level: 2, name: /^Versão v\d+ · / });
+const factAfter = (term: string) => screen.getByText(term, { selector: "dt" }).nextElementSibling;
 
 /** Achado fail da DOR-001: critérios de aceite ausentes. */
 const DOR_FINDING: S["Finding"] = {
@@ -68,5 +74,93 @@ describe("executar com mais de um agente", () => {
     cleanup();
     renderApp("/execucoes/run-sa", { user: "ana", api });
     expect(await screen.findByRole("button", { name: "Propor correção para a regra ARQ-014" })).toBeInTheDocument();
+  });
+});
+
+describe("regras por agente", () => {
+  it("Nova regra marca os agentes pela lista do registry, manda agents e o detalhe mostra o agente", async () => {
+    const { api, events } = renderApp("/regras/nova", { user: "ana" });
+
+    const form = within(await screen.findByRole("form", { name: "Nova regra" }));
+    await events.type(form.getByLabelText("Identificador"), "DOR-010");
+    await events.type(form.getByLabelText("Título"), "Estimativa registrada");
+    await events.type(form.getByLabelText("Texto"), "A Story tem estimativa.");
+    const create = form.getByRole("button", { name: "Criar rascunho" });
+    expect(create).toBeDisabled();
+    const choice = within(form.getByRole("group", { name: "Agentes" }));
+    await choice.findByLabelText("Definition of Ready");
+    expect(choice.getAllByRole("checkbox").map((box) => box.parentElement?.textContent)).toEqual([
+      "Arquiteto de Soluções",
+      "Definition of Ready",
+    ]);
+    await events.click(choice.getByLabelText("Definition of Ready"));
+    await events.click(create);
+
+    expect(await versionHeading()).toHaveTextContent("Versão v1 · Rascunho");
+    expect(api.requestsTo("POST", "/api/v1/mandates")[0].body).toMatchObject({ id: "DOR-010", agents: [DOR] });
+    expect(factAfter("Agentes")).toHaveTextContent("Definition of Ready");
+  });
+
+  it("a lista mostra os agentes de cada regra e filtra por agente com ?agent=", async () => {
+    const api = dorApi();
+    const { events } = renderApp("/regras", { user: "ana", api });
+
+    const row = async (id: string) => within(await screen.findByRole("row", { name: new RegExp(`^${id}`) }));
+    expect(await (await row("DOR-001")).findByRole("cell", { name: "Definition of Ready" })).toBeInTheDocument();
+    expect(await (await row("ARQ-014")).findByRole("cell", { name: "Arquiteto de Soluções" })).toBeInTheDocument();
+
+    await events.selectOptions(screen.getByLabelText("Agente"), "Definition of Ready");
+    await waitFor(() => expect(screen.queryByRole("row", { name: /^ARQ-014/ })).not.toBeInTheDocument());
+    expect(screen.getByRole("row", { name: /^DOR-001/ })).toBeInTheDocument();
+    const filtered = api.requestsTo("GET", "/api/v1/mandates").filter((request) => request.query.get("agent") === DOR);
+    expect(filtered).toHaveLength(1);
+  });
+
+  it("409 unknown_agent explica a recusa; o rascunho troca o agente que saiu do registry e vai para revisão", async () => {
+    const api = dorApi();
+    api.mandateVersions.push(
+      mandateRecord({ ...dorMandate, id: "DOR-020", status: "draft", agents: ["dor_antigo"] }),
+    );
+    const { events } = renderApp("/regras/DOR-020", { user: "ana", api });
+
+    await events.click(await screen.findByRole("button", { name: "Enviar para revisão" }));
+    const refused = await screen.findByRole("alert");
+    expect(refused).toHaveTextContent(
+      "Um agente da regra não existe na plataforma. Edite o rascunho e marque só agentes da lista.",
+    );
+    expect(refused).toHaveTextContent("DOR-020: agente(s) fora de agents/: dor_antigo");
+    expect(refused).toHaveTextContent("Código unknown_agent");
+
+    await events.click(screen.getByRole("button", { name: "Editar rascunho" }));
+    const form = within(screen.getByRole("form", { name: "Rascunho v1" }));
+    const stale = form.getByLabelText("dor_antigo · agente que não existe na plataforma");
+    expect(stale).toBeChecked();
+    await events.click(stale);
+    await events.click(await form.findByLabelText("Definition of Ready"));
+    await events.click(form.getByRole("button", { name: "Salvar rascunho" }));
+
+    await waitFor(() => expect(api.requestsTo("PATCH", "/api/v1/mandates/DOR-020/versions/1")).toHaveLength(1));
+    expect(api.requestsTo("PATCH", "/api/v1/mandates/DOR-020/versions/1")[0].body).toMatchObject({ agents: [DOR] });
+    await events.click(await screen.findByRole("button", { name: "Enviar para revisão" }));
+    await waitFor(async () => expect(await versionHeading()).toHaveTextContent("Versão v1 · Em revisão"));
+    expect(factAfter("Agentes")).toHaveTextContent("Definition of Ready");
+  });
+
+  it("a importação Rovo escolhe o agente das regras novas", async () => {
+    const { api, events } = renderApp("/regras/importar", { user: "ana" });
+
+    const agent = await screen.findByLabelText("Agente");
+    await waitFor(() => expect(agent).toHaveValue("solution_architect"));
+    await events.selectOptions(agent, "Definition of Ready");
+    await events.click(screen.getByLabelText("YAML dos prompts"));
+    await events.paste(ROVO_YAML);
+    await events.click(screen.getByRole("button", { name: "Importar" }));
+
+    const result = (await screen.findByRole("heading", { name: "Resultado da importação" })).parentElement!;
+    expect(within(result).getByRole("status")).toHaveTextContent("2 criados e 0 ignorados");
+    expect(api.requestsTo("POST", "/api/v1/mandates/import")[0].query.get("agent")).toBe(DOR);
+    await events.click(within(result).getByRole("link", { name: "ROVO-1" }));
+    expect(await versionHeading()).toHaveTextContent("Versão v1 · Rascunho");
+    expect(factAfter("Agentes")).toHaveTextContent("Definition of Ready");
   });
 });
