@@ -38,10 +38,22 @@ class SuiteEvalInput(Frozen):
     suite_id: str
 
 
-Job = Annotated[AgentRunInput | SuiteEvalInput, Field(discriminator="kind")]
+class ProposalInput(Frozen):
+    """Pede ao agente uma proposta de correção para o achado `fail` de um run de avaliação.
+    `issue_key` é a do run de origem, copiada para listar e mostrar o run sem consultá-lo."""
+
+    kind: Literal["proposal"] = "proposal"
+    agent_id: str
+    issue_key: IssueKey
+    source_run_id: UUID
+    mandate_id: str
 
 
-def request_hash(job: AgentRunInput | SuiteEvalInput) -> str:
+JobInput = AgentRunInput | SuiteEvalInput | ProposalInput
+Job = Annotated[JobInput, Field(discriminator="kind")]
+
+
+def request_hash(job: JobInput) -> str:
     return canonical_hash(job.model_dump(mode="json"))
 
 
@@ -61,6 +73,7 @@ class Run(Frozen):
     model_alias: str | None
     prompt_version: str | None
     usage: Usage | None
+    proposal_id: UUID | None
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
@@ -97,7 +110,17 @@ class Failed(Frozen):
     error_code: ErrorCode
 
 
-Outcome = Annotated[Succeeded | Failed, Field(discriminator="kind")]
+class Waiting(Frozen):
+    """O run abriu a proposta e espera a decisão de uma pessoa, sem lease."""
+
+    kind: Literal["waiting"] = "waiting"
+    proposal_id: UUID
+    model_alias: str
+    prompt_version: str
+    usage: Usage | None = None
+
+
+Outcome = Annotated[Succeeded | Failed | Waiting, Field(discriminator="kind")]
 
 
 class FindingFeedback(Frozen):

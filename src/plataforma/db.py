@@ -43,6 +43,7 @@ def metadata() -> MetaData:
     import plataforma.gabarito.store  # noqa: F401
     import plataforma.identity  # noqa: F401
     import plataforma.jira.connection  # noqa: F401
+    import plataforma.proposals.store  # noqa: F401
     import plataforma.runs.store  # noqa: F401
 
     return Base.metadata

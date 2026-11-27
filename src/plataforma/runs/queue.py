@@ -17,20 +17,23 @@ from plataforma.runs.lifecycle import (
 )
 from plataforma.runs.store import RunEventRow, RunRow
 from plataforma.runs.types import (
-    AgentRunInput,
     Claim,
     ErrorCode,
+    JobInput,
     Outcome,
     Run,
     RunEvent,
     RunStatus,
-    SuiteEvalInput,
     request_hash,
 )
 
-JOB_COLUMNS = ("kind", "agent_id", "issue_key", "suite_id")
+JOB_COLUMNS = ("kind", "agent_id", "issue_key", "suite_id", "source_run_id", "mandate_id")
 RUN_COLUMNS = tuple(field for field in Run.model_fields if field != "job")
-FINISH_OF: dict[str, RunTransition] = {"succeeded": "succeed", "failed": "fail"}
+FINISH_OF: dict[str, RunTransition] = {
+    "succeeded": "succeed",
+    "failed": "fail",
+    "waiting": "wait",
+}
 ERROR_OF: dict[RunTransition, ErrorCode] = {"give_up": "worker_lost"}
 
 
@@ -110,9 +113,7 @@ class RunQueue:
             )
         return run_from_row(row)
 
-    def find(
-        self, user_id: UUID, job: AgentRunInput | SuiteEvalInput, idempotency_key: str
-    ) -> Run | None:
+    def find(self, user_id: UUID, job: JobInput, idempotency_key: str) -> Run | None:
         """Run já pedido com esta chave e este pedido; pedido diferente, 409."""
         with Session(self._engine) as session:
             row = session.scalar(
@@ -125,7 +126,7 @@ class RunQueue:
     def enqueue(
         self,
         user_id: UUID,
-        job: AgentRunInput | SuiteEvalInput,
+        job: JobInput,
         idempotency_key: str | None,
     ) -> tuple[Run, bool]:
         """Mesmo (usuário, chave) e mesmo pedido devolve o run existente; pedido diferente, 409."""
@@ -164,6 +165,15 @@ class RunQueue:
             row = self._locked(session, run_id)
             self._apply(session, row, "cancel")
             return run_from_row(row)
+
+    def settle_waiting(self, session: Session, run_id: UUID, event: RunTransition) -> bool:
+        """Retoma (resume) ou cancela um run em waiting na transação de quem decide a proposta.
+        False, sem mudar nada, se o run ainda não chegou a waiting."""
+        row = self._locked(session, run_id)
+        if row.status != "waiting":
+            return False
+        self._apply(session, row, event)
+        return True
 
     # -- worker ------------------------------------------------------------
 

@@ -5,7 +5,7 @@ from uuid import UUID
 
 import httpx
 from pydantic import SecretStr
-from sqlalchemy import Engine, ForeignKey, String, Text, delete, select, update
+from sqlalchemy import JSON, Engine, ForeignKey, String, Text, delete, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -19,6 +19,7 @@ from plataforma.jira.access import (
     can_read_issue,
 )
 from plataforma.jira.oauth import (
+    WRITE_SCOPE,
     AtlassianOAuth,
     ConnectionKeys,
     GrantRejectedError,
@@ -44,6 +45,7 @@ class JiraConnectionRow(Base):
     refresh_token_cipher: Mapped[str] = mapped_column(Text)
     access_token_expires_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
     status: Mapped[str] = mapped_column(String(20))
+    scopes: Mapped[list[str]] = mapped_column(JSON, server_default=text("'[]'"))
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime())
 
 
@@ -56,11 +58,18 @@ class JiraOAuthNonceRow(Base):
 
 
 class JiraConnection(Frozen):
+    """`scopes` são os escopos que a Atlassian concedeu no site; conexão antiga vem vazia."""
+
     user_id: UUID
     account_id: str | None
     cloud_id: str
     status: ConnectionStatus
+    scopes: list[str] = []
     updated_at: datetime
+
+    @property
+    def can_write(self) -> bool:
+        return WRITE_SCOPE in self.scopes
 
 
 class AccessToken(Frozen):

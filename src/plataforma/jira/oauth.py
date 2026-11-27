@@ -24,6 +24,7 @@ TOKEN_URL = "https://auth.atlassian.com/oauth/token"
 RESOURCES_URL = "https://api.atlassian.com/oauth/token/accessible-resources"
 JIRA_API_URL = "https://api.atlassian.com/ex/jira/{cloud_id}"
 READ_SCOPE = "read:jira-work"
+WRITE_SCOPE = "write:jira-work"
 SCOPES = f"{READ_SCOPE} offline_access"
 STATE_TTL = timedelta(minutes=10)
 STATE_AUDIENCE = "plataforma:jira-oauth-state"

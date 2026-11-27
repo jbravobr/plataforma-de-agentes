@@ -17,6 +17,8 @@ TABLES = {
     "finding_feedback",
     "jira_connections",
     "jira_oauth_nonces",
+    "proposals",
+    "proposal_events",
 }
 
 

@@ -1,0 +1,55 @@
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import JSON, ForeignKey, Index, Integer, String, Text, Uuid
+from sqlalchemy.orm import Mapped, mapped_column
+
+from plataforma.db import Base, UtcDateTime
+from plataforma.identity import UserRow
+from plataforma.runs.store import RunRow
+
+
+class ProposalRow(Base):
+    """Proposta e aprovação numa linha só: o id é o approval_id do plano. O payload fica em
+    colunas, e o hash é sempre recalculado delas."""
+
+    __tablename__ = "proposals"
+    __table_args__ = (
+        Index("ix_proposals_status_expires_at", "status", "expires_at"),
+        Index("ix_proposals_requested_by_created_at", "requested_by", "created_at"),
+        Index("ix_proposals_decided_by_created_at", "decided_by", "created_at"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    run_id: Mapped[UUID] = mapped_column(ForeignKey(RunRow.id), unique=True)
+    source_run_id: Mapped[UUID] = mapped_column(ForeignKey(RunRow.id))
+    mandate_id: Mapped[str] = mapped_column(String(50))
+    mandate_version: Mapped[int] = mapped_column(Integer)
+    issue_key: Mapped[str] = mapped_column(String(50))
+    field_id: Mapped[str] = mapped_column(String(100))
+    logical_field: Mapped[str] = mapped_column(String(100))
+    field_name: Mapped[str] = mapped_column(String(200))
+    value: Mapped[str] = mapped_column(Text)
+    payload_hash: Mapped[str] = mapped_column(String(64))
+    base_hash: Mapped[str] = mapped_column(String(64))
+    base_text: Mapped[str | None] = mapped_column(Text)
+    rationale: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20))
+    error_code: Mapped[str | None] = mapped_column(String(50))
+    requested_by: Mapped[UUID] = mapped_column(ForeignKey(UserRow.id))
+    decided_by: Mapped[UUID | None] = mapped_column(ForeignKey(UserRow.id))
+    decided_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    approved_payload_hash: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime())
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime())
+    applied_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+
+
+class ProposalEventRow(Base):
+    __tablename__ = "proposal_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    proposal_id: Mapped[UUID] = mapped_column(ForeignKey(ProposalRow.id), index=True)
+    at: Mapped[datetime] = mapped_column(UtcDateTime())
+    kind: Mapped[str] = mapped_column(String(20))
+    actor: Mapped[UUID | None] = mapped_column(ForeignKey(UserRow.id))
+    detail: Mapped[dict] = mapped_column(JSON)
