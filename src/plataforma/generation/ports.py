@@ -36,7 +36,7 @@ class Generator(Protocol):
 
 
 class IssueLinks(Protocol):
-    def links(self, issue_key: str) -> list[str]:
+    def remote_links(self, issue_key: str) -> list[str]:
         """URL e globalId de cada remote link da issue, como o Jira devolve."""
         ...
 
@@ -55,10 +55,13 @@ class PageLink(Frozen):
     marker: str
 
 
-def comment_text(link: PageLink) -> str:
-    """O texto do comentário; a versão do Jira (ADF) tem este mesmo texto plano."""
-    lead = "Página publicada no Confluence depois de aprovação"
-    return f"{lead}: {link.title}\n{link.url}\n{link.marker}"
+def comment_lines(link: PageLink) -> list[str]:
+    """As linhas do comentário; a versão do Jira (ADF) tem este mesmo texto plano."""
+    return [
+        f"Página publicada no Confluence depois de aprovação: {link.title}",
+        link.url,
+        link.marker,
+    ]
 
 
 class IssueComments(Protocol):

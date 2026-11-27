@@ -23,9 +23,26 @@ AUTHORIZE_URL = "https://auth.atlassian.com/authorize"
 TOKEN_URL = "https://auth.atlassian.com/oauth/token"
 RESOURCES_URL = "https://api.atlassian.com/oauth/token/accessible-resources"
 JIRA_API_URL = "https://api.atlassian.com/ex/jira/{cloud_id}"
+CONFLUENCE_API_URL = "https://api.atlassian.com/ex/confluence/{cloud_id}"
 READ_SCOPE = "read:jira-work"
 WRITE_SCOPE = "write:jira-work"
-SCOPES = f"{READ_SCOPE} {WRITE_SCOPE} offline_access"
+CONFLUENCE_READ_SCOPES = (
+    "read:confluence-content.all",
+    "read:confluence-props",
+    "search:confluence",
+)
+"""Clássicos: a busca CQL (v1 content/search) com corpo, versão e propriedades expandidos."""
+ATTACHMENT_SCOPE = "write:confluence-file"
+"""Clássico: anexo pela v1 (PUT content/{id}/child/attachment)."""
+PAGE_SCOPES = ("read:page:confluence", "write:page:confluence")
+"""Granulares: criar e atualizar página e gravar propriedade só existem na v2, e a v2 não
+aceita escopo clássico. Ficam fora de SCOPES enquanto o app OAuth não os tiver: pedir escopo
+que o app não tem faz a Atlassian recusar o consentimento."""
+SCOPES = " ".join(
+    (READ_SCOPE, WRITE_SCOPE, *CONFLUENCE_READ_SCOPES, ATTACHMENT_SCOPE, "offline_access")
+)
+PUBLISH_SCOPES = frozenset((WRITE_SCOPE, ATTACHMENT_SCOPE, *PAGE_SCOPES))
+"""Publicar a página e comentar o link na issue."""
 STATE_TTL = timedelta(minutes=10)
 STATE_AUDIENCE = "plataforma:jira-oauth-state"
 
@@ -216,7 +233,9 @@ class AtlassianOAuth:
         return self._grant(body, now, previous=refresh_token)
 
     def jira_site(self, access_token: SecretStr) -> JiraSite:
-        """Conectar exige só leitura no site; a escrita fica visível nos escopos devolvidos."""
+        """Conectar exige só leitura do Jira no site; escrita e Confluence ficam visíveis nos
+        escopos devolvidos. O mesmo cloudid pode vir em mais de uma entrada (uma por
+        produto): os escopos de todas se somam."""
         response = self._send(
             "GET",
             RESOURCES_URL,
@@ -231,9 +250,10 @@ class AtlassianOAuth:
             resources = [_Resource.model_validate(item) for item in response.json()]
         except (ValueError, TypeError, ValidationError):
             raise JiraError("a Atlassian devolveu os sites num formato inesperado") from None
-        readable = {item.id: item.scopes for item in resources if READ_SCOPE in item.scopes}
-        cloud_id = choose_site(list(readable), self._cloud_id)
-        return JiraSite(cloud_id=cloud_id, scopes=readable[cloud_id])
+        readable = [item.id for item in resources if READ_SCOPE in item.scopes]
+        cloud_id = choose_site(list(dict.fromkeys(readable)), self._cloud_id)
+        granted = {scope for item in resources if item.id == cloud_id for scope in item.scopes}
+        return JiraSite(cloud_id=cloud_id, scopes=sorted(granted))
 
     def jira_client(
         self,
@@ -250,4 +270,16 @@ class AtlassianOAuth:
             timeout=30.0,
             transport=self._transport,
             event_hooks={"response": [on_response]},
+        )
+
+    def confluence_client(self, cloud_id: str, access_token: SecretStr) -> httpx.Client:
+        """O Confluence do mesmo site, pelo gateway; os caminhos começam em `/wiki`."""
+        return httpx.Client(
+            base_url=CONFLUENCE_API_URL.format(cloud_id=quote(cloud_id, safe="")),
+            headers={
+                "Accept": "application/json",
+                "Authorization": f"Bearer {access_token.get_secret_value()}",
+            },
+            timeout=30.0,
+            transport=self._transport,
         )

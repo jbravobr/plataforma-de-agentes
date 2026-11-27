@@ -19,6 +19,7 @@ from plataforma.jira.access import (
     can_read_issue,
 )
 from plataforma.jira.oauth import (
+    PUBLISH_SCOPES,
     WRITE_SCOPE,
     AtlassianOAuth,
     ConnectionKeys,
@@ -70,6 +71,11 @@ class JiraConnection(Frozen):
     @property
     def can_write(self) -> bool:
         return WRITE_SCOPE in self.scopes
+
+    @property
+    def can_publish(self) -> bool:
+        """Publicar página no Confluence e comentar o link na issue."""
+        return set(self.scopes) >= PUBLISH_SCOPES
 
 
 class AccessToken(Frozen):
@@ -255,6 +261,10 @@ class JiraConnections:
         oauth, _ = self._app()
         return oauth.jira_client(token.cloud_id, token.value, on_response)
 
+    def confluence_client(self, token: AccessToken) -> httpx.Client:
+        oauth, _ = self._app()
+        return oauth.confluence_client(token.cloud_id, token.value)
+
     def access_for(self, user_id: UUID) -> "UserOAuthAccess":
         return UserOAuthAccess(self, user_id)
 
@@ -281,6 +291,11 @@ class UserOAuthAccess:
 
     def client(self) -> httpx.Client:
         return self._connections.jira_client(self._current(), self._reject_unauthorized)
+
+    def confluence_client(self) -> httpx.Client:
+        """O Confluence com o mesmo token. Um 401 ali pode ser só escopo que falta, então não
+        marca a conexão para reconectar."""
+        return self._connections.confluence_client(self._current())
 
     def can_read(self, issue_key: str) -> bool:
         with self.client() as http:

@@ -32,6 +32,9 @@ from plataforma.jira.access import (
 )
 from plataforma.jira.connection import JiraConnectionRow, JiraConnections
 from plataforma.jira.oauth import (
+    PAGE_SCOPES,
+    PUBLISH_SCOPES,
+    SCOPES,
     AtlassianOAuth,
     ConnectionKeys,
     InvalidStateError,
@@ -53,6 +56,38 @@ KEYS = ConnectionKeys(SecretStr(OAUTH["secret_key"]))
 # -- protocolo, sem banco ----------------------------------------------------
 
 
+APP_SCOPES = {
+    "read:jira-work",
+    "write:jira-work",
+    "offline_access",
+    "write:confluence-content",
+    "read:confluence-space.summary",
+    "write:confluence-file",
+    "read:confluence-props",
+    "write:confluence-props",
+    "read:confluence-content.all",
+    "read:confluence-content.summary",
+    "search:confluence",
+    "read:confluence-content.permission",
+    "read:confluence-user",
+    "read:confluence-groups",
+    "readonly:content.attachment:confluence",
+}
+"""Os escopos que o app OAuth real tem marcados (Jira e os clássicos do Confluence, informados
+pelo usuário em 2026-11-27). Pedir um que não está aqui faz a Atlassian recusar o
+consentimento."""
+ASKED = (
+    "read:jira-work write:jira-work read:confluence-content.all read:confluence-props "
+    "search:confluence write:confluence-file offline_access"
+)
+
+
+def test_the_app_asks_only_for_scopes_the_real_oauth_app_has():
+    assert set(SCOPES.split()) <= APP_SCOPES
+    assert not set(PAGE_SCOPES) & set(SCOPES.split())
+    assert set(PAGE_SCOPES) <= PUBLISH_SCOPES
+
+
 def test_authorization_url_asks_for_read_write_and_offline_access_with_consent():
     url = AtlassianOAuth(APP, cloud_id=None).authorization_url("o-state")
 
@@ -61,7 +96,7 @@ def test_authorization_url_asks_for_read_write_and_offline_access_with_consent()
     assert parse_qs(parts.query) == {
         "audience": ["api.atlassian.com"],
         "client_id": ["app-id"],
-        "scope": ["read:jira-work write:jira-work offline_access"],
+        "scope": [ASKED],
         "redirect_uri": [REDIRECT_URI],
         "state": ["o-state"],
         "response_type": ["code"],
@@ -134,6 +169,18 @@ def test_the_site_comes_with_the_scopes_granted_on_it(scopes):
 
     assert oauth.jira_site(grant.access_token) == JiraSite(cloud_id=CLOUD, scopes=list(scopes))
     assert grant.scopes == ["read:jira-work", "offline_access"]
+
+
+def test_scopes_of_every_entry_of_the_same_site_add_up():
+    """accessible-resources pode trazer o mesmo cloudid uma vez por produto."""
+    confluence = ("read:confluence-content.all", "write:confluence-file")
+    atlassian = FakeAtlassian(sites=[site(CLOUD, READ_WRITE), site(CLOUD, confluence)])
+    oauth = AtlassianOAuth(APP, cloud_id=None, transport=atlassian.transport)
+    grant = oauth.exchange(atlassian.authorize(), NOW)
+
+    assert oauth.jira_site(grant.access_token) == JiraSite(
+        cloud_id=CLOUD, scopes=sorted((*READ_WRITE, *confluence))
+    )
 
 
 def test_exchange_turns_a_bad_code_into_a_jira_error():

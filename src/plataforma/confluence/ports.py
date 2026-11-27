@@ -49,9 +49,9 @@ class Confluence(Protocol):
         """O id da página-pai do destino; ConfigError se ela não existe."""
         ...
 
-    def find_artifact(self, parent_id: str, artifact_id: str, title: str) -> Page | None:
-        """A filha de `parent_id` cuja propriedade `plataforma.artifact` é `artifact_id`. O
-        título só decide a ordem da busca."""
+    def find_artifact(self, parent_id: str, artifact_id: str) -> Page | None:
+        """A filha de `parent_id` cuja propriedade `plataforma.artifact` é `artifact_id`, com
+        `payload_hash` preenchido; nunca pelo título."""
         ...
 
     def create(self, space_key: str, parent_id: str, title: str, body: str) -> Page: ...
