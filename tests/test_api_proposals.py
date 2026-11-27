@@ -279,6 +279,18 @@ def test_a_waiting_run_is_ended_by_the_proposal_not_by_cancel_or_feedback(api, p
     assert (nested.status_code, nested.json()["code"]) == (404, "not_found")
 
 
+def test_an_approved_proposal_cannot_be_cancelled_through_its_run(api, work, pending):
+    run_id, proposal = pending
+    assert approve(api, proposal).status_code == 200
+    assert api.get(f"/api/v1/runs/{run_id}", headers=ANA).json()["status"] == "queued"
+
+    cancel = api.post(f"/api/v1/runs/{run_id}/cancel", headers=ANA)
+    work()
+
+    assert (cancel.status_code, cancel.json()["code"]) == (409, "domain_rule")
+    assert proposal_of(api, run_id)["status"] == "applied"
+
+
 def test_only_the_requester_of_a_finished_evaluation_can_ask_for_a_proposal(api, work):
     source = evaluate(api, work)
     queued = api.post(

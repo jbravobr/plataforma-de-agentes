@@ -64,7 +64,7 @@ export function RunPage() {
             {JOB_KIND[data.kind]} · pedida em <Time value={data.created_at} />
           </>
         }
-        actions={data.status === "queued" && <CancelButton runId={data.id} />}
+        actions={data.status === "queued" && !data.proposal_id && <CancelButton runId={data.id} />}
       />
       {data.source_run_id && (
         <p>

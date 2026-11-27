@@ -100,9 +100,13 @@ class RunService:
         return self._queue.events(run_id)
 
     def cancel(self, user: User, run_id: UUID) -> Run:
-        """Só run na fila. O run em waiting termina pela decisão da proposta."""
-        if self.visible(user, run_id).status == "waiting":
-            raise DomainError("a execução aguarda a decisão da proposta; rejeite a proposta")
+        """Só run na fila. Depois que a proposta existe (em waiting ou aprovada e de volta à fila),
+        o run termina pela decisão da proposta, nunca por cancelamento."""
+        if self.visible(user, run_id).proposal_id is not None:
+            raise DomainError(
+                "a execução pertence a uma proposta aberta; rejeite a proposta enquanto ela "
+                "aguarda decisão, e depois da aprovação a escrita não pode ser cancelada"
+            )
         return self._queue.cancel(run_id)
 
     # -- feedback ----------------------------------------------------------

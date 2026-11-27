@@ -118,6 +118,16 @@ describe("tipo da execução", () => {
     expect(origin.parentElement).toHaveTextContent("Corrige o achado da regra ARQ-014 da execução de origem.");
     expect(origin).toHaveAttribute("href", "/execucoes/run-1");
   });
+
+  it("execução de proposta aprovada, de volta à fila, não oferece cancelar; avaliação na fila oferece", async () => {
+    const api = new FakeApi();
+    api.addFinishedRun("run-1", "ana");
+    api.addProposalRun("run-2", "ana", { sourceRunId: "run-1", mandateId: "ARQ-014" }, "approved");
+    renderApp("/execucoes/run-2", { user: "ana", api });
+
+    expect(await screen.findByText(/^Proposta de correção · pedida em/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancelar execução" })).not.toBeInTheDocument();
+  });
 });
 
 describe("tela da proposta", () => {

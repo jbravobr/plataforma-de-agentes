@@ -179,7 +179,8 @@ export class FakeApi {
     status: S["ProposalDetail"]["status"],
   ): void {
     const proposalId = `prop-${id}`;
-    const runStatus: RunStatus = status === "pending" ? "waiting" : status === "rejected" ? "cancelled" : "succeeded";
+    const runStatus: RunStatus =
+      status === "pending" ? "waiting" : status === "rejected" ? "cancelled" : status === "approved" ? "queued" : "succeeded";
     this.newRun(id, user, { ...this.proposalJob(proposalFor), status: runStatus, proposal_id: proposalId });
     this.proposals.set(
       proposalId,
