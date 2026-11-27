@@ -171,7 +171,13 @@ describe("Conectar Jira", () => {
 
   it("oferece reconectar quando a conexão precisa ser refeita", async () => {
     const api = new FakeApi();
-    api.jira = { status: "needs_reconnect", account_id: "acc-1", cloud_id: "cloud-1", updated_at: "2026-11-27T10:00:00Z" };
+    api.jira = {
+      status: "needs_reconnect",
+      account_id: "acc-1",
+      cloud_id: "cloud-1",
+      can_write: true,
+      updated_at: "2026-11-27T10:00:00Z",
+    };
     renderApp("/jira", { user: "ana", api });
     expect(await screen.findByRole("button", { name: "Reconectar o Jira" })).toBeInTheDocument();
     expect(screen.getByText("Precisa reconectar")).toBeInTheDocument();

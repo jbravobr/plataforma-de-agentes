@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { isApiError } from "../api/errors";
 import { useJiraCallback, useJiraConnect, useJiraConnection, useJiraDisconnect } from "../api/queries";
+import { jiraReadOnly } from "../domain/roles";
 import { JIRA_STATUS, jiraReturn } from "../domain/vocab";
 import { PageHeader, Time, usePageTitle } from "../ui/layout";
 import { Badge, ErrorNotice, Loading, Notice } from "../ui/status";
@@ -18,6 +19,8 @@ export function JiraPage() {
     if (returned) setParams({}, { replace: true });
   }, [returned, setParams]);
 
+  const readOnly = jiraReadOnly(connection.data);
+
   function start() {
     connect.mutate(undefined, { onSuccess: ({ authorization_url }) => window.location.assign(authorization_url) });
   }
@@ -26,7 +29,7 @@ export function JiraPage() {
     <>
       <PageHeader
         title="Conectar Jira"
-        subtitle="A plataforma lê as issues com a sua permissão no Jira (escopo read:jira-work) e não escreve nada."
+        subtitle="A plataforma lê as issues com a sua permissão no Jira (escopo read:jira-work). Só escreve quando você aprova uma proposta, com o seu acesso (escopo write:jira-work)."
       />
       {returned && (
         <Notice tone={returned.tone}>
@@ -50,6 +53,12 @@ export function JiraPage() {
               O Jira recusou a renovação do seu acesso. Reconecte para voltar a executar avaliações.
             </Notice>
           )}
+          {readOnly && (
+            <Notice tone="warn">
+              A sua conexão só permite leitura. Reconecte para aprovar propostas: a Atlassian vai pedir a permissão de
+              escrita.
+            </Notice>
+          )}
           {connection.data.status !== "not_connected" && (
             <dl className="facts">
               <dt>Conta Atlassian</dt>
@@ -60,6 +69,8 @@ export function JiraPage() {
               <dd>
                 <code>{connection.data.cloud_id ?? "—"}</code>
               </dd>
+              <dt>Escrita no Jira</dt>
+              <dd>{connection.data.can_write ? "Permitida" : "Não permitida"}</dd>
               <dt>Atualizada em</dt>
               <dd>
                 <Time value={connection.data.updated_at} />
@@ -72,7 +83,7 @@ export function JiraPage() {
                 Conectar o Jira
               </button>
             )}
-            {connection.data.status === "needs_reconnect" && (
+            {(connection.data.status === "needs_reconnect" || readOnly) && (
               <button type="button" className="button" onClick={start} disabled={connect.isPending}>
                 Reconectar o Jira
               </button>

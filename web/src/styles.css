@@ -515,6 +515,54 @@ mark {
   margin-bottom: 0.3rem;
 }
 
+.diff-figure {
+  margin: 0;
+}
+
+.diff {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  max-height: 32rem;
+  overflow: auto;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.9rem;
+}
+
+.diff-line {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.1rem 0.75rem;
+}
+
+.diff-sign {
+  flex: none;
+  width: 1ch;
+  font-weight: 700;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+.diff-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.diff-removed {
+  background: var(--bad-bg);
+  color: var(--bad-text);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.diff-added {
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+
 .tabs {
   display: flex;
   flex-wrap: wrap;

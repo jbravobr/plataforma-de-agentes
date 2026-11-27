@@ -11,6 +11,8 @@ import type {
   JiraStatus,
   MandateStatus,
   Outcome,
+  ProposalErrorCode,
+  ProposalStatus,
   RunErrorCode,
   RunEventKind,
   RunStatus,
@@ -29,12 +31,17 @@ export const VERDICT: Record<Verdict, Term> = {
 };
 export const VERDICTS = Object.keys(VERDICT) as Verdict[];
 
-export const RUN_STATUS: Record<RunStatus, Term & { terminal: boolean }> = {
-  queued: { label: "Na fila", tone: "neutral", terminal: false },
-  running: { label: "Em andamento", tone: "info", terminal: false },
-  succeeded: { label: "Concluída", tone: "ok", terminal: true },
-  failed: { label: "Falhou", tone: "bad", terminal: true },
-  cancelled: { label: "Cancelada", tone: "neutral", terminal: true },
+/** Em que pé está algo que a tela acompanha: `active` muda sozinho (a tela consulta de novo),
+ * `waiting` só muda quando uma pessoa decide, `final` não muda mais. */
+export type Phase = "active" | "waiting" | "final";
+
+export const RUN_STATUS: Record<RunStatus, Term & { phase: Phase }> = {
+  queued: { label: "Na fila", tone: "neutral", phase: "active" },
+  running: { label: "Em andamento", tone: "info", phase: "active" },
+  waiting: { label: "Aguardando decisão", tone: "warn", phase: "waiting" },
+  succeeded: { label: "Concluída", tone: "ok", phase: "final" },
+  failed: { label: "Falhou", tone: "bad", phase: "final" },
+  cancelled: { label: "Cancelada", tone: "neutral", phase: "final" },
 };
 export const RUN_STATUSES = Object.keys(RUN_STATUS) as RunStatus[];
 
@@ -42,6 +49,7 @@ export const RUN_EVENT: Record<RunEventKind, string> = {
   queued: "Entrou na fila",
   started: "Começou",
   node_finished: "Etapa concluída",
+  waiting: "Aguardando decisão sobre a proposta",
   succeeded: "Concluída",
   failed: "Falhou",
   requeued: "Voltou para a fila",
@@ -53,6 +61,12 @@ export const NODE: Record<string, string> = {
   select_mandates: "Seleção das regras",
   evaluate: "Avaliação",
   validate: "Validação da evidência",
+  load_base: "Leitura do valor atual do campo",
+  draft: "Rascunho da proposta",
+  check_draft: "Conferência da proposta",
+  open_proposal: "Abertura da proposta",
+  await_approval: "Espera pela decisão",
+  write: "Escrita no Jira",
 };
 
 export const RUN_ERROR: Record<RunErrorCode, string> = {
@@ -62,6 +76,8 @@ export const RUN_ERROR: Record<RunErrorCode, string> = {
   jira_reconnect_required: "Reconexão com o Jira necessária",
   jira_error: "Erro do Jira",
   llm_error: "Erro do modelo de linguagem",
+  llm_refusal: "O modelo recusou responder",
+  invalid_llm_output: "Resposta do modelo inválida",
   config_error: "Configuração incompleta",
   domain_rule: "Regra do domínio",
   internal_error: "Erro interno",
@@ -71,6 +87,59 @@ export const RUN_ERROR: Record<RunErrorCode, string> = {
 export const ERROR_ACTION: Partial<Record<string, { to: string; label: string }>> = {
   jira_not_connected: { to: "/jira", label: "Conectar o Jira" },
   jira_reconnect_required: { to: "/jira", label: "Reconectar o Jira" },
+  jira_write_scope_missing: { to: "/jira", label: "Reconectar o Jira" },
+};
+
+/** Status da proposta, com o que a tela diz sobre ele. `pending` espera uma pessoa; depois da
+ * aprovação o worker escreve sozinho (`active`) até um status final. */
+export const PROPOSAL_STATUS: Record<ProposalStatus, Term & { phase: Phase; explain: string }> = {
+  pending: {
+    label: "Aguardando decisão",
+    tone: "warn",
+    phase: "waiting",
+    explain: "Nada foi escrito no Jira. Revise o diff e aprove ou rejeite.",
+  },
+  approved: {
+    label: "Aprovada",
+    tone: "info",
+    phase: "active",
+    explain: "Aprovada. A escrita no Jira sai em seguida, com o acesso de quem aprovou.",
+  },
+  writing: { label: "Escrevendo no Jira", tone: "info", phase: "active", explain: "Escrevendo no Jira…" },
+  applied: { label: "Aplicada no Jira", tone: "ok", phase: "final", explain: "O Jira tem o valor aprovado." },
+  rejected: { label: "Rejeitada", tone: "neutral", phase: "final", explain: "Rejeitada. Nada foi escrito no Jira." },
+  expired: {
+    label: "Vencida",
+    tone: "neutral",
+    phase: "final",
+    explain: "A proposta venceu antes da escrita. Nada foi escrito no Jira.",
+  },
+  stale: {
+    label: "Desatualizada",
+    tone: "warn",
+    phase: "final",
+    explain:
+      "O campo mudou no Jira depois da proposta, então nada foi escrito. Rode a avaliação de novo e peça outra proposta.",
+  },
+  failed: { label: "Falhou", tone: "bad", phase: "final", explain: "A escrita no Jira não foi concluída." },
+};
+export const PROPOSAL_STATUSES = Object.keys(PROPOSAL_STATUS) as ProposalStatus[];
+
+export const PROPOSAL_ERROR: Record<ProposalErrorCode, string> = {
+  payload_mismatch: "O conteúdo gravado não é o que foi aprovado; a plataforma não escreveu.",
+  jira_write_scope_missing: "A conexão de quem aprovou não tem o escopo de escrita.",
+  jira_forbidden: "O Jira não deixa quem aprovou editar este campo.",
+  jira_rejected: "O Jira recusou o valor proposto.",
+  jira_error: "O Jira falhou e o valor não foi escrito.",
+  write_unconfirmed: "Não deu para confirmar a escrita. Confira a issue no Jira.",
+};
+
+/** Por que o Jira recusou a decisão (409), no título do aviso. */
+export const DECISION_CONFLICT: Partial<Record<string, string>> = {
+  payload_mismatch: "A proposta mudou desde que esta tela a mostrou. Revise o diff atualizado antes de aprovar.",
+  proposal_expired: "A proposta venceu e não pode mais ser aprovada.",
+  jira_write_scope_missing: "A sua conexão com o Jira não permite escrita. Reconecte o Jira para aprovar.",
+  invalid_transition: "A proposta já foi decidida. Veja o status atualizado.",
 };
 
 export const REASON: Record<InconclusiveReason, string> = {

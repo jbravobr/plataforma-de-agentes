@@ -31,6 +31,7 @@ const NAV = [
   { to: "/", label: "Painel", end: true },
   { to: "/executar", label: "Executar agente" },
   { to: "/execucoes", label: "Execuções" },
+  { to: "/propostas", label: "Propostas" },
   { to: "/gabaritos", label: "Gabaritos" },
   { to: "/regras", label: "Regras" },
   { to: "/jira", label: "Jira" },
