@@ -240,7 +240,7 @@ class RunQueue:
             )
         return result.rowcount == 1
 
-    def record_node(self, claim: Claim, node: str, duration_ms: int) -> bool:
+    def record_node(self, claim: Claim, node: str, duration_ms: int, **detail: Any) -> bool:
         with Session(self._engine) as session, session.begin():
             if not self._holds(self._locked(session, claim.run.id), claim):
                 return False
@@ -252,6 +252,7 @@ class RunQueue:
                 node,
                 attempt=claim.attempt,
                 duration_ms=duration_ms,
+                **detail,
             )
             return True
 

@@ -5,7 +5,7 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from plataforma.agents import AgentNotFoundError, AgentRegistry, Flow
+from plataforma.agents import INPUTS, JOBS, AgentInput, AgentNotFoundError, AgentRegistry, Flow
 from plataforma.cli import app
 from plataforma.config import ConfigError, ModelsConfig
 from plataforma.factory import FLOWS
@@ -99,6 +99,21 @@ def test_check_refuses_an_empty_directory(tmp_path):
 
 def test_factory_has_a_builder_for_every_flow_the_toml_accepts():
     assert set(FLOWS) == set(get_args(Flow))
+    assert set(JOBS) == set(get_args(Flow))
+    assert set(INPUTS) == set(get_args(AgentInput))
+
+
+def test_a_generation_agent_loads_but_the_check_wants_its_destination():
+    directory = ROOT / "tests" / "fixtures" / "agentes_geracao"
+    agent = AgentRegistry.load(directory, MODELS).get("gerador_teste")
+
+    result = check(str(directory))
+
+    assert (agent.flow, agent.input) == ("generation", "issue_with_options")
+    assert result.exit_code == 2
+    assert "gerador_teste: flow generation sem destino em [generation.destinations." in (
+        result.output
+    )
 
 
 def test_ci_runs_the_agents_check_before_lint_and_tests():

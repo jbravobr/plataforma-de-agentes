@@ -12,11 +12,13 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from plataforma.agents import AgentRegistry
 from plataforma.config import ConfigError
+from plataforma.confluence.ports import ConfluenceError
 from plataforma.domain import DomainError
 from plataforma.evaluation.mandates import MandateCatalog
 from plataforma.evaluation.ports import Evaluator, IssueNotFoundError, IssueSource
 from plataforma.factory import build_agent_graph
 from plataforma.gabarito.service import GabaritoService
+from plataforma.generation.ports import GeneratorOutputError, GeneratorRefusedError
 from plataforma.jira.access import JiraError, JiraNotConnectedError, JiraReconnectRequiredError
 from plataforma.logs import bound
 from plataforma.proposals.ports import ProposerOutputError, ProposerRefusedError
@@ -32,6 +34,9 @@ SourceFactory = Callable[[UUID], IssueSource]
 ERROR_CODES: dict[type[Exception], ErrorCode] = {
     ProposerRefusedError: "llm_refusal",
     ProposerOutputError: "invalid_llm_output",
+    GeneratorRefusedError: "llm_refusal",
+    GeneratorOutputError: "invalid_llm_output",
+    ConfluenceError: "confluence_error",
     IssueNotFoundError: "issue_not_found",
     JiraNotConnectedError: "jira_not_connected",
     JiraReconnectRequiredError: "jira_reconnect_required",
@@ -50,16 +55,19 @@ def error_code(exc: Exception) -> ErrorCode:
 
 
 def run_graph(graph: Any, payload: Any, config: dict, queue: RunQueue, claim: Claim) -> None:
-    """Roda o grafo até o fim ou até um interrupt, gravando um evento por nó concluído."""
+    """Roda o grafo até o fim ou até um interrupt, gravando um evento por nó concluído. O nó
+    que devolve `event_detail` no estado põe esse detalhe (ids e contagens, nunca texto da
+    issue) no evento dele."""
     started = time.perf_counter()
     updates = graph.stream(payload, config, stream_mode="updates", durability="sync")
     for update in updates:
-        for node in update:
+        for node, values in update.items():
             if node.startswith("__"):
                 continue
             finished = time.perf_counter()
             duration_ms = round((finished - started) * 1000)
-            queue.record_node(claim, node, duration_ms)
+            detail = values.get("event_detail") if isinstance(values, dict) else None
+            queue.record_node(claim, node, duration_ms, **(detail or {}))
             logger.info("nó concluído", extra={"node": node, "duration_ms": duration_ms})
             started = finished
 

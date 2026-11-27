@@ -7,6 +7,7 @@ from psycopg.rows import dict_row
 from sqlalchemy import make_url
 
 from plataforma.evaluation.graph import graph_serde
+from plataforma.generation.graph import GENERATION_STATE_TYPES
 from plataforma.proposals.graph import PROPOSAL_STATE_TYPES
 
 
@@ -21,7 +22,8 @@ def checkpointer(database_url: str) -> Iterator[PostgresSaver]:
     with psycopg.Connection.connect(
         conninfo(database_url), autocommit=True, prepare_threshold=0, row_factory=dict_row
     ) as connection:
-        yield PostgresSaver(connection, serde=graph_serde(*PROPOSAL_STATE_TYPES))
+        serde = graph_serde(*PROPOSAL_STATE_TYPES, *GENERATION_STATE_TYPES)
+        yield PostgresSaver(connection, serde=serde)
 
 
 def setup_checkpointer(database_url: str) -> None:

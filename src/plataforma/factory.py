@@ -10,10 +10,15 @@ from plataforma.agents import AgentDefinition, Flow
 from plataforma.evaluation.graph import build_graph
 from plataforma.evaluation.mandates import MandateCatalog
 from plataforma.evaluation.ports import Evaluator, IssueSource
+from plataforma.generation.graph import build_generation_graph
 
 GraphBuilder = Callable[..., Any]
-FLOWS: dict[Flow, GraphBuilder] = {"evaluation": build_graph}
-"""Um builder por template de fluxo do TOML."""
+FLOWS: dict[Flow, GraphBuilder] = {
+    "evaluation": build_graph,
+    "generation": build_generation_graph,
+}
+"""Um builder por template de fluxo do TOML. O de avaliação roda no AgentRunner (job
+agent_run); o de geração, no GenerationRunner (job generation)."""
 
 
 def build_agent_graph(

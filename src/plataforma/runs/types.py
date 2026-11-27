@@ -18,6 +18,7 @@ ErrorCode = Literal[
     "jira_not_connected",
     "jira_reconnect_required",
     "jira_error",
+    "confluence_error",
     "llm_error",
     "llm_refusal",
     "invalid_llm_output",

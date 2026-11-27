@@ -31,12 +31,19 @@ def check(
         Path, typer.Option("--seed-dir", help="Gabaritos versionados, para avisar suite que falta.")
     ] = SEED_DIR,
 ) -> None:
-    """Valida todos os TOML de agente: schema, ids, templates e alias do modelo. Sai com 2 se
-    algum é inválido. Suite que não está nos gabaritos versionados só gera aviso."""
+    """Valida todos os TOML de agente: schema, ids, templates, alias do modelo e, para agente
+    gerador, o destino no platform.toml. Sai com 2 se algum é inválido. Suite que não está
+    nos gabaritos versionados só gera aviso."""
     with boundary():
         config = load_platform_config()
         agents, problems = check_agents(directory or config.paths.agents_dir, config.models)
         suites = seed_suites(seed_dir) if seed_dir.is_dir() else set()
+    problems += [
+        f"{agent.id}: flow generation sem destino em [generation.destinations.{agent.id}] do "
+        "platform.toml"
+        for agent in agents
+        if agent.flow == "generation" and agent.id not in config.generation.destinations
+    ]
     for problem in problems:
         typer.echo(f"erro: {problem}", err=True)
     for agent in agents:

@@ -32,6 +32,7 @@ ERROR_MESSAGES: dict[ErrorCode, str] = {
     "jira_not_connected": "conecte sua conta do Jira para executar",
     "jira_reconnect_required": "reconecte sua conta do Jira",
     "jira_error": "o Jira respondeu com erro",
+    "confluence_error": "o Confluence respondeu com erro",
     "llm_error": "o modelo de linguagem não respondeu",
     "llm_refusal": "o modelo recusou propor a correção",
     "invalid_llm_output": "o modelo não devolveu a proposta no formato pedido",

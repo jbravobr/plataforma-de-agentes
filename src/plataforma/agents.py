@@ -4,23 +4,39 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import Field, ValidationError
+from pydantic import Field, JsonValue, ValidationError
 
 from plataforma.config import ConfigError, Effort, ModelsConfig, read_toml
 from plataforma.domain import DomainError, Frozen
-from plataforma.runs.types import IssueKey
+from plataforma.runs.types import AgentRunInput, GenerationInput, IssueKey
 
 AgentId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$", max_length=50)]
-Flow = Literal["evaluation"]
-"""Template de fluxo. Template novo é valor novo aqui e o builder dele na factory."""
-AgentInput = Literal["issue"]
+Flow = Literal["evaluation", "generation"]
+"""Template de fluxo. Template novo é valor novo aqui, o job dele em JOBS e o builder dele na
+factory."""
+AgentInput = Literal["issue", "issue_with_options"]
 
 
 class IssueInput(Frozen):
     issue_key: IssueKey
 
 
-INPUTS: dict[AgentInput, type[Frozen]] = {"issue": IssueInput}
+class IssueWithOptionsInput(Frozen):
+    """A issue e as opções que o agente aceita (ex.: `diagram_kinds`)."""
+
+    issue_key: IssueKey
+    options: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+INPUTS: dict[AgentInput, type[Frozen]] = {
+    "issue": IssueInput,
+    "issue_with_options": IssueWithOptionsInput,
+}
+JOBS: dict[Flow, type[AgentRunInput] | type[GenerationInput]] = {
+    "evaluation": AgentRunInput,
+    "generation": GenerationInput,
+}
+"""O job que um pedido ao agente enfileira, pelo template de fluxo."""
 
 
 class ModelChoice(Frozen):

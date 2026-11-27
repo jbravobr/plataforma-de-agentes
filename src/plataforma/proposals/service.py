@@ -26,6 +26,8 @@ class IssueGate(Protocol):
 
     def can_write(self, user_id: UUID) -> bool: ...
 
+    def can_publish(self, user_id: UUID) -> bool: ...
+
 
 class ProposalService:
     """Propostas em nome de uma pessoa.
