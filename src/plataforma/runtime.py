@@ -99,9 +99,9 @@ def _per_user(connections: JiraConnections, fields: list[FieldLayer]) -> SourceF
     return source
 
 
-def _oauth_writers(connections: JiraConnections) -> WriterFactory:
+def _oauth_writers(connections: JiraConnections, fields: list[FieldLayer]) -> WriterFactory:
     def writer(user_id: UUID) -> FieldWriter:
-        return JiraFieldWriter(connections.access_for(user_id))
+        return JiraFieldWriter(connections.access_for(user_id), fields)
 
     return writer
 
@@ -114,15 +114,17 @@ SOURCES: dict[JiraAccessMode, SourceBuilder] = {
         jira, load_fields_config(config.paths.jira_fields)
     ),
 }
-WriterBuilder = Callable[[Settings, Env, JiraConnections], WriterFactory]
+WriterBuilder = Callable[[Settings, PlatformConfig, Env, JiraConnections], WriterFactory]
 WRITERS: dict[JiraAccessMode, WriterBuilder] = {
-    "snapshot": lambda settings, _env, _jira: _shared(
+    "snapshot": lambda settings, _config, _env, _jira: _shared(
         SnapshotFieldWriter(snapshot_source(settings), SnapshotOverlay(settings.snapshot_write_dir))
     ),
-    "api_token": lambda _settings, env, _jira: _shared(
-        JiraFieldWriter(ApiTokenAccess.from_env(env))
+    "api_token": lambda _settings, config, env, _jira: _shared(
+        JiraFieldWriter(ApiTokenAccess.from_env(env), load_fields_config(config.paths.jira_fields))
     ),
-    "oauth": lambda _settings, _env, jira: _oauth_writers(jira),
+    "oauth": lambda _settings, config, _env, jira: _oauth_writers(
+        jira, load_fields_config(config.paths.jira_fields)
+    ),
 }
 
 
@@ -207,7 +209,7 @@ def open_worker(
     deps = ProposalDeps(
         runs=queue.get,
         sources=sources,
-        writers=WRITERS[settings.jira_access](settings, env, jira),
+        writers=WRITERS[settings.jira_access](settings, config, env, jira),
         proposer=build_proposer(config, fake, env),
         catalog=catalog,
         proposals=book,

@@ -2,9 +2,11 @@
 
 O refresh token roda como na Atlassian: cada refresh emite um novo e desativa o usado, e
 usar um token desativado responde 403 invalid_grant. Os tokens são longos e únicos para que
-os testes os procurem no banco e nos logs sem falso positivo.
+os testes os procurem no banco e nos logs sem falso positivo. Cada token sabe de quem é
+(`owner`), pelo consentimento que o originou.
 """
 
+import copy
 import json
 import secrets
 import threading
@@ -40,6 +42,103 @@ ISSUE = {
         "customfield_10042": None,
     },
 }
+TEXTAREA = "com.atlassian.jira.plugin.system.customfieldtypes:textarea"
+EDITMETA = {
+    "summary": {
+        "required": True,
+        "name": "Summary",
+        "key": "summary",
+        "operations": ["set"],
+        "schema": {"type": "string", "system": "summary"},
+    },
+    "description": {
+        "required": False,
+        "name": "Description",
+        "key": "description",
+        "operations": ["set"],
+        "schema": {"type": "string", "system": "description"},
+    },
+    "customfield_10042": {
+        "required": False,
+        "name": "Critérios de aceite",
+        "key": "customfield_10042",
+        "operations": ["set"],
+        "schema": {"type": "string", "custom": TEXTAREA, "customId": 10042},
+    },
+}
+RICH = {"description", "customfield_10042"}
+"""Campos que o Jira Cloud só aceita em ADF na API v3."""
+
+
+def _refused(status: int) -> httpx.Response:
+    headers = {"Retry-After": "5"} if status == 429 else {}
+    return httpx.Response(status, json={"errorMessages": ["recusado"]}, headers=headers)
+
+
+class FakeJiraApi:
+    """A API REST v3 de um site Jira, depois da autenticação: permissões, catálogo, GET da
+    issue, editmeta e PUT de campos. Guarda cada requisição. O PUT confere o formato como o
+    Jira Cloud: campo rico só aceita documento ADF, campo curto só string, e campo fora do
+    editmeta responde 400.
+
+    `status` força uma resposta: a chave é a rota ("/field") ou método e rota
+    ("PUT /issue/PSR-431"). `timeout_after_put` grava o PUT e não responde."""
+
+    def __init__(self):
+        self.issues = {"PSR-431": copy.deepcopy(ISSUE)}
+        self.editmeta = copy.deepcopy(EDITMETA)
+        self.status: dict[str, int] = {}
+        self.requests: list[httpx.Request] = []
+        self.timeout_after_put = False
+
+    def puts(self) -> list[httpx.Request]:
+        return [request for request in self.requests if request.method == "PUT"]
+
+    def handle(self, request: httpx.Request, route: str) -> httpx.Response:
+        self.requests.append(request)
+        status = self.status.get(f"{request.method} {route}") or self.status.get(route)
+        if status:
+            return _refused(status)
+        if route == "/mypermissions":
+            allowed = request.url.params["issueKey"] in self.issues
+            return httpx.Response(
+                200, json={"permissions": {"BROWSE_PROJECTS": {"havePermission": allowed}}}
+            )
+        if route == "/field":
+            return httpx.Response(200, json=FIELDS)
+        key, _, tail = route.removeprefix("/issue/").partition("/")
+        issue = self.issues.get(key) if route.startswith("/issue/") else None
+        if issue is None or tail not in ("", "editmeta"):
+            return httpx.Response(404, json={"errorMessages": ["não existe"]})
+        if tail == "editmeta":
+            return httpx.Response(200, json={"fields": self.editmeta})
+        if request.method == "PUT":
+            return self._put(request, issue)
+        wanted = request.url.params.get("fields")
+        fields = issue["fields"]
+        if wanted is not None:
+            fields = {name: fields[name] for name in wanted.split(",") if name in fields}
+        return httpx.Response(200, json={"key": key, "fields": fields})
+
+    def _put(self, request: httpx.Request, issue: dict) -> httpx.Response:
+        changes = json.loads(request.content)["fields"]
+        for field_id, value in changes.items():
+            if field_id not in self.editmeta:
+                return httpx.Response(400, json={"errors": {field_id: "not on screen"}})
+            is_adf = isinstance(value, dict) and value.get("type") == "doc"
+            if is_adf != (field_id in RICH):
+                return httpx.Response(400, json={"errors": {field_id: "wrong format"}})
+        issue["fields"].update(changes)
+        if self.timeout_after_put:
+            raise httpx.ReadTimeout("o Jira gravou, mas a resposta não chegou", request=request)
+        return httpx.Response(204)
+
+
+def api_token_transport(jira: FakeJiraApi) -> httpx.MockTransport:
+    """O mesmo Jira atrás de um site com API token (sem o prefixo /ex/jira/{cloud})."""
+    return httpx.MockTransport(
+        lambda request: jira.handle(request, request.url.path.removeprefix("/rest/api/3"))
+    )
 
 
 def site(cloud_id: str, scopes: tuple[str, ...] = ("read:jira-work",)) -> dict:
@@ -77,8 +176,10 @@ class FakeAtlassian:
         self.consent(scopes)
         self.sites = sites if sites is not None else self.sites
         self.token_delay = token_delay
-        self.api_status: dict[str, int] = {}
-        self.codes: set[str] = set()
+        self.jira = FakeJiraApi()
+        self.api_status = self.jira.status
+        self.codes: dict[str, str] = {}
+        self.owner: dict[str, str] = {}
         self.live_refresh: set[str] = set()
         self.live_access: set[str] = set()
         self.issued: list[str] = []
@@ -86,11 +187,16 @@ class FakeAtlassian:
         self._lock = threading.Lock()
         self.transport = httpx.MockTransport(self.handle)
 
-    def authorize(self) -> str:
+    def authorize(self, who: str = "ana") -> str:
         """A pessoa consentiu: a Atlassian redireciona para o callback com este code."""
         code = f"code-{secrets.token_hex(8)}"
-        self.codes.add(code)
+        self.codes[code] = who
         return code
+
+    def bearer_owner(self, request: httpx.Request) -> str | None:
+        """De quem é o token que a requisição levou no header Authorization."""
+        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+        return self.owner.get(token) if scheme == "Bearer" else None
 
     def consent(self, scopes: tuple[str, ...]) -> None:
         """O que se concede daqui em diante: vai para o site padrão e para o campo `scope` das
@@ -101,10 +207,11 @@ class FakeAtlassian:
     def revoke_refresh_tokens(self) -> None:
         self.live_refresh.clear()
 
-    def _new(self, prefix: str, live: set[str]) -> str:
+    def _new(self, prefix: str, live: set[str], who: str) -> str:
         token = f"{prefix}-{secrets.token_urlsafe(24)}"
         live.add(token)
         self.issued.append(token)
+        self.owner[token] = who
         return token
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -125,15 +232,16 @@ class FakeAtlassian:
             if body["grant_type"] == "authorization_code":
                 if body["code"] not in self.codes or body["redirect_uri"] != REDIRECT_URI:
                     return _invalid_grant()
-                self.codes.discard(body["code"])
+                who = self.codes.pop(body["code"])
             else:
                 self.refreshes.append(body["refresh_token"])
                 if body["refresh_token"] not in self.live_refresh:
                     return _invalid_grant()
                 self.live_refresh.discard(body["refresh_token"])
+                who = self.owner[body["refresh_token"]]
             payload = {
-                "access_token": self._new("access", self.live_access),
-                "refresh_token": self._new("refresh", self.live_refresh),
+                "access_token": self._new("access", self.live_access, who),
+                "refresh_token": self._new("refresh", self.live_refresh, who),
                 "expires_in": 3600,
                 "scope": self.token_scope,
                 "token_type": "Bearer",
@@ -157,17 +265,4 @@ class FakeAtlassian:
         path = request.url.path
         if not path.startswith(API_PREFIX):
             return httpx.Response(404, json={"errorMessages": ["site desconhecido"]})
-        route = path.removeprefix(API_PREFIX)
-        if status := self.api_status.get(route):
-            headers = {"Retry-After": "5"} if status == 429 else {}
-            return httpx.Response(status, json={"errorMessages": ["recusado"]}, headers=headers)
-        if route == "/mypermissions":
-            allowed = request.url.params["issueKey"] == "PSR-431"
-            return httpx.Response(
-                200, json={"permissions": {"BROWSE_PROJECTS": {"havePermission": allowed}}}
-            )
-        if route == "/field":
-            return httpx.Response(200, json=FIELDS)
-        if route == "/issue/PSR-431":
-            return httpx.Response(200, json=ISSUE)
-        return httpx.Response(404, json={"errorMessages": ["não existe"]})
+        return self.jira.handle(request, path.removeprefix(API_PREFIX))

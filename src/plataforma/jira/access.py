@@ -99,6 +99,10 @@ class JiraClient:
     def get_issue(self, issue_key: str, field_ids: list[str]) -> dict[str, Any]:
         return self._get(f"/issue/{issue_key}", {"fields": ",".join(field_ids)})
 
+    def edit_meta(self, issue_key: str) -> dict[str, Any]:
+        """Os campos que quem chama pode editar na issue, cada um com o seu `schema`."""
+        return self._get(f"/issue/{issue_key}/editmeta").get("fields", {})
+
     def issue_types(self, project: str) -> list[tuple[str, str]]:
         data = self._get(f"/issue/createmeta/{project}/issuetypes")
         return [(raw["id"], raw["name"]) for raw in data.get("issueTypes", data.get("values", []))]

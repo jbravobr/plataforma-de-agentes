@@ -252,8 +252,8 @@ def oauth_api(db_url, atlassian):
 
 
 def opened(db_url, issue_key: str) -> str:
-    """Proposta pending com o run em waiting, gravada direto no banco: o escritor do Jira
-    real chega na 3B, então o worker em modo OAuth ainda não abre propostas."""
+    """Proposta pending com o run em waiting, gravada direto no banco, sem worker. A proposta
+    aberta pelo worker no modo OAuth está em test_jira_writing."""
     engine = make_engine(db_url)
     now = lambda: datetime.now(UTC)  # noqa: E731
     queue = RunQueue(engine, clock=now, lease=timedelta(seconds=30), max_attempts=3)
@@ -325,7 +325,7 @@ def test_a_connection_without_write_scope_cannot_approve(oauth_api, atlassian, d
     )
 
     grant_write(oauth_api, atlassian, "bia")
-    approved =oauth_api.post(f"/api/v1/proposals/{proposal_id}/approve", json=body, headers=BIA)
+    approved = oauth_api.post(f"/api/v1/proposals/{proposal_id}/approve", json=body, headers=BIA)
 
     assert oauth_api.get("/api/v1/jira/connection", headers=BIA).json()["can_write"] is True
     assert (approved.status_code, approved.json()["status"]) == (200, "approved")
