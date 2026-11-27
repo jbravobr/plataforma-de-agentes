@@ -14,33 +14,33 @@ OIDC = {
 @pytest.mark.parametrize("env", [{}, {"PLATAFORMA_ENV": "production"}, {"PLATAFORMA_ENV": "Local"}])
 def test_dev_auth_is_refused_outside_local(env):
     with pytest.raises(ConfigError, match="PLATAFORMA_AUTH_MODE=dev só é aceito com"):
-        load_settings({**env, "PLATAFORMA_AUTH_MODE": "dev", "PLATAFORMA_DATABASE_URL": PG})
+        load_settings({**env, "PLATAFORMA_AUTH_MODE": "dev", "DATABASE_URL": PG})
 
 
 def test_dev_auth_is_accepted_in_local_without_oidc():
     settings = load_settings(
-        {"PLATAFORMA_ENV": "local", "PLATAFORMA_AUTH_MODE": "dev", "PLATAFORMA_DATABASE_URL": PG}
+        {"PLATAFORMA_ENV": "local", "PLATAFORMA_AUTH_MODE": "dev", "DATABASE_URL": PG}
     )
 
     assert (settings.auth_mode, settings.oidc) == ("dev", None)
 
 
 def test_oidc_is_the_default_and_needs_every_variable():
-    settings = load_settings({**OIDC, "PLATAFORMA_DATABASE_URL": PG})
+    settings = load_settings({**OIDC, "DATABASE_URL": PG})
     assert settings.auth_mode == "oidc"
     assert settings.oidc.audience == "plataforma-api"
 
     with pytest.raises(ConfigError, match="OIDC_JWKS_URL: Field required"):
-        load_settings({**OIDC, "OIDC_JWKS_URL": "", "PLATAFORMA_DATABASE_URL": PG})
+        load_settings({**OIDC, "OIDC_JWKS_URL": "", "DATABASE_URL": PG})
     with pytest.raises(ConfigError, match="modo oidc exige OIDC_ISSUER"):
-        load_settings({"PLATAFORMA_DATABASE_URL": PG})
+        load_settings({"DATABASE_URL": PG})
 
 
 def test_api_and_worker_need_postgres():
-    with pytest.raises(ConfigError, match="PLATAFORMA_DATABASE_URL: Field required"):
+    with pytest.raises(ConfigError, match="DATABASE_URL: Field required"):
         load_settings(OIDC)
     with pytest.raises(ConfigError, match="deve apontar para Postgres"):
-        load_settings({**OIDC, "PLATAFORMA_DATABASE_URL": "sqlite:///var/plataforma.db"})
+        load_settings({**OIDC, "DATABASE_URL": "sqlite:///var/plataforma.db"})
 
 
 @pytest.mark.parametrize(
@@ -52,7 +52,7 @@ def test_api_and_worker_need_postgres():
     ],
 )
 def test_fake_evaluator_and_shared_jira_access_are_local_only(option):
-    base = {**OIDC, "PLATAFORMA_DATABASE_URL": PG, **option}
+    base = {**OIDC, "DATABASE_URL": PG, **option}
     with pytest.raises(ConfigError, match="só é aceito com PLATAFORMA_ENV=local"):
         load_settings(base)
 
@@ -63,7 +63,7 @@ def test_worker_numbers_come_from_the_environment():
     settings = load_settings(
         {
             **OIDC,
-            "PLATAFORMA_DATABASE_URL": PG,
+            "DATABASE_URL": PG,
             "PLATAFORMA_RUN_MAX_ATTEMPTS": "5",
             "PLATAFORMA_RUN_LEASE_SECONDS": "2.5",
         }
@@ -71,4 +71,4 @@ def test_worker_numbers_come_from_the_environment():
 
     assert (settings.run_max_attempts, settings.run_lease_seconds) == (5, 2.5)
     with pytest.raises(ConfigError, match="PLATAFORMA_RUN_MAX_ATTEMPTS"):
-        load_settings({**OIDC, "PLATAFORMA_DATABASE_URL": PG, "PLATAFORMA_RUN_MAX_ATTEMPTS": "0"})
+        load_settings({**OIDC, "DATABASE_URL": PG, "PLATAFORMA_RUN_MAX_ATTEMPTS": "0"})

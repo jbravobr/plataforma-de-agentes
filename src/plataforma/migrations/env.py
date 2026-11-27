@@ -5,7 +5,7 @@ from alembic import context
 from plataforma.db import make_engine, metadata
 
 config = context.config
-url = config.attributes.get("url") or os.environ["PLATAFORMA_DATABASE_URL"]
+url = config.attributes.get("url") or os.environ["DATABASE_URL"]
 
 
 def run_migrations_offline() -> None:

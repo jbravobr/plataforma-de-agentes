@@ -14,7 +14,7 @@ EvaluatorMode = Literal["llm", "fake"]
 ENV_NAMES = {
     "env": "PLATAFORMA_ENV",
     "auth_mode": "PLATAFORMA_AUTH_MODE",
-    "database_url": "PLATAFORMA_DATABASE_URL",
+    "database_url": "DATABASE_URL",
     "jira_access": "JIRA_ACCESS",
     "snapshot_dir": "PLATAFORMA_SNAPSHOT_DIR",
     "evaluator": "PLATAFORMA_EVALUATOR",
@@ -69,8 +69,8 @@ class Settings(Frozen):
                 )
         if self.auth_mode == "oidc" and self.oidc is None:
             raise ValueError(f"modo oidc exige {', '.join(OIDC_ENV_NAMES.values())}")
-        if not self.database_url.startswith("postgresql"):
-            raise ValueError("PLATAFORMA_DATABASE_URL deve apontar para Postgres")
+        if not self.database_url.startswith("postgres"):
+            raise ValueError("DATABASE_URL deve apontar para Postgres")
         return self
 
 

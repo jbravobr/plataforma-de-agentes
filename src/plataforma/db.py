@@ -5,7 +5,7 @@ from typing import Any
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import DateTime, Engine, MetaData, create_engine, event, make_url
+from sqlalchemy import URL, DateTime, Engine, MetaData, create_engine, event, make_url
 from sqlalchemy.engine.interfaces import Dialect
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.types import TypeDecorator
@@ -49,8 +49,8 @@ def metadata() -> MetaData:
 
 
 def database_url(config: PlatformConfig, env: Mapping[str, str]) -> str:
-    """PLATAFORMA_DATABASE_URL; sem ela, o SQLite local de config/platform.toml (só CLI)."""
-    url = env.get("PLATAFORMA_DATABASE_URL", "").strip()
+    """DATABASE_URL; sem ela, o SQLite local de config/platform.toml (só CLI)."""
+    url = env.get("DATABASE_URL", "").strip()
     return url or f"sqlite:///{config.paths.database.as_posix()}"
 
 
@@ -58,8 +58,16 @@ def _sqlite_foreign_keys(connection: Any, _record: Any) -> None:
     connection.execute("PRAGMA foreign_keys=ON")
 
 
-def make_engine(url: str) -> Engine:
+def sqlalchemy_url(url: str) -> URL:
+    """Aceita postgresql:// (formato comum) e usa o driver psycopg 3."""
     parsed = make_url(url)
+    if parsed.drivername in ("postgresql", "postgres"):
+        return parsed.set(drivername="postgresql+psycopg")
+    return parsed
+
+
+def make_engine(url: str) -> Engine:
+    parsed = sqlalchemy_url(url)
     if parsed.get_backend_name() == "sqlite" and parsed.database:
         Path(parsed.database).parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(parsed, pool_pre_ping=True)

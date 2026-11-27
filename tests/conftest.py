@@ -1,66 +1,54 @@
+import os
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import create_engine, text
 
+from plataforma.db import sqlalchemy_url
 from plataforma.runtime import migrate
 
-TEMPLATE = "plataforma_template"
-
 
 @pytest.fixture(scope="session")
-def pg_server(tmp_path_factory):
-    """Postgres embutido (pgserver), um por sessão de testes."""
-    try:
-        import pgserver
-    except ImportError as exc:
-        pytest.skip(f"pgserver não instalado ({exc}); testes Postgres pulados")
-    try:
-        server = pgserver.get_server(tmp_path_factory.mktemp("pgdata"), cleanup_mode="stop")
-    except Exception as exc:
-        pytest.skip(f"pgserver não subiu nesta máquina ({exc}); testes Postgres pulados")
-    yield server
-    server.cleanup()
+def pg_admin():
+    """Servidor de TEST_DATABASE_URL. O banco da URL só recebe CREATE e DROP DATABASE."""
+    url = os.environ.get("TEST_DATABASE_URL", "").strip()
+    if not url:
+        pytest.skip("TEST_DATABASE_URL não definida; testes Postgres pulados")
+    admin = create_engine(sqlalchemy_url(url), isolation_level="AUTOCOMMIT")
+    yield admin
+    admin.dispose()
 
 
-def _sqlalchemy_url(uri: str) -> str:
-    return uri.replace("postgresql://", "postgresql+psycopg://", 1)
-
-
-def _admin(server):
-    return create_engine(_sqlalchemy_url(server.get_uri()), isolation_level="AUTOCOMMIT")
-
-
-def _fresh_database(server, template: str | None = None):
-    name = f"t_{uuid4().hex[:12]}"
+def _database(admin, template: str | None = None):
+    """Banco temporário pt_*, criado vazio ou copiado do modelo, e apagado no fim."""
+    name = f"pt_{uuid4().hex[:12]}"
     copy = f' TEMPLATE "{template}"' if template else ""
-    admin = _admin(server)
     with admin.connect() as connection:
         connection.execute(text(f'CREATE DATABASE "{name}"{copy}'))
-    yield _sqlalchemy_url(server.get_uri(name))
-    with admin.connect() as connection:
-        connection.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
-    admin.dispose()
+    try:
+        yield name, admin.url.set(database=name).render_as_string(hide_password=False)
+    finally:
+        with admin.connect() as connection:
+            connection.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
 
 
 @pytest.fixture(scope="session")
-def pg_template(pg_server):
-    """Banco migrado uma vez; cada teste copia dele, o que é mais rápido que migrar."""
-    admin = _admin(pg_server)
-    with admin.connect() as connection:
-        connection.execute(text(f'CREATE DATABASE "{TEMPLATE}"'))
-    admin.dispose()
-    migrate(_sqlalchemy_url(pg_server.get_uri(TEMPLATE)))
-    return TEMPLATE
+def pg_template(pg_admin):
+    """Banco migrado uma vez por sessão; cada teste copia dele, o que é mais rápido que migrar."""
+    for name, url in _database(pg_admin):
+        migrate(url)
+        yield name
 
 
 @pytest.fixture
-def pg_url(pg_server):
-    """Banco novo e vazio por teste, apagado no fim."""
-    yield from _fresh_database(pg_server)
+def pg_url(pg_admin):
+    """Banco novo e vazio por teste."""
+    for _, url in _database(pg_admin):
+        yield url
 
 
 @pytest.fixture
-def db_url(pg_server, pg_template):
-    """Banco novo já migrado por teste, apagado no fim."""
-    yield from _fresh_database(pg_server, pg_template)
+def db_url(pg_admin, pg_template):
+    """Banco novo já migrado por teste."""
+    for _, url in _database(pg_admin, pg_template):
+        yield url
