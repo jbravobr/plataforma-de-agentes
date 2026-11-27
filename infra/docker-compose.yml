@@ -3,9 +3,9 @@ services:
     image: ghcr.io/berriai/litellm:main-stable
     command: ["--config", "/app/litellm.yaml", "--port", "4000"]
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
     volumes:
       - ./litellm.yaml:/app/litellm.yaml:ro
     environment:
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
-      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?defina ANTHROPIC_API_KEY}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?defina LITELLM_MASTER_KEY}
