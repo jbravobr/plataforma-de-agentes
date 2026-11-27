@@ -1,4 +1,3 @@
-import json
 import os
 from pathlib import Path
 
@@ -93,11 +92,13 @@ class ConfluenceLocal:
                 return page.id
         return self.create(destination.space_key, None, destination.parent_title, "").id
 
+    def children(self, parent_id: str) -> list[LocalPage]:
+        return [page for page in self._stored() if page.parent_id == parent_id]
+
     def find_artifact(self, parent_id: str, artifact_id: str, title: str) -> Page | None:
         children = [
             (page.properties.get(ARTIFACT_PROPERTY), page.title, page)
-            for page in self._stored()
-            if page.parent_id == parent_id
+            for page in self.children(parent_id)
         ]
         found = pick_artifact(children, artifact_id, title)
         return None if found is None else self._page(found)
@@ -136,7 +137,3 @@ class ConfluenceLocal:
     def attachment(self, page_id: str, name: str) -> str | None:
         path = self._directory / "attachments" / page_id / name
         return path.read_text("utf-8") if path.is_file() else None
-
-    def dump(self) -> list[dict]:
-        """Todas as páginas como dicionários, para os testes compararem."""
-        return [json.loads(page.model_dump_json()) for page in self._stored()]

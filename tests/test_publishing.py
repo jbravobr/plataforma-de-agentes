@@ -124,7 +124,7 @@ class Lab:
         return publish_approved(self.proposals, self.workspace, proposal.id, self.clock)
 
     def published(self) -> list:
-        return [page for page in self.local._stored() if page.parent_id == self.parent]
+        return self.local.children(self.parent)
 
 
 @pytest.fixture
