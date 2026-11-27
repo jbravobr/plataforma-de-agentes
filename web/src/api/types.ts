@@ -61,7 +61,8 @@ export type OutcomeStats = R<"OutcomeStats">;
 
 export type Mandate = R<"Mandate">;
 export type Severity = Mandate["severity"];
-export type MandateStatus = Mandate["status"];
+export type MandateRecord = R<"MandateRecord">;
+export type MandateStatus = MandateRecord["status"];
 
 export type JiraConnectionStatus = R<"JiraConnectionStatus">;
 export type JiraStatus = JiraConnectionStatus["status"];

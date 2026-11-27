@@ -1,7 +1,7 @@
 import { Link, useParams } from "react-router";
 import { useEvalRun } from "../api/queries";
 import type { CaseResult, Consensus, EvalReport, OutcomeStats } from "../api/types";
-import { formatRate } from "../domain/format";
+import { formatRate, versionList } from "../domain/format";
 import { GATE_CHECK, OUTCOME, OUTCOMES, RUN_ERROR, VERDICT } from "../domain/vocab";
 import { PageHeader, Time, usePageTitle } from "../ui/layout";
 import { Badge, ErrorNotice, Loading, VerdictBadge } from "../ui/status";
@@ -226,6 +226,8 @@ function Expected({ consensus }: { consensus: Consensus }) {
           )
         </>
       );
+    case "stale":
+      return <>rotular de novo (rótulos da {versionList(consensus.versions)})</>;
     default:
       return <>sem rótulo</>;
   }

@@ -574,11 +574,133 @@ export interface paths {
         };
         /**
          * List Mandates
-         * @description Catálogo de Mandates lido dos YAML, inclusive os que não estão vigentes.
+         * @description A última versão de cada regra. `status` filtra pelo status dessa versão; `q` procura
+         *     no id e no título.
          */
         get: operations["list_mandates_api_v1_mandates_get"];
         put?: never;
+        /** Create Mandate */
+        post: operations["create_mandate_api_v1_mandates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mandates/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Rovo
+         * @description Prompts Rovo viram rascunhos com a proveniência do Confluence; nenhum nasce aprovado.
+         *     A mesma URL com o mesmo prompt devolve `unchanged` e não cria nada.
+         */
+        post: operations["import_rovo_api_v1_mandates_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mandates/{mandate_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Mandate
+         * @description Versões, eventos e a proveniência de cada versão.
+         */
+        get: operations["get_mandate_api_v1_mandates__mandate_id__get"];
+        put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mandates/{mandate_id}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Version */
+        get: operations["get_version_api_v1_mandates__mandate_id__versions__version__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit Draft */
+        patch: operations["edit_draft_api_v1_mandates__mandate_id__versions__version__patch"];
+        trace?: never;
+    };
+    "/api/v1/mandates/{mandate_id}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Diff Versions
+         * @description Os campos do conteúdo e os owners que mudaram de `from` para `to`.
+         */
+        get: operations["diff_versions_api_v1_mandates__mandate_id__diff_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mandates/{mandate_id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * New Draft
+         * @description Rascunho `última + 1` a partir da maior versão aprovada ou aposentada.
+         */
+        post: operations["new_draft_api_v1_mandates__mandate_id__draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mandates/{mandate_id}/versions/{version}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide
+         * @description submit e discard: qualquer pessoa. approve, request-changes e retire: só owners, e
+         *     quem fez a última edição não aprova. Aprovar aposenta a versão aprovada anterior.
+         */
+        post: operations["decide_api_v1_mandates__mandate_id__versions__version___action__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -786,7 +908,7 @@ export interface components {
             case_id: string;
             /** Mandates */
             mandates: {
-                [key: string]: components["schemas"]["Agreed"] | components["schemas"]["Disputed"] | components["schemas"]["Unlabeled"];
+                [key: string]: components["schemas"]["Agreed"] | components["schemas"]["Disputed"] | components["schemas"]["Unlabeled"] | components["schemas"]["Stale"];
             };
         };
         /** CaseCreate */
@@ -811,7 +933,7 @@ export interface components {
             /** Mandate Id */
             mandate_id: string;
             /** Expected */
-            expected: components["schemas"]["Agreed"] | components["schemas"]["Disputed"] | components["schemas"]["Unlabeled"];
+            expected: components["schemas"]["Agreed"] | components["schemas"]["Disputed"] | components["schemas"]["Unlabeled"] | components["schemas"]["Stale"];
             predicted: components["schemas"]["Finding"];
             /**
              * Outcome
@@ -945,6 +1067,11 @@ export interface components {
             /** Note */
             note: string;
         };
+        /** Decision */
+        Decision: {
+            /** Note */
+            note?: string | null;
+        };
         /** Disputed */
         Disputed: {
             /**
@@ -1022,7 +1149,7 @@ export interface components {
             report: components["schemas"]["EvalRun"] | null;
             /**
              * Pending
-             * @description Disputados ou sem rótulo, fora da métrica.
+             * @description Disputados, sem rótulo ou com rótulo de versão antiga, fora da métrica.
              */
             pending: components["schemas"]["CaseResult"][];
             /**
@@ -1105,6 +1232,15 @@ export interface components {
             verdict?: ("pass" | "fail" | "inconclusive") | null;
             /** Suite Id */
             suite_id?: string | null;
+        };
+        /** FieldChange */
+        FieldChange: {
+            /** Field */
+            field: string;
+            /** Before */
+            before: unknown;
+            /** After */
+            after: unknown;
         };
         /** Finding */
         Finding: {
@@ -1351,6 +1487,21 @@ export interface components {
              */
             status: "ok";
         };
+        /**
+         * Loaded
+         * @description O que a importação fez com um item: criou a versão ou achou uma igual.
+         */
+        Loaded: {
+            /** Mandate Id */
+            mandate_id: string;
+            /** Version */
+            version: number;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "created" | "unchanged";
+        };
         /** Mandate */
         Mandate: {
             /** Id */
@@ -1373,7 +1524,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "draft" | "review" | "approved" | "retired";
+            status: "draft" | "review" | "approved" | "retired" | "discarded";
             /**
              * Valid From
              * Format: date
@@ -1401,6 +1552,178 @@ export interface components {
             agreement_rate: number | null;
             /** Disputed */
             disputed: string[];
+        };
+        /**
+         * MandateCreate
+         * @description Regra nova, em rascunho v1. Quem cria é o primeiro owner; `owners` acrescenta outros.
+         */
+        MandateCreate: {
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+            /** Severity */
+            severity?: ("mandatory" | "guidance") | null;
+            scope?: components["schemas"]["MandateScope"] | null;
+            /** Fields */
+            fields?: string[] | null;
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid To */
+            valid_to?: string | null;
+            /** Source */
+            source?: string | null;
+            /** Owner */
+            owner?: string | null;
+            /**
+             * Example
+             * @default false
+             */
+            example: boolean;
+            /** Id */
+            id: string;
+            /** Owners */
+            owners?: string[];
+        };
+        /** MandateDetail */
+        MandateDetail: {
+            /** Id */
+            id: string;
+            /**
+             * Versions
+             * @description Da mais antiga à mais nova.
+             */
+            versions: components["schemas"]["MandateRecord"][];
+            /**
+             * Events
+             * @description Mudanças de status, em ordem.
+             */
+            events: components["schemas"]["MandateEvent"][];
+        };
+        /**
+         * MandateDraft
+         * @description O conteúdo editável de uma versão. O rascunho aceita campos faltando; o submit exige o
+         *     Mandate completo.
+         */
+        MandateDraft: {
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+            /** Severity */
+            severity?: ("mandatory" | "guidance") | null;
+            scope?: components["schemas"]["MandateScope"] | null;
+            /** Fields */
+            fields?: string[] | null;
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid To */
+            valid_to?: string | null;
+            /** Source */
+            source?: string | null;
+            /** Owner */
+            owner?: string | null;
+            /**
+             * Example
+             * @default false
+             */
+            example: boolean;
+        };
+        /**
+         * MandateEvent
+         * @description Uma mudança de status: `kind` é o status novo.
+         */
+        MandateEvent: {
+            /** Id */
+            id: number;
+            /** Mandate Id */
+            mandate_id: string;
+            /** Version */
+            version: number;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "draft" | "review" | "approved" | "retired" | "discarded";
+            /** Actor */
+            actor: string;
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * MandatePatch
+         * @description Só rascunho. Campo ausente não muda; null limpa um campo opcional. Trocar `owners`
+         *     exige ser owner.
+         */
+        MandatePatch: {
+            /** Title */
+            title?: string | null;
+            /** Text */
+            text?: string | null;
+            /** Severity */
+            severity?: ("mandatory" | "guidance") | null;
+            scope?: components["schemas"]["MandateScope"] | null;
+            /** Fields */
+            fields?: string[] | null;
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid To */
+            valid_to?: string | null;
+            /** Source */
+            source?: string | null;
+            /** Owner */
+            owner?: string | null;
+            /** Example */
+            example?: boolean | null;
+            /** Owners */
+            owners?: string[] | null;
+        };
+        /**
+         * MandateRecord
+         * @description Uma versão no banco. `owners` são subjects: quem pode aprovar, pedir mudança e
+         *     aposentar; o primeiro é quem criou a regra.
+         */
+        MandateRecord: {
+            /** Id */
+            id: string;
+            /** Version */
+            version: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "review" | "approved" | "retired" | "discarded";
+            body: components["schemas"]["MandateDraft"];
+            /** Owners */
+            owners: string[];
+            /** Created By */
+            created_by: string;
+            /** Edited By */
+            edited_by: string;
+            /** Approved By */
+            approved_by?: string | null;
+            /** Approved At */
+            approved_at?: string | null;
+            /** Superseded By */
+            superseded_by?: number | null;
+            /** Review Note */
+            review_note?: string | null;
+            provenance: components["schemas"]["Provenance"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** MandateScope */
         MandateScope: {
@@ -1625,6 +1948,35 @@ export interface components {
              */
             expires_at: string;
         };
+        /**
+         * Provenance
+         * @description De onde veio a versão. Gravada na criação e nunca editada; o rascunho criado a partir
+         *     de uma versão herda a proveniência dela.
+         */
+        Provenance: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "rovo" | "yaml" | "manual";
+            /** Confluence Url */
+            confluence_url?: string | null;
+            /** Page Title */
+            page_title?: string | null;
+            /** Prompt */
+            prompt?: string | null;
+            /** Prompt Hash */
+            prompt_hash?: string | null;
+            /** Captured At */
+            captured_at?: string | null;
+            /** Imported By */
+            imported_by: string;
+            /**
+             * Imported At
+             * Format: date-time
+             */
+            imported_at: string;
+        };
         /** Quote */
         Quote: {
             /**
@@ -1672,6 +2024,25 @@ export interface components {
         RejectProposal: {
             /** Note */
             note: string;
+        };
+        /**
+         * RovoPrompt
+         * @description Um prompt Rovo como foi capturado da página do Confluence.
+         */
+        RovoPrompt: {
+            /** Confluence Url */
+            confluence_url: string;
+            /** Page Title */
+            page_title: string;
+            /** Prompt */
+            prompt: string;
+            /**
+             * Captured At
+             * Format: date-time
+             */
+            captured_at: string;
+            /** Id */
+            id?: string | null;
         };
         /** RunAccepted */
         RunAccepted: {
@@ -1832,6 +2203,19 @@ export interface components {
         SolutionArchitectInput: {
             /** Issue Key */
             issue_key: string;
+        };
+        /**
+         * Stale
+         * @description Os rótulos vigentes são de outras versões do Mandate: o caso pede rotular de novo.
+         */
+        Stale: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "stale";
+            /** Versions */
+            versions: number[];
         };
         /** Suite */
         Suite: {
@@ -3212,7 +3596,10 @@ export interface operations {
     };
     list_mandates_api_v1_mandates_get: {
         parameters: {
-            query?: never;
+            query?: {
+                status?: ("draft" | "review" | "approved" | "retired" | "discarded") | null;
+                q?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3225,7 +3612,373 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Mandate"][];
+                    "application/json": components["schemas"]["MandateRecord"][];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_mandate_api_v1_mandates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MandateCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MandateRecord"];
+                };
+            };
+            /** @description domain_rule (id já existe) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    import_rovo_api_v1_mandates_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RovoPrompt"][];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Loaded"][];
+                };
+            };
+            /** @description open_draft_exists */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_mandate_api_v1_mandates__mandate_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mandate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MandateDetail"];
+                };
+            };
+            /** @description Mandate ou versão não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_version_api_v1_mandates__mandate_id__versions__version__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mandate_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MandateRecord"];
+                };
+            };
+            /** @description Mandate ou versão não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    edit_draft_api_v1_mandates__mandate_id__versions__version__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mandate_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MandatePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MandateRecord"];
+                };
+            };
+            /** @description Mandate ou versão não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description invalid_transition (não é rascunho) ou not_owner */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    diff_versions_api_v1_mandates__mandate_id__diff_get: {
+        parameters: {
+            query: {
+                from: number;
+                to: number;
+            };
+            header?: never;
+            path: {
+                mandate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldChange"][];
+                };
+            };
+            /** @description Mandate ou versão não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    new_draft_api_v1_mandates__mandate_id__draft_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mandate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MandateRecord"];
+                };
+            };
+            /** @description Mandate ou versão não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description open_draft_exists ou domain_rule (sem aprovada) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    decide_api_v1_mandates__mandate_id__versions__version___action__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mandate_id: string;
+                version: number;
+                action: "submit" | "approve" | "request-changes" | "retire" | "discard";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MandateRecord"];
+                };
+            };
+            /** @description Mandate ou versão não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description invalid_transition, incomplete_mandate, unknown_field, same_editor_cannot_approve ou not_owner */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description Default Response */

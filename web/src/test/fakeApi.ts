@@ -99,8 +99,16 @@ export class FakeApi {
     return [...latest.values()];
   }
 
+  /** Como o servidor: só contam rótulos da versão em vigor; se todos os vigentes são de outra
+   * versão, o caso pede rotular de novo. */
   private consensus(caseId: string, mandateId: string): S["CaseConsensus"]["mandates"][string] {
-    const votes = Object.fromEntries(this.currentLabels(caseId, mandateId).map((label) => [label.author, label.verdict]));
+    const current = this.currentLabels(caseId, mandateId);
+    const inForce = fx.mandates.find((mandate) => mandate.id === mandateId)?.version;
+    const same = current.filter((label) => label.mandate_version === inForce);
+    if (current.length && !same.length) {
+      return { kind: "stale", versions: [...new Set(current.map((label) => label.mandate_version))].sort((a, b) => a - b) };
+    }
+    const votes = Object.fromEntries(same.map((label) => [label.author, label.verdict]));
     const verdicts = new Set(Object.values(votes));
     if (verdicts.size === 0) return { kind: "unlabeled" };
     if (verdicts.size === 1) return { kind: "agreed", verdict: [...verdicts][0] };
@@ -373,7 +381,7 @@ export class FakeApi {
         HttpResponse.json({ ...fx.person(user), subject: user, email: null, created_at: fx.T0 }),
       ),
       route("get", "/agents", () => HttpResponse.json(fx.agents)),
-      route("get", "/mandates", () => HttpResponse.json(fx.mandates)),
+      route("get", "/mandates", () => HttpResponse.json(fx.mandates.map(fx.mandateRecord))),
 
       route("post", "/agents/:agentId/runs", (ctx) => {
         const body = ctx.body as S["CreateRun"];

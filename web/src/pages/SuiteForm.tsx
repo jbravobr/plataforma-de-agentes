@@ -89,7 +89,7 @@ export function SuiteForm({
               checked={values.mandate_ids.includes(mandate.id)}
               onChange={(event) => toggleMandate(mandate.id, event.target.checked)}
             />
-            {mandate.id} v{mandate.version} · {mandate.title}
+            {mandate.id} v{mandate.version} · {mandate.body.title}
           </label>
         ))}
       </fieldset>

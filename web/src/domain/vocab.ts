@@ -172,6 +172,7 @@ export const MANDATE_STATUS: Record<MandateStatus, Term> = {
   review: { label: "Em revisão", tone: "info" },
   approved: { label: "Aprovada", tone: "ok" },
   retired: { label: "Aposentada", tone: "neutral" },
+  discarded: { label: "Descartada", tone: "neutral" },
 };
 
 export const SUITE_STATUS: Record<SuiteStatus, Term> = {

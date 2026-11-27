@@ -16,36 +16,38 @@ export function MandatesPage() {
       {mandates.isPending && <Loading />}
       {mandates.isError && <ErrorNotice error={mandates.error} />}
       <ul className="cards">
-        {(mandates.data ?? []).map((mandate) => (
-          <li key={mandate.id} id={mandate.id} className="card" aria-labelledby={`titulo-${mandate.id}`}>
-            <h2 id={`titulo-${mandate.id}`}>
-              {mandate.id} v{mandate.version} · {mandate.title}
+        {(mandates.data ?? []).map(({ id, version, status, body, owners }) => (
+          <li key={id} id={id} className="card" aria-labelledby={`titulo-${id}`}>
+            <h2 id={`titulo-${id}`}>
+              {id} v{version} · {body.title}
             </h2>
             <p>
-              <Badge tone={MANDATE_STATUS[mandate.status].tone}>{MANDATE_STATUS[mandate.status].label}</Badge>{" "}
-              <Badge tone={mandate.severity === "mandatory" ? "warn" : "neutral"}>{SEVERITY[mandate.severity]}</Badge>
-              {mandate.example && <span className="muted small"> · exemplo da especificação</span>}
+              <Badge tone={MANDATE_STATUS[status].tone}>{MANDATE_STATUS[status].label}</Badge>{" "}
+              {body.severity && (
+                <Badge tone={body.severity === "mandatory" ? "warn" : "neutral"}>{SEVERITY[body.severity]}</Badge>
+              )}
+              {body.example && <span className="muted small"> · exemplo da especificação</span>}
             </p>
-            <p className="prewrap">{mandate.text}</p>
+            <p className="prewrap">{body.text}</p>
             <dl className="facts">
               <dt>Escopo</dt>
               <dd>
-                Projetos {mandate.scope.projects?.join(", ") || "todos"} · tipos{" "}
-                {mandate.scope.issue_types?.join(", ") || "todos"}
+                Projetos {body.scope?.projects?.join(", ") || "todos"} · tipos{" "}
+                {body.scope?.issue_types?.join(", ") || "todos"}
               </dd>
               <dt>Campos usados</dt>
-              <dd>{mandate.fields.map(fieldLabel).join(", ") || "—"}</dd>
+              <dd>{body.fields?.map(fieldLabel).join(", ") || "—"}</dd>
               <dt>Vigência</dt>
               <dd>
-                desde {mandate.valid_from}
-                {mandate.valid_to && ` até ${mandate.valid_to}`}
+                {body.valid_from ? `desde ${body.valid_from}` : "—"}
+                {body.valid_to && ` até ${body.valid_to}`}
               </dd>
-              <dt>Responsável</dt>
+              <dt>Owners</dt>
               <dd>
-                <code>{mandate.owner}</code>
+                <code>{owners.join(", ")}</code>
               </dd>
               <dt>Fonte</dt>
-              <dd className="break">{mandate.source}</dd>
+              <dd className="break">{body.source ?? "—"}</dd>
             </dl>
           </li>
         ))}

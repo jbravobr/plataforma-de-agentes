@@ -11,6 +11,7 @@ import {
   useSuite,
 } from "../api/queries";
 import type { Case, Consensus, Label, Suite, Verdict } from "../api/types";
+import { versionList } from "../domain/format";
 import { labelTrails, type AuthorTrail } from "../domain/labels";
 import { isOwner } from "../domain/roles";
 import {
@@ -152,6 +153,13 @@ function ConsensusView({ consensus }: { consensus: Consensus | undefined }) {
           ))}
         </>
       );
+    case "stale":
+      return (
+        <>
+          <Badge tone="warn">Rotular de novo</Badge>{" "}
+          <span className="small">os rótulos vigentes são da {versionList(consensus.versions)}, não da versão em vigor</span>
+        </>
+      );
     default:
       return <Badge tone="neutral">Sem rótulo</Badge>;
   }
@@ -168,7 +176,7 @@ function RulesSection({
 }) {
   const mandates = useMandates();
   const trails = labelTrails(labels);
-  const title = (id: string) => mandates.data?.find((mandate) => mandate.id === id)?.title;
+  const title = (id: string) => mandates.data?.find((mandate) => mandate.id === id)?.body.title;
   return (
     <section aria-labelledby="rotulos" className="section">
       <h2 id="rotulos">Rótulos e consenso por regra</h2>

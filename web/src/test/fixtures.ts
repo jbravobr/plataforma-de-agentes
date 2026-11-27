@@ -50,6 +50,27 @@ export const mandates: S["Mandate"][] = [
   },
 ];
 
+/** A versão no banco, como `GET /mandates` devolve: carregada do YAML e aprovada. */
+export function mandateRecord(mandate: S["Mandate"]): S["MandateRecord"] {
+  const { id, version, status, ...body } = mandate;
+  return {
+    id,
+    version,
+    status,
+    body,
+    owners: [OWNER],
+    created_by: OWNER,
+    edited_by: OWNER,
+    approved_by: status === "approved" ? OWNER : null,
+    approved_at: status === "approved" ? T0 : null,
+    superseded_by: null,
+    review_note: null,
+    provenance: { kind: "yaml", imported_by: OWNER, imported_at: T0 },
+    created_at: T0,
+    updated_at: T0,
+  };
+}
+
 export const agents: S["AgentView"][] = [
   {
     id: "solution_architect",
@@ -194,6 +215,13 @@ export function evalReport(runId: string): S["EvalRun"] {
       case_id: "sa-12",
       mandate_id: "ARQ-021",
       expected: { kind: "disputed", votes: { seed: "pass", ana: "fail" } },
+      predicted: finding("ARQ-021", "pass"),
+      outcome: "excluded",
+    },
+    {
+      case_id: "sa-13",
+      mandate_id: "ARQ-021",
+      expected: { kind: "stale", versions: [1] },
       predicted: finding("ARQ-021", "pass"),
       outcome: "excluded",
     },

@@ -85,6 +85,9 @@ describe("execução de gabarito", () => {
     const pending = screen.getByRole("heading", { name: "Pendências de curadoria" }).parentElement!;
     expect(within(pending).getByRole("link", { name: "sa-12" })).toBeInTheDocument();
     expect(pending).toHaveTextContent("disputado (seed: Atende; ana: Não atende)");
+    expect(within(pending).getByRole("link", { name: "sa-13" }).parentElement).toHaveTextContent(
+      "regra ARQ-021: rotular de novo (rótulos da v1)",
+    );
 
     const errors = screen.getByRole("heading", { name: "Erros por caso" }).parentElement!;
     expect(within(errors).getByRole("row", { name: /sa-11/ })).toHaveTextContent("Reprovou indevidamente");

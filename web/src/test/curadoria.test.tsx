@@ -27,6 +27,30 @@ function ruleCard(mandateId: string): HTMLElement {
 }
 
 describe("curadoria de um caso", () => {
+  it("caso rotulado só para uma versão antiga da regra pede rotular de novo", async () => {
+    const api = new FakeApi();
+    api.addCase({ id: "case-old", status: "accepted" }, [
+      {
+        id: "label-v2",
+        mandate_id: "ARQ-014",
+        mandate_version: 2,
+        verdict: "fail",
+        rationale: "Rotulado contra a v2.",
+        author: "ana",
+        created_at: T0,
+        supersedes: null,
+      },
+    ]);
+    renderApp("/casos/case-old", { user: OWNER, api });
+
+    const card = await screen.findByRole("heading", { name: /^Regra ARQ-014/, level: 3 });
+    const consensus = await within(card.closest("article")!).findByText("Rotular de novo");
+    expect(consensus.closest("p")).toHaveTextContent(
+      "Consenso: Rotular de novo os rótulos vigentes são da v2, não da versão em vigor",
+    );
+    expect(within(ruleCard("ARQ-021")).getByText("Sem rótulo")).toBeInTheDocument();
+  });
+
   it("owner rotula, critica, resolve a crítica e aceita o caso", async () => {
     const api = apiWithProposedCase();
     const { events } = renderApp("/casos/case-9", { user: OWNER, api });

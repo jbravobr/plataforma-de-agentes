@@ -15,7 +15,7 @@ import type {
   FindingFeedback,
   FindingProposal,
   IssueSnapshot,
-  Mandate,
+  MandateRecord,
   RunDetail,
   RunEvent,
   Verdict,
@@ -200,7 +200,7 @@ function FindingCard({
 }: {
   run: RunDetail;
   finding: Finding;
-  mandate: Mandate | undefined;
+  mandate: MandateRecord | undefined;
   feedback: FindingFeedback | undefined;
 }) {
   const headingId = `achado-${finding.mandate_id}`;
@@ -210,11 +210,11 @@ function FindingCard({
     <li className="card finding" aria-labelledby={headingId}>
       <h3 id={headingId}>
         Regra {finding.mandate_id} v{finding.mandate_version}
-        {mandate && <span className="muted"> · {mandate.title}</span>}
+        {mandate && <span className="muted"> · {mandate.body.title}</span>}
       </h3>
       <p>
         <VerdictBadge verdict={finding.status} />
-        {mandate && <span className="muted small"> · {SEVERITY[mandate.severity]}</span>}
+        {mandate?.body.severity && <span className="muted small"> · {SEVERITY[mandate.body.severity]}</span>}
         {finding.reason && <span className="muted"> · {REASON[finding.reason]}</span>}
       </p>
       <p className="prewrap">{finding.rationale}</p>
