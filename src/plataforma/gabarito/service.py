@@ -11,7 +11,6 @@ from plataforma.gabarito.bundle import Bundle, pack, unpack
 from plataforma.gabarito.lifecycle import (
     accept_effect,
     check_critique_target,
-    imported_case_status,
     transition_case,
     transition_critique,
     transition_suite,
@@ -142,6 +141,31 @@ class GabaritoService:
 
     # -- incrementar -------------------------------------------------------
 
+    def _add_case(
+        self,
+        repo: Repository,
+        actor: str,
+        suite_id: str,
+        snapshot: IssueSnapshot,
+        tags: list[str],
+        source: CaseSource | None,
+    ) -> Case:
+        suite = self._suite(repo, suite_id)
+        if suite.status == "archived":
+            raise DomainError(f"suite {suite_id} está arquivada")
+        case = Case(
+            id=self._new_id(),
+            suite_id=suite_id,
+            snapshot=snapshot,
+            source=source or CaseSource(kind="manual"),
+            tags=tags,
+            status="proposed",
+            created_by=actor,
+            created_at=self._clock(),
+        )
+        repo.save(case)
+        return case
+
     def add_case(
         self,
         actor: str,
@@ -151,21 +175,7 @@ class GabaritoService:
         source: CaseSource | None = None,
     ) -> Case:
         with self._store.transaction() as repo:
-            suite = self._suite(repo, suite_id)
-            if suite.status == "archived":
-                raise DomainError(f"suite {suite_id} está arquivada")
-            case = Case(
-                id=self._new_id(),
-                suite_id=suite_id,
-                snapshot=snapshot,
-                source=source or CaseSource(kind="manual"),
-                tags=tags,
-                status="proposed",
-                created_by=actor,
-                created_at=self._clock(),
-            )
-            repo.save(case)
-        return case
+            return self._add_case(repo, actor, suite_id, snapshot, tags, source)
 
     def transition_case(self, actor: str, case_id: str, event: CaseEvent) -> Case:
         with self._store.transaction() as repo:
@@ -248,6 +258,33 @@ class GabaritoService:
                     raise DomainError(f"suite {suite_id} não cobre o Mandate {target_id}")
                 return suite
 
+    def _open_critique(
+        self,
+        repo: Repository,
+        actor: str,
+        target: CritiqueTarget,
+        target_id: str,
+        kind: CritiqueKind,
+        body: str,
+        proposed_verdict: FindingStatus | None,
+        suite_id: str | None,
+    ) -> Critique:
+        check_critique_target(kind, target, proposed_verdict)
+        suite = self._critique_suite(repo, target, target_id, suite_id)
+        critique = Critique(
+            id=self._new_id(),
+            suite_id=suite.id,
+            target=target,
+            target_id=target_id,
+            kind=kind,
+            body=body,
+            proposed_verdict=proposed_verdict,
+            author=actor,
+            created_at=self._clock(),
+        )
+        repo.save(critique)
+        return critique
+
     def open_critique(
         self,
         actor: str,
@@ -258,22 +295,10 @@ class GabaritoService:
         proposed_verdict: FindingStatus | None = None,
         suite_id: str | None = None,
     ) -> Critique:
-        check_critique_target(kind, target, proposed_verdict)
         with self._store.transaction() as repo:
-            suite = self._critique_suite(repo, target, target_id, suite_id)
-            critique = Critique(
-                id=self._new_id(),
-                suite_id=suite.id,
-                target=target,
-                target_id=target_id,
-                kind=kind,
-                body=body,
-                proposed_verdict=proposed_verdict,
-                author=actor,
-                created_at=self._clock(),
+            return self._open_critique(
+                repo, actor, target, target_id, kind, body, proposed_verdict, suite_id
             )
-            repo.save(critique)
-        return critique
 
     def resolve_critique(self, actor: str, critique_id: str, accept: bool, note: str) -> Critique:
         if not note.strip():
@@ -426,46 +451,102 @@ class GabaritoService:
                     f"{critique.target_id} fora da suite"
                 )
 
+    @staticmethod
+    def _restore(
+        repo: Repository,
+        cases: list[Case],
+        labels: list[Label],
+        critiques: list[Critique],
+    ) -> dict[str, int]:
+        """Owner: grava o arquivo como veio, com autores, status e datas."""
+        counts = {"cases": 0, "labels": 0, "critiques": 0, "skipped": 0}
+        getters = {"cases": repo.get_case, "labels": repo.get_label, "critiques": repo.get_critique}
+        ordered_labels = sorted(labels, key=lambda label: (label.created_at, label.id))
+        for kind, items in (("cases", cases), ("labels", ordered_labels), ("critiques", critiques)):
+            for item in items:
+                if getters[kind](item.id) is None:
+                    repo.save(item)
+                    counts[kind] += 1
+                else:
+                    counts["skipped"] += 1
+        return counts
+
+    def _replay(
+        self,
+        repo: Repository,
+        actor: str,
+        cases: list[Case],
+        labels: list[Label],
+        critiques: list[Critique],
+    ) -> dict[str, int]:
+        """Não-owner: cada item novo passa pelo verbo da CLI, em nome do ator e na data do servidor.
+
+        Do arquivo valem só as entradas do verbo; autor, data, status, resolução e id não.
+        """
+        counts = {"cases": 0, "labels": 0, "critiques": 0, "skipped": 0}
+        stored: dict[tuple[CritiqueTarget, str], str] = {}
+        for case in cases:
+            if repo.get_case(case.id):
+                counts["skipped"] += 1
+                continue
+            source = CaseSource(kind="import")
+            new = self._add_case(repo, actor, case.suite_id, case.snapshot, case.tags, source)
+            stored["case", case.id] = new.id
+            counts["cases"] += 1
+        fresh = [label for label in labels if repo.get_label(label.id) is None]
+        counts["skipped"] += len(labels) - len(fresh)
+        own = {label.id for label in fresh}
+        for label in fresh:
+            previous = label.supersedes
+            if previous and previous not in own and repo.get_label(previous).author != actor:
+                raise PermissionDeniedError(
+                    f"rótulo de {label.case_id} {label.mandate_id} substitui {previous}, "
+                    f"que não é de {actor}"
+                )
+            case = self._case(repo, stored.get(("case", label.case_id), label.case_id))
+            new = self._label(repo, actor, case, label.mandate_id, label.verdict, label.rationale)
+            stored["label", label.id] = new.id
+            counts["labels"] += 1
+        for critique in critiques:
+            if repo.get_critique(critique.id):
+                counts["skipped"] += 1
+                continue
+            target_id = stored.get((critique.target, critique.target_id), critique.target_id)
+            self._open_critique(
+                repo,
+                actor,
+                critique.target,
+                target_id,
+                critique.kind,
+                critique.body,
+                critique.proposed_verdict,
+                critique.suite_id,
+            )
+            counts["critiques"] += 1
+        return counts
+
     def import_bundle(self, actor: str, bundle: Bundle) -> ImportSummary:
         """Insere o que falta (suite, casos, rótulos, críticas por id); não altera o que existe.
 
-        Suite nova: o ator precisa estar nos owners do bundle. Suite existente: qualquer ator
-        importa, a suite do arquivo é ignorada e, sem ser owner, os casos entram como proposed.
-        Tudo ou nada: qualquer item fora da suite recusa o bundle inteiro.
+        Suite nova: o ator precisa estar nos owners do bundle. Suite existente: a suite do
+        arquivo é ignorada. Owner restaura o arquivo como veio. Não-owner repete add_case,
+        label e open_critique em nome próprio, com as regras desses verbos.
+        Tudo ou nada: o que a suite ou um verbo recusaria recusa o bundle inteiro.
         """
-        self._check_mandates(bundle.suite.mandate_ids)
         cases, labels = unpack(bundle)
         with self._store.transaction() as repo:
             stored_suite = repo.get_suite(bundle.suite.id)
             suite = stored_suite or bundle.suite
             if stored_suite is None:
                 self._require_owner(suite, actor)
+            self._check_mandates(suite.mandate_ids)
             self._check_import_scope(repo, suite, cases, labels, bundle.critiques)
-            by_owner = actor in suite.owners
-            admitted = [
-                case.model_copy(update={"status": imported_case_status(case.status, by_owner)})
-                for case in cases
-            ]
             if stored_suite is None:
-                repo.save(bundle.suite)
-            counts = {"cases": 0, "labels": 0, "critiques": 0, "skipped": 0}
-            getters = {
-                "cases": repo.get_case,
-                "labels": repo.get_label,
-                "critiques": repo.get_critique,
-            }
-            ordered_labels = sorted(labels, key=lambda label: (label.created_at, label.id))
-            for kind, items in (
-                ("cases", admitted),
-                ("labels", ordered_labels),
-                ("critiques", bundle.critiques),
-            ):
-                for item in items:
-                    if getters[kind](item.id) is None:
-                        repo.save(item)
-                        counts[kind] += 1
-                    else:
-                        counts["skipped"] += 1
+                repo.save(suite)
+            if actor in suite.owners:
+                counts = self._restore(repo, cases, labels, bundle.critiques)
+            else:
+                counts = self._replay(repo, actor, cases, labels, bundle.critiques)
         return ImportSummary(suite_created=stored_suite is None, **counts)
 
     def export_bundle(self, suite_id: str) -> Bundle:

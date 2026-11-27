@@ -508,3 +508,144 @@ class TestImportCuration:
         )
 
         assert summary.critiques == 4
+
+
+NARROW = SUITE.model_copy(update={"mandate_ids": ["ARQ-014"]})
+SEEDED = {"c1", "c-retirado", "l-ana"}
+LAST_YEAR = T0 - timedelta(days=365)
+
+
+@pytest.fixture
+def curated(service):
+    """Suite gravada de ana só com ARQ-014: c1 aceito com o rótulo de ana, c-retirado retirado."""
+    service.import_bundle(
+        "ana",
+        bundle(
+            NARROW,
+            [
+                raw_case("c1", labels=[{"id": "l-ana", "author": "ana"}]),
+                raw_case("c-retirado", status="retired"),
+            ],
+        ),
+    )
+    return service
+
+
+def added(service):
+    exported = service.export_bundle(SUITE.id)
+    cases = [case for case in exported.cases if case.id not in SEEDED]
+    labels = [
+        label for case in exported.cases for label in case.labels if label.id not in SEEDED
+    ]
+    return cases, labels
+
+
+class TestImportByNonOwner:
+    def test_forged_author_becomes_the_actor(self, curated):
+        cases = [raw_case("c1", labels=[{"author": "ana", "verdict": "fail"}])]
+
+        curated.import_bundle("bia", bundle(cases=cases))
+
+        _, labels = added(curated)
+        assert [(label.author, label.verdict) for label in labels] == [("bia", "fail")]
+
+    def test_created_at_comes_from_the_server(self, curated):
+        old = LAST_YEAR.isoformat()
+        case = {**raw_case("c-nova", labels=[{"created_at": old}]), "created_at": old}
+
+        curated.import_bundle("bia", bundle(cases=[case]))
+
+        [new_case], [label] = added(curated)
+        assert (new_case.status, new_case.created_by) == ("proposed", "bia")
+        assert new_case.created_at >= T0 and label.created_at >= T0
+
+    def test_supersedes_on_someone_elses_label_is_refused(self, curated):
+        cases = [raw_case("c1", labels=[{"verdict": "fail", "supersedes": "l-ana"}])]
+
+        with pytest.raises(DomainError, match="l-ana"):
+            curated.import_bundle("bia", bundle(cases=cases))
+        assert added(curated) == ([], [])
+
+    def test_label_on_case_status_the_verb_refuses_is_refused(self, curated):
+        cases = [raw_case("c-retirado", labels=[{}])]
+
+        with pytest.raises(DomainError, match="retired"):
+            curated.import_bundle("bia", bundle(cases=cases))
+        assert added(curated) == ([], [])
+
+    def test_resolved_critique_enters_open_without_resolution(self, curated):
+        resolved = {
+            **raw_critique("case", "c1"),
+            "author": "ana",
+            "status": "accepted",
+            "resolution_note": "aceita",
+            "resolved_by": "ana",
+            "resolved_at": T0.isoformat(),
+        }
+
+        curated.import_bundle("bia", bundle(critiques=[resolved]))
+
+        [critique] = curated.list_critiques(SUITE.id)
+        assert (critique.status, critique.author) == ("open", "bia")
+        assert (critique.resolution_note, critique.resolved_by, critique.resolved_at) == (
+            None, None, None,
+        )
+
+    def test_label_on_mandate_outside_stored_suite_is_refused(self, curated):
+        cases = [raw_case("c1", labels=[{"mandate_id": "ARQ-021", "mandate_version": 2}])]
+
+        with pytest.raises(DomainError, match="fora da suite"):
+            curated.import_bundle("bia", bundle(cases=cases))
+        assert added(curated) == ([], [])
+
+    def test_refused_bundle_writes_nothing(self, curated):
+        before = curated.export_bundle(SUITE.id)
+        cases = [raw_case("c-nova", labels=[{}]), raw_case("c-retirado", labels=[{}])]
+
+        with pytest.raises(DomainError):
+            curated.import_bundle(
+                "bia", bundle(cases=cases, critiques=[raw_critique("case", "c1")])
+            )
+        assert curated.export_bundle(SUITE.id) == before
+        assert curated.list_critiques(SUITE.id) == []
+
+
+class TestImportByOwner:
+    def test_restore_keeps_authors_status_and_dates(self, curated):
+        old, later = LAST_YEAR.isoformat(), LAST_YEAR + timedelta(days=1)
+        fix = {"id": "l-fix", "supersedes": "l-seed", "created_at": later.isoformat()}
+        labels = [
+            {"id": "l-seed", "author": "seed", "created_at": old},
+            {**fix, "author": "seed"},
+        ]
+        case = {**raw_case("c2", labels=labels), "created_by": "seed", "created_at": old}
+        critique = {
+            **raw_critique("label", "l-seed"),
+            "status": "accepted",
+            "resolution_note": "ok",
+            "resolved_by": "ana",
+            "resolved_at": later.isoformat(),
+        }
+
+        curated.import_bundle("ana", bundle(cases=[case], critiques=[critique]))
+
+        [restored], labels = added(curated)
+        assert (restored.status, restored.created_by, restored.created_at) == (
+            "accepted", "seed", LAST_YEAR,
+        )
+        restored_labels = [(lb.id, lb.author, lb.created_at, lb.supersedes) for lb in labels]
+        assert restored_labels == [
+            ("l-seed", "seed", LAST_YEAR, None),
+            ("l-fix", "seed", later, "l-seed"),
+        ]
+        [stored] = curated.list_critiques(SUITE.id)
+        assert (stored.status, stored.author, stored.resolved_by, stored.resolved_at) == (
+            "accepted", "bia", "ana", later,
+        )
+
+    def test_restore_refuses_mandate_outside_stored_suite(self, curated):
+        cases = [raw_case("c2", labels=[{"mandate_id": "ARQ-021", "mandate_version": 2}])]
+
+        with pytest.raises(DomainError, match="fora da suite"):
+            curated.import_bundle("ana", bundle(cases=cases))
+        assert added(curated) == ([], [])

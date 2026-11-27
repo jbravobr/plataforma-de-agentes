@@ -7,7 +7,6 @@ from plataforma.domain import DomainError
 from plataforma.gabarito.lifecycle import (
     accept_effect,
     check_critique_target,
-    imported_case_status,
     transition_case,
     transition_critique,
     transition_suite,
@@ -177,9 +176,3 @@ def test_effect_on_case_in_wrong_state_is_domain_error():
 def test_open_critique_cannot_carry_resolution():
     with pytest.raises(ValueError):
         Critique(**{**critique("other").model_dump(), "resolution_note": "x"})
-
-
-@pytest.mark.parametrize("status", ["proposed", "accepted", "retired", "rejected"])
-def test_imported_case_keeps_file_status_only_for_owner(status):
-    assert imported_case_status(status, by_owner=True) == status
-    assert imported_case_status(status, by_owner=False) == "proposed"

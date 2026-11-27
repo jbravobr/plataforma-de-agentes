@@ -333,7 +333,11 @@ def import_command(
     path: Annotated[Path, typer.Argument(help="Arquivo YAML do gabarito.")],
     author: Author = None,
 ) -> None:
-    """Importa suite, casos, rótulos e críticas; só insere o que falta. Não-owner propõe casos."""
+    """Importa suite, casos, rótulos e críticas; só insere o que falta.
+
+    Owner da suite restaura o arquivo como veio. Não-owner propõe, rotula e critica em nome
+    próprio, como nos comandos case add, label e critique open.
+    """
     with boundary():
         actor = _actor(author)
         service, _ = _service()

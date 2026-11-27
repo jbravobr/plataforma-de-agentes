@@ -66,11 +66,6 @@ def transition_case(current: CaseStatus, event: CaseEvent) -> CaseStatus:
         raise DomainError(f"caso em {current} não aceita {event}") from exc
 
 
-def imported_case_status(status: CaseStatus, by_owner: bool) -> CaseStatus:
-    """Só owner traz o status curado do arquivo; o caso de qualquer outro entra para curadoria."""
-    return status if by_owner else "proposed"
-
-
 def transition_critique(current: CritiqueStatus, accept: bool) -> CritiqueStatus:
     try:
         return CRITIQUE_TRANSITIONS[(current, accept)]
