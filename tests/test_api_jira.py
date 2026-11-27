@@ -199,6 +199,25 @@ def test_runs_need_a_usable_jira_connection_before_queueing(oauth_api, atlassian
     assert [run["id"] for run in runs] == [connected.json()["run_id"]]
 
 
+def test_a_repeated_run_request_returns_the_run_even_after_disconnecting(oauth_api, atlassian):
+    callback(oauth_api, start(oauth_api), code=atlassian.authorize())
+    first = run_request(oauth_api, "k1")
+    oauth_api.delete("/api/v1/jira/connection", headers=as_user("ana"))
+
+    repeated = run_request(oauth_api, "k1")
+    other_issue = oauth_api.post(
+        "/api/v1/agents/solution_architect/runs",
+        json={"input": {"issue_key": "PSR-501"}, "idempotency_key": "k1"},
+        headers=as_user("ana"),
+    )
+    fresh = run_request(oauth_api, "k2")
+
+    assert first.status_code == 202
+    assert (repeated.status_code, repeated.json()["run_id"]) == (200, first.json()["run_id"])
+    assert (other_issue.status_code, other_issue.json()["code"]) == (409, "idempotency_conflict")
+    assert (fresh.status_code, fresh.json()["code"]) == (409, "jira_not_connected")
+
+
 def test_runs_skip_the_jira_check_when_the_worker_reads_snapshots(api):
     assert run_request(api).status_code == 202
 

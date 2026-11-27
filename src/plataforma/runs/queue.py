@@ -102,6 +102,26 @@ class RunQueue:
 
     # -- pedir -------------------------------------------------------------
 
+    @staticmethod
+    def _repeated(row: RunRow, digest: str) -> Run:
+        if row.request_hash != digest:
+            raise IdempotencyConflictError(
+                f"idempotency_key {row.idempotency_key} já foi usada com outro pedido"
+            )
+        return run_from_row(row)
+
+    def find(
+        self, user_id: UUID, job: AgentRunInput | SuiteEvalInput, idempotency_key: str
+    ) -> Run | None:
+        """Run já pedido com esta chave e este pedido; pedido diferente, 409."""
+        with Session(self._engine) as session:
+            row = session.scalar(
+                select(RunRow).where(
+                    RunRow.requested_by == user_id, RunRow.idempotency_key == idempotency_key
+                )
+            )
+            return None if row is None else self._repeated(row, request_hash(job))
+
     def enqueue(
         self,
         user_id: UUID,
@@ -135,11 +155,7 @@ class RunQueue:
                         RunRow.requested_by == user_id, RunRow.idempotency_key == idempotency_key
                     )
                 )
-                if row.request_hash != digest:
-                    raise IdempotencyConflictError(
-                        f"idempotency_key {idempotency_key} já foi usada com outro pedido"
-                    )
-                return run_from_row(row), False
+                return self._repeated(row, digest), False
             self._event(session, inserted, "queued", now, job=job.kind)
             return run_from_row(session.get(RunRow, inserted)), True
 

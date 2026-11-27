@@ -149,10 +149,14 @@ def create_run(
 ) -> RunAccepted:
     if agent_id not in AGENTS:
         raise NotFoundError(f"agente {agent_id} não encontrado")
-    if ctx.settings.jira_access == "oauth":
-        ctx.jira.require_usable(user.id)
     job = AgentRunInput(agent_id=agent_id, issue_key=body.input.issue_key)
-    run, created = ctx.runs.request(user, job, body.idempotency_key)
+    needs_jira = ctx.settings.jira_access == "oauth"
+    run, created = ctx.runs.request(
+        user,
+        job,
+        body.idempotency_key,
+        (lambda: ctx.jira.require_usable(user.id)) if needs_jira else lambda: None,
+    )
     response.status_code = 202 if created else 200
     return RunAccepted(run_id=run.id, status=run.status)
 

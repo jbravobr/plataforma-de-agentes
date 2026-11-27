@@ -51,7 +51,19 @@ class RunService:
 
     # -- execuções de agente ----------------------------------------------
 
-    def request(self, user: User, job: AgentRunInput, idempotency_key: str) -> tuple[Run, bool]:
+    def request(
+        self,
+        user: User,
+        job: AgentRunInput,
+        idempotency_key: str,
+        before_create: Callable[[], None] = lambda: None,
+    ) -> tuple[Run, bool]:
+        """Pedido repetido devolve o run existente. `before_create` só vale para run novo: um
+        pedido repetido depois que a condição mudou (Jira desconectado) ainda acha o run."""
+        existing = self._queue.find(user.id, job, idempotency_key)
+        if existing is not None:
+            return existing, False
+        before_create()
         return self._queue.enqueue(user.id, job, idempotency_key)
 
     def visible(self, user: User, run_id: UUID) -> Run:
