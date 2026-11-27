@@ -24,6 +24,10 @@ parent_id = "426096"
 space_key = "ARQ"
 parent_id = "426096"
 
+[generation.destinations.dr_planner]
+space_key = "ARQ"
+parent_id = "426096"
+
 [paths]
 mandates_dir = "mandates"
 agents_dir = "agents"

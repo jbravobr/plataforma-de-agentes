@@ -97,6 +97,14 @@ def bullets(items: list[str]) -> str:
     return "<ul>" + "".join(f"<li>{escape(item)}</li>" for item in items) + "</ul>" if items else ""
 
 
+def table(headers: list[str], rows: list[list[str]]) -> str:
+    def row(cells: list[str], tag: str) -> str:
+        return "<tr>" + "".join(f"<{tag}>{escape(cell)}</{tag}>" for cell in cells) + "</tr>"
+
+    body = row(headers, "th") + "".join(row(cells, "td") for cells in rows)
+    return f"<table><tbody>{body}</tbody></table>"
+
+
 def attached_image(filename: str, alt: str) -> str:
     """Imagem de um anexo da própria página."""
     return (

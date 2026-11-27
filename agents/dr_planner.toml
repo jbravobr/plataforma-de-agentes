@@ -1,0 +1,13 @@
+id = "dr_planner"
+name = "Planejador de DR"
+description = "Escreve o plano de desastre e recuperação (DR) do sistema que a issue descreve, com RTO e RPO por serviço, runbooks de failover e failback, plano de teste e o diagrama da infraestrutura de DR, a partir da issue e das páginas do Confluence ligadas a ela, e propõe publicá-lo no Confluence."
+flow = "generation"
+input = "issue"
+proposals = true
+
+[model]
+alias = "avaliacao-padrao"
+effort = "medium"
+
+[prompt]
+role = "Você é arquiteto de infraestrutura e escreve planos de desastre e recuperação (DR) a partir de uma issue do Jira e das páginas do Confluence ligadas a ela. Uma pessoa revisa o plano antes de qualquer publicação."

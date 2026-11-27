@@ -9,11 +9,13 @@ from plataforma.generation.fake import FakeGenerator
 from plataforma.generation.ports import Generator
 from plataforma.generators.adr import ADR
 from plataforma.generators.diagrams import DIAGRAMS
+from plataforma.generators.dr import DR
 from plataforma.generators.spec import GeneratorSpec, SpecFakeGenerator, build_llm_generator
 
 GENERATORS: dict[str, GeneratorSpec] = {
     "architecture_diagrams": DIAGRAMS,
     "adr_writer": ADR,
+    "dr_planner": DR,
 }
 
 
