@@ -209,8 +209,13 @@ function FindingCard({
   return (
     <li className="card finding" aria-labelledby={headingId}>
       <h3 id={headingId}>
-        Regra {finding.mandate_id} v{finding.mandate_version}
-        {mandate && <span className="muted"> · {mandate.body.title}</span>}
+        <Link to={`/regras/${finding.mandate_id}`}>
+          Regra {finding.mandate_id} v{finding.mandate_version}
+        </Link>
+        {mandate?.version === finding.mandate_version && <span className="muted"> · {mandate.body.title}</span>}
+        {mandate && mandate.version !== finding.mandate_version && (
+          <span className="muted"> · em vigor agora: v{mandate.version}</span>
+        )}
       </h3>
       <p>
         <VerdictBadge verdict={finding.status} />

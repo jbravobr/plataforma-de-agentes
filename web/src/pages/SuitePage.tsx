@@ -100,7 +100,7 @@ function SuiteConfig({ detail }: { detail: SuiteDetail }) {
           {suite.mandate_ids.map((id, index) => (
             <span key={id}>
               {index > 0 && ", "}
-              <Link to={`/regras#${id}`}>{id}</Link>
+              <Link to={`/regras/${id}`}>{id}</Link>
             </span>
           ))}
         </dd>

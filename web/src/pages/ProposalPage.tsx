@@ -3,10 +3,11 @@ import { Link, useParams } from "react-router";
 import { isApiError } from "../api/errors";
 import { useApproveProposal, useJiraConnection, useMe, useProposal, useRejectProposal } from "../api/queries";
 import type { Person as PersonT, ProposalDetail, ProposalEvent, ProposalStatus } from "../api/types";
-import { lineDiff, type DiffKind } from "../domain/diff";
+import { lineDiff } from "../domain/diff";
 import { jiraReadOnly } from "../domain/roles";
 import { DECISION_CONFLICT, PROPOSAL_ERROR, PROPOSAL_STATUS } from "../domain/vocab";
 import { Dialog } from "../ui/Dialog";
+import { DiffLines, diffCounts } from "../ui/DiffLines";
 import { TextArea } from "../ui/fields";
 import { PageHeader, Time, usePageTitle } from "../ui/layout";
 import { Badge, ErrorNotice, Loading, Notice } from "../ui/status";
@@ -131,18 +132,10 @@ function Person({ person }: { person: PersonT | null }) {
   return <span>{me.data?.id === person.id ? "você" : person.display_name}</span>;
 }
 
-const DIFF_LINE: Record<DiffKind, { sign: string; label: string }> = {
-  same: { sign: " ", label: "Sem mudança" },
-  removed: { sign: "−", label: "Removida" },
-  added: { sign: "+", label: "Adicionada" },
-};
-
-/** Diff linha a linha. O texto vem do Jira e do modelo: é sempre texto, nunca HTML. O tipo da
- * linha vai no marcador visível (− e +) e num rótulo para leitor de tela, não só na cor. */
+/** Diff linha a linha do valor atual para o proposto. O texto vem do Jira e do modelo. */
 function DiffView({ before, after }: { before: string | null; after: string }) {
   const diff = useMemo(() => lineDiff(before, after), [before, after]);
-  const removed = diff.filter((line) => line.kind === "removed").length;
-  const added = diff.filter((line) => line.kind === "added").length;
+  const { removed, added } = diffCounts(diff);
   return (
     <figure className="diff-figure">
       <figcaption>
@@ -156,17 +149,7 @@ function DiffView({ before, after }: { before: string | null; after: string }) {
           linha do valor proposto que entra; sem marcador, linha que fica.
         </p>
       </figcaption>
-      <ol className="diff" aria-label={`Diferenças: ${removed} removidas, ${added} adicionadas`}>
-        {diff.map((line, index) => (
-          <li key={index} className={`diff-line diff-${line.kind}`}>
-            <span className="diff-sign" aria-hidden="true">
-              {DIFF_LINE[line.kind].sign}
-            </span>
-            <span className="visually-hidden">{DIFF_LINE[line.kind].label}: </span>
-            <span className="diff-text">{line.text || <span className="visually-hidden">(linha vazia)</span>}</span>
-          </li>
-        ))}
-      </ol>
+      <DiffLines diff={diff} />
     </figure>
   );
 }

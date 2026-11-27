@@ -113,7 +113,7 @@ function Report({ report, pending, errors }: { report: EvalReport; pending: Case
             </thead>
             <tbody>
               {Object.entries(metrics.by_mandate).map(([mandateId, stats]) => (
-                <StatsRow key={mandateId} name={mandateId} stats={stats} />
+                <StatsRow key={mandateId} name={`${mandateId} v${report.mandate_versions[mandateId] ?? "?"}`} stats={stats} />
               ))}
               <StatsRow name="Gabarito inteiro" stats={metrics.suite} />
             </tbody>

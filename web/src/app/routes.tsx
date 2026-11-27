@@ -6,7 +6,14 @@ import { DashboardPage } from "../pages/DashboardPage";
 import { EvalRunPage } from "../pages/EvalRunPage";
 import { JiraPage, JiraReturnPage } from "../pages/JiraPage";
 import { LoginPage, OidcCallbackPage } from "../pages/LoginPage";
-import { MandatesPage, NotFoundPage } from "../pages/MandatesPage";
+import {
+  MandateContentTab,
+  MandateHistoryTab,
+  MandateOriginTab,
+  MandatePage,
+  MandateVersionsTab,
+} from "../pages/MandatePage";
+import { ImportRovoPage, MandatesPage, NewMandatePage, NotFoundPage } from "../pages/MandatesPage";
 import { ProposalPage } from "../pages/ProposalPage";
 import { ProposalsPage } from "../pages/ProposalsPage";
 import { RunAgentPage } from "../pages/RunAgentPage";
@@ -52,6 +59,18 @@ export const routes: RouteObject[] = [
       { path: "casos/:caseId", element: <CasePage /> },
       { path: "execucoes-gabarito/:evalRunId", element: <EvalRunPage /> },
       { path: "regras", element: <MandatesPage /> },
+      { path: "regras/nova", element: <NewMandatePage /> },
+      { path: "regras/importar", element: <ImportRovoPage /> },
+      {
+        path: "regras/:mandateId",
+        element: <MandatePage />,
+        children: [
+          { index: true, element: <MandateContentTab /> },
+          { path: "versoes", element: <MandateVersionsTab /> },
+          { path: "historico", element: <MandateHistoryTab /> },
+          { path: "origem", element: <MandateOriginTab /> },
+        ],
+      },
       { path: "*", element: <NotFoundPage /> },
     ],
   },

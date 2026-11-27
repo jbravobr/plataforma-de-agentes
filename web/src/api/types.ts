@@ -1,7 +1,7 @@
 // Nomes curtos para os tipos gerados de openapi.json. Nenhum tipo de API é escrito à mão.
 // Respostas passam por Readable, a mesma transformação que o openapi-fetch aplica.
 import type { Readable } from "openapi-typescript-helpers";
-import type { components } from "./schema";
+import type { components, paths } from "./schema";
 
 type S = components["schemas"];
 type R<K extends keyof S> = Readable<S[K]>;
@@ -63,6 +63,19 @@ export type Mandate = R<"Mandate">;
 export type Severity = Mandate["severity"];
 export type MandateRecord = R<"MandateRecord">;
 export type MandateStatus = MandateRecord["status"];
+export type MandateBody = MandateRecord["body"];
+export type Provenance = MandateRecord["provenance"];
+export type ProvenanceKind = Provenance["kind"];
+export type MandateDetail = R<"MandateDetail">;
+export type MandateEvent = R<"MandateEvent">;
+export type FieldChange = R<"FieldChange">;
+export type KnownField = R<"KnownField">;
+export type Loaded = R<"Loaded">;
+export type RovoPrompt = S["RovoPrompt"];
+export type MandateCreate = S["MandateCreate"];
+export type MandatePatch = S["MandatePatch"];
+export type MandateAction =
+  paths["/api/v1/mandates/{mandate_id}/versions/{version}/{action}"]["post"]["parameters"]["path"]["action"];
 
 export type JiraConnectionStatus = R<"JiraConnectionStatus">;
 export type JiraStatus = JiraConnectionStatus["status"];

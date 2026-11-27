@@ -16,8 +16,13 @@ import type {
   CritiqueStatus,
   FeedbackRequest,
   JiraCallback,
+  MandateAction,
+  MandateCreate,
+  MandatePatch,
+  MandateStatus,
   ProposalDetail,
   ProposalStatus,
+  RovoPrompt,
   RunStatus,
   SuiteCreate,
   SuitePatch,
@@ -52,7 +57,11 @@ export const qk = {
   consensus: (id: string) => ["case", id, "consensus"],
   evalRun: (id: string) => ["eval-run", id],
   mandates: ["mandates"],
+  mandateList: (status: MandateStatus | null, q: string) => ["mandates", "list", status, q],
   mandatesInForce: ["mandates", "in-force"],
+  mandate: (id: string) => ["mandates", "detail", id],
+  mandateDiff: (id: string, from: number, to: number) => ["mandates", "diff", id, from, to],
+  knownFields: ["jira", "fields"],
   jira: ["jira", "connection"],
   proposals: ["proposals"],
   proposalList: (status: ProposalStatus | null) => ["proposals", "list", status],
@@ -75,11 +84,12 @@ export function useAgents() {
   return useQuery({ queryKey: qk.agents, queryFn: () => unwrap(api.GET("/api/v1/agents")), staleTime: Infinity });
 }
 
-export function useMandates() {
+export function useMandateList(status: MandateStatus | null, q: string) {
   const api = useApi();
   return useQuery({
-    queryKey: qk.mandates,
-    queryFn: () => unwrap(api.GET("/api/v1/mandates")),
+    queryKey: qk.mandateList(status, q),
+    queryFn: () => unwrap(api.GET("/api/v1/mandates", { params: { query: { status, q: q || null } } })),
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -546,6 +556,92 @@ export function useRejectProposal(id: string) {
   return useDecision(id, (note: string) =>
     unwrap(
       api.POST("/api/v1/proposals/{proposal_id}/reject", { params: { path: { proposal_id: id } }, body: { note } }),
+    ),
+  );
+}
+
+// -- regras (Mandates) ------------------------------------------------------------
+
+export function useMandate(id: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.mandate(id),
+    queryFn: () =>
+      unwrap(api.GET("/api/v1/mandates/{mandate_id}", { params: { path: { mandate_id: id } } })),
+  });
+}
+
+export function useMandateDiff(id: string, from: number, to: number) {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.mandateDiff(id, from, to),
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/mandates/{mandate_id}/diff", {
+          params: { path: { mandate_id: id }, query: { from, to } },
+        }),
+      ),
+    enabled: from !== to,
+  });
+}
+
+/** Os campos lógicos de config/jira_fields.toml: só mudam com um deploy. */
+export function useKnownFields() {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.knownFields,
+    queryFn: () => unwrap(api.GET("/api/v1/jira/fields")),
+    staleTime: Infinity,
+  });
+}
+
+/** Toda escrita em regra relê as listas e o detail, inclusive quando a API recusa: um 409 quer
+ * dizer que a tela mostrava um estado velho. */
+function useMandateWrite<V, D>(write: (value: V) => Promise<D>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: write,
+    onSettled: () => client.invalidateQueries({ queryKey: qk.mandates }),
+  });
+}
+
+export function useCreateMandate() {
+  const api = useApi();
+  return useMandateWrite((body: MandateCreate) => unwrap(api.POST("/api/v1/mandates", { body })));
+}
+
+export function useImportRovo() {
+  const api = useApi();
+  return useMandateWrite((body: RovoPrompt[]) => unwrap(api.POST("/api/v1/mandates/import", { body })));
+}
+
+export function useNewDraft(id: string) {
+  const api = useApi();
+  return useMandateWrite(() =>
+    unwrap(api.POST("/api/v1/mandates/{mandate_id}/draft", { params: { path: { mandate_id: id } } })),
+  );
+}
+
+export function useEditDraft(id: string, version: number) {
+  const api = useApi();
+  return useMandateWrite((body: MandatePatch) =>
+    unwrap(
+      api.PATCH("/api/v1/mandates/{mandate_id}/versions/{version}", {
+        params: { path: { mandate_id: id, version } },
+        body,
+      }),
+    ),
+  );
+}
+
+export function useMandateDecision(id: string, version: number) {
+  const api = useApi();
+  return useMandateWrite(({ action, note }: { action: MandateAction; note?: string }) =>
+    unwrap(
+      api.POST("/api/v1/mandates/{mandate_id}/versions/{version}/{action}", {
+        params: { path: { mandate_id: id, version, action } },
+        body: { note: note || null },
+      }),
     ),
   );
 }

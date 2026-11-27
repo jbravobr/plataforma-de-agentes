@@ -13,7 +13,7 @@ function TargetLink({ critique }: { critique: Critique }) {
     case "case":
       return <Link to={`/casos/${critique.target_id}`}>caso {critique.target_id}</Link>;
     case "mandate":
-      return <Link to={`/regras#${critique.target_id}`}>regra {critique.target_id}</Link>;
+      return <Link to={`/regras/${critique.target_id}`}>regra {critique.target_id}</Link>;
     case "suite":
       return <Link to={`/gabaritos/${critique.target_id}`}>gabarito {critique.target_id}</Link>;
     case "label":

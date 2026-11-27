@@ -10,10 +10,12 @@ import type {
   JiraCallbackError,
   JobKind,
   JiraStatus,
+  MandateAction,
   MandateStatus,
   Outcome,
   ProposalErrorCode,
   ProposalStatus,
+  ProvenanceKind,
   RunErrorCode,
   RunEventKind,
   RunStatus,
@@ -173,6 +175,71 @@ export const MANDATE_STATUS: Record<MandateStatus, Term> = {
   approved: { label: "Aprovada", tone: "ok" },
   retired: { label: "Aposentada", tone: "neutral" },
   discarded: { label: "Descartada", tone: "neutral" },
+};
+export const MANDATE_STATUSES = Object.keys(MANDATE_STATUS) as MandateStatus[];
+
+/** Decisões oferecidas em cada status da versão. O backend revalida a transição e o papel. */
+export const MANDATE_ACTIONS: Record<MandateStatus, MandateAction[]> = {
+  draft: ["submit", "discard"],
+  review: ["approve", "request-changes"],
+  approved: ["retire"],
+  retired: [],
+  discarded: [],
+};
+
+/** `ownerOnly`: só owners veem o botão. `ask`: o que a decisão pede antes de ir (nota
+ * obrigatória ou confirmação, para o que não tem volta). */
+export const MANDATE_ACTION: Record<
+  MandateAction,
+  { label: string; ownerOnly: boolean; ask: "none" | "note" | "confirm"; confirm?: string }
+> = {
+  submit: { label: "Enviar para revisão", ownerOnly: false, ask: "none" },
+  approve: { label: "Aprovar", ownerOnly: true, ask: "none" },
+  "request-changes": { label: "Pedir mudança", ownerOnly: true, ask: "note" },
+  retire: {
+    label: "Aposentar",
+    ownerOnly: true,
+    ask: "confirm",
+    confirm: "A versão aprovada sai das avaliações a partir de agora. Aposentar não tem volta.",
+  },
+  discard: {
+    label: "Descartar rascunho",
+    ownerOnly: false,
+    ask: "confirm",
+    confirm: "O rascunho fica no histórico como descartado e não pode mais ser editado.",
+  },
+};
+
+/** Por que a API recusou uma escrita na regra (409), no título do aviso. */
+export const MANDATE_CONFLICT: Partial<Record<string, string>> = {
+  invalid_transition: "A versão mudou de status desde que esta tela a mostrou. Veja o status atualizado.",
+  incomplete_mandate:
+    "Falta conteúdo para enviar à revisão. Severidade, escopo, campos lógicos, vigência, fonte e área responsável são obrigatórios.",
+  unknown_field: "Um campo lógico da regra não está mapeado no Jira para os projetos do escopo.",
+  open_draft_exists: "Esta regra já tem uma versão aberta, em rascunho ou em revisão. Termine ou descarte essa versão antes.",
+  same_editor_cannot_approve: "Você fez a última edição desta versão. Outro owner da regra precisa aprovar.",
+  not_owner: "Só os owners da regra aprovam, pedem mudança, aposentam ou trocam os owners.",
+};
+
+export const PROVENANCE_KIND: Record<ProvenanceKind, string> = {
+  rovo: "Importada de um prompt Rovo",
+  yaml: "Carregada do catálogo em git (YAML)",
+  manual: "Criada na plataforma",
+};
+
+/** Nome de cada campo do conteúdo da regra, na ordem do formulário e do diff. */
+export const MANDATE_FIELD: Record<string, string> = {
+  title: "Título",
+  text: "Texto",
+  severity: "Severidade",
+  scope: "Escopo",
+  fields: "Campos lógicos",
+  valid_from: "Válida desde",
+  valid_to: "Válida até",
+  source: "Fonte",
+  owner: "Área responsável",
+  example: "Exemplo da especificação",
+  owners: "Owners",
 };
 
 export const SUITE_STATUS: Record<SuiteStatus, Term> = {
