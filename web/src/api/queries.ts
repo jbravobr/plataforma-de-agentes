@@ -157,11 +157,20 @@ export function useCreateRun() {
   const api = useApi();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (request: { agentId: string; issueKey: string; idempotencyKey: string }) =>
+    mutationFn: (request: {
+      agentId: string;
+      issueKey: string;
+      /** Só para agente que declara opções no `input_schema`. */
+      options?: Record<string, string[]>;
+      idempotencyKey: string;
+    }) =>
       unwrapCreated(
         api.POST("/api/v1/agents/{agent_id}/runs", {
           params: { path: { agent_id: request.agentId } },
-          body: { input: { issue_key: request.issueKey }, idempotency_key: request.idempotencyKey },
+          body: {
+            input: { issue_key: request.issueKey, ...(request.options && { options: request.options }) },
+            idempotency_key: request.idempotencyKey,
+          },
         }),
       ),
     onSuccess: () => client.invalidateQueries({ queryKey: qk.runs }),

@@ -299,3 +299,159 @@ export function evalReport(runId: string): S["EvalRun"] {
     },
   };
 }
+
+/** Os três tipos do `input_schema` do backend que a tela de execução lê. */
+const ISSUE_INPUT = {
+  additionalProperties: false,
+  properties: {
+    issue_key: { maxLength: 50, pattern: "^[A-Z][A-Z0-9_]*-[1-9][0-9]*$", title: "Issue Key", type: "string" },
+  },
+  required: ["issue_key"],
+  title: "IssueInput",
+  type: "object",
+};
+
+/** Os agentes geradores como `GET /agents` os devolve, com o `input_schema` de verdade do
+ * de diagramas (opção `diagram_kinds`, padrão C4 nível 1 e 2). */
+export const generators: S["AgentView"][] = [
+  {
+    id: "architecture_diagrams",
+    name: "Diagramas de arquitetura",
+    description: "Gera diagramas de arquitetura em Mermaid e draw.io e propõe publicá-los no Confluence.",
+    flow: "generation",
+    input_schema: {
+      $defs: {
+        DiagramOptions: {
+          additionalProperties: false,
+          properties: {
+            diagram_kinds: {
+              default: ["c4_context", "c4_container"],
+              description: "Os tipos de diagrama a gerar, um ou mais; sem esta opção, C4 nível 1 e 2.",
+              items: {
+                enum: ["infra_cloud", "infra_onprem", "c4_context", "c4_container", "workflow", "sequence"],
+                type: "string",
+              },
+              minItems: 1,
+              title: "Diagram Kinds",
+              type: "array",
+            },
+          },
+          title: "DiagramOptions",
+          type: "object",
+        },
+      },
+      ...ISSUE_INPUT,
+      properties: {
+        ...ISSUE_INPUT.properties,
+        options: { $ref: "#/$defs/DiagramOptions", default: { diagram_kinds: ["c4_context", "c4_container"] } },
+      },
+      title: "DiagramsInput",
+    },
+    proposals: true,
+    suite: "architecture_diagrams-smoke",
+  },
+  {
+    id: "adr_writer",
+    name: "Redator de ADR",
+    description: "Escreve um ADR no formato MADR e propõe publicá-lo no Confluence.",
+    flow: "generation",
+    input_schema: ISSUE_INPUT,
+    proposals: true,
+    suite: "adr_writer-smoke",
+  },
+];
+
+export const PAGE_TITLE = "[PSR-2] Diagramas de arquitetura — Migrar banco de pedidos";
+export const C4_CONTEXT_MMD = [
+  "C4Context",
+  "  title Sistema de pedidos — contexto",
+  '  Person(cliente, "Cliente", "Compra pela loja on-line")',
+  '  System(pedidos, "Sistema de pedidos", "Recebe, cobra e fatura pedidos")',
+  '  Rel(cliente, pedidos, "Faz pedidos", "HTTPS")',
+].join("\n");
+export const SEQUENCE_MMD = ["sequenceDiagram", "  actor cliente as Cliente", "  cliente->>api: POST /pedidos"].join("\n");
+
+/** Regra de exemplo do agente de diagramas que reprova o artefato. */
+export const diaMandate: S["Mandate"] = {
+  id: "DIA-004",
+  version: 1,
+  title: "Infraestrutura on-premises diz o ambiente",
+  text: "O diagrama de infraestrutura on-premises diz de que ambiente ele é.",
+  severity: "guidance",
+  scope: {},
+  fields: ["infra_onprem"],
+  agents: ["architecture_diagrams"],
+  status: "approved",
+  valid_from: "2026-01-01",
+  valid_to: null,
+  source: "Exemplo da G3 da fase 5.5",
+  owner: "arquitetura",
+  example: true,
+};
+
+/** Proposta pendente de ana para publicar a página dos diagramas de PSR-2, nova no
+ * Confluence: dois diagramas (o de sequência sem SVG), uma regra que passa e uma que falha. */
+export function pageProposal(overrides: Partial<S["PageProposalDetail"]> & { id: string }): S["PageProposalDetail"] {
+  const attachments: S["Attachment"][] = [
+    { name: "PSR-2-c4_context.mmd", media_type: "text/plain", content: C4_CONTEXT_MMD },
+    { name: "PSR-2-c4_context.drawio", media_type: "application/vnd.jgraph.mxfile", content: "<mxfile><diagram/></mxfile>" },
+    { name: "PSR-2-c4_context.svg", media_type: "image/svg+xml", content: '<svg xmlns="http://www.w3.org/2000/svg"/>' },
+    { name: "PSR-2-sequence.mmd", media_type: "text/plain", content: SEQUENCE_MMD },
+    { name: "PSR-2-sequence.drawio", media_type: "application/vnd.jgraph.mxfile", content: "<mxfile><diagram/></mxfile>" },
+  ];
+  return {
+    kind: "page_publish",
+    run_id: "run-g",
+    payload: {
+      issue_key: "PSR-2",
+      artifact_id: "architecture_diagrams:PSR-2:diagramas",
+      space_key: "ARQ",
+      parent_id: "426096",
+      title: PAGE_TITLE,
+      body: "<h2>C4 nível 1 (contexto)</h2><p>Sistema de pedidos</p>",
+      attachments: attachments.map((attachment, index) => ({
+        name: attachment.name,
+        media_type: attachment.media_type,
+        sha256: fakeHash(10 + index),
+      })),
+      base_version: null,
+    },
+    payload_hash: fakeHash(3),
+    base_text: null,
+    rationale: "Diagramas de arquitetura: Diagramas de arquitetura gerado a partir da issue e de 1 página(s) do Confluence",
+    status: "pending",
+    error_code: null,
+    requested_by: person("ana"),
+    decided_by: null,
+    decided_at: null,
+    decision_note: null,
+    approved_payload_hash: null,
+    created_at: T0,
+    expires_at: "2026-11-28T10:00:00Z",
+    applied_at: null,
+    attachments,
+    findings: [
+      {
+        mandate_id: "DIA-001",
+        mandate_version: 1,
+        status: "pass",
+        rationale: "O C4 nível 1 mostra quem usa o sistema.",
+        evidence: [{ kind: "quote", field: "c4_context", excerpt: "Cliente" }],
+        reason: null,
+      },
+      {
+        mandate_id: "DIA-004",
+        mandate_version: 1,
+        status: "fail",
+        rationale: "O diagrama on-premises não diz o ambiente.",
+        evidence: [{ kind: "absent", field: "infra_onprem" }],
+        reason: null,
+      },
+    ],
+    page_url: null,
+    new_text: "Diagramas gerados a partir da issue PSR-2.\nC4 nível 1 (contexto): Sistema de pedidos",
+    mandates: [{ ...diaMandate, id: "DIA-001", title: "C4 nível 1 mostra quem usa o sistema", fields: ["c4_context"] }, diaMandate],
+    events: [{ id: 1, proposal_id: overrides.id, at: T0, kind: "pending", actor: null, detail: {} }],
+    ...overrides,
+  };
+}

@@ -21,6 +21,7 @@ import type {
   RunEvent,
   Verdict,
 } from "../api/types";
+import { readContext } from "../domain/generation";
 import { highlight } from "../domain/highlight";
 import { useIdempotencyKey } from "../domain/idempotency";
 import {
@@ -33,6 +34,7 @@ import {
   RUN_EVENT,
   RUN_STATUS,
   SEVERITY,
+  SKIP_REASON,
   VERDICT,
   VERDICTS,
 } from "../domain/vocab";
@@ -88,7 +90,13 @@ export function RunPage() {
       </p>
       {data.proposal_id && (
         <Notice tone={data.status === "waiting" ? "warn" : "info"}>
-          {data.status === "waiting" && <p>O agente abriu uma proposta de correção e ela espera uma decisão.</p>}
+          {data.status === "waiting" && (
+            <p>
+              {data.kind === "generation"
+                ? "O agente gerou o artefato e abriu uma proposta de publicação no Confluence. Ela espera uma decisão."
+                : "O agente abriu uma proposta de correção e ela espera uma decisão."}
+            </p>
+          )}
           <p>
             <Link to={`/propostas/${data.proposal_id}`}>Ver a proposta</Link>
           </p>
@@ -108,6 +116,8 @@ export function RunPage() {
           )}
         </div>
       )}
+
+      {data.kind === "generation" && events.data && <ContextRead events={events.data} />}
 
       <section aria-labelledby="linha-do-tempo" className="section">
         <h2 id="linha-do-tempo">Linha do tempo</h2>
@@ -177,6 +187,45 @@ function CancelButton({ runId }: { runId: string }) {
       </button>
       {cancel.isError && <ErrorNotice title="Não foi possível cancelar" error={cancel.error} />}
     </div>
+  );
+}
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** O que a geração leu do Confluence, pelo evento do nó load_context: as páginas usadas, as
+ * cortadas pelo limite de texto e as ignoradas, com o motivo. */
+function ContextRead({ events }: { events: RunEvent[] }) {
+  const context = readContext(events);
+  if (!context) return null;
+  const cut = new Set(context.truncated);
+  return (
+    <section aria-labelledby="contexto" className="section">
+      <h2 id="contexto">Contexto lido</h2>
+      <p>
+        {context.pages.length + context.skipped.length === 0
+          ? "Nenhuma página do Confluence ligada à issue: o agente usou só a issue."
+          : `${count(context.pages.length, "página do Confluence usada", "páginas do Confluence usadas")}, com ${count(context.chars, "caractere", "caracteres")} de texto; ${count(context.skipped.length, "ignorada", "ignoradas")}.`}
+      </p>
+      {context.pages.length > 0 && (
+        <ul className="list" aria-label="Páginas usadas">
+          {context.pages.map((page) => (
+            <li key={page}>
+              Página <code>{page}</code>
+              {cut.has(page) && " · cortada pelo limite de texto"}
+            </li>
+          ))}
+        </ul>
+      )}
+      {context.skipped.length > 0 && (
+        <ul className="list" aria-label="Páginas ignoradas">
+          {context.skipped.map((item) => (
+            <li key={item.ref}>
+              <code>{item.ref}</code>: {SKIP_REASON[item.reason] ?? item.reason}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

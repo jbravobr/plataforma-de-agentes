@@ -223,7 +223,7 @@ describe("tela da proposta", () => {
     await screen.findByRole("list", { name: /^Diferenças/ });
 
     const changed = fx.fakeHash(9);
-    const stored = api.proposals.get("prop-1")!;
+    const stored = api.proposals.get("prop-1") as S["FieldProposalDetail"];
     api.proposals.set("prop-1", { ...stored, payload: { ...stored.payload, value: "Outro texto." }, payload_hash: changed });
     await events.click(screen.getByRole("button", { name: "Aprovar" }));
 

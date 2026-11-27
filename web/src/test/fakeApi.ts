@@ -11,6 +11,7 @@ type Recorded = { method: string; path: string; query: URLSearchParams; headers:
 type FakeRun = { detail: S["RunDetail"]; requestedBy: string; events: S["RunEvent"][] };
 /** De onde vem um run de proposta: o achado `mandateId` do run `sourceRunId`. */
 type ProposalFor = { sourceRunId: string; mandateId: string };
+type ProposalDetail = S["FieldProposalDetail"] | S["PageProposalDetail"];
 
 const API = "*/api/v1";
 
@@ -52,7 +53,7 @@ export class FakeApi {
   critiques: Omit<S["Critique"], "case_id">[] = [];
   runs = new Map<string, FakeRun>();
   evalRuns = new Map<string, S["EvalRunDetail"]>();
-  proposals = new Map<string, S["FieldProposalDetail"]>();
+  proposals = new Map<string, ProposalDetail>();
   /** Todas as versões de todas as regras, em ordem de id e versão. */
   mandateVersions: S["MandateRecord"][] = fx.mandates.map(fx.mandateRecord);
   mandateEvents: S["MandateEvent"][] = this.mandateVersions.map((record, index) => ({
@@ -72,6 +73,10 @@ export class FakeApi {
   ];
   /** Como a escrita do worker falso termina depois da aprovação. */
   writeOutcome: Pick<S["FieldProposalDetail"], "status" | "error_code"> = { status: "applied", error_code: null };
+  /** O que o nó load_context de uma geração registra no evento dele. */
+  contextDetail: S["RunEvent"]["detail"] = { pages: "1001", truncated: "", skipped: "", chars: 120 };
+  /** A página que a publicação escreve, quando a proposta de página chega a applied. */
+  pageUrl = "http://confluence.local/wiki/spaces/ARQ/pages/7";
   private keys = new Map<string, string>();
   private seq = 0;
 
@@ -288,14 +293,41 @@ export class FakeApi {
     }
   }
 
+  /** Run de geração: na fila, lendo o contexto, e esperando decisão com a proposta de página. */
+  private advanceGenerationRun(run: FakeRun): void {
+    if (run.detail.status === "queued") {
+      this.runEvent(run, "started");
+      run.events.push({
+        id: run.events.length + 1,
+        run_id: run.detail.id,
+        at: this.now(),
+        kind: "node_finished",
+        node: "load_context",
+        detail: this.contextDetail,
+      });
+      run.detail = { ...run.detail, status: "running", started_at: this.now(), attempts: 1 };
+    } else if (run.detail.status === "running") {
+      const id = this.next("prop");
+      this.proposals.set(
+        id,
+        fx.pageProposal({ id, run_id: run.detail.id, requested_by: fx.person(run.requestedBy), created_at: this.now() }),
+      );
+      for (const node of ["draft", "check_artifact", "review_rules", "open_proposal"]) this.runEvent(run, "node_finished", node);
+      this.runEvent(run, "waiting");
+      run.detail = { ...run.detail, status: "waiting", proposal_id: id };
+    }
+  }
+
   /** Depois da aprovação, o worker falso escreve: aprovada, escrevendo, `writeOutcome`. */
   private advanceProposal(id: string): void {
     const proposal = this.proposals.get(id);
     if (proposal?.status !== "approved" && proposal?.status !== "writing") return;
     const writing = proposal.status === "approved";
     const status = writing ? "writing" : this.writeOutcome.status;
+    const published = proposal.kind === "page_publish" && status === "applied" ? { page_url: this.pageUrl } : {};
     this.proposals.set(id, {
       ...proposal,
+      ...published,
       status,
       error_code: writing ? null : this.writeOutcome.error_code,
       applied_at: status === "applied" ? this.now() : null,
@@ -304,7 +336,7 @@ export class FakeApi {
   }
 
   private proposalEvent(
-    proposal: S["FieldProposalDetail"],
+    proposal: ProposalDetail,
     kind: S["ProposalEventView"]["kind"],
     actor: S["Person"] | null,
   ): S["ProposalEventView"] {
@@ -393,6 +425,7 @@ export class FakeApi {
     const run = this.runs.get(id);
     if (!run) return;
     if (run.detail.kind === "proposal") return this.advanceProposalRun(run);
+    if (run.detail.kind === "generation") return this.advanceGenerationRun(run);
     const order: RunStatus[] = ["queued", "running", "succeeded"];
     const at = order.indexOf(run.detail.status);
     if (at < 0 || at === order.length - 1) return;
@@ -667,9 +700,8 @@ export class FakeApi {
 
       route("post", "/agents/:agentId/runs", (ctx) => {
         const agentId = p(ctx, "agentId");
-        if (!this.agents.some((agent) => agent.id === agentId)) {
-          return this.error(404, "not_found", `agente ${agentId} não encontrado`);
-        }
+        const agent = this.agents.find((item) => item.id === agentId);
+        if (!agent) return this.error(404, "not_found", `agente ${agentId} não encontrado`);
         const body = ctx.body as S["CreateRun"];
         const key = `${ctx.user}:${body.idempotency_key}`;
         const existing = this.keys.get(key);
@@ -678,7 +710,8 @@ export class FakeApi {
         }
         const id = `run-${this.runs.size + 1}`;
         this.keys.set(key, id);
-        this.newRun(id, ctx.user, { agent_id: agentId, issue_key: body.input.issue_key });
+        const kind = agent.flow === "generation" ? "generation" : "agent_run";
+        this.newRun(id, ctx.user, { kind, agent_id: agentId, issue_key: body.input.issue_key });
         return HttpResponse.json({ run_id: id, status: "queued" }, { status: 202 });
       }),
       route("post", "/runs/:runId/findings/:mandateId/proposals", (ctx) => {
@@ -995,13 +1028,14 @@ export class FakeApi {
         const start = Number(q(ctx, "cursor") ?? 0);
         const end = start + Number(q(ctx, "limit") ?? 50);
         return HttpResponse.json({
-          items: mine.slice(start, end).map(({ payload, ...item }) => ({
+          items: mine.slice(start, end).map((item) => ({
             id: item.id,
             run_id: item.run_id,
-            issue_key: payload.issue_key,
-            mandate_id: item.mandate_id,
-            logical_field: payload.logical_field,
-            field_name: item.field_name,
+            kind: item.kind,
+            issue_key: item.payload.issue_key,
+            ...(item.kind === "field_update"
+              ? { mandate_id: item.mandate_id, logical_field: item.payload.logical_field, field_name: item.field_name, title: null }
+              : { mandate_id: null, logical_field: null, field_name: null, title: item.payload.title }),
             status: item.status,
             error_code: item.error_code,
             requested_by: item.requested_by,
@@ -1021,8 +1055,12 @@ export class FakeApi {
       route("post", "/proposals/:proposalId/approve", (ctx) => {
         const proposal = this.proposals.get(p(ctx, "proposalId"));
         if (!proposal) return this.error(404, "not_found", "proposta não encontrada");
-        if (this.jira.status !== "not_connected" && !this.jira.can_write) {
+        const connected = this.jira.status !== "not_connected";
+        if (connected && proposal.kind === "field_update" && !this.jira.can_write) {
           return this.error(409, "jira_write_scope_missing", "reconecte o Jira para permitir escrita");
+        }
+        if (connected && proposal.kind === "page_publish" && !this.jira.can_publish) {
+          return this.error(409, "confluence_scope_missing", "reconecte para permitir publicar no Confluence");
         }
         const me = fx.person(ctx.user);
         if (proposal.status === "pending" && Date.parse(proposal.expires_at) <= Date.parse(this.now())) {
@@ -1041,7 +1079,7 @@ export class FakeApi {
         if (shown !== current.payload_hash) {
           return this.error(409, "payload_mismatch", "o payload mudou desde que a proposta foi exibida");
         }
-        const approved: S["FieldProposalDetail"] = {
+        const approved: ProposalDetail = {
           ...current,
           status: "approved",
           decided_by: me,
@@ -1057,7 +1095,7 @@ export class FakeApi {
         if (!proposal) return this.error(404, "not_found", "proposta não encontrada");
         if (proposal.status !== "pending") return this.error(409, "invalid_transition", `proposta em ${proposal.status}`);
         const me = fx.person(ctx.user);
-        const rejected: S["FieldProposalDetail"] = {
+        const rejected: ProposalDetail = {
           ...proposal,
           status: "rejected",
           decided_by: me,

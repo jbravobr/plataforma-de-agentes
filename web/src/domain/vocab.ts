@@ -3,6 +3,7 @@
 // quebra o typecheck aqui.
 import type {
   CaseStatus,
+  Flow,
   CritiqueKind,
   CritiqueStatus,
   CritiqueTarget,
@@ -78,6 +79,40 @@ export const NODE: Record<string, string> = {
   open_proposal: "Abertura da proposta",
   await_approval: "Espera pela decisão",
   write: "Escrita no Jira",
+  load_context: "Leitura da issue e das páginas do Confluence",
+  check_artifact: "Conferência do artefato",
+  review_rules: "Revisão pelas regras",
+  publish: "Publicação no Confluence",
+};
+
+/** Os tipos de diagrama do agente de diagramas, com os títulos que a página publicada usa. */
+export const DIAGRAM_KIND: Record<string, string> = {
+  infra_cloud: "Infraestrutura na nuvem",
+  infra_onprem: "Infraestrutura on-premises",
+  c4_context: "C4 nível 1 (contexto)",
+  c4_container: "C4 nível 2 (contêineres)",
+  workflow: "Workflow numerado",
+  sequence: "Diagrama de sequência",
+};
+
+/** Rótulo de cada opção dos agentes geradores e dos valores dela. Opção ou valor fora da
+ * tabela aparece com o nome do contrato. */
+export const AGENT_OPTION: Record<string, { label: string; values: Record<string, string> }> = {
+  diagram_kinds: { label: "Tipos de diagrama", values: DIAGRAM_KIND },
+};
+
+/** O que o formulário de execução diz sobre o que o agente faz. */
+export const FLOW: Record<Flow, string> = {
+  evaluation: "A avaliação só lê a issue; nada é escrito no Jira.",
+  generation:
+    "A geração lê a issue e as páginas do Confluence ligadas a ela. Nada é publicado sem a aprovação de uma pessoa.",
+};
+
+/** Por que uma página ligada à issue ficou fora do contexto da geração. */
+export const SKIP_REASON: Record<string, string> = {
+  unreadable: "você não lê a página no Confluence, ou ela não existe",
+  unresolved: "o link não diz o id da página (link curto)",
+  context_full: "o limite de texto do contexto acabou antes dela",
 };
 
 export const RUN_ERROR: Record<RunErrorCode, string> = {

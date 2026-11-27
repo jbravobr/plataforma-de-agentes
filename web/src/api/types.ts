@@ -11,6 +11,7 @@ export type AuthConfig = R<"AuthConfig">;
 export type OidcInfo = R<"OidcInfo">;
 export type User = R<"User">;
 export type AgentView = R<"AgentView">;
+export type Flow = AgentView["flow"];
 
 export type RunSummary = R<"RunSummary">;
 export type RunDetail = R<"RunDetail">;
