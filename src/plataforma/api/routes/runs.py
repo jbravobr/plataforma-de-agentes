@@ -31,6 +31,8 @@ ERROR_MESSAGES: dict[ErrorCode, str] = {
     "jira_reconnect_required": "reconecte sua conta do Jira",
     "jira_error": "o Jira respondeu com erro",
     "llm_error": "o modelo de linguagem não respondeu",
+    "llm_refusal": "o modelo recusou propor a correção",
+    "invalid_llm_output": "o modelo não devolveu a proposta no formato pedido",
     "config_error": "a configuração do servidor está incompleta",
     "domain_rule": "a execução foi recusada por uma regra do domínio",
     "internal_error": "erro interno",

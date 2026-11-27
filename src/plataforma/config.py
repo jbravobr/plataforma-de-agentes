@@ -17,6 +17,7 @@ class ConfigError(Exception):
 
 class ModelsConfig(Frozen):
     evaluation: str
+    proposal: str | None = None
     effort: Effort | None = None
     max_tokens: int = Field(default=16000, gt=0)
     direct: dict[str, str] = Field(default_factory=dict)
@@ -28,9 +29,14 @@ class PathsConfig(Frozen):
     database: Path
 
 
+class ApprovalsConfig(Frozen):
+    ttl_hours: float = Field(default=24, gt=0)
+
+
 class PlatformConfig(Frozen):
     models: ModelsConfig
     paths: PathsConfig
+    approvals: ApprovalsConfig = ApprovalsConfig()
 
 
 def read_toml(path: Path) -> dict:

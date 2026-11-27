@@ -19,6 +19,8 @@ ErrorCode = Literal[
     "jira_reconnect_required",
     "jira_error",
     "llm_error",
+    "llm_refusal",
+    "invalid_llm_output",
     "config_error",
     "domain_rule",
     "internal_error",

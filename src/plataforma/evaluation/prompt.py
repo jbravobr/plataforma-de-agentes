@@ -1,12 +1,14 @@
 import json
 import re
+from typing import TypeVar
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from plataforma.domain import Frozen
 from plataforma.evaluation.types import ClaimedFinding, IssueSnapshot, Mandate
 
 PROMPT_VERSION = "avaliacao-v1"
+M = TypeVar("M", bound=BaseModel)
 
 SYSTEM_PROMPT = """\
 Você avalia uma issue do Jira contra regras corporativas chamadas Mandates.
@@ -43,7 +45,8 @@ class ModelOutput(Frozen):
     findings: list[ClaimedFinding]
 
 
-def _data_block(tag: str, payload: object) -> str:
+def data_block(tag: str, payload: object) -> str:
+    """JSON delimitado por tag, para o modelo ler como dado; `</` escapado não fecha a tag."""
     body = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
     escaped = body.replace("</", "<\\/")
     return f"<{tag}>\n{escaped}\n</{tag}>"
@@ -60,8 +63,8 @@ def build_user_message(snapshot: IssueSnapshot, mandates: list[Mandate]) -> str:
     return "\n\n".join(
         [
             "Avalie a issue abaixo contra cada Mandate listado.",
-            _data_block("issue", issue),
-            _data_block("mandates", rules),
+            data_block("issue", issue),
+            data_block("mandates", rules),
         ]
     )
 
@@ -76,12 +79,17 @@ def repair_message(error: OutputError) -> str:
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$")
 
 
-def parse_output(text: str) -> list[ClaimedFinding]:
+def parse_json(text: str, shape: type[M]) -> M:
+    """O primeiro objeto JSON da resposta, com ou sem cerca de código, validado no formato."""
     stripped = _FENCE.sub("", text.strip())
     start, end = stripped.find("{"), stripped.rfind("}")
     if start == -1 or end < start:
         raise OutputError("nenhum objeto JSON na resposta")
     try:
-        return ModelOutput.model_validate_json(stripped[start : end + 1]).findings
+        return shape.model_validate_json(stripped[start : end + 1])
     except ValidationError as exc:
         raise OutputError(str(exc)) from exc
+
+
+def parse_output(text: str) -> list[ClaimedFinding]:
+    return parse_json(text, ModelOutput).findings

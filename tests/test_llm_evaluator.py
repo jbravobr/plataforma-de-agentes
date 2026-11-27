@@ -140,10 +140,10 @@ def test_parse_output_rejects(text):
 def test_resolve_model_uses_alias_with_gateway_and_direct_map_without():
     models = ModelsConfig(evaluation="avaliacao-padrao", direct={"avaliacao-padrao": "claude-x"})
 
-    assert resolve_model(models, "http://localhost:4000") == "avaliacao-padrao"
-    assert resolve_model(models, "") == "claude-x"
+    assert resolve_model(models, "avaliacao-padrao", "http://localhost:4000") == "avaliacao-padrao"
+    assert resolve_model(models, "avaliacao-padrao", "") == "claude-x"
     with pytest.raises(ConfigError, match="models.direct"):
-        resolve_model(ModelsConfig(evaluation="outro"), "")
+        resolve_model(models, "outro", "")
 
 
 def test_build_requires_api_key():

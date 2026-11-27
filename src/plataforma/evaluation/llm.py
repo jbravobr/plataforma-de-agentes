@@ -1,5 +1,5 @@
-from collections.abc import Mapping
-from typing import Any
+from collections.abc import Callable, Mapping
+from typing import Any, TypeVar
 
 import anthropic
 
@@ -15,10 +15,15 @@ from plataforma.evaluation.prompt import (
 )
 from plataforma.evaluation.types import IssueSnapshot, Mandate
 
+T = TypeVar("T")
 
-def resolve_model(models: ModelsConfig, base_url: str) -> str:
+
+class Refused:
+    """O modelo recusou responder (stop_reason refusal)."""
+
+
+def resolve_model(models: ModelsConfig, alias: str, base_url: str) -> str:
     """Com LiteLLM o alias vai como está; direto na Anthropic, traduz por [models.direct]."""
-    alias = models.evaluation
     if base_url:
         return alias
     try:
@@ -43,6 +48,55 @@ def _usage(*responses: Any) -> Usage:
     )
 
 
+class JsonQuestion:
+    """Pergunta ao modelo que exige um objeto JSON, com uma tentativa de reparo. Sem
+    temperature nem prefill; o esforço vai em output_config."""
+
+    def __init__(
+        self, client: Any, *, model: str, max_tokens: int, effort: Effort | None, system: str
+    ):
+        self._client = client
+        self._model = model
+        self._max_tokens = max_tokens
+        self._effort = effort
+        self._system = system
+
+    def _create(self, messages: list[dict[str, Any]]) -> Any:
+        extra = {"output_config": {"effort": self._effort}} if self._effort else {}
+        return self._client.messages.create(
+            model=self._model,
+            max_tokens=self._max_tokens,
+            system=self._system,
+            messages=messages,
+            **extra,
+        )
+
+    @staticmethod
+    def _interpret(response: Any, parse: Callable[[str], T]) -> T | OutputError | Refused:
+        if response.stop_reason == "refusal":
+            return Refused()
+        try:
+            return parse(_text(response))
+        except OutputError as error:
+            return error
+
+    def ask(
+        self, content: str, parse: Callable[[str], T]
+    ) -> tuple[T | OutputError | Refused, Usage]:
+        question = {"role": "user", "content": content}
+        response = self._create([question])
+        first = self._interpret(response, parse)
+        if not isinstance(first, OutputError):
+            return first, _usage(response)
+        repair = [
+            question,
+            {"role": "assistant", "content": response.content},
+            {"role": "user", "content": repair_message(first)},
+        ]
+        retry = self._create(repair)
+        return self._interpret(retry, parse), _usage(response, retry)
+
+
 class LlmEvaluator:
     prompt_version = PROMPT_VERSION
 
@@ -55,51 +109,27 @@ class LlmEvaluator:
         max_tokens: int,
         effort: Effort | None,
     ):
-        self._client = client
         self.model_alias = model_alias
         self.model = model
-        self._max_tokens = max_tokens
-        self._effort = effort
-
-    def _create(self, messages: list[dict[str, Any]]) -> Any:
-        extra = {"output_config": {"effort": self._effort}} if self._effort else {}
-        return self._client.messages.create(
-            model=self.model,
-            max_tokens=self._max_tokens,
-            system=SYSTEM_PROMPT,
-            messages=messages,
-            **extra,
+        self._question = JsonQuestion(
+            client, model=model, max_tokens=max_tokens, effort=effort, system=SYSTEM_PROMPT
         )
 
-    @staticmethod
-    def _interpret(response: Any) -> EvaluatorResult | OutputError:
-        if response.stop_reason == "refusal":
-            return EvaluatorFailure(reason="llm_refusal", detail="o modelo recusou a avaliação")
-        try:
-            return Claims(findings=parse_output(_text(response)))
-        except OutputError as error:
-            return error
-
     def evaluate(self, snapshot: IssueSnapshot, mandates: list[Mandate]) -> EvaluatorResult:
-        question = {"role": "user", "content": build_user_message(snapshot, mandates)}
-        response = self._create([question])
-        first = self._interpret(response)
-        if not isinstance(first, OutputError):
-            return first.model_copy(update={"usage": _usage(response)})
-        repair = [
-            question,
-            {"role": "assistant", "content": response.content},
-            {"role": "user", "content": repair_message(first)},
-        ]
-        retry = self._create(repair)
-        second = self._interpret(retry)
-        usage = _usage(response, retry)
-        if isinstance(second, OutputError):
-            return EvaluatorFailure(reason="invalid_llm_output", detail=str(second), usage=usage)
-        return second.model_copy(update={"usage": usage})
+        result, usage = self._question.ask(build_user_message(snapshot, mandates), parse_output)
+        match result:
+            case Refused():
+                detail = "o modelo recusou a avaliação"
+                return EvaluatorFailure(reason="llm_refusal", detail=detail, usage=usage)
+            case OutputError():
+                return EvaluatorFailure(
+                    reason="invalid_llm_output", detail=str(result), usage=usage
+                )
+        return Claims(findings=result, usage=usage)
 
 
-def build_llm_evaluator(config: PlatformConfig, env: Mapping[str, str]) -> LlmEvaluator:
+def anthropic_client(env: Mapping[str, str]) -> tuple[anthropic.Anthropic, str]:
+    """Cliente do SDK apontado ao LiteLLM (LLM_BASE_URL) ou, sem ele, direto à Anthropic."""
     base_url = env.get("LLM_BASE_URL", "").strip()
     api_key = env.get("LLM_API_KEY", "").strip()
     if not api_key:
@@ -107,11 +137,16 @@ def build_llm_evaluator(config: PlatformConfig, env: Mapping[str, str]) -> LlmEv
             "LLM_API_KEY vazio: use a chave do LiteLLM, ou a da API Anthropic com "
             "LLM_BASE_URL vazio; para rodar sem LLM, use --fake"
         )
-    client = anthropic.Anthropic(base_url=base_url or None, api_key=api_key)
+    return anthropic.Anthropic(base_url=base_url or None, api_key=api_key), base_url
+
+
+def build_llm_evaluator(config: PlatformConfig, env: Mapping[str, str]) -> LlmEvaluator:
+    client, base_url = anthropic_client(env)
+    alias = config.models.evaluation
     return LlmEvaluator(
         client,
-        model_alias=config.models.evaluation,
-        model=resolve_model(config.models, base_url),
+        model_alias=alias,
+        model=resolve_model(config.models, alias, base_url),
         max_tokens=config.models.max_tokens,
         effort=config.models.effort,
     )
