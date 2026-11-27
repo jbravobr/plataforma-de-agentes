@@ -5,8 +5,10 @@ from uuid import UUID
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from plataforma.agents import PROPOSE_UPDATE, AgentDefinition
 from plataforma.config import GenerationConfig
 from plataforma.db import make_engine, metadata
+from plataforma.evaluation.graph import EVALUATION
 from plataforma.evaluation.types import IssueSnapshot, Mandate, MandateScope
 from plataforma.identity import Principal, ensure_user
 from plataforma.ports import Ports
@@ -99,3 +101,19 @@ def ports(**given) -> Ports:
         "render": _unused,
     }
     return Ports(**(defaults | given))
+
+
+def evaluation_agent(
+    agent_id: str, *, proposals: bool = True, role: str = "Você avalia.", model=None
+) -> AgentDefinition:
+    """Agente de avaliação com o workflow dos agentes de avaliação de agents/."""
+    skills = [*EVALUATION.nodes.values(), *([PROPOSE_UPDATE] if proposals else [])]
+    return AgentDefinition.model_validate(
+        {
+            "agent": {"id": agent_id, "version": "1.0.0", "name": agent_id, "description": "teste"},
+            "model": model or {},
+            "permissions": {"skills": skills},
+            "prompt": {"role": role},
+            "workflow": EVALUATION.model_dump(),
+        }
+    )

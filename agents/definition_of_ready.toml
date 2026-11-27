@@ -1,14 +1,37 @@
+[agent]
 id = "definition_of_ready"
+version = "1.0.0"
 name = "Definition of Ready"
 description = "Avalia se a Story está pronta para entrar na sprint."
-flow = "evaluation"
-input = "issue"
-proposals = true
 suite = "definition_of_ready-smoke"
 
 [model]
 alias = "avaliacao-padrao"
 effort = "medium"
 
+[permissions]
+skills = [
+  "jira.issue.read@1",
+  "mandates.select@1",
+  "mandates.evaluate@1",
+  "mandates.consolidate@1",
+  "jira.issue.propose_update@1",
+]
+
 [prompt]
 role = "Você revisa uma Story do Jira antes do planejamento da sprint e decide se ela está pronta para entrar, avaliando-a contra os critérios da Definition of Ready, escritos como regras chamadas Mandates."
+
+[workflow]
+entrypoint = "load_issue"
+
+[workflow.nodes]
+load_issue = "jira.issue.read@1"
+select_mandates = "mandates.select@1"
+evaluate = "mandates.evaluate@1"
+validate = "mandates.consolidate@1"
+
+[workflow.edges]
+load_issue = "select_mandates"
+select_mandates = "evaluate"
+evaluate = "validate"
+validate = "END"

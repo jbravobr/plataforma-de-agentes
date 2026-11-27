@@ -1,8 +1,8 @@
-"""Os agentes geradores concretos, pelo id do agente (o nome do TOML em agents/)."""
+"""Os geradores concretos, pela Skill de geração que o workflow do agente usa."""
 
 from collections.abc import Iterable, Mapping
 
-from plataforma.agents import INPUTS, AgentDefinition
+from plataforma.agents import AgentDefinition, IssueInput, IssueWithOptionsInput
 from plataforma.config import ConfigError, PlatformConfig
 from plataforma.domain import Frozen
 from plataforma.generation.fake import FakeGenerator, NoteArtifact
@@ -13,18 +13,21 @@ from plataforma.generators.dr import DR
 from plataforma.generators.spec import GeneratorSpec, SpecFakeGenerator, build_llm_generator
 
 GENERATORS: dict[str, GeneratorSpec] = {
-    "architecture_diagrams": DIAGRAMS,
-    "adr_writer": ADR,
-    "dr_planner": DR,
+    "artifact.generate.diagrams@1": DIAGRAMS,
+    "artifact.generate.adr@1": ADR,
+    "artifact.generate.dr@1": DR,
 }
+NOTE = "artifact.generate.nota@1"
+"""A nota do gerador fake genérico: só roda com o gerador fake e existe para os testes do
+núcleo."""
 
 
 def build_generator(
     config: PlatformConfig, fake: bool, env: Mapping[str, str], agent: AgentDefinition
 ) -> Generator:
-    """O fake do agente, ou o que pergunta ao modelo. Agente gerador fora do catálogo só roda
-    com o gerador fake genérico (nota da issue), que existe para os testes do núcleo."""
-    spec = GENERATORS.get(agent.id)
+    """O fake do agente, ou o que pergunta ao modelo, pela Skill de geração do workflow dele.
+    Agente sem gerador do catálogo (a nota, ou nenhum) só roda com o gerador fake genérico."""
+    spec = GENERATORS.get(agent.generator or "")
     if spec is None:
         if fake:
             return FakeGenerator()
@@ -36,19 +39,20 @@ def build_generator(
 
 def generator_sections(agents: Iterable[AgentDefinition]) -> dict[str, tuple[str, ...]]:
     """As seções do artefato de cada agente gerador: os campos lógicos que as regras dele citam.
-    Agente gerador fora do catálogo gera a nota do fake genérico."""
+    A nota do fake genérico tem as dela."""
     return {
-        agent.id: GENERATORS[agent.id].artifact_type.SECTIONS
-        if agent.id in GENERATORS
+        agent.id: GENERATORS[agent.generator].artifact_type.SECTIONS
+        if agent.generator in GENERATORS
         else NoteArtifact.SECTIONS
         for agent in agents
-        if agent.flow == "generation"
+        if agent.generator is not None
     }
 
 
 def input_model(agent: AgentDefinition) -> type[Frozen]:
-    """O corpo do pedido ao agente: com as opções tipadas do gerador quando ele as aceita."""
-    spec = GENERATORS.get(agent.id)
-    if agent.input == "issue_with_options" and spec is not None and spec.input_type is not None:
+    """O corpo do pedido ao agente: com as opções tipadas quando o gerador as aceita, opções
+    livres na nota do fake genérico e só a issue nos outros."""
+    spec = GENERATORS.get(agent.generator or "")
+    if spec is not None and spec.input_type is not None:
         return spec.input_type
-    return INPUTS[agent.input]
+    return IssueWithOptionsInput if agent.generator == NOTE else IssueInput

@@ -156,7 +156,12 @@ def list_agents(ctx: Context) -> list[AgentView]:
     sections = generator_sections(ctx.agents)
     return [
         AgentView(
-            **agent.model_dump(include={"id", "name", "description", "flow", "proposals", "suite"}),
+            id=agent.id,
+            name=agent.name,
+            description=agent.description,
+            flow=agent.flow,
+            proposals=agent.proposals,
+            suite=agent.suite,
             input_schema=input_model(agent).model_json_schema(),
             sections=list(sections.get(agent.id, ())),
         )

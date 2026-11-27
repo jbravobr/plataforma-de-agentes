@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from builders import mandate, snapshot
+from builders import evaluation_agent, mandate, snapshot
 
 from plataforma.agents import AgentDefinition, AgentRegistry
 from plataforma.config import ConfigError, ModelsConfig, load_platform_config
@@ -188,17 +188,11 @@ def test_solution_architect_system_prompt_is_byte_for_byte_the_one_before_the_to
 
 def test_build_injects_role_alias_and_effort_of_the_agent():
     config = load_platform_config(CONFIG)
-    agent = AgentDefinition.model_validate(
-        {
-            "id": "revisor",
-            "name": "Revisor",
-            "description": "Revisa.",
-            "flow": "evaluation",
-            "input": "issue",
-            "proposals": False,
-            "model": {"alias": "outro", "effort": "low"},
-            "prompt": {"role": "Você revisa Stories antes da sprint."},
-        }
+    agent = evaluation_agent(
+        "revisor",
+        proposals=False,
+        role="Você revisa Stories antes da sprint.",
+        model={"alias": "outro", "effort": "low"},
     )
     client = FakeClient(response(VALID))
     env = {"LLM_BASE_URL": "http://gw:4000", "LLM_API_KEY": "k"}

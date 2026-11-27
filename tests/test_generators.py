@@ -37,6 +37,10 @@ CONTEXT = GenerationContext(
     skipped=[],
 )
 AGENTS = agent_registry(CONFIG)
+SPECS = {
+    agent.id: GENERATORS[agent.generator] for agent in AGENTS if agent.generator in GENERATORS
+}
+"""O gerador de cada agente, pela Skill de geração do workflow dele."""
 ENV = {"LLM_API_KEY": "chave", "LLM_BASE_URL": "http://litellm:4000"}
 
 
@@ -60,18 +64,16 @@ def test_the_system_prompt_is_the_agent_role_then_the_data_and_json_rules():
     assert "somente com um objeto JSON" in prompt
 
 
-@pytest.mark.parametrize("agent_id", sorted(GENERATORS))
-def test_every_concrete_generator_has_an_agent_toml_with_the_generation_flow(agent_id):
-    agent = AGENTS.get(agent_id)
-
-    assert agent.flow == "generation"
-    assert agent.proposals
+def test_every_concrete_generator_is_the_generation_skill_of_an_agent_toml():
+    assert sorted(SPECS) == ["adr_writer", "architecture_diagrams", "dr_planner"]
+    assert {AGENTS.get(agent_id).generator for agent_id in SPECS} == set(GENERATORS)
+    assert all(AGENTS.get(agent_id).flow == "generation" for agent_id in SPECS)
 
 
-@pytest.mark.parametrize("agent_id", sorted(GENERATORS))
+@pytest.mark.parametrize("agent_id", sorted(SPECS))
 def test_fake_and_llm_generators_carry_a_prompt_version_per_agent(agent_id):
     agent = AGENTS.get(agent_id)
-    spec = GENERATORS[agent_id]
+    spec = SPECS[agent_id]
 
     fake = build_generator(CONFIG, True, {}, agent)
     real = build_generator(CONFIG, False, ENV, agent)
@@ -124,9 +126,9 @@ def test_only_an_agent_with_options_in_the_catalog_gets_a_typed_input():
     assert "options" not in evaluation.model_json_schema()["properties"]
 
 
-@pytest.mark.parametrize("agent_id", sorted(GENERATORS))
+@pytest.mark.parametrize("agent_id", sorted(SPECS))
 def test_the_sections_an_artifact_writes_are_the_ones_its_rules_may_cite(agent_id):
-    spec = GENERATORS[agent_id]
+    spec = SPECS[agent_id]
     takes_kinds = "diagram_kinds" in spec.options_type.model_fields
     every_kind = {"diagram_kinds": list(KINDS)} if takes_kinds else {}
 

@@ -6,11 +6,11 @@ from uuid import uuid4
 
 import pytest
 from alembic import command
-from builders import TODAY, mandate, ports, snapshot
+from builders import TODAY, evaluation_agent, mandate, ports, snapshot
 from sqlalchemy import select, text
 from workers import AGENT_IDS, CONFIG
 
-from plataforma.agents import AgentDefinition, AgentRegistry
+from plataforma.agents import AgentRegistry
 from plataforma.db import alembic_config, make_engine
 from plataforma.domain import DomainError
 from plataforma.evaluation.heuristic import HeuristicEvaluator
@@ -29,21 +29,9 @@ T0 = datetime(2026, 11, 27, 12, tzinfo=UTC)
 SA = "solution_architect"
 
 
-def agent(agent_id: str, proposals: bool = True) -> AgentDefinition:
-    return AgentDefinition(
-        id=agent_id,
-        name=agent_id,
-        description="teste",
-        flow="evaluation",
-        input="issue",
-        proposals=proposals,
-        prompt={"role": "Você avalia."},
-    )
-
-
 def used_by(agent_id: str, catalog: StaticCatalog) -> list[str]:
     issue = snapshot("PSR-1", description="Migrar porque o suporte acaba.", summary="Migrar")
-    definition = agent(agent_id)
+    definition = evaluation_agent(agent_id)
     given = ports(
         sources=lambda _user: SnapshotIssueSource([issue]),
         evaluators={agent_id: HeuristicEvaluator()},
@@ -93,7 +81,7 @@ def test_yaml_without_agents_belongs_to_the_solution_architect(tmp_path):
 def test_proposal_is_refused_for_an_agent_without_proposals():
     source = SimpleNamespace(job=SimpleNamespace(agent_id="sem_proposta"))
     runs = SimpleNamespace(visible=lambda user, run_id: source)
-    registry = AgentRegistry([agent("sem_proposta", proposals=False)])
+    registry = AgentRegistry([evaluation_agent("sem_proposta", proposals=False)])
     service = ProposalService(None, runs, None, None, registry)
 
     with pytest.raises(DomainError, match="sem_proposta não propõe correção"):
@@ -167,7 +155,7 @@ class TestRepository:
         assert [r.id for r in repo.latest(agent="dor")] == ["T-1"]
         assert [r.id for r in repo.latest(agent=SA)] == ["ARQ-014", "ARQ-021"]
 
-    def test_load_yaml_refuses_a_rule_of_an_unknown_agent(self, repo):
+    def test_load_yaml_refuses_a_rule_of_an_unknown_evaluation_agent(self, repo):
         rule = mandate("T-1", agents=("nada",))
 
         with pytest.raises(UnknownAgentError, match="nada"):

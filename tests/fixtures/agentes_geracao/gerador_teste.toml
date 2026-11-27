@@ -1,9 +1,40 @@
+[agent]
 id = "gerador_teste"
+version = "1.0.0"
 name = "Gerador de teste"
 description = "Gera uma nota a partir da issue e das páginas ligadas; só para os testes."
-flow = "generation"
-input = "issue_with_options"
-proposals = false
+
+[permissions]
+skills = [
+  "confluence.context.read@1",
+  "artifact.generate.nota@1",
+  "artifact.check@1",
+  "mandates.review_artifact@1",
+  "confluence.page.propose_publish@1",
+  "core.approval@1",
+  "confluence.page.publish@1",
+]
 
 [prompt]
 role = "Você gera uma nota de arquitetura a partir de uma issue do Jira."
+
+[workflow]
+entrypoint = "load_context"
+
+[workflow.nodes]
+load_context = "confluence.context.read@1"
+draft = "artifact.generate.nota@1"
+check_artifact = "artifact.check@1"
+review_rules = "mandates.review_artifact@1"
+open_proposal = "confluence.page.propose_publish@1"
+await_approval = "core.approval@1"
+publish = "confluence.page.publish@1"
+
+[workflow.edges]
+load_context = "draft"
+draft = "check_artifact"
+check_artifact = "review_rules"
+review_rules = "open_proposal"
+open_proposal = "await_approval"
+await_approval = "publish"
+publish = "END"

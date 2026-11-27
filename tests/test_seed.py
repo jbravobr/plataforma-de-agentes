@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 from builders import snapshot, sqlite_engine
+from test_generators import SPECS
 
 from plataforma.evaluation.heuristic import HeuristicEvaluator
 from plataforma.evaluation.mandates import StaticCatalog, load_mandates
@@ -9,7 +10,6 @@ from plataforma.gabarito.bundle import load_bundle
 from plataforma.gabarito.service import GabaritoService
 from plataforma.gabarito.store import Store
 from plataforma.generation.types import ContextPage, GenerationContext
-from plataforma.generators.catalog import GENERATORS
 from plataforma.generators.diagrams import KINDS
 from plataforma.generators.spec import SpecFakeGenerator
 
@@ -117,7 +117,7 @@ def test_generator_rules_are_examples_bound_only_to_their_agent_over_artifact_se
     mine = [m for m in load_mandates(ROOT / "mandates") if agent_id in m.agents]
     everything = GenerationContext(issue=snapshot("PSR-1", summary="x"), pages=[PAGE], skipped=[])
     options = {"diagram_kinds": list(KINDS)} if agent_id == "architecture_diagrams" else {}
-    fake = SpecFakeGenerator(GENERATORS[agent_id], agent_id)
+    fake = SpecFakeGenerator(SPECS[agent_id], agent_id)
     sections = fake.generate(everything, options).artifact.sections()
 
     assert [m.id for m in mine] == rules
@@ -151,7 +151,7 @@ def test_generator_seed_gate_passes_with_the_fake_generator_and_evaluator(tmp_pa
         Store(sqlite_engine(tmp_path / "db.sqlite")), StaticCatalog.from_yaml(ROOT / "mandates")
     )
     service.import_bundle("arquitetura", load_bundle(ROOT / "eval" / "seed" / f"{agent_id}.yaml"))
-    generator = SpecFakeGenerator(GENERATORS[agent_id], agent_id)
+    generator = SpecFakeGenerator(SPECS[agent_id], agent_id)
 
     run = service.run_suite(f"{agent_id}-smoke", HeuristicEvaluator(), None, generator=generator)
 
@@ -175,7 +175,7 @@ def test_generator_seed_verdicts_come_from_the_generated_artifact(tmp_path):
         service.import_bundle(
             "arquitetura", load_bundle(ROOT / "eval" / "seed" / f"{agent_id}.yaml")
         )
-        generator = SpecFakeGenerator(GENERATORS[agent_id], agent_id)
+        generator = SpecFakeGenerator(SPECS[agent_id], agent_id)
         run = service.run_suite(
             f"{agent_id}-smoke", HeuristicEvaluator(), None, generator=generator
         )

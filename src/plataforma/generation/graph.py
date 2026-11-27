@@ -1,11 +1,8 @@
 """Skills do agente gerador: contexto, rascunho, validação, regras, proposta e publicação."""
 
 from datetime import date
-from typing import Any, TypedDict
+from typing import Any
 from uuid import UUID
-
-from langgraph.checkpoint.base import BaseCheckpointSaver
-from langgraph.graph import END, START, StateGraph
 
 from plataforma.config import ConfigError, Destination
 from plataforma.confluence.storage import storage_to_text
@@ -27,7 +24,6 @@ from plataforma.workflow import (
     ProposalRef,
     SkillSpec,
     State,
-    await_approval,
 )
 
 GENERATION_STATE_TYPES = (GenerationContext, ContextPage, SkippedPage)
@@ -36,17 +32,6 @@ fica no estado como JSON: o tipo concreto é do gerador, e a G3 não precisa reg
 CONTEXT_SCOPES = (READ_SCOPE, *CONFLUENCE_READ_SCOPES)
 GENERATE = "artifact.generate."
 """Prefixo das Skills que geram o artefato do agente; o gerador do agente sai delas."""
-
-
-class GenerationState(TypedDict, total=False):
-    issue_key: str
-    options: dict[str, Any]
-    context: GenerationContext
-    artifact: dict[str, Any]
-    usage: Usage | None
-    findings: list[Finding]
-    proposal_id: str
-    event_detail: dict[str, str | int]
 
 
 class ArtifactRefusedError(DomainError):
@@ -322,29 +307,3 @@ GENERATION_SKILLS = (
         node=publish,
     ),
 )
-
-
-NODES = {
-    "load_context": load,
-    "draft": draft,
-    "check_artifact": check,
-    "review_rules": review_rules,
-    "open_proposal": open_proposal,
-    "await_approval": await_approval,
-    "publish": publish,
-}
-
-
-def build_generation_graph(context: RunContext, checkpointer: BaseCheckpointSaver):
-    """Grafo de um run de geração. Antes da aprovação tudo usa o acesso de quem pediu; a
-    publicação usa o de quem aprovou. O estado guarda o `proposal_id`, e o nó de publicação
-    lê a proposta do banco, que é a fonte de verdade do payload e do status."""
-    graph = StateGraph(GenerationState)
-    for name, node in NODES.items():
-        graph.add_node(name, node(context))
-    names = list(NODES)
-    graph.add_edge(START, names[0])
-    for before, after in zip(names, names[1:], strict=False):
-        graph.add_edge(before, after)
-    graph.add_edge(names[-1], END)
-    return graph.compile(checkpointer=checkpointer)
