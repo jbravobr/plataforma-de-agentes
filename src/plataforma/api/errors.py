@@ -47,7 +47,7 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     DomainError: (409, "domain_rule"),
     ValidationError: (422, "validation_error"),
 }
-HTTP_CODES = {404: "not_found", 405: "method_not_allowed"}
+HTTP_CODES = {400: "bad_request", 404: "not_found", 405: "method_not_allowed"}
 
 
 def error_response(request: Request, status: int, code: str, message: str) -> JSONResponse:

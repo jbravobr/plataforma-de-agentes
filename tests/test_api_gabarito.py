@@ -226,3 +226,13 @@ def test_unknown_route_and_missing_login_use_the_error_envelope(api):
     assert (missing.status_code, missing.json()["code"]) == (404, "not_found")
     assert missing.json()["request_id"] == missing.headers["X-Request-ID"]
     assert (anonymous.status_code, anonymous.json()["code"]) == (401, "unauthenticated")
+
+
+def test_body_that_is_not_utf8_is_a_bad_request(api, suite):
+    response = api.post(
+        "/api/v1/critiques",
+        content='{"body": "motivação"}'.encode("cp1252"),
+        headers={**BIA, "Content-Type": "application/json"},
+    )
+
+    assert (response.status_code, response.json()["code"]) == (400, "bad_request")
