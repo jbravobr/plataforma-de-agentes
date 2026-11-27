@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from plataforma.evaluation.types import Evaluation, Finding
+from plataforma.evaluation.types import Finding
 from plataforma.gabarito.metrics import (
     agreement,
     case_results,
@@ -100,22 +100,12 @@ def test_outcome(expected, predicted, result):
 
 
 def test_case_results_fill_not_applicable_mandates():
-    evaluation = Evaluation(
-        issue_key="PSR-9",
-        overall="inconclusive",
-        overall_reason="no_applicable_mandates",
-        findings=[],
-        mandates_used=[],
-        model_alias="m",
-        prompt_version="p",
-        snapshot_hash="h",
-    )
     labels = [
         label("s1", "seed", "inconclusive"),
         label("s2", "seed", "pass", mandate="ARQ-021", version=2),
     ]
 
-    results = case_results("c1", evaluation, {"ARQ-014": 3, "ARQ-021": 2}, labels)
+    results = case_results("c1", [], {"ARQ-014": 3, "ARQ-021": 2}, labels)
 
     assert [(r.mandate_id, r.predicted.reason, r.outcome) for r in results] == [
         ("ARQ-014", "no_applicable_mandates", "correct"),
@@ -124,23 +114,10 @@ def test_case_results_fill_not_applicable_mandates():
     assert results[1].predicted.mandate_version == 2
 
 
-def evaluated(*findings):
-    return Evaluation(
-        issue_key="PSR-9",
-        overall="pass",
-        overall_reason=None,
-        findings=list(findings),
-        mandates_used=[(item.mandate_id, item.mandate_version) for item in findings],
-        model_alias="m",
-        prompt_version="p",
-        snapshot_hash="h",
-    )
-
-
 def test_label_for_an_old_version_is_not_expected_for_the_new_one():
     labels = [label("v2", "seed", "fail", version=2)]
 
-    [only] = case_results("c1", evaluated(finding("pass")), {"ARQ-014": 3}, labels)
+    [only] = case_results("c1", [finding("pass")], {"ARQ-014": 3}, labels)
 
     assert (only.expected.kind, only.outcome) == ("stale", "excluded")
 
@@ -148,7 +125,7 @@ def test_label_for_an_old_version_is_not_expected_for_the_new_one():
 def test_old_version_label_of_one_author_does_not_dispute_the_current_one():
     labels = [label("a1", "ana", "fail", version=2), label("b1", "bia", "pass", 1)]
 
-    [only] = case_results("c1", evaluated(finding("pass")), {"ARQ-014": 3}, labels)
+    [only] = case_results("c1", [finding("pass")], {"ARQ-014": 3}, labels)
 
     assert (only.expected, only.outcome) == (Agreed(verdict="pass"), "correct")
 

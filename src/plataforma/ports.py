@@ -45,16 +45,17 @@ class Ports:
 @dataclass(frozen=True)
 class RunContext:
     """O que o nó de uma Skill recebe num run: o agente, o run, as portas e a data do run.
-    Antes da aprovação tudo usa o acesso de quem pediu."""
+    Antes da aprovação tudo usa o acesso de quem pediu. Sem run (o gate do gabarito pela
+    CLI), nenhuma Skill que abre proposta ou escreve roda, e as portas não olham o usuário."""
 
     agent: "AgentDefinition"
-    run: Run
+    run: Run | None
     ports: Ports
     today: date
 
     @property
-    def requester(self) -> UUID:
-        return self.run.requested_by
+    def requester(self) -> UUID | None:
+        return self.run.requested_by if self.run else None
 
     @property
     def source(self) -> IssueSource:

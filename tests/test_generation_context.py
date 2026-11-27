@@ -5,6 +5,7 @@ from plataforma.confluence.ports import Page
 from plataforma.confluence.storage import paragraphs
 from plataforma.generation.context import load_context, page_refs
 from plataforma.generation.fake import FakeGenerator, NoteArtifact
+from plataforma.generation.types import ContextPage
 
 WIKI = "https://org.atlassian.net/wiki/spaces/ARQ/pages"
 
@@ -92,3 +93,22 @@ def test_fake_generator_summarizes_the_issue_and_the_pages_it_read():
     assert (attachment.name, attachment.content) == ("PSR-1-nota.md", artifact.render_text())
     assert artifact.problems() == []
     assert NoteArtifact.model_validate(artifact.model_dump(mode="json")) == artifact
+
+
+def test_given_pages_come_first_and_share_the_limits_with_the_linked_ones():
+    issue = snapshot("PSR-1", description=f"{WIKI}/1 {WIKI}/2")
+    given = [
+        ContextPage(page_id="passo:adr", title="ADR", url="", text="x" * 12, truncated=False),
+        ContextPage(page_id="caso:9", title="Nota", url="", text="y" * 5, truncated=True),
+    ]
+    confluence = Pages(p1="a" * 30, p2="b")
+
+    context = load_context(issue, [], confluence, LIMITS, given)
+
+    assert [(page.page_id, page.text, page.truncated) for page in context.pages] == [
+        ("passo:adr", "x" * 10, True),
+        ("caso:9", "y" * 5, True),
+        ("1", "a" * 10, True),
+    ]
+    assert [(item.ref, item.reason) for item in context.skipped] == [("2", "context_full")]
+    assert confluence.asked == ["1"]

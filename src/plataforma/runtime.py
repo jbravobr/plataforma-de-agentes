@@ -299,7 +299,7 @@ def open_worker(
             handlers = {
                 "agent_run": AgentRunner(**running),
                 "suite_eval": SuiteEvalRunner(
-                    GabaritoService(Store(engine), catalog), agents, evaluators, generators
+                    GabaritoService(Store(engine), catalog), agents, ports
                 ),
                 "proposal": ProposalRunner(**running),
                 "generation": GenerationRunner(**running),

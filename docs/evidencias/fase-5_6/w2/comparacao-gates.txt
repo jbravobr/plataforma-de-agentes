@@ -1,0 +1,32 @@
+suite                         gate            métrica                    antes  depois
+adr_writer-smoke              True -> True    false_fail_rate            0.000   0.000
+adr_writer-smoke              True -> True    false_pass_rate            0.000   0.000
+adr_writer-smoke              True -> True    inconclusive_rate          0.000   0.000
+adr_writer-smoke              True -> True    invalid_evidence_rate      0.000   0.000
+adr_writer-smoke              True -> True    min_cases                  8.000   8.000
+adr_writer-smoke              resultados caso a caso iguais: True
+architecture_diagrams-smoke   True -> True    false_fail_rate            0.000   0.000
+architecture_diagrams-smoke   True -> True    false_pass_rate            0.000   0.000
+architecture_diagrams-smoke   True -> True    inconclusive_rate          0.000   0.000
+architecture_diagrams-smoke   True -> True    invalid_evidence_rate      0.000   0.000
+architecture_diagrams-smoke   True -> True    min_cases                  8.000   8.000
+architecture_diagrams-smoke   resultados caso a caso iguais: True
+definition_of_ready-smoke     True -> True    false_fail_rate            0.000   0.000
+definition_of_ready-smoke     True -> True    false_pass_rate            0.042   0.042
+definition_of_ready-smoke     True -> True    inconclusive_rate          0.000   0.000
+definition_of_ready-smoke     True -> True    invalid_evidence_rate      0.000   0.000
+definition_of_ready-smoke     True -> True    min_cases                 12.000  12.000
+definition_of_ready-smoke     resultados caso a caso iguais: True
+dr_planner-smoke              True -> True    false_fail_rate            0.000   0.000
+dr_planner-smoke              True -> True    false_pass_rate            0.000   0.000
+dr_planner-smoke              True -> True    inconclusive_rate          0.000   0.000
+dr_planner-smoke              True -> True    invalid_evidence_rate      0.000   0.000
+dr_planner-smoke              True -> True    min_cases                  8.000   8.000
+dr_planner-smoke              resultados caso a caso iguais: True
+solution_architect-smoke      True -> True    false_fail_rate            0.042   0.042
+solution_architect-smoke      True -> True    false_pass_rate            0.000   0.000
+solution_architect-smoke      True -> True    inconclusive_rate          0.000   0.000
+solution_architect-smoke      True -> True    invalid_evidence_rate      0.000   0.000
+solution_architect-smoke      True -> True    min_cases                 12.000  12.000
+solution_architect-smoke      resultados caso a caso iguais: True
+arquivos inteiros iguais: True

@@ -4,6 +4,8 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
+from pydantic import Field
+
 from plataforma.config import ConfigError, Destination
 from plataforma.confluence.storage import storage_to_text
 from plataforma.domain import DomainError
@@ -96,7 +98,8 @@ def load(context: RunContext) -> Node:
         workspace = ports.workspaces(requester)
         issue = ports.sources(requester).load(state["issue_key"])
         links = workspace.links.remote_links(issue.issue_key)
-        loaded = load_context(issue, links, workspace.confluence, ports.config)
+        given = state.get("given_pages") or []
+        loaded = load_context(issue, links, workspace.confluence, ports.config, given)
         return {"context": loaded, "event_detail": loaded.summary()}
 
     return node
@@ -138,10 +141,11 @@ def review_rules(context: RunContext) -> Node:
 
 
 def open_proposal(context: RunContext) -> Node:
-    generator, destination = generator_of(context), destination_of(context)
+    generator = generator_of(context)
     ports, agent, run = context.ports, context.agent, context.run
 
     def node(state: State) -> State:
+        destination = destination_of(context)
         artifact = _artifact(generator, state)
         loaded = state["context"]
         issue = loaded.issue
@@ -190,8 +194,13 @@ def publish(context: RunContext) -> Node:
     return node
 
 
-class IssueKeyInput(Contract):
+class ContextInput(Contract):
     issue_key: str
+    given_pages: list[ContextPage] = Field(
+        default=[],
+        description="Páginas que o agente recebe prontas, antes das ligadas à issue: os "
+        "artefatos de passos anteriores de um workflow, ou as páginas de um caso do gabarito.",
+    )
 
 
 class ContextOutput(Contract):
@@ -244,9 +253,10 @@ GENERATION_SKILLS = (
     SkillSpec(
         id="confluence.context.read@1",
         purpose="Lê a issue, os remote links dela e as páginas do Confluence ligadas, com o "
-        "acesso de quem pediu e dentro dos limites de texto do platform.toml.",
+        "acesso de quem pediu, e junta antes delas as páginas dadas prontas, tudo dentro dos "
+        "limites de texto do platform.toml.",
         owner="plataforma",
-        input=IssueKeyInput,
+        input=ContextInput,
         output=ContextOutput,
         effect="read",
         scopes=CONTEXT_SCOPES,

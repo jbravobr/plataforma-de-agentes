@@ -13,6 +13,7 @@ from plataforma.domain import DomainError
 from plataforma.evaluation.ports import load_snapshot
 from plataforma.evaluation.types import FindingStatus
 from plataforma.gabarito.bundle import dump_bundle, load_bundle
+from plataforma.gabarito.measure import AgentMeasure
 from plataforma.gabarito.report import render_agreement, render_run
 from plataforma.gabarito.service import GabaritoService
 from plataforma.gabarito.store import Store
@@ -297,18 +298,18 @@ def run_command(
         ),
     ] = False,
 ) -> None:
-    """Avalia os casos aceitos com o avaliador do agente da suite (agente gerador: gera o
-    artefato de cada caso antes), grava o EvalRun e sai com 1 se o gate falhar."""
+    """Roda o workflow do agente da suite em cada caso aceito, até antes de abrir proposta, e
+    compara os achados com os rótulos (agente gerador: as regras sobre o artefato gerado);
+    grava o EvalRun e sai com 1 se o gate falhar."""
     with boundary():
         service, config = _service()
         agent = agent_registry(config).get(service.get_suite(suite)[0].agent_id)
         evaluator = build_evaluator(config, fake, os.environ, agent)
         generator = (
-            build_generator(config, fake, os.environ, agent)
-            if agent.flow == "generation"
-            else None
+            build_generator(config, fake, os.environ, agent) if agent.flow == "generation" else None
         )
-        run = service.run_suite(suite, evaluator, _git_sha(), generator=generator)
+        measure = AgentMeasure(agent, evaluator, generator, config.generation)
+        run = service.run_suite(suite, measure, _git_sha())
     typer.echo(render_run(run))
     if not run.metrics.gate.passed:
         raise typer.Exit(EXIT_GATE_FAILED)

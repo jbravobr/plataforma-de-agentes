@@ -1,13 +1,11 @@
 from collections.abc import Callable
 from datetime import UTC, date, datetime
-from typing import Any
+from typing import Any, Protocol
 from uuid import uuid4
 
 from plataforma.domain import DomainError, Frozen
-from plataforma.evaluation.graph import run_evaluation
 from plataforma.evaluation.mandates import MandateCatalog
-from plataforma.evaluation.ports import Evaluator, SnapshotIssueSource
-from plataforma.evaluation.types import FindingStatus, IssueSnapshot, Mandate
+from plataforma.evaluation.types import Finding, FindingStatus, IssueSnapshot, Mandate
 from plataforma.gabarito.bundle import Bundle, pack, unpack
 from plataforma.gabarito.lifecycle import (
     accept_effect,
@@ -36,29 +34,26 @@ from plataforma.gabarito.types import (
     CritiqueStatus,
     CritiqueTarget,
     EvalRun,
-    GenerationCase,
     Label,
     Suite,
 )
-from plataforma.generation.ports import Generator
-from plataforma.generation.types import GenerationContext
 
 
 class NotFoundError(DomainError):
     pass
 
 
-def evaluated_issue(case: Case, generator: Generator | None) -> IssueSnapshot:
-    """O que as regras do caso avaliam: a issue, ou, para agente gerador, o artefato gerado a
-    partir da issue, das páginas e das opções do caso, com as seções no lugar dos campos."""
-    if generator is None:
-        return case.snapshot
-    given = case.generation or GenerationCase()
-    context = GenerationContext(issue=case.snapshot, pages=given.pages, skipped=[])
-    artifact = generator.generate(context, given.options).artifact
-    if problems := artifact.problems():
-        raise DomainError(f"caso {case.id}: artefato recusado: " + "; ".join(problems))
-    return artifact.as_issue(case.snapshot)
+class Measure(Protocol):
+    """Os achados de um caso, com as regras da suite e a data do eval; `model_alias` e
+    `prompt_version` vão para o EvalRun."""
+
+    @property
+    def model_alias(self) -> str: ...
+
+    @property
+    def prompt_version(self) -> str: ...
+
+    def findings(self, case: Case, mandates: list[Mandate], today: date) -> list[Finding]: ...
 
 
 class PermissionDeniedError(DomainError):
@@ -447,16 +442,10 @@ class GabaritoService:
         return agreement(suite_id, suite.mandate_ids, labels_by_case, self._versions(suite))
 
     def run_suite(
-        self,
-        suite_id: str,
-        evaluator: Evaluator,
-        git_sha: str | None,
-        run_id: str | None = None,
-        generator: Generator | None = None,
+        self, suite_id: str, measure: Measure, git_sha: str | None, run_id: str | None = None
     ) -> EvalRun:
-        """Com `generator` (suite de agente gerador), cada caso gera o artefato e as regras
-        avaliam as seções dele; o EvalRun registra os dois modelos e a versão do prompt do
-        gerador."""
+        """`measure` dá os achados de cada caso aceito; o EvalRun registra o modelo e a versão
+        do prompt dela."""
         with self._store.transaction() as repo:
             suite = self._suite(repo, suite_id)
             if suite.status != "active":
@@ -469,22 +458,14 @@ class GabaritoService:
         versions = {mandate.id: mandate.version for mandate in catalog}
         results = []
         for case in cases:
-            evaluation = run_evaluation(
-                case.snapshot.issue_key,
-                source=SnapshotIssueSource([evaluated_issue(case, generator)]),
-                evaluator=evaluator,
-                catalog=catalog,
-                today=started.date(),
-            )
-            results += case_results(case.id, evaluation, versions, labels_by_case[case.id])
+            findings = measure.findings(case, catalog, started.date())
+            results += case_results(case.id, findings, versions, labels_by_case[case.id])
         run = EvalRun(
             id=run_id or self._new_id(),
             suite_id=suite_id,
             started_at=started,
-            model_alias=evaluator.model_alias
-            if generator is None
-            else f"{generator.model_alias}+{evaluator.model_alias}",
-            prompt_version=(generator or evaluator).prompt_version,
+            model_alias=measure.model_alias,
+            prompt_version=measure.prompt_version,
             mandate_versions=versions,
             git_sha=git_sha,
             results=results,

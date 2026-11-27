@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 from itertools import count
 
 import pytest
-from builders import mandate, snapshot, sqlite_engine
+from builders import evaluation_agent, mandate, snapshot, sqlite_engine
 
 from plataforma.db import make_engine
 from plataforma.domain import DomainError
@@ -10,6 +10,7 @@ from plataforma.evaluation.mandates import StaticCatalog
 from plataforma.evaluation.ports import Claims
 from plataforma.evaluation.types import ClaimedFinding, Quote
 from plataforma.gabarito.bundle import Bundle, dump_bundle, load_bundle
+from plataforma.gabarito.measure import AgentMeasure
 from plataforma.gabarito.service import GabaritoService, NotFoundError, PermissionDeniedError
 from plataforma.gabarito.store import Store
 from plataforma.gabarito.types import Disputed, Stale, Suite, Thresholds, Unlabeled
@@ -61,6 +62,10 @@ def active(service):
     service.create_suite("ana", SUITE)
     service.update_suite("ana", SUITE.id, {"status": "active"})
     return service
+
+
+def measure(evaluator):
+    return AgentMeasure(evaluation_agent(SUITE.agent_id), evaluator)
 
 
 def accepted_case(service, snap=SNAP):
@@ -279,7 +284,7 @@ class TestMeasure:
         active.label("seed", case.id, "ARQ-021", "pass", "r")
 
         both_pass = FixedEvaluator({"ARQ-014": "pass", "ARQ-021": "pass"})
-        first = active.run_suite(SUITE.id, both_pass, "abc")
+        first = active.run_suite(SUITE.id, measure(both_pass), "abc")
 
         assert first.metrics.gate.passed
         assert first.metrics.suite.counts["correct"] == 2
@@ -287,7 +292,7 @@ class TestMeasure:
         assert active.get_run(first.id) == first
 
         one_fail = FixedEvaluator({"ARQ-014": "fail", "ARQ-021": "pass"})
-        second = active.run_suite(SUITE.id, one_fail, None)
+        second = active.run_suite(SUITE.id, measure(one_fail), None)
 
         assert not second.metrics.gate.passed
         assert [(r.mandate_id, r.after) for r in second.metrics.regressions] == [
@@ -302,7 +307,7 @@ class TestMeasure:
         active.label("bia", case.id, "ARQ-014", "fail", "r")
 
         both_pass = FixedEvaluator({"ARQ-014": "pass", "ARQ-021": "pass"})
-        run = active.run_suite(SUITE.id, both_pass, None)
+        run = active.run_suite(SUITE.id, measure(both_pass), None)
 
         assert {r.case_id for r in run.results} == {case.id}
         assert run.metrics.suite.counts["excluded"] == 2
@@ -311,7 +316,7 @@ class TestMeasure:
         service.create_suite("ana", SUITE)
 
         with pytest.raises(DomainError, match="draft"):
-            service.run_suite(SUITE.id, FixedEvaluator({}), None)
+            service.run_suite(SUITE.id, measure(FixedEvaluator({})), None)
 
     def test_agreement(self, active):
         case = accepted_case(active)
@@ -481,7 +486,10 @@ class TestImportCuration:
         assert suite == SUITE
         assert counts == {"proposed": 1}
         assert (summary.suite_created, summary.cases, summary.labels, summary.critiques) == (
-            False, 1, 1, 1,
+            False,
+            1,
+            1,
+            1,
         )
 
     def test_non_owner_import_keeps_scope_checks(self, other):
@@ -577,9 +585,7 @@ def curated(service):
 def added(service):
     exported = service.export_bundle(SUITE.id)
     cases = [case for case in exported.cases if case.id not in SEEDED]
-    labels = [
-        label for case in exported.cases for label in case.labels if label.id not in SEEDED
-    ]
+    labels = [label for case in exported.cases for label in case.labels if label.id not in SEEDED]
     return cases, labels
 
 
@@ -631,7 +637,9 @@ class TestImportByNonOwner:
         [critique] = curated.list_critiques(SUITE.id)
         assert (critique.status, critique.author) == ("open", "bia")
         assert (critique.resolution_note, critique.resolved_by, critique.resolved_at) == (
-            None, None, None,
+            None,
+            None,
+            None,
         )
 
     def test_label_on_mandate_outside_stored_suite_is_refused(self, curated):
@@ -674,7 +682,9 @@ class TestImportByOwner:
 
         [restored], labels = added(curated)
         assert (restored.status, restored.created_by, restored.created_at) == (
-            "accepted", "seed", LAST_YEAR,
+            "accepted",
+            "seed",
+            LAST_YEAR,
         )
         restored_labels = [(lb.id, lb.author, lb.created_at, lb.supersedes) for lb in labels]
         assert restored_labels == [
@@ -683,7 +693,10 @@ class TestImportByOwner:
         ]
         [stored] = curated.list_critiques(SUITE.id)
         assert (stored.status, stored.author, stored.resolved_by, stored.resolved_at) == (
-            "accepted", "bia", "ana", later,
+            "accepted",
+            "bia",
+            "ana",
+            later,
         )
 
     def test_restore_refuses_mandate_outside_stored_suite(self, curated):

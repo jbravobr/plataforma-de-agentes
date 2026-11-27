@@ -3,18 +3,27 @@ from pathlib import Path
 import pytest
 from builders import snapshot, sqlite_engine
 from test_generators import SPECS
+from workers import CONFIG
 
 from plataforma.evaluation.heuristic import HeuristicEvaluator
 from plataforma.evaluation.mandates import StaticCatalog, load_mandates
 from plataforma.gabarito.bundle import load_bundle
+from plataforma.gabarito.measure import AgentMeasure
 from plataforma.gabarito.service import GabaritoService
 from plataforma.gabarito.store import Store
 from plataforma.generation.types import ContextPage, GenerationContext
 from plataforma.generators.diagrams import KINDS
 from plataforma.generators.spec import SpecFakeGenerator
+from plataforma.runtime import agent_registry
 
 ROOT = Path(__file__).resolve().parents[1]
 SEED = ROOT / "eval" / "seed" / "solution_architect.yaml"
+AGENTS = agent_registry(CONFIG)
+
+
+def heuristic(agent_id, generator=None):
+    """O workflow do TOML do agente com o avaliador heurístico e, se ele gera, o gerador."""
+    return AgentMeasure(AGENTS.get(agent_id), HeuristicEvaluator(), generator)
 
 
 def test_seed_has_twelve_accepted_cases_labeled_by_seed_for_both_mandates():
@@ -37,7 +46,7 @@ def test_seed_runs_end_to_end_with_the_fake_evaluator(tmp_path):
     )
     service.import_bundle("arquitetura", load_bundle(SEED))
 
-    run = service.run_suite("solution_architect-smoke", HeuristicEvaluator(), None)
+    run = service.run_suite("solution_architect-smoke", heuristic("solution_architect"), None)
 
     outcomes = {(r.case_id, r.mandate_id): (r.outcome, r.predicted.reason) for r in run.results}
     assert run.metrics.cases_scored == 12
@@ -90,7 +99,7 @@ def test_dor_seed_gate_passes_with_the_fake_evaluator(tmp_path):
     )
     service.import_bundle("arquitetura", load_bundle(DOR_SEED))
 
-    run = service.run_suite("definition_of_ready-smoke", HeuristicEvaluator(), None)
+    run = service.run_suite("definition_of_ready-smoke", heuristic("definition_of_ready"), None)
 
     outcomes = {(r.case_id, r.mandate_id): (r.outcome, r.predicted.reason) for r in run.results}
     assert run.metrics.cases_scored == 12
@@ -153,7 +162,7 @@ def test_generator_seed_gate_passes_with_the_fake_generator_and_evaluator(tmp_pa
     service.import_bundle("arquitetura", load_bundle(ROOT / "eval" / "seed" / f"{agent_id}.yaml"))
     generator = SpecFakeGenerator(SPECS[agent_id], agent_id)
 
-    run = service.run_suite(f"{agent_id}-smoke", HeuristicEvaluator(), None, generator=generator)
+    run = service.run_suite(f"{agent_id}-smoke", heuristic(agent_id, generator), None)
 
     assert run.metrics.cases_scored == 8
     assert run.metrics.gate.passed
@@ -162,7 +171,6 @@ def test_generator_seed_gate_passes_with_the_fake_generator_and_evaluator(tmp_pa
         "fake-gerador+fake-heuristica",
         generator.prompt_version,
     )
-
 
 
 def test_generator_seed_verdicts_come_from_the_generated_artifact(tmp_path):
@@ -176,16 +184,16 @@ def test_generator_seed_verdicts_come_from_the_generated_artifact(tmp_path):
             "arquitetura", load_bundle(ROOT / "eval" / "seed" / f"{agent_id}.yaml")
         )
         generator = SpecFakeGenerator(SPECS[agent_id], agent_id)
-        run = service.run_suite(
-            f"{agent_id}-smoke", HeuristicEvaluator(), None, generator=generator
-        )
+        run = service.run_suite(f"{agent_id}-smoke", heuristic(agent_id, generator), None)
         outcomes |= {(r.case_id, r.mandate_id): r.predicted for r in run.results}
 
     unasked = outcomes[("dia-01", "DIA-003")]
     assert (unasked.status, unasked.reason) == ("inconclusive", "field_unmapped")
     assert outcomes[("dia-03", "DIA-004")].status == "fail"
-    assert outcomes[("dia-06", "DIA-004")].evidence[0].excerpt.startswith(
-        "Título: Ambiente de homologação de pedidos"
+    assert (
+        outcomes[("dia-06", "DIA-004")]
+        .evidence[0]
+        .excerpt.startswith("Título: Ambiente de homologação de pedidos")
     )
     assert outcomes[("adr-03", "ADR-001")].evidence[0].excerpt == (
         "Incidente da fila: O motivo: a fila perde mensagens no pico de vendas."

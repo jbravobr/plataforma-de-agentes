@@ -1,6 +1,6 @@
 from collections import Counter
 
-from plataforma.evaluation.types import Evaluation, Finding
+from plataforma.evaluation.types import Finding
 from plataforma.gabarito.types import (
     OUTCOMES,
     Agreed,
@@ -76,11 +76,11 @@ def not_applicable(mandate_id: str, mandate_version: int) -> Finding:
 
 def case_results(
     case_id: str,
-    evaluation: Evaluation,
+    predicted: list[Finding],
     mandate_versions: dict[str, int],
     labels: list[Label],
 ) -> list[CaseResult]:
-    findings = {finding.mandate_id: finding for finding in evaluation.findings}
+    findings = {finding.mandate_id: finding for finding in predicted}
     results = []
     for mandate_id, version in mandate_versions.items():
         wanted = expected(labels, mandate_id, version)

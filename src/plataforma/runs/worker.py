@@ -13,10 +13,11 @@ from plataforma.agents import AgentRegistry
 from plataforma.config import ConfigError
 from plataforma.confluence.ports import ConfluenceError
 from plataforma.domain import DomainError
-from plataforma.evaluation.ports import Evaluator, IssueNotFoundError, IssueSource
+from plataforma.evaluation.ports import IssueNotFoundError, IssueSource
 from plataforma.factory import build_agent_graph
+from plataforma.gabarito.measure import AgentMeasure
 from plataforma.gabarito.service import GabaritoService
-from plataforma.generation.ports import Generator, GeneratorOutputError, GeneratorRefusedError
+from plataforma.generation.ports import GeneratorOutputError, GeneratorRefusedError
 from plataforma.jira.access import JiraError, JiraNotConnectedError, JiraReconnectRequiredError
 from plataforma.logs import bound
 from plataforma.ports import Ports, RunContext
@@ -116,31 +117,25 @@ class AgentRunner:
 
 
 class SuiteEvalRunner:
-    """Roda o gabarito com o avaliador do agente da suite e, se ele é gerador, com o gerador
-    dele; o EvalRun gravado tem o id do run da fila."""
+    """Roda o gabarito com o workflow do agente da suite, o avaliador dele e, se ele gera, o
+    gerador dele; o EvalRun gravado tem o id do run da fila."""
 
-    def __init__(
-        self,
-        service: GabaritoService,
-        agents: AgentRegistry,
-        evaluators: Mapping[str, Evaluator],
-        generators: Mapping[str, Generator] | None = None,
-    ):
+    def __init__(self, service: GabaritoService, agents: AgentRegistry, ports: Ports):
         self._service = service
         self._agents = agents
-        self._evaluators = evaluators
-        self._generators = generators or {}
+        self._ports = ports
 
     def __call__(self, claim: Claim) -> Outcome:
         job = claim.run.job
-        agent_id = self._agents.get(job.agent_id).id
-        run = self._service.run_suite(
-            job.suite_id,
-            self._evaluators[agent_id],
-            git_sha=None,
-            run_id=str(claim.run.id),
-            generator=self._generators.get(agent_id),
+        agent = self._agents.get(job.agent_id)
+        measure = AgentMeasure(
+            agent,
+            self._ports.evaluators[agent.id],
+            self._ports.generators.get(agent.id),
+            self._ports.config,
+            claim.run,
         )
+        run = self._service.run_suite(job.suite_id, measure, None, str(claim.run.id))
         return Succeeded(model_alias=run.model_alias, prompt_version=run.prompt_version)
 
 
