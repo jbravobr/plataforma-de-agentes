@@ -1,0 +1,28 @@
+---
+title: "Checkout do pedido"
+---
+sequenceDiagram
+  autonumber
+  actor cliente as Cliente
+  participant web as Loja web
+  participant api as API de pedidos
+  participant banco as Banco de pedidos
+  participant fila as Fila de pedidos
+  participant pagamento as Gateway de pagamento
+  cliente->>web: Confirma o carrinho
+  web->>api: POST /pedidos
+  api->>banco: Grava pedido (pendente)
+  loop para cada item
+    api->>banco: Reserva estoque
+  end
+  api->>pagamento: Cobra o cartão
+  alt aprovado
+    pagamento-->>api: Autorizado
+    api-)fila: Publica PedidoPago
+    api->>banco: Marca como pago
+  else recusado
+    pagamento-->>api: Recusado
+    api->>banco: Cancela o pedido
+  end
+  api-->>web: 201 Created
+  web-->>cliente: Mostra o resultado

@@ -1,0 +1,33 @@
+---
+title: "Pedidos no datacenter — produção"
+---
+flowchart LR
+  subgraph dc["Datacenter São Paulo"]
+    subgraph dmz["DMZ"]
+      firewall["Firewall<br/>FortiGate"]
+      balanceador["Balanceador<br/>HAProxy"]
+    end
+    subgraph interna["Rede interna"]
+      subgraph rack_app["Rack A1 — aplicação"]
+        app1["Aplicação 1<br/>RHEL 9 + Java 21"]
+        app2["Aplicação 2<br/>RHEL 9 + Java 21"]
+        mensageria>"Mensageria<br/>RabbitMQ"]
+      end
+      subgraph rack_dados["Rack B2 — dados"]
+        banco[("Banco de pedidos<br/>Oracle 19c")]
+        backup[("Backup<br/>NAS")]
+      end
+    end
+  end
+  lojas(["Lojas"])
+  erp(["ERP corporativo<br/>SAP"])
+  lojas -->|"HTTPS"| firewall
+  firewall -->|"HTTPS"| balanceador
+  balanceador -->|"HTTP"| app1
+  balanceador -->|"HTTP"| app2
+  app1 -->|"JDBC"| banco
+  app2 -->|"JDBC"| banco
+  app1 -->|"Publica pedido (AMQP)"| mensageria
+  app2 -->|"Publica pedido (AMQP)"| mensageria
+  mensageria -->|"Integra pedidos (SOAP)"| erp
+  banco -->|"Backup noturno (NFS)"| backup

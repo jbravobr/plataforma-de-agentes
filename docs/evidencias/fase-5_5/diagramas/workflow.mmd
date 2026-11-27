@@ -1,0 +1,22 @@
+---
+title: "Fluxo do pedido"
+---
+flowchart TD
+  inicio(["Pedido recebido"])
+  validar["Validar pedido"]
+  valido{"Pedido válido?"}
+  rejeitar["Avisar o cliente da recusa"]
+  cobrar["Cobrar pagamento"]
+  pago{"Pagamento aprovado?"}
+  enviar["Separar e enviar"]
+  _end(["Pedido entregue"])
+  cancelado(["Pedido cancelado"])
+  inicio -->|"1"| validar
+  validar -->|"2"| valido
+  valido -->|"3. sim"| cobrar
+  valido -->|"4. não"| rejeitar
+  rejeitar -->|"5. e-mail"| cancelado
+  cobrar -->|"6"| pago
+  pago -->|"7. aprovado"| enviar
+  pago -->|"8. recusado"| cancelado
+  enviar -->|"9. entrega confirmada"| _end

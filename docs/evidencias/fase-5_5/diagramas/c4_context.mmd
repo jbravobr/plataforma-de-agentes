@@ -1,0 +1,14 @@
+C4Context
+  title Sistema de pedidos — contexto
+  Person(cliente, "Cliente", "Compra pela loja on-line")
+  Person(atendente, "Atendente", "Acompanha e corrige pedidos")
+  System(pedidos, "Sistema de pedidos", "Recebe, cobra e fatura pedidos")
+  System_Ext(pagamento, "Gateway de pagamento", "Autoriza cartão e Pix")
+  System_Ext(erp, "ERP", "Faturamento e estoque")
+  System_Ext(email, "Serviço de e-mail", "Envia e-mails transacionais")
+  Rel(cliente, pedidos, "Faz pedidos", "HTTPS")
+  Rel(atendente, pedidos, "Acompanha pedidos", "HTTPS")
+  Rel(pedidos, pagamento, "Cobra o pedido", "REST")
+  Rel(pedidos, erp, "Envia pedido faturado", "SOAP")
+  Rel(pedidos, email, "Pede a confirmação", "SMTP")
+  Rel(email, cliente, "Entrega a confirmação")
