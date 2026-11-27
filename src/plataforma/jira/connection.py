@@ -142,13 +142,14 @@ class JiraConnections:
         """O `state` vale uma vez: o nonce entra na tabela ou o callback é recusado."""
         with Session(self._engine) as session, session.begin():
             session.execute(delete(JiraOAuthNonceRow).where(JiraOAuthNonceRow.expires_at < now))
-            fresh = session.execute(
+            fresh = session.scalar(
                 insert(JiraOAuthNonceRow)
                 .values(nonce=state.nonce, expires_at=state.expires_at)
                 .on_conflict_do_nothing(index_elements=["nonce"])
-            ).rowcount
+                .returning(JiraOAuthNonceRow.nonce)
+            )
             user_id = session.scalar(select(UserRow.id).where(UserRow.subject == state.subject))
-        if not fresh:
+        if fresh is None:
             raise InvalidStateError("state já usado")
         if user_id is None:
             raise InvalidStateError("state de uma pessoa que não existe")

@@ -182,6 +182,15 @@ def test_callback_stores_the_connection_with_the_refresh_token_encrypted(
 
 
 @postgres
+def test_a_state_is_good_for_one_callback_only(connections, atlassian, ana):
+    state = state_of(connections.start("ana"))
+    connections.complete(state, atlassian.authorize(), None)
+
+    with pytest.raises(InvalidStateError, match="já usado"):
+        connections.complete(state, atlassian.authorize(), None)
+
+
+@postgres
 def test_refresh_rotates_the_refresh_token_each_time(engine, connections, atlassian, ana):
     connect(connections, atlassian)
     first_refresh = atlassian.issued[1]
