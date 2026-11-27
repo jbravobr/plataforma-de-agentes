@@ -1,0 +1,90 @@
+Demo da G4 (fase 5.5) no navegador, 2026-11-27: banco Postgres descartável, plataforma db upgrade, mandates load-yaml, plataforma api + plataforma worker + vite dev, JIRA_ACCESS=snapshot com Confluence local, avaliador e gerador fake (conteúdo de exemplo).
+página ligada no Confluence local: 100001 (http://confluence.local/wiki/spaces/ARQ/pages/100001)
+$ plataforma db upgrade  -> rc=0
+banco no schema atual
+$ plataforma mandates load-yaml --author arquitetura  -> rc=0
+ADR-001 v1: gravado
+ADR-002 v1: gravado
+ADR-003 v1: gravado
+ADR-004 v1: gravado
+ARQ-014 v3: gravado
+ARQ-021 v2: gravado
+DIA-001 v1: gravado
+DIA-002 v1: gravado
+DIA-003 v1: gravado
+DIA-004 v1: gravado
+DOR-001 v1: gravado
+DOR-002 v1: gravado
+DOR-003 v1: gravado
+DOR-004 v1: gravado
+DRP-001 v1: gravado
+DRP-002 v1: gravado
+DRP-003 v1: gravado
+DRP-004 v1: gravado
+API em :8000 e web em :5173 no ar
+1. ana pede os seis tipos de diagrama para PSR-970
+  execução /execucoes/4ce903c8-ca6d-4a68-aa85-3b1516b95a4b: Geração de artefato · pedida em 27/11/2026, 19:15:18 · agente Diagramas de arquitetura
+  contexto lido: Contexto lido | 1 página do Confluence usada, com 90 caracteres de texto; 0 ignoradas. | Página 100001
+  a lib mermaid carregou antes da proposta: false
+  tela 01-diagramas-execucao-contexto.png
+  proposta /propostas/9e9bb9f6-af6e-4e68-ac2f-4740fb0f0392: Issue | PSR-970 | Agente | Diagramas de arquitetura | Título da página | [PSR-970] Diagramas de arquitetura — Migrar banco de pedidos | Espaço | ARQ · sob a página 426096 | Página | Nova: a publicação cria a página. | Status | Aguardando decisão | Vence em | 28/11/2026, 19:15:31 | Hash do conteúdo | 78668a4a26aa
+  a lib mermaid carregou na proposta: true
+  figura "Infraestrutura na nuvem": desenhada 640x162 px; anexos PSR-970-infra_cloud.mmd, PSR-970-infra_cloud.drawio, PSR-970-infra_cloud.svg
+  figura "Infraestrutura on-premises": desenhada 640x111 px; anexos PSR-970-infra_onprem.mmd, PSR-970-infra_onprem.drawio, PSR-970-infra_onprem.svg
+  figura "C4 nível 1 (contexto)": desenhada 640x303 px; anexos PSR-970-c4_context.mmd, PSR-970-c4_context.drawio, PSR-970-c4_context.svg
+  figura "C4 nível 2 (contêineres)": desenhada 640x535 px; anexos PSR-970-c4_container.mmd, PSR-970-c4_container.drawio, PSR-970-c4_container.svg
+  figura "Workflow numerado": desenhada 487x1308 px; anexos PSR-970-workflow.mmd, PSR-970-workflow.drawio, PSR-970-workflow.svg
+  figura "Diagrama de sequência": desenhada 640x498 px; anexos PSR-970-sequence.mmd, PSR-970-sequence.drawio, PSR-970-sequence.svg
+  achados (na ordem da tela): Regra DIA-004 v1 · Infraestrutura on-premises diz o ambiente = Não atende; Regra DIA-001 v1 · Contexto mostra quem usa e com quem o sistema conversa = Atende; Regra DIA-002 v1 · Cada contêiner diz a tecnologia = Atende; Regra DIA-003 v1 · Infraestrutura na nuvem mostra região e rede = Atende
+  achados acima dos botões: true
+  tela 02-diagramas-proposta.png
+  tela 03-c4-container-desenhado.png
+  tela 03b-infra-nuvem-tamanho-real.png
+2. download PSR-970-c4_container.drawio: 8595 bytes, começa com <mxfile: true, 19 mxCell
+3. ana gera o ADR
+  execução /execucoes/e5fed786-2df1-4b58-929e-e33aa5a56f0c: Geração de artefato · pedida em 27/11/2026, 19:15:35 · agente Redator de ADR
+  contexto lido: Contexto lido | 1 página do Confluence usada, com 90 caracteres de texto; 0 ignoradas. | Página 100001
+  proposta /propostas/85416884-a2be-4e51-bdd4-38e6e24bd2f8: Issue | PSR-970 | Agente | Redator de ADR | Título da página | [PSR-970] ADR — Migrar banco de pedidos | Espaço | ARQ · sob a página 426096 | Página | Nova: a publicação cria a página. | Status | Aguardando decisão | Vence em | 28/11/2026, 19:15:37 | Hash do conteúdo | 9de97569c4b9
+  achados (na ordem da tela): Regra ADR-001 v1 · Contexto do ADR diz o problema e o motivo = Atende; Regra ADR-002 v1 · Cada opção tem prós e contras = Atende; Regra ADR-003 v1 · Consequências negativas dizem o custo = Atende; Regra ADR-004 v1 · Diagrama do ADR mostra os sistemas afetados = Atende
+  achados acima dos botões: true
+  figura "C4 nível 1 (contexto)": desenhada 640x303 px; anexos PSR-970-adr-c4_context.mmd, PSR-970-adr-c4_context.drawio, PSR-970-adr-c4_context.svg
+  tela 04-adr-proposta.png
+4. ana gera o plano de DR
+  execução /execucoes/8785e9ba-d173-426a-bba5-89d528a21500: Geração de artefato · pedida em 27/11/2026, 19:15:39 · agente Planejador de DR
+  contexto lido: Contexto lido | 1 página do Confluence usada, com 90 caracteres de texto; 0 ignoradas. | Página 100001
+  proposta /propostas/b1926c7a-1c72-4595-9e67-7a7f7ead789c: Issue | PSR-970 | Agente | Planejador de DR | Título da página | [PSR-970] Plano de DR — Migrar banco de pedidos | Espaço | ARQ · sob a página 426096 | Página | Nova: a publicação cria a página. | Status | Aguardando decisão | Vence em | 28/11/2026, 19:15:41 | Hash do conteúdo | cc93b7cc7e76
+  achados (na ordem da tela): Regra DRP-001 v1 · Escopo do DR diz o sistema e o ambiente = Não atende; Regra DRP-002 v1 · Todo serviço diz RTO, RPO e estratégia = Atende; Regra DRP-003 v1 · Riscos e lacunas registrados = Atende; Regra DRP-004 v1 · Plano de teste inclui um failover = Atende
+  achados acima dos botões: true
+  figura "Infraestrutura na nuvem": desenhada 640x162 px; anexos PSR-970-dr-infra_cloud.mmd, PSR-970-dr-infra_cloud.drawio, PSR-970-dr-infra_cloud.svg
+  tela 05-dr-proposta.png
+5. bia aprova as três propostas
+  aprovada com o hash 9de97569c4b9…; status Publicada no Confluence; link http://confluence.local/wiki/spaces/ARQ/pages/100002
+  aprovada com o hash 78668a4a26aa…; status Publicada no Confluence; link http://confluence.local/wiki/spaces/ARQ/pages/100003
+  aprovada com o hash cc93b7cc7e76…; status Publicada no Confluence; link http://confluence.local/wiki/spaces/ARQ/pages/100004
+  tela 06-adr-publicada.png
+6. páginas publicadas no Confluence local e comentários na issue
+  [PSR-970] ADR — Migrar banco de pedidos: página 100002 v1, 3 anexo(s), propriedades plataforma.artifact, plataforma.payload_hash
+  [PSR-970] Diagramas de arquitetura — Migrar banco de pedidos: página 100003 v1, 18 anexo(s), propriedades plataforma.artifact, plataforma.payload_hash
+  [PSR-970] Plano de DR — Migrar banco de pedidos: página 100004 v1, 3 anexo(s), propriedades plataforma.artifact, plataforma.payload_hash
+  tela 07-pagina-local-adr.png
+  tela 08-pagina-local-diagramas.png
+  comentários na PSR-970: 3
+    #1: Página publicada no Confluence depois de aprovação: [PSR-970] ADR — Migrar banco de pedidos | http://confluence.local/wiki/spaces/ARQ/pages/100002 | plataforma:adr_writer:PSR-970:adr
+    #2: Página publicada no Confluence depois de aprovação: [PSR-970] Diagramas de arquitetura — Migrar banco de pedidos | http://confluence.local/wiki/spaces/ARQ/pages/100003 | plataforma:architecture_diagrams:PSR-970:diagramas
+    #3: Página publicada no Confluence depois de aprovação: [PSR-970] Plano de DR — Migrar banco de pedidos | http://confluence.local/wiki/spaces/ARQ/pages/100004 | plataforma:dr_planner:PSR-970:plano_dr
+  tela 09-comentarios-na-issue.png
+7. a página ligada muda e ana gera o ADR de novo
+  execução /execucoes/9b72e7d5-d8c5-48af-ab8d-331b02fe3c3e: Geração de artefato · pedida em 27/11/2026, 19:15:52 · agente Redator de ADR
+  contexto lido: Contexto lido | 1 página do Confluence usada, com 76 caracteres de texto; 0 ignoradas. | Página 100001
+  proposta /propostas/4cb5c140-271a-43bc-a5f2-29b0d7b76496: Issue | PSR-970 | Agente | Redator de ADR | Título da página | [PSR-970] ADR — Migrar banco de pedidos | Espaço | ARQ · sob a página 426096 | Página | Existente, na versão 1. Abrir a página atual | Status | Aguardando decisão | Vence em | 28/11/2026, 19:15:54 | Hash do conteúdo | ba99128710c1
+  diff: 1 linha removida e 1 linha adicionada.
+    −Removida: Visão do sistema de pedidos: Pedidos roda na AWS, região sa-east-1, com Postgres 12.
+    +Adicionada: Visão do sistema de pedidos: Pedidos vai para o Postgres 16 no Aurora.
+  tela 10-adr-de-novo-diff.png
+8. Mermaid com texto hostil no Chrome, pelo mesmo código da tela
+  resultado: {"pwned":null,"script":false,"onerror":false,"width":210}
+  Mermaid inválido: Parse error on line 3:
+erros no console, na página ou diálogos: 0
+processos encerrados; portas 8000 e 5173 ainda ouvindo: 0
+worker.log: 0 linha(s) de erro
+banco g4demo_1795817705 apagado (sobrou 0)
