@@ -10,10 +10,11 @@ import httpx
 from sqlalchemy import Engine
 
 from plataforma.agents import AgentDefinition, AgentRegistry
-from plataforma.config import ConfigError, PlatformConfig
+from plataforma.config import PlatformConfig
 from plataforma.confluence.client import ConfluenceClient
 from plataforma.confluence.local import ConfluenceLocal
 from plataforma.db import make_engine, sqlalchemy_url, upgrade
+from plataforma.diagrams.model import DiagramModel
 from plataforma.evaluation.heuristic import HeuristicEvaluator
 from plataforma.evaluation.llm import build_llm_evaluator
 from plataforma.evaluation.ports import (
@@ -25,11 +26,12 @@ from plataforma.evaluation.ports import (
 from plataforma.gabarito.service import GabaritoService
 from plataforma.gabarito.store import Store
 from plataforma.generation.comments import JiraComments, LocalComments, NoRemoteLinks
-from plataforma.generation.fake import FakeGenerator
+from plataforma.generation.figures import render_figures
 from plataforma.generation.graph import GenerationDeps
 from plataforma.generation.ports import Generator, Workspace
 from plataforma.generation.publishing import WorkspaceFactory
 from plataforma.generation.runner import GenerationRunner
+from plataforma.generators.catalog import build_generator
 from plataforma.jira.access import ApiTokenAccess, JiraClient
 from plataforma.jira.connection import JiraConnections
 from plataforma.jira.fields import FieldLayer, load_fields_config, resolve_fields
@@ -78,15 +80,6 @@ def agent_registry(config: PlatformConfig) -> AgentRegistry:
 
 def build_proposer(config: PlatformConfig, fake: bool, env: Env) -> Proposer:
     return HeuristicProposer() if fake else build_llm_proposer(config, env)
-
-
-def build_generator(
-    config: PlatformConfig, fake: bool, env: Env, agent: AgentDefinition
-) -> Generator:
-    """O gerador de um agente gerador. Só o fake existe até os agentes concretos (G3)."""
-    if fake:
-        return FakeGenerator()
-    raise ConfigError(f"o agente {agent.id} não tem gerador por LLM; use PLATAFORMA_EVALUATOR=fake")
 
 
 def jira_api_token_source(config: PlatformConfig, env: Env) -> IssueSource:
@@ -267,9 +260,11 @@ def open_worker(
     evaluator: Evaluator | None = None,
     atlassian_transport: httpx.BaseTransport | None = None,
     generator: Generator | None = None,
+    render: Callable[[Mapping[str, DiagramModel]], dict[str, str]] = render_figures,
 ) -> Iterator[Worker]:
     """`evaluator` e `generator`, quando dados, substituem o avaliador de todos os agentes e
-    o gerador de todos os geradores (testes)."""
+    o gerador de todos os geradores; `render`, o mermaid-cli que renderiza o SVG das figuras
+    (testes)."""
     agents = agent_registry(config)
     engine = make_engine(settings.database_url)
     queue = run_queue(settings, engine)
@@ -295,6 +290,7 @@ def open_worker(
         proposals=book,
         config=config.generation,
         clock=clock,
+        render=render,
     )
     deps = ProposalDeps(
         runs=queue.get,

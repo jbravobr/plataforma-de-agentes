@@ -5,13 +5,14 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, Field, model_validator
 
-from plataforma.agents import INPUTS, JOBS, Flow, IssueWithOptionsInput
+from plataforma.agents import JOBS, Flow, IssueWithOptionsInput
 from plataforma.api.deps import Context, CurrentUser
 from plataforma.api.errors import ErrorBody
 from plataforma.api.pagination import Page, decode_cursor, encode_cursor
 from plataforma.domain import Frozen
 from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.types import Evaluation, FindingStatus, IssueSnapshot
+from plataforma.generators.catalog import input_model
 from plataforma.proposals.types import FindingProposal
 from plataforma.runs.types import (
     ErrorCode,
@@ -151,7 +152,7 @@ def list_agents(ctx: Context) -> list[AgentView]:
     return [
         AgentView(
             **agent.model_dump(include={"id", "name", "description", "flow", "proposals", "suite"}),
-            input_schema=INPUTS[agent.input].model_json_schema(),
+            input_schema=input_model(agent).model_json_schema(),
         )
         for agent in ctx.agents
     ]
@@ -176,8 +177,8 @@ def create_run(
     """Avaliação (agent_run) ou geração (generation), pelo `flow` do agente. A geração para
     em `waiting` com a proposta de publicação em `proposal_id`."""
     agent = ctx.agents.get(agent_id)
-    given = INPUTS[agent.input].model_validate(body.input.model_dump(exclude_unset=True))
-    job = JOBS[agent.flow].model_validate({"agent_id": agent.id, **given.model_dump()})
+    given = input_model(agent).model_validate(body.input.model_dump(exclude_unset=True))
+    job = JOBS[agent.flow].model_validate({"agent_id": agent.id, **given.model_dump(mode="json")})
     needs_jira = ctx.settings.jira_access == "oauth"
     run, created = ctx.runs.request(
         user,

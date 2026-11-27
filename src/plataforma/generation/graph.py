@@ -14,12 +14,14 @@ from langgraph.types import interrupt
 from plataforma.agents import AgentDefinition
 from plataforma.config import ConfigError, GenerationConfig
 from plataforma.confluence.storage import storage_to_text
+from plataforma.diagrams.model import DiagramModel
 from plataforma.domain import DomainError
 from plataforma.evaluation.graph import run_evaluation
 from plataforma.evaluation.mandates import MandateCatalog
 from plataforma.evaluation.ports import Evaluator, IssueSource, SnapshotIssueSource, Usage
 from plataforma.evaluation.types import Finding, IssueSnapshot, Mandate
 from plataforma.generation.context import load_context
+from plataforma.generation.figures import render_figures
 from plataforma.generation.ports import Generator
 from plataforma.generation.publishing import WorkspaceFactory, publish_approved
 from plataforma.generation.types import Artifact, ContextPage, GenerationContext, SkippedPage
@@ -67,6 +69,7 @@ class GenerationDeps:
     proposals: Proposals
     config: GenerationConfig
     clock: Callable[[], datetime]
+    render: Callable[[Mapping[str, DiagramModel]], dict[str, str]] = render_figures
 
 
 def page_title(issue: IssueSnapshot, label: str) -> str:
@@ -90,10 +93,9 @@ def review(
 ) -> list[Finding]:
     """As regras do agente sobre o artefato, pelo mesmo avaliador e as mesmas regras de
     evidência da avaliação de issue: os campos lógicos são as seções do artefato."""
-    sections = issue.model_copy(update={"fields": artifact.sections()})
     evaluation = run_evaluation(
         issue.issue_key,
-        source=SnapshotIssueSource([sections]),
+        source=SnapshotIssueSource([artifact.as_issue(issue)]),
         evaluator=evaluator,
         catalog=mandates,
         today=today,
@@ -151,14 +153,15 @@ def build_generation_graph(
         title = page_title(issue, artifact.LABEL)
         logical_id = artifact_id(agent.id, issue.issue_key, artifact.KIND)
         page = confluence.find_artifact(parent, logical_id, title)
-        attachments = artifact.attachments()
+        svgs = deps.render(artifact.figures())
+        attachments = artifact.attachments(svgs)
         payload = PagePayload(
             issue_key=issue.issue_key,
             artifact_id=logical_id,
             space_key=destination.space_key,
             parent_id=parent,
             title=title,
-            body=artifact.page_body(),
+            body=artifact.page_body(svgs),
             attachments=[attachment.digest() for attachment in attachments],
             base_version=page.version if page else None,
         )

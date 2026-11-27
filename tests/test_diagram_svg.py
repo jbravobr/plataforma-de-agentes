@@ -49,3 +49,15 @@ def test_command_that_cannot_start_returns_none(caplog, tmp_path):
 
     assert result is None
     assert "mermaid-cli falhou" in caplog.text
+
+
+@needs_mmdc
+@pytest.mark.parametrize("kind", ["c4_container", "workflow"])
+def test_svg_uses_a_system_font_and_renders_the_same_every_time(kind):
+    mermaid = to_mermaid(EXAMPLES[kind])
+
+    first, second = render_svg(mermaid, timeout=120), render_svg(mermaid, timeout=120)
+
+    assert first is not None and first == second
+    assert b"@font-face" not in first
+    assert len(first) < 200_000

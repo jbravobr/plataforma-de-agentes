@@ -6,8 +6,10 @@ from typing import ClassVar, Literal
 from pydantic import Field
 
 from plataforma.confluence.storage import heading, paragraphs
+from plataforma.diagrams.model import DiagramModel
 from plataforma.domain import Frozen
 from plataforma.evaluation.types import IssueSnapshot, LogicalField
+from plataforma.generation.figures import NO_SVGS, Svgs, figure_files, media_type
 
 SkipReason = Literal["unreadable", "unresolved", "context_full"]
 """Por que uma página ligada ficou fora do contexto: quem pediu não a lê (ou ela não existe),
@@ -40,7 +42,8 @@ class Artifact(Frozen):
 
     A subclasse define `KIND` (parte do id lógico do artefato), `LABEL` (no título da
     página), os campos e `sections()`. As seções são os campos lógicos que as regras do agente
-    citam."""
+    citam. Os diagramas do artefato ficam em `figures()`: o SVG deles é renderizado uma vez,
+    na proposta, e chega a `page_body` e `attachments` em `svgs`."""
 
     KIND: ClassVar[str]
     LABEL: ClassVar[str]
@@ -48,15 +51,28 @@ class Artifact(Frozen):
     def sections(self) -> dict[LogicalField, str]:
         raise NotImplementedError
 
+    def as_issue(self, issue: IssueSnapshot) -> IssueSnapshot:
+        """A issue com as seções do artefato no lugar dos campos: o que as regras avaliam."""
+        return issue.model_copy(update={"fields": self.sections()})
+
     def render_text(self) -> str:
         return "\n\n".join(f"{name}\n{text}" for name, text in self.sections().items())
 
-    def page_body(self) -> str:
+    def figures(self) -> dict[str, DiagramModel]:
+        """Os diagramas pelo nome dos anexos deles, sem extensão."""
+        return {}
+
+    def page_body(self, svgs: Svgs = NO_SVGS) -> str:
         """Corpo da página em storage format: um título por seção e o texto em parágrafos."""
         return "".join(heading(name) + paragraphs(text) for name, text in self.sections().items())
 
-    def attachments(self) -> list[Attachment]:
-        return []
+    def attachments(self, svgs: Svgs = NO_SVGS) -> list[Attachment]:
+        """Os arquivos de cada figura: `.mmd`, `.drawio` e o `.svg` quando renderizou."""
+        return [
+            Attachment(name=filename, media_type=media_type(filename), content=content)
+            for name, model in self.figures().items()
+            for filename, content in figure_files(name, model, svgs.get(name)).items()
+        ]
 
     def problems(self) -> list[str]:
         """Validação determinística além do schema (referências, numeração, obrigatórios).

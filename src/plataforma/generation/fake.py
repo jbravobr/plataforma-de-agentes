@@ -1,3 +1,4 @@
+from plataforma.generation.figures import NO_SVGS, Svgs
 from plataforma.generation.ports import Generated, Options
 from plataforma.generation.types import Artifact, Attachment, GenerationContext
 
@@ -20,7 +21,7 @@ class NoteArtifact(Artifact):
             "fontes": "\n".join(self.fontes) or "nenhuma página ligada",
         }
 
-    def attachments(self) -> list[Attachment]:
+    def attachments(self, svgs: Svgs = NO_SVGS) -> list[Attachment]:
         name = f"{self.issue_key}-nota.md"
         return [Attachment(name=name, media_type="text/markdown", content=self.render_text())]
 

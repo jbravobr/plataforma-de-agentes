@@ -1,3 +1,6 @@
+from datetime import timedelta
+from uuid import UUID
+
 import pytest
 from builders import as_user
 from workers import ROOT
@@ -7,6 +10,8 @@ from plataforma.evaluation.mandates import StaticCatalog
 from plataforma.gabarito.bundle import load_bundle
 from plataforma.gabarito.service import GabaritoService
 from plataforma.gabarito.store import Store
+from plataforma.runs.queue import RunQueue
+from plataforma.runtime import clock
 
 pytestmark = pytest.mark.postgres
 
@@ -41,12 +46,62 @@ def test_agents_list_the_input_schema(api):
     by_id = {item["id"]: item for item in agents}
     agent = by_id["solution_architect"]
 
-    assert sorted(by_id) == ["definition_of_ready", "solution_architect"]
+    assert {id_ for id_, item in by_id.items() if item["flow"] == "evaluation"} == {
+        "definition_of_ready",
+        "solution_architect",
+    }
     assert by_id["definition_of_ready"]["suite"] == "definition_of_ready-smoke"
     assert agent["id"] == "solution_architect"
     assert agent["name"] == "Arquiteto de Soluções"
     assert (agent["proposals"], agent["suite"]) == (True, "solution_architect-smoke")
     assert agent["input_schema"]["required"] == ["issue_key"]
+
+
+def test_the_diagrams_agent_lists_the_diagram_kinds_it_takes(api):
+    agents = api.get("/api/v1/agents", headers=as_user("ana")).json()
+    [diagrams] = [item for item in agents if item["id"] == "architecture_diagrams"]
+
+    schema = diagrams["input_schema"]
+    options = schema["$defs"]["DiagramOptions"]["properties"]["diagram_kinds"]
+    assert diagrams["flow"] == "generation"
+    assert options["items"]["enum"] == [
+        "infra_cloud",
+        "infra_onprem",
+        "c4_context",
+        "c4_container",
+        "workflow",
+        "sequence",
+    ]
+    assert options["default"] == ["c4_context", "c4_container"]
+
+
+def diagrams_run(api, options, key="d1"):
+    body = {"input": {"issue_key": "PSR-431", **options}, "idempotency_key": key}
+    return api.post("/api/v1/agents/architecture_diagrams/runs", json=body, headers=as_user("ana"))
+
+
+def test_a_diagrams_run_keeps_the_requested_kinds_or_the_default_in_the_job(api, db_url):
+    asked = diagrams_run(api, {"options": {"diagram_kinds": ["sequence", "workflow"]}})
+    default = diagrams_run(api, {}, key="d2")
+
+    engine = make_engine(db_url)
+    queue = RunQueue(engine, clock=clock, lease=timedelta(seconds=30), max_attempts=3)
+    jobs = [queue.get(UUID(r.json()["run_id"])).job for r in (asked, default)]
+    engine.dispose()
+    assert [job.options for job in jobs] == [
+        {"diagram_kinds": ["workflow", "sequence"]},
+        {"diagram_kinds": ["c4_context", "c4_container"]},
+    ]
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{"diagram_kinds": []}, {"diagram_kinds": ["c4_component"]}, {"tom": "curto"}],
+)
+def test_a_diagrams_run_with_options_the_agent_does_not_take_is_refused(api, options):
+    response = diagrams_run(api, {"options": options})
+
+    assert (response.status_code, response.json()["code"]) == (422, "validation_error")
 
 
 def test_create_run_is_accepted_and_idempotent(api):

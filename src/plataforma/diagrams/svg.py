@@ -17,6 +17,23 @@ WINDOWS_BROWSERS = (
     r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
 )
+SYSTEM_FONT = "arial, sans-serif"
+C4_FONT_KEYS = (
+    "person", "external_person", "system", "external_system", "system_db", "external_system_db",
+    "system_queue", "external_system_queue", "container", "external_container", "container_db",
+    "external_container_db", "container_queue", "external_container_queue", "boundary", "message",
+)  # fmt: skip
+MERMAID_CONFIG = {
+    "theme": "default",
+    "look": "classic",
+    "handDrawnSeed": 1,
+    "fontFamily": SYSTEM_FONT,
+    "themeVariables": {"fontFamily": SYSTEM_FONT},
+    "c4": {f"{key}FontFamily": SYSTEM_FONT for key in C4_FONT_KEYS},
+}
+"""Com a fonte padrão o mermaid 12 embute Recursive (ou Open Sans no C4) em base64, 200 a
+400 KB por SVG; com fonte de sistema, 35 a 150 KB nos seis exemplos. A semente fixa os
+traços que o mermaid sorteia: mesmo Mermaid, mesmo SVG."""
 
 
 def mermaid_cli() -> list[str] | None:
@@ -54,10 +71,13 @@ def render_svg(
         return None
     with tempfile.TemporaryDirectory(prefix="mermaid-") as folder:
         work = Path(folder)
-        source, target, config = work / "in.mmd", work / "out.svg", work / "puppeteer.json"
+        source, target = work / "in.mmd", work / "out.svg"
+        puppeteer, config = work / "puppeteer.json", work / "mermaid.json"
         source.write_text(mermaid, encoding="utf-8")
-        config.write_text(json.dumps({"executablePath": browser}), encoding="utf-8")
-        args = [*command, "-q", "-i", str(source), "-o", str(target), "-p", str(config)]
+        puppeteer.write_text(json.dumps({"executablePath": browser}), encoding="utf-8")
+        config.write_text(json.dumps(MERMAID_CONFIG), encoding="utf-8")
+        args = [*command, "-q", "-i", str(source), "-o", str(target)]
+        args += ["-p", str(puppeteer), "-c", str(config)]
         env = os.environ | {"PUPPETEER_SKIP_DOWNLOAD": "true"}
         started = time.monotonic()
         try:

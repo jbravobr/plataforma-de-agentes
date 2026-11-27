@@ -10,13 +10,15 @@ avaliacao-padrao = "claude-opus-5-5"
 ttl_hours = 24
 
 # Agentes geradores: quanto texto do Confluence entra no contexto (por página e no total) e
-# onde cada agente publica, por espaço e página-pai (parent_id ou parent_title). Exemplo:
-#   [generation.destinations.adr_writer]
-#   space_key = "ARQ"
-#   parent_id = "426096"
+# onde cada agente publica, por espaço e página-pai (parent_id ou parent_title). O título da
+# página é determinístico: [<ISSUE>] <tipo do artefato> — <título da issue>.
 [generation]
 max_page_chars = 20000
 max_context_chars = 60000
+
+[generation.destinations.architecture_diagrams]
+space_key = "ARQ"
+parent_id = "426096"
 
 [paths]
 mandates_dir = "mandates"

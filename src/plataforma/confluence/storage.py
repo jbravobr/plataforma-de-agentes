@@ -93,6 +93,18 @@ def paragraphs(text: str) -> str:
     )
 
 
+def bullets(items: list[str]) -> str:
+    return "<ul>" + "".join(f"<li>{escape(item)}</li>" for item in items) + "</ul>" if items else ""
+
+
+def attached_image(filename: str, alt: str) -> str:
+    """Imagem de um anexo da própria página."""
+    return (
+        f'<p><ac:image ac:alt="{html.escape(alt)}">'
+        f'<ri:attachment ri:filename="{html.escape(filename)}"/></ac:image></p>'
+    )
+
+
 def code_block(code: str, language: str) -> str:
     """Macro de código do Confluence. `]]>` dentro do código é partido entre dois CDATA."""
     safe = code.replace("]]>", "]]]]><![CDATA[>")
