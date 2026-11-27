@@ -7,6 +7,7 @@ dependencies = [
     "anthropic>=2.14,<3",
     "httpx>=0.28",
     "langgraph>=1.2,<2",
+    "psycopg[binary]>=3.2",
     "pydantic>=2.11,<3",
     "pyyaml>=6.0",
     "sqlalchemy>=2.0,<3",
@@ -18,6 +19,7 @@ plataforma = "plataforma.cli:app"
 
 [dependency-groups]
 dev = [
+    "pgserver>=0.1.4",
     "pytest>=8",
     "ruff>=0.12",
 ]
@@ -29,6 +31,9 @@ build-backend = "uv_build"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = [
+    "postgres: precisa do Postgres embutido (pgserver); pula com motivo se ele não subir",
+]
 
 [tool.ruff]
 line-length = 100
