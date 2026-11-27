@@ -9,7 +9,7 @@ As fontes são estas:
 - os logs de verificação de cada execução, em `.audit/`
 - o histórico do Git, que `git log --oneline --all` mostra
 
-Os desenhos detalhados das fases 1 e 2 ainda não estão versionados. Esta página resume o que eles fixam. As fases 3 a 7 ainda não têm desenho, e as entregas e os gates delas mudam quando o desenho de cada uma for escrito.
+Os desenhos detalhados das fases 1 e 2 estão em `docs/desenho/fase-1.md` e `docs/desenho/fase-2.md` desde o commit `ae97e90`. Esta página resume o que eles fixam. As fases 3 a 7 ainda não têm desenho, e as entregas e os gates delas mudam quando o desenho de cada uma for escrito.
 
 Atualize o estado de uma fase no mesmo commit que muda esse estado.
 
@@ -20,7 +20,7 @@ Atualize o estado de uma fase no mesmo commit que muda esse estado.
 | 0 | Decisões | Em andamento | nenhuma |
 | 1 | Núcleo de avaliação read-only e gabaritos | Concluída | `fase-1/nucleo-avaliacao` |
 | 1B | Validação do LiteLLM e do modelo real | Planejada | nenhuma |
-| 2 | API, worker, OAuth Jira e web | Em andamento | `fase-2/api-worker-web` |
+| 2 | API, worker, OAuth Jira e web | Concluída, com pendências | `fase-2/api-worker-web` |
 | 3 | Proposta, aprovação humana e escrita no Jira | Planejada | nenhuma |
 | 4 | Gestão de Mandates e migração dos prompts Rovo | Planejada | nenhuma |
 | 5 | Segundo agente | Planejada | nenhuma |
@@ -173,7 +173,9 @@ O primeiro eval real da suite roda com `uv run plataforma gabarito run --suite s
 
 ## Fase 2: API, worker, OAuth Jira e web
 
-Estado: em andamento na branch `fase-2/api-worker-web`. A unidade 2A está concluída, com 329 testes contra Postgres 17. As unidades 2B e 2C estão em andamento.
+Estado: concluída, com pendências, na branch `fase-2/api-worker-web`. O último commit de código é `34616ee`. Nesse commit, o backend passa 376 testes contra o Postgres 17 de `TEST_DATABASE_URL`, e a web passa 35 testes. Para contar de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida. Para contar os testes da web, rode `npm test` em `web/`.
+
+O gate escrito passou inteiro. A autenticação OIDC e o OAuth da Atlassian, porém, nunca falaram com um provedor real. As duas lacunas estão em [Pendências conhecidas](#pendências-conhecidas).
 
 Objetivo: as pessoas usam a avaliação read-only e a curadoria de gabaritos pelo navegador. As execuções sobrevivem a reinício. Cada pessoa lê o Jira com a própria permissão. Discordar de um achado cria um caso proposto no gabarito. A fase não escreve no Jira.
 
@@ -184,8 +186,8 @@ Dependências: a fase 1. A API e a web embrulham a camada de serviço da fase 1 
 | Unidade | Escopo | Depende de | Estado |
 | --- | --- | --- | --- |
 | 2A | Backend: Alembic, usuários, autenticação OIDC e modo dev, fila de execuções, worker, checkpointer Postgres, rotas da API, logs JSON, rotas `/jira/*` como stub que responde 501, e exportação do OpenAPI para `web/openapi.json` com `plataforma openapi`. | Fase 1 | Concluída |
-| 2B | `UserOAuthAccess` real: OAuth 2.0 3LO da Atlassian com os escopos `read:jira-work` e `offline_access`, refresh token cifrado com Fernet, rotação atômica do token e estado `needs_reconnect`. Os testes usam `httpx.MockTransport`. | 2A | Em andamento |
-| 2C | A web em `web/`, com React, TypeScript e Vite: execução, feedback por achado e curadoria de gabaritos. Os testes usam Vitest e Testing Library contra uma API mockada com MSW. | 2A. Roda em paralelo com 2B. | Em andamento |
+| 2B | `UserOAuthAccess` real: OAuth 2.0 3LO da Atlassian com os escopos `read:jira-work` e `offline_access`, refresh token cifrado com Fernet, rotação atômica do token e estado `needs_reconnect`. Os testes usam `httpx.MockTransport`. | 2A | Concluída |
+| 2C | A web em `web/`, com React, TypeScript e Vite: execução, feedback por achado e curadoria de gabaritos. Os testes usam Vitest e Testing Library contra uma API mockada com MSW. | 2A. Roda em paralelo com 2B. | Concluída |
 
 A unidade 2A tem, entre outros, estes commits:
 
@@ -193,23 +195,78 @@ A unidade 2A tem, entre outros, estes commits:
 - `ebe68dd`: autenticação OIDC, modo dev só com `PLATAFORMA_ENV=local`, e usuário criado no primeiro acesso.
 - `efe196b`: fila durável na tabela `runs`, com claim por `SELECT ... FOR UPDATE SKIP LOCKED`, lease e heartbeat, além do worker e do checkpointer Postgres.
 - `42ce236`: testes de Postgres contra o servidor de `TEST_DATABASE_URL`, no lugar do `pgserver` do commit `0fe1374`.
-
-Para listar os commits atuais da fase, rode `git log --oneline fase-1/nucleo-avaliacao..fase-2/api-worker-web`.
-
 - `38486e6`: rotas de execuções, feedback, gabaritos, Mandates e health, com o ator vindo do token.
 - `8208558`: rotas `/jira/*` como stub 501, logs JSON e os comandos `plataforma api`, `plataforma worker` e `plataforma openapi`.
 
 O ator de cada ação é o `subject` do token, não o nome exibido, porque o nome pode colidir ou ser editado pela própria pessoa.
 
+No fim da unidade 2B, o backend passava 371 testes. A unidade tem estes commits:
+
+- `72e0829`: configuração do app OAuth e da chave da plataforma, lida no boot.
+- `f936775`: `UserOAuthAccess` real, com OAuth 3LO por pessoa.
+- `fe25f17`: recusa do `state` reusado no callback.
+- `d681da8`: rotas `/jira` ligadas ao OAuth e conexão com o Jira exigida antes do run.
+
+No fim da unidade 2C, a web passava 23 testes. A unidade tem estes commits:
+
+- `5b98703`: projeto Vite e tipos gerados do `openapi.json`.
+- `7bdd34b`: execução, feedback por achado e curadoria de gabaritos.
+- `b5a04b6`: testes com MSW.
+- `ce279ea`: correções de layout achadas na demo.
+
+O merge `f478183` junta as duas unidades na branch da fase.
+
+### Rodada de integração
+
+Depois do merge `f478183`, a rodada de integração fez estes commits:
+
+- `9cf5fbb`: a web adota o contrato da 2B. A página `/jira` lê `?status=connected` ou `?error=<código>` e mostra a mensagem da tabela `JIRA_RETURN`, em `web/src/domain/vocab.ts`. Depois, a página limpa a query string. O 503 `jira_oauth_not_configured` vira aviso. A web passa 30 testes.
+- `84b49cc`: `POST /agents/{id}/runs` repetido com a mesma `idempotency_key` e o mesmo corpo devolve o run existente (200). A API devolve o run mesmo depois de a pessoa desconectar o Jira. A checagem de conexão só vale para criar run novo. O backend passa 372 testes.
+- `de912c1`: o schema `Critique` da API ganha `case_id`. O servidor deriva o `case_id` a cada leitura e não o grava. A rota `GET /critiques/{id}` entra na API. A tela da crítica liga o rótulo criticado ao caso dele. O backend passa 373 testes.
+- `34616ee`: correção de segurança de um achado MEDIUM. Antes, `GET /jira/callback` não tinha autenticação e confiava só no `state` assinado. Quem gerasse um link de conexão e o mandasse para outra pessoa recebia os tokens do Jira dela. Agora `GET /api/v1/jira/callback` não grava nada. A rota só redireciona para a página `/jira/retorno` da web, com `code` e `state` ou com `error` e `state`. A página tira `code` e `state` da URL com `history.replaceState` e chama `POST /api/v1/jira/callback`, que exige autenticação. Essa rota recusa com 403 `invalid_state` o `state` de outra pessoa, antes de gastar o nonce e antes de trocar o code. O backend passa 376 testes, e a web passa 35.
+
+O schema `JiraCallbackErrorBody` lista em enum os códigos de recusa do callback:
+
+| Status | Código |
+| --- | --- |
+| 403 | `invalid_state`, `access_denied` ou `jira_site_not_allowed` |
+| 502 | `jira_oauth_failed` |
+
+O 503 `jira_oauth_not_configured` continua igual, fora desse enum.
+
+Para listar os commits atuais da fase, rode `git log --oneline fase-1/nucleo-avaliacao..fase-2/api-worker-web`.
+
 ### Gate de saída da fase 2
 
-- `uv run pytest` e `uv run ruff check` passam, com os testes de Postgres rodando contra `TEST_DATABASE_URL`.
-- Um teste enfileira uma execução, mata o worker no meio, sobe outro worker e vê a execução terminar `succeeded` uma única vez.
-- Um teste prova que a aplicação recusa subir em modo dev fora de `PLATAFORMA_ENV=local`.
-- Outro teste prova que o autor nos gabaritos vem do token, nunca do corpo da requisição.
-- Um terceiro teste prova que a execução de um usuário responde 404 para outro usuário.
-- Na web, `npm run build`, `npm run lint`, `npm run typecheck` e `npm test` passam.
-- Uma demo local roda API, worker e web em modo dev com o avaliador fake. Na demo, uma pessoa executa uma avaliação de snapshot e discorda de um achado. Depois, ela vê o caso proposto no gabarito, aceita o caso como owner, roda o eval do gabarito e lê o relatório.
+O gate foi cumprido no commit `34616ee`:
+
+| Item | Resultado | Evidência |
+| --- | --- | --- |
+| `uv run pytest` e `uv run ruff check` passam, com os testes de Postgres rodando contra `TEST_DATABASE_URL`. | **Passou** | `TEST_DATABASE_URL=postgresql://plataforma:<senha>@127.0.0.1:5432/plataforma uv run pytest` deu `376 passed`, sem teste pulado. `uv run ruff check` deu `All checks passed!`. |
+| Um teste enfileira uma execução, mata o worker no meio, sobe outro worker e vê a execução terminar `succeeded` uma única vez. | **Passou** | `tests/test_worker.py::test_run_survives_a_killed_worker_and_succeeds_once` |
+| Um teste prova que a aplicação recusa subir em modo dev fora de `PLATAFORMA_ENV=local`. | **Passou** | `tests/test_settings.py::test_dev_auth_is_refused_outside_local` e `tests/test_cli_server.py::test_api_refuses_to_start_in_dev_mode_outside_local` |
+| Outro teste prova que o autor nos gabaritos vem do token, nunca do corpo da requisição. | **Passou** | `tests/test_api_gabarito.py::test_actor_comes_from_the_token_never_from_the_body` |
+| Um terceiro teste prova que a execução de um usuário responde 404 para outro usuário. | **Passou** | `tests/test_api_runs.py::test_runs_are_visible_only_to_who_asked` |
+| Na web, `npm run build`, `npm run lint`, `npm run typecheck` e `npm test` passam. | **Passou** | Os quatro comandos passam em `web/`. `npm test` roda 35 testes em 7 arquivos. `npm run check:api` também passa: `web/src/api/schema.d.ts` está em dia com `web/openapi.json`. |
+| Uma demo local roda API, worker e web em modo dev com o avaliador fake. Na demo, uma pessoa executa uma avaliação de snapshot e discorda de um achado. Depois, ela vê o caso proposto no gabarito, aceita o caso como owner, roda o eval do gabarito e lê o relatório. | **Passou** | Em 2026-11-27, com o roteiro de [Demo local da fase 2](#demo-local-da-fase-2). |
+
+Dois pontos do objetivo da fase ficam **Não verificados**, porque não há provedor real:
+
+- O login OIDC nunca rodou contra um provedor de identidade real. Os testes assinam JWT próprios, e a demo usou o modo dev.
+- A frase "cada pessoa lê o Jira com a própria permissão" nunca rodou contra um site Atlassian real. O OAuth 3LO só rodou contra `httpx.MockTransport`, em `tests/atlassian.py`, e a demo usou `JIRA_ACCESS=snapshot`.
+
+#### Demo local da fase 2
+
+A demo rodou API, worker e web (Vite) em modo dev, com o avaliador fake e `JIRA_ACCESS=snapshot`. O banco foi um Postgres criado só para a demo, `plataforma_demo_fase2`, e apagado no fim. O Chrome instalado, dirigido por Playwright, fez estes passos:
+
+1. `ana` executou PSR-431.
+2. `ana` discordou do achado ARQ-014.
+3. O caso proposto apareceu no painel do owner `arquitetura`.
+4. `arquitetura` aceitou o caso.
+5. O eval do gabarito `solution_architect-smoke` terminou com o gate Passou e 13 casos pontuados.
+6. O relatório abriu.
+
+A linha `demo` de `.audit/fase-2-integracao.tsv` registra o roteiro e os screenshots.
 
 ## Fase 3: proposta, aprovação humana e escrita no Jira
 
@@ -357,3 +414,9 @@ Estes itens ficaram sem verificação ou sem correção:
 | Imagem do LiteLLM | A imagem usa `ghcr.io/berriai/litellm:main-stable`, uma tag móvel. Cada pull pode trazer outra versão. | O LiteLLM nunca subiu, então nenhuma versão foi testada para ser fixada. | Fase 1B |
 | Acento no stderr | Mensagens de erro da CLI saem com acento quebrado no console do Windows, como `vari�vel`. | `src/plataforma/cli/__init__.py` reconfigura só `sys.stdout` para UTF-8. Os erros saem por `sys.stderr`, em `src/plataforma/cli/common.py`. Não há correção ainda. | Sem fase definida |
 | Rótulo de versão antiga de Mandate | Um rótulo dado para uma versão antiga de um Mandate conta como esperado para a versão atual. | `case_results`, em `src/plataforma/gabarito/metrics.py`, filtra os rótulos só por `mandate_id` e ignora `mandate_version`. Hoje o defeito não aparece, porque cada Mandate tem uma única versão no catálogo YAML. | Antes da fase 4 |
+| OIDC real | A autenticação OIDC nunca validou um token de um provedor real. Os testes assinam JWT próprios, e a demo usou o modo dev. | Não há provedor de identidade configurado. | Primeiro ambiente com provedor de identidade |
+| Atlassian real | Nenhuma parte do OAuth 3LO falou com a Atlassian: o connect, o callback, o refresh com rotação e o estado `needs_reconnect`. | Não há app OAuth registrado nem site Jira Cloud de teste. | Primeiro acesso a um Jira Cloud real |
+| `account_id` nulo | A conexão grava `account_id` nulo, e a tela do Jira mostra `—`. | O `account_id` vem de `/me`, que exige o escopo `read:me`. Esse escopo fica fora dos escopos fixos, `read:jira-work` e `offline_access`. | Decisão de pedir `read:me`, sem fase definida |
+| 429 sem retry | Um 429 do Jira vira `JiraError`, e o run falha sem nova tentativa e sem espera. A conexão continua válida, como prova `tests/test_jira_oauth.py::test_jira_429_is_a_jira_error_that_keeps_the_connection`. | O desenho da fase 2 não pede retry. | Fase 6 |
+| Troca de `PLATAFORMA_SECRET_KEY` | Depois da troca, as conexões gravadas continuam com status `connected`. `ConnectionKeys.decrypt`, em `src/plataforma/jira/oauth.py`, não decifra o refresh token delas. Cada run de uma pessoa conectada falha com `config_error`, e ela não recebe o aviso de reconectar. | A troca de chave não marca as conexões como `needs_reconnect`. | Sem fase definida |
+| Paginação com **Carregar mais** | As listas de execuções, em `web/src/pages/RunsPage.tsx`, e de casos do gabarito, em `web/src/pages/SuitePage.tsx`, paginam por cursor com o botão **Carregar mais**. Só os testes com MSW cobrem a segunda página. | A demo não teve itens bastantes para passar da primeira página. | Teste contra a API real com mais de uma página |

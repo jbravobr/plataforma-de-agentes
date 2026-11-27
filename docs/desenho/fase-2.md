@@ -14,6 +14,7 @@ Base: fase 1 na branch `fase-1/nucleo-avaliacao` (desenho em `desenho-fase-1.md`
 - Autenticação: OIDC. A API valida JWT (assinatura via JWKS, `iss`, `aud`, `exp`). Config: `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL`. Modo dev (`PLATAFORMA_AUTH_MODE=dev`) aceita um usuário fixo por header SÓ se `PLATAFORMA_ENV=local`; a aplicação RECUSA subir com modo dev em outro ambiente (teste disso obrigatório).
 - Identidade: tabela `users` (subject OIDC, nome, e-mail) criada no primeiro acesso. O `author`/`actor` dos gabaritos passa a ser o `subject`/nome do usuário autenticado — nunca um campo do corpo da requisição.
 - Jira: `JiraAccess` ganha a implementação `UserOAuthAccess` (Atlassian OAuth 2.0 3LO, escopos `read:jira-work offline_access`; `write:jira-work` fica para a fase 3). Fluxo: `GET /api/v1/jira/connect` (redirect com `state` assinado + PKCE se suportado), `GET /api/v1/jira/callback`, `DELETE /api/v1/jira/connection`, `GET /api/v1/jira/connection` (status). Refresh token guardado cifrado (Fernet, chave `PLATAFORMA_SECRET_KEY`), rotação a cada refresh gravada atomicamente; refresh inválido → conexão marcada `needs_reconnect` e o run falha com código `jira_reconnect_required`. `cloudid` via `accessible-resources`, fixo em config (`JIRA_CLOUD_ID`) quando informado. Seleção da implementação por config (`JIRA_ACCESS=oauth|api_token`); `api_token` continua só para dev/CLI.
+  - Mudança na integração (commit `34616ee`): o fluxo do callback acima mudou. `GET /api/v1/jira/callback` só repassa `code` e `state` para a página `/jira/retorno` da web, sem gravar nada. A web conclui a conexão com `POST /api/v1/jira/callback` e o token da pessoa, que precisa ser a dona do `state`.
 - LLM: inalterado (alias via LiteLLM). Uso de tokens da resposta gravado no run.
 - Observabilidade: logs JSON estruturados com `request_id`, `run_id`, `thread_id`, nó, duração, resultado, código de erro. Sem conteúdo de issue nem prompt nos logs. Backend de tracing de LLM fica em aberto (não implementar agora).
 - Web: React + TypeScript + Vite em `web/`. React Router, TanStack Query, `openapi-typescript` gerando tipos do OpenAPI do backend (script `npm run gen:api`; CI verifica que os tipos estão em dia). OIDC no navegador com `oidc-client-ts` (Authorization Code + PKCE), token em memória (nunca `localStorage`). Modo dev: tela de login dev só quando a API reporta modo dev. Texto de Jira renderizado como texto (nunca `dangerouslySetInnerHTML`). Acessível por teclado, labels, foco visível. Vocabulário da seção 27 do PDF ("execução", "regra", "proposta").
@@ -49,13 +50,14 @@ GET  /runs/{id}                                (status, evaluation, erro sanitiz
 GET  /runs/{id}/events
 POST /runs/{id}/findings/{mandate_id}/feedback {agree, comment, suite_id?}
 GET/POST/DELETE /jira/...                      (acima)
+POST /jira/callback                            {state, code?, error?} (token da pessoa dona do state; outra pessoa → 403 invalid_state)
 Gabaritos (embrulham gabarito/service.py; ator = usuário autenticado; erros de domínio → 4xx com código):
 GET/POST /suites ; GET/PATCH /suites/{id} ; POST /suites/{id}/archive
 GET  /suites/{id}/cases?status=&tag=&cursor= ; POST /suites/{id}/cases ; GET /cases/{id}
 POST /cases/{id}/accept|reject|retire
 POST /cases/{id}/labels                        {mandate_id, verdict, rationale}
 GET  /cases/{id}/consensus
-GET  /suites/{id}/critiques?status= ; POST /critiques ; POST /critiques/{id}/resolve {accept, note}
+GET  /suites/{id}/critiques?status= ; POST /critiques ; GET /critiques/{id} ; POST /critiques/{id}/resolve {accept, note}
 GET  /suites/{id}/agreement
 POST /suites/{id}/eval-runs                    (enfileira; executa no worker; modo fake só com PLATAFORMA_ENV=local)
 GET  /suites/{id}/eval-runs ; GET /eval-runs/{id}   (métricas, gate, regressões, pendências, erros)
