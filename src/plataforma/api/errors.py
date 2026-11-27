@@ -24,7 +24,7 @@ from plataforma.mandates.rules import (
     UnknownFieldError,
 )
 from plataforma.proposals.repository import PayloadMismatchError, ProposalExpiredError
-from plataforma.proposals.service import WriteScopeMissingError
+from plataforma.proposals.service import PublishScopeMissingError, WriteScopeMissingError
 from plataforma.runs.queue import IdempotencyConflictError
 from plataforma.runs.service import FeedbackExistsError
 
@@ -70,6 +70,7 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     PayloadMismatchError: (409, "payload_mismatch"),
     ProposalExpiredError: (409, "proposal_expired"),
     WriteScopeMissingError: (409, "jira_write_scope_missing"),
+    PublishScopeMissingError: (409, "confluence_scope_missing"),
     DomainError: (409, "domain_rule"),
     ValidationError: (422, "validation_error"),
 }

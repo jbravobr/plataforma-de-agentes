@@ -114,6 +114,7 @@
           "execuções"
         ],
         "summary": "Create Run",
+        "description": "Avaliação (agent_run) ou geração (generation), pelo `flow` do agente. A geração para\nem `waiting` com a proposta de publicação em `proposal_id`.",
         "operationId": "create_run_api_v1_agents__agent_id__runs_post",
         "security": [
           {
@@ -174,6 +175,16 @@
           },
           "409": {
             "description": "idempotency_conflict, ou Jira sem conexão utilizável: jira_not_connected ou jira_reconnect_required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_error: opção que o agente não aceita",
             "content": {
               "application/json": {
                 "schema": {
@@ -712,7 +723,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProposalDetail"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/FieldProposalDetail"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PageProposalDetail"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "kind",
+                    "mapping": {
+                      "field_update": "#/components/schemas/FieldProposalDetail",
+                      "page_publish": "#/components/schemas/PageProposalDetail"
+                    }
+                  },
+                  "title": "Response Get Proposal Api V1 Proposals  Proposal Id  Get"
                 }
               }
             }
@@ -746,7 +772,7 @@
           "propostas"
         ],
         "summary": "Approve Proposal",
-        "description": "Aprova o payload exibido. A escrita sai depois, no worker, com o seu acesso ao Jira.",
+        "description": "Aprova o payload exibido. A escrita sai depois, no worker, com o seu acesso: o PUT do\ncampo no Jira, ou a página no Confluence e o comentário com o link na issue.",
         "operationId": "approve_proposal_api_v1_proposals__proposal_id__approve_post",
         "security": [
           {
@@ -781,7 +807,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProposalDetail"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/FieldProposalDetail"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PageProposalDetail"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "kind",
+                    "mapping": {
+                      "field_update": "#/components/schemas/FieldProposalDetail",
+                      "page_publish": "#/components/schemas/PageProposalDetail"
+                    }
+                  },
+                  "title": "Response Approve Proposal Api V1 Proposals  Proposal Id  Approve Post"
                 }
               }
             }
@@ -807,7 +848,7 @@
             }
           },
           "409": {
-            "description": "payload_mismatch, proposal_expired, jira_write_scope_missing ou invalid_transition",
+            "description": "payload_mismatch, proposal_expired, jira_write_scope_missing (field_update), confluence_scope_missing (page_publish) ou invalid_transition",
             "content": {
               "application/json": {
                 "schema": {
@@ -859,7 +900,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProposalDetail"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/FieldProposalDetail"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PageProposalDetail"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "kind",
+                    "mapping": {
+                      "field_update": "#/components/schemas/FieldProposalDetail",
+                      "page_publish": "#/components/schemas/PageProposalDetail"
+                    }
+                  },
+                  "title": "Response Reject Proposal Api V1 Proposals  Proposal Id  Reject Post"
                 }
               }
             }
@@ -3140,6 +3196,15 @@
             "type": "string",
             "title": "Description"
           },
+          "flow": {
+            "type": "string",
+            "enum": [
+              "evaluation",
+              "generation"
+            ],
+            "title": "Flow",
+            "description": "evaluation: avalia a issue; generation: gera um artefato e propõe publicá-lo no Confluence."
+          },
           "input_schema": {
             "additionalProperties": true,
             "type": "object",
@@ -3168,6 +3233,7 @@
           "id",
           "name",
           "description",
+          "flow",
           "input_schema",
           "proposals",
           "suite"
@@ -3236,6 +3302,60 @@
         ],
         "title": "ApproveProposal",
         "description": "O `payload_hash` que a tela mostrou. A aprovação vale só para esse payload."
+      },
+      "Attachment": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[\\w][\\w.-]*$",
+            "title": "Name"
+          },
+          "media_type": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Media Type"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "media_type",
+          "content"
+        ],
+        "title": "Attachment",
+        "description": "Um arquivo derivado do artefato (`.mmd`, `.drawio`, `.svg`), sempre texto."
+      },
+      "AttachmentDigest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "media_type": {
+            "type": "string",
+            "title": "Media Type"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "media_type",
+          "sha256"
+        ],
+        "title": "AttachmentDigest",
+        "description": "O que do anexo entra no payload aprovado: o nome, o tipo e o sha256 do conteúdo."
       },
       "AuthConfig": {
         "properties": {
@@ -3575,7 +3695,7 @@
       "CreateRun": {
         "properties": {
           "input": {
-            "$ref": "#/components/schemas/IssueInput"
+            "$ref": "#/components/schemas/IssueWithOptionsInput"
           },
           "idempotency_key": {
             "type": "string",
@@ -3590,7 +3710,8 @@
           "input",
           "idempotency_key"
         ],
-        "title": "CreateRun"
+        "title": "CreateRun",
+        "description": "`input.options` só para agente cujo `input_schema` as aceita."
       },
       "Critique": {
         "properties": {
@@ -4345,6 +4466,221 @@
         ],
         "title": "FieldChange"
       },
+      "FieldProposalDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "payload_hash": {
+            "type": "string",
+            "title": "Payload Hash"
+          },
+          "base_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Text"
+          },
+          "rationale": {
+            "type": "string",
+            "title": "Rationale"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "writing",
+              "applied",
+              "rejected",
+              "expired",
+              "stale",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "payload_mismatch",
+                  "jira_write_scope_missing",
+                  "jira_forbidden",
+                  "jira_rejected",
+                  "jira_error",
+                  "write_unconfirmed",
+                  "run_ended",
+                  "confluence_forbidden",
+                  "confluence_rejected",
+                  "confluence_error"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "requested_by": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "approved_payload_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Payload Hash"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "applied_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applied At"
+          },
+          "kind": {
+            "type": "string",
+            "const": "field_update",
+            "title": "Kind",
+            "default": "field_update"
+          },
+          "source_run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Source Run Id"
+          },
+          "mandate_id": {
+            "type": "string",
+            "title": "Mandate Id"
+          },
+          "mandate_version": {
+            "type": "integer",
+            "title": "Mandate Version"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/ProposalPayload"
+          },
+          "field_name": {
+            "type": "string",
+            "title": "Field Name"
+          },
+          "base_hash": {
+            "type": "string",
+            "title": "Base Hash"
+          },
+          "mandate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mandate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalEventView"
+            },
+            "type": "array",
+            "title": "Events"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "run_id",
+          "payload_hash",
+          "base_text",
+          "rationale",
+          "status",
+          "error_code",
+          "requested_by",
+          "decided_by",
+          "decided_at",
+          "decision_note",
+          "approved_payload_hash",
+          "created_at",
+          "expires_at",
+          "applied_at",
+          "source_run_id",
+          "mandate_id",
+          "mandate_version",
+          "payload",
+          "field_name",
+          "base_hash",
+          "mandate",
+          "events"
+        ],
+        "title": "FieldProposalDetail",
+        "description": "`payload.value` é o valor inteiro proposto e `base_text` o valor do campo quando a\nproposta foi aberta: o diff é entre os dois."
+      },
       "Finding": {
         "properties": {
           "mandate_id": {
@@ -4684,22 +5020,6 @@
         "title": "Integrations",
         "description": "Só lê a configuração; não chama LiteLLM nem Jira."
       },
-      "IssueInput": {
-        "properties": {
-          "issue_key": {
-            "type": "string",
-            "maxLength": 50,
-            "pattern": "^[A-Z][A-Z0-9_]*-[1-9][0-9]*$",
-            "title": "Issue Key"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "issue_key"
-        ],
-        "title": "IssueInput"
-      },
       "IssueSnapshot": {
         "properties": {
           "issue_key": {
@@ -4745,6 +5065,30 @@
         ],
         "title": "IssueSnapshot",
         "description": "Campos já convertidos para texto plano.\n\nChave presente com valor None: campo mapeado, mas vazio na issue.\nChave ausente: campo lógico não mapeado para este projeto/tipo."
+      },
+      "IssueWithOptionsInput": {
+        "properties": {
+          "issue_key": {
+            "type": "string",
+            "maxLength": 50,
+            "pattern": "^[A-Z][A-Z0-9_]*-[1-9][0-9]*$",
+            "title": "Issue Key"
+          },
+          "options": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Options"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "issue_key"
+        ],
+        "title": "IssueWithOptionsInput",
+        "description": "A issue e as opções que o agente aceita (ex.: `diagram_kinds`)."
       },
       "JiraCallback": {
         "properties": {
@@ -4862,6 +5206,10 @@
             "type": "boolean",
             "title": "Can Write"
           },
+          "can_publish": {
+            "type": "boolean",
+            "title": "Can Publish"
+          },
           "updated_at": {
             "anyOf": [
               {
@@ -4881,11 +5229,13 @@
           "account_id",
           "cloud_id",
           "can_write",
+          "can_publish",
           "updated_at"
         ],
         "title": "JiraConnectionStatus",
-        "description": "`can_write`: a conexão tem o escopo write:jira-work, que aprovar uma proposta exige."
+        "description": "`can_write`: a conexão tem o escopo write:jira-work, que aprovar uma proposta de campo\nexige. `can_publish`: tem os escopos de publicar no Confluence e comentar o link na\nissue, que aprovar uma proposta de página exige."
       },
+      "JsonValue": {},
       "KnownField": {
         "properties": {
           "field": {
@@ -5976,112 +6326,67 @@
         ],
         "title": "OutcomeStats"
       },
-      "Page_CaseSummary_": {
+      "PagePayload": {
         "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/CaseSummary"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Cursor"
-          }
-        },
-        "type": "object",
-        "required": [
-          "items",
-          "next_cursor"
-        ],
-        "title": "Page[CaseSummary]"
-      },
-      "Page_ProposalSummary_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/ProposalSummary"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Cursor"
-          }
-        },
-        "type": "object",
-        "required": [
-          "items",
-          "next_cursor"
-        ],
-        "title": "Page[ProposalSummary]"
-      },
-      "Page_RunSummary_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/RunSummary"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Cursor"
-          }
-        },
-        "type": "object",
-        "required": [
-          "items",
-          "next_cursor"
-        ],
-        "title": "Page[RunSummary]"
-      },
-      "Person": {
-        "properties": {
-          "id": {
+          "issue_key": {
             "type": "string",
-            "format": "uuid",
-            "title": "Id"
+            "title": "Issue Key"
           },
-          "display_name": {
+          "artifact_id": {
             "type": "string",
-            "title": "Display Name"
+            "title": "Artifact Id"
+          },
+          "space_key": {
+            "type": "string",
+            "title": "Space Key"
+          },
+          "parent_id": {
+            "type": "string",
+            "title": "Parent Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/AttachmentDigest"
+            },
+            "type": "array",
+            "title": "Attachments"
+          },
+          "base_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Version"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "id",
-          "display_name"
+          "issue_key",
+          "artifact_id",
+          "space_key",
+          "parent_id",
+          "title",
+          "body",
+          "attachments",
+          "base_version"
         ],
-        "title": "Person",
-        "description": "Uma pessoa como as telas a mostram: o id e o nome exibido, lido de `users` a cada\nleitura (o nome segue o do token no último acesso)."
+        "title": "PagePayload",
+        "description": "O que vai para o Confluence. A aprovação fica presa ao hash destes valores; cada anexo\nentra pelo sha256 do conteúdo. `base_version` é a versão da página quando a proposta foi\naberta, ou None se ela ainda não existia: a publicação só escreve se continua igual."
       },
-      "ProposalDetail": {
+      "PageProposalDetail": {
         "properties": {
           "id": {
             "type": "string",
@@ -6220,43 +6525,48 @@
           },
           "kind": {
             "type": "string",
-            "const": "field_update",
+            "const": "page_publish",
             "title": "Kind",
-            "default": "field_update"
-          },
-          "source_run_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Source Run Id"
-          },
-          "mandate_id": {
-            "type": "string",
-            "title": "Mandate Id"
-          },
-          "mandate_version": {
-            "type": "integer",
-            "title": "Mandate Version"
+            "default": "page_publish"
           },
           "payload": {
-            "$ref": "#/components/schemas/ProposalPayload"
+            "$ref": "#/components/schemas/PagePayload"
           },
-          "field_name": {
-            "type": "string",
-            "title": "Field Name"
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/Attachment"
+            },
+            "type": "array",
+            "title": "Attachments"
           },
-          "base_hash": {
-            "type": "string",
-            "title": "Base Hash"
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array",
+            "title": "Findings"
           },
-          "mandate": {
+          "page_url": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Mandate"
+                "type": "string"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Page Url"
+          },
+          "new_text": {
+            "type": "string",
+            "title": "New Text"
+          },
+          "mandates": {
+            "items": {
+              "$ref": "#/components/schemas/Mandate"
+            },
+            "type": "array",
+            "title": "Mandates"
           },
           "events": {
             "items": {
@@ -6284,17 +6594,121 @@
           "created_at",
           "expires_at",
           "applied_at",
-          "source_run_id",
-          "mandate_id",
-          "mandate_version",
           "payload",
-          "field_name",
-          "base_hash",
-          "mandate",
+          "attachments",
+          "findings",
+          "page_url",
+          "new_text",
+          "mandates",
           "events"
         ],
-        "title": "ProposalDetail",
-        "description": "`payload.value` é o valor inteiro proposto e `base_text` o valor do campo quando a\nproposta foi aberta: o diff é entre os dois."
+        "title": "PageProposalDetail",
+        "description": "Para a tela de diff da publicação: `base_text` é a página atual em texto quando a\nproposta foi aberta (None se ela ainda não existia) e `new_text` a página proposta em\ntexto; `attachments` traz o conteúdo de cada anexo; `findings` é o que as regras do\nagente acharam do artefato (fail não bloqueia), com as regras em `mandates`."
+      },
+      "Page_CaseSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CaseSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[CaseSummary]"
+      },
+      "Page_ProposalSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[ProposalSummary]"
+      },
+      "Page_RunSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RunSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "Page[RunSummary]"
+      },
+      "Person": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "title": "Person",
+        "description": "Uma pessoa como as telas a mostram: o id e o nome exibido, lido de `users` a cada\nleitura (o nome segue o do token no último acesso)."
       },
       "ProposalEventView": {
         "properties": {
@@ -6408,21 +6822,61 @@
             "format": "uuid",
             "title": "Run Id"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "field_update",
+              "page_publish"
+            ],
+            "title": "Kind"
+          },
           "issue_key": {
             "type": "string",
             "title": "Issue Key"
           },
           "mandate_id": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Mandate Id"
           },
           "logical_field": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Logical Field"
           },
           "field_name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Field Name"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
           },
           "status": {
             "type": "string",
@@ -6489,10 +6943,12 @@
         "required": [
           "id",
           "run_id",
+          "kind",
           "issue_key",
           "mandate_id",
           "logical_field",
           "field_name",
+          "title",
           "status",
           "error_code",
           "requested_by",
@@ -6500,7 +6956,8 @@
           "created_at",
           "expires_at"
         ],
-        "title": "ProposalSummary"
+        "title": "ProposalSummary",
+        "description": "`mandate_id`, `logical_field` e `field_name`: só em field_update; `title` (o da\npágina): só em page_publish."
       },
       "Provenance": {
         "properties": {

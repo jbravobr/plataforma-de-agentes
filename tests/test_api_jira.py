@@ -191,6 +191,7 @@ def test_connection_status_and_disconnect(oauth_api, atlassian, rows):
         "account_id": None,
         "cloud_id": None,
         "can_write": False,
+        "can_publish": False,
         "updated_at": None,
     }
     callback(oauth_api, start(oauth_api), code=atlassian.authorize())
