@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-11-27T19:00:42Z	6A migrações	teste base-head-base-head, degrau a degrau e drift com tipos e defaults do servidor; nenhuma migração precisou de conserto	o desenho pede migração testada antes do resto; o comparador de default do Alembic quebra com JSON no Postgres, então o teste compara o texto sem o cast, e a prova negativa mostrou o drift ao trocar o default no modelo	5d6af4f tests/test_migrations.py	6 passed
