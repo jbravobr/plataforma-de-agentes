@@ -779,6 +779,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jira/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Logical Fields
+         * @description Os campos lógicos de config/jira_fields.toml e os projetos que mapeiam cada um: os que
+         *     uma regra pode citar em `fields` para o submit aceitar.
+         */
+        get: operations["logical_fields_api_v1_jira_fields_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health/live": {
         parameters: {
             query?: never;
@@ -1440,6 +1461,17 @@ export interface components {
             can_write: boolean;
             /** Updated At */
             updated_at: string | null;
+        };
+        /**
+         * KnownField
+         * @description Um campo lógico de config/jira_fields.toml e os projetos que o mapeiam; `projects`
+         *     nulo quando os defaults o mapeiam para todo projeto.
+         */
+        KnownField: {
+            /** Field */
+            field: string;
+            /** Projects */
+            projects: string[] | null;
         };
         /** Label */
         Label: {
@@ -4167,6 +4199,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    logical_fields_api_v1_jira_fields_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnownField"][];
+                };
             };
             /** @description Default Response */
             default: {

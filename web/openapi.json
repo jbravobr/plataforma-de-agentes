@@ -2952,6 +2952,47 @@
         ]
       }
     },
+    "/api/v1/jira/fields": {
+      "get": {
+        "tags": [
+          "jira"
+        ],
+        "summary": "Logical Fields",
+        "description": "Os campos lógicos de config/jira_fields.toml e os projetos que mapeiam cada um: os que\numa regra pode citar em `fields` para o submit aceitar.",
+        "operationId": "logical_fields_api_v1_jira_fields_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/KnownField"
+                  },
+                  "type": "array",
+                  "title": "Response Logical Fields Api V1 Jira Fields Get"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/health/live": {
       "get": {
         "tags": [
@@ -4771,6 +4812,36 @@
         ],
         "title": "JiraConnectionStatus",
         "description": "`can_write`: a conexão tem o escopo write:jira-work, que aprovar uma proposta exige."
+      },
+      "KnownField": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "projects": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projects"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field",
+          "projects"
+        ],
+        "title": "KnownField",
+        "description": "Um campo lógico de config/jira_fields.toml e os projetos que o mapeiam; `projects`\nnulo quando os defaults o mapeiam para todo projeto."
       },
       "Label": {
         "properties": {

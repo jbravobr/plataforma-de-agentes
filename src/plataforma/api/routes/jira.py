@@ -13,6 +13,7 @@ from plataforma.api.deps import Context, CurrentUser
 from plataforma.api.errors import ApiError, ErrorBody
 from plataforma.domain import Frozen
 from plataforma.jira.connection import CALLBACK_ERRORS, CallbackError, callback_error
+from plataforma.mandates.types import KnownField
 
 logger = logging.getLogger(__name__)
 
@@ -120,3 +121,10 @@ def connection(user: CurrentUser, ctx: Context) -> JiraConnectionStatus:
 def disconnect(user: CurrentUser, ctx: Context) -> None:
     """Apaga a conexão e o refresh token. Responde 204 também sem conexão."""
     ctx.jira.delete(user.id)
+
+
+@router.get("/fields")
+def logical_fields(_user: CurrentUser, ctx: Context) -> list[KnownField]:
+    """Os campos lógicos de config/jira_fields.toml e os projetos que mapeiam cada um: os que
+    uma regra pode citar em `fields` para o submit aceitar."""
+    return ctx.mandates.known_fields()

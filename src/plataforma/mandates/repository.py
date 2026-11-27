@@ -11,9 +11,17 @@ from plataforma.evaluation.types import Mandate, MandateStatus
 from plataforma.gabarito.service import NotFoundError
 from plataforma.jira.fields import FieldLayer
 from plataforma.mandates.lifecycle import OPEN, NotOwnerError, decide, transition_mandate
-from plataforma.mandates.rules import as_mandate, complete, draft_of, next_rovo_id, prompt_hash
+from plataforma.mandates.rules import (
+    as_mandate,
+    complete,
+    draft_of,
+    known_fields,
+    next_rovo_id,
+    prompt_hash,
+)
 from plataforma.mandates.store import MandateEventRow, MandateRow
 from plataforma.mandates.types import (
+    KnownField,
     Loaded,
     MandateDraft,
     MandateEvent,
@@ -362,6 +370,10 @@ class Mandates:
         return Loaded(mandate_id=mandate.id, version=mandate.version, result="created")
 
     # -- leitura -----------------------------------------------------------
+
+    def known_fields(self) -> list[KnownField]:
+        """Os campos lógicos que o submit aceita, com os projetos que os mapeiam."""
+        return known_fields(self._fields)
 
     def latest(
         self, status: MandateStatus | None = None, q: str | None = None, in_force: bool = False

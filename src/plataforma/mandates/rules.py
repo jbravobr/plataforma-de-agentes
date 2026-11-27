@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from plataforma.domain import DomainError
 from plataforma.evaluation.types import Mandate
 from plataforma.jira.fields import FieldLayer
-from plataforma.mandates.types import FieldChange, MandateDraft, MandateRecord
+from plataforma.mandates.types import FieldChange, KnownField, MandateDraft, MandateRecord
 
 _ROVO_ID = re.compile(r"ROVO-(\d+)")
 
@@ -30,14 +30,29 @@ def draft_of(mandate: Mandate) -> MandateDraft:
     return MandateDraft.model_validate(mandate.model_dump(exclude={"id", "version", "status"}))
 
 
+def known_fields(layers: list[FieldLayer]) -> list[KnownField]:
+    """Os campos lógicos do TOML e onde valem, em ordem de nome."""
+    where: dict[str, set[str] | None] = {}
+    for layer in layers:
+        for logical in layer.fields:
+            projects = where.setdefault(logical, set())
+            if layer.project is None:
+                where[logical] = None
+            elif projects is not None:
+                projects.add(layer.project)
+    return [
+        KnownField(field=logical, projects=None if projects is None else sorted(projects))
+        for logical, projects in sorted(where.items())
+    ]
+
+
 def unknown_fields(mandate: Mandate, layers: list[FieldLayer]) -> list[str]:
     """Campos lógicos que nenhuma camada do TOML mapeia para algum projeto do escopo."""
-    projects = mandate.scope.projects
+    scope = mandate.scope.projects
     known = {
-        logical
-        for layer in layers
-        if layer.project is None or projects is None or layer.project in projects
-        for logical in layer.fields
+        item.field
+        for item in known_fields(layers)
+        if item.projects is None or scope is None or set(item.projects) & set(scope)
     }
     return [logical for logical in mandate.fields if logical not in known]
 

@@ -121,6 +121,16 @@ def test_in_force_lists_the_approved_version_even_with_a_draft_open(api):
     assert [r["id"] for r in call(api, "GET", "?in_force=true&q=crit").json()] == ["ARQ-021"]
 
 
+def test_logical_fields_come_from_the_toml_with_the_projects_that_map_them(api):
+    response = api.get("/api/v1/jira/fields", headers=as_user("ana"))
+
+    assert response.json() == [
+        {"field": "acceptance_criteria", "projects": ["PSR"]},
+        {"field": "description", "projects": None},
+        {"field": "summary", "projects": None},
+    ]
+
+
 def test_approved_version_is_immutable(api):
     response = call(api, "PATCH", "/ARQ-014/versions/3", "arquitetura", json={"text": "outro"})
 

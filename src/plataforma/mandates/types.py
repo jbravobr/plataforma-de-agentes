@@ -97,3 +97,11 @@ class FieldChange(Frozen):
     field: str
     before: Any
     after: Any
+
+
+class KnownField(Frozen):
+    """Um campo lógico de config/jira_fields.toml e os projetos que o mapeiam; `projects`
+    nulo quando os defaults o mapeiam para todo projeto."""
+
+    field: str
+    projects: list[str] | None
