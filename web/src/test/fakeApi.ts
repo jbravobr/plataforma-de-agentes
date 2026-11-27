@@ -16,7 +16,13 @@ export class FakeApi {
   rejected = new Set<string>();
   /** Erros forçados por rota, consumidos na ordem: `${method} ${path}` → resposta. */
   failures = new Map<string, { status: number; code: string; message: string }[]>();
-  jira: S["JiraConnectionStatus"] = { status: "not_connected", account_id: null, cloud_id: null, updated_at: null };
+  jira: S["JiraConnectionStatus"] = {
+    status: "not_connected",
+    account_id: null,
+    cloud_id: null,
+    can_write: false,
+    updated_at: null,
+  };
   requests: Recorded[] = [];
 
   suites = new Map<string, S["Suite"]>([[fx.SUITE_ID, fx.smokeSuite()]]);
@@ -245,6 +251,7 @@ export class FakeApi {
             usage: null,
             started_at: null,
             feedback: [],
+            proposal_id: null,
           },
         });
         return HttpResponse.json({ run_id: id, status: "queued" }, { status: 202 });
@@ -500,7 +507,7 @@ export class FakeApi {
 
       route("get", "/jira/connection", () => HttpResponse.json(this.jira)),
       route("post", "/jira/callback", () => {
-        this.jira = { status: "connected", account_id: null, cloud_id: "cloud-1", updated_at: this.now() };
+        this.jira = { status: "connected", account_id: null, cloud_id: "cloud-1", can_write: true, updated_at: this.now() };
         return HttpResponse.json(this.jira);
       }),
       route("get", "/jira/connect", () =>

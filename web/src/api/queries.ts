@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { useApi } from "../app/context";
 import { backoff, usePolling } from "../domain/polling";
-import { RUN_STATUS } from "../domain/vocab";
+import { RUN_STATUS, type Phase } from "../domain/vocab";
 import { unwrap, unwrapCreated } from "./client";
 import type {
   CaseCreate,
@@ -32,7 +32,7 @@ export const qk = {
   runList: (status: RunStatus | null) => ["runs", "list", status],
   recentRuns: ["runs", "recent"],
   run: (id: string) => ["run", id],
-  runEvents: (id: string, final: boolean) => ["run", id, "events", final],
+  runEvents: (id: string, phase: Phase | undefined) => ["run", id, "events", phase],
   suites: ["suites"],
   suite: (id: string) => ["suite", id],
   cases: (suiteId: string, status: CaseStatus | null, tag: string | null) => [
@@ -53,7 +53,8 @@ export const qk = {
   jira: ["jira", "connection"],
 } as const;
 
-const terminal = (status: RunStatus | undefined) => status !== undefined && RUN_STATUS[status].terminal;
+const phase = (status: RunStatus | undefined) => (status === undefined ? undefined : RUN_STATUS[status].phase);
+const active = (status: RunStatus | undefined) => phase(status) === "active";
 
 // -- identidade e catálogo ----------------------------------------------------
 
@@ -108,24 +109,21 @@ export function useRun(id: string) {
     queryKey: qk.run(id),
     queryFn: () => unwrap(api.GET("/api/v1/runs/{run_id}", { params: { path: { run_id: id } } })),
     refetchInterval: (query) =>
-      query.state.data && !terminal(query.state.data.status)
-        ? backoff(polling, query.state.dataUpdateCount)
-        : false,
+      active(query.state.data?.status) ? backoff(polling, query.state.dataUpdateCount) : false,
   });
 }
 
-/** Eventos acompanham o polling da execução; quando ela termina, a chave muda e a
- * linha do tempo é lida uma última vez. */
+/** Eventos acompanham o polling da execução; quando ela para (espera uma decisão ou termina),
+ * a chave muda e a linha do tempo é lida uma última vez. */
 export function useRunEvents(id: string, status: RunStatus | undefined) {
   const api = useApi();
   const polling = usePolling();
-  const final = terminal(status);
   return useQuery({
-    queryKey: qk.runEvents(id, final),
+    queryKey: qk.runEvents(id, phase(status)),
     queryFn: () => unwrap(api.GET("/api/v1/runs/{run_id}/events", { params: { path: { run_id: id } } })),
     enabled: status !== undefined,
     placeholderData: keepPreviousData,
-    refetchInterval: final ? false : (query) => backoff(polling, query.state.dataUpdateCount),
+    refetchInterval: active(status) ? (query) => backoff(polling, query.state.dataUpdateCount) : false,
   });
 }
 
@@ -375,7 +373,7 @@ export function useEvalRuns(suiteId: string) {
     queryFn: () =>
       unwrap(api.GET("/api/v1/suites/{suite_id}/eval-runs", { params: { path: { suite_id: suiteId } } })),
     refetchInterval: (query) =>
-      query.state.data?.some((run) => !terminal(run.status))
+      query.state.data?.some((run) => active(run.status))
         ? backoff(polling, query.state.dataUpdateCount)
         : false,
   });
@@ -388,9 +386,7 @@ export function useEvalRun(id: string) {
     queryKey: qk.evalRun(id),
     queryFn: () => unwrap(api.GET("/api/v1/eval-runs/{run_id}", { params: { path: { run_id: id } } })),
     refetchInterval: (query) =>
-      query.state.data && !terminal(query.state.data.status)
-        ? backoff(polling, query.state.dataUpdateCount)
-        : false,
+      active(query.state.data?.status) ? backoff(polling, query.state.dataUpdateCount) : false,
   });
 }
 

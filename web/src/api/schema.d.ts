@@ -157,6 +157,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runs/{run_id}/findings/{mandate_id}/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Proposal
+         * @description Enfileira o agente para propor o novo texto do campo que falhou no Mandate. Só quem
+         *     pediu a avaliação de origem. A proposta aparece em `GET /runs/{id}` (`proposal_id`)
+         *     quando o run chega a `waiting`.
+         */
+        post: operations["request_proposal_api_v1_runs__run_id__findings__mandate_id__proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Proposals
+         * @description As propostas que você pediu ou decidiu, mais recentes primeiro.
+         */
+        get: operations["list_proposals_api_v1_proposals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/{proposal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Proposal */
+        get: operations["get_proposal_api_v1_proposals__proposal_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/{proposal_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Proposal
+         * @description Aprova o payload exibido. A escrita sai depois, no worker, com o seu acesso ao Jira.
+         */
+        post: operations["approve_proposal_api_v1_proposals__proposal_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/proposals/{proposal_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Proposal */
+        post: operations["reject_proposal_api_v1_proposals__proposal_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/suites": {
         parameters: {
             query?: never;
@@ -638,6 +734,14 @@ export interface components {
             mandates: components["schemas"]["MandateAgreement"][];
         };
         /**
+         * ApproveProposal
+         * @description O `payload_hash` que a tela mostrou. A aprovação vale só para esse payload.
+         */
+        ApproveProposal: {
+            /** Payload Hash */
+            payload_hash: string;
+        };
+        /**
          * AuthConfig
          * @description O que o navegador precisa para entrar. `dev`: tela de login dev, header X-Dev-User.
          */
@@ -744,6 +848,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** CreateProposal */
+        CreateProposal: {
+            /** Idempotency Key */
+            idempotency_key: string;
         };
         /** CreateRun */
         CreateRun: {
@@ -891,7 +1000,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+            status: "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled";
             error: components["schemas"]["RunError"] | null;
             /**
              * Created At
@@ -936,7 +1045,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+            status: "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled";
             error: components["schemas"]["RunError"] | null;
             /**
              * Created At
@@ -1149,7 +1258,10 @@ export interface components {
             /** Authorization Url */
             authorization_url: string;
         };
-        /** JiraConnectionStatus */
+        /**
+         * JiraConnectionStatus
+         * @description `can_write`: a conexão tem o escopo write:jira-work, que aprovar uma proposta exige.
+         */
         JiraConnectionStatus: {
             /**
              * Status
@@ -1160,6 +1272,8 @@ export interface components {
             account_id: string | null;
             /** Cloud Id */
             cloud_id: string | null;
+            /** Can Write */
+            can_write: boolean;
             /** Updated At */
             updated_at: string | null;
         };
@@ -1310,12 +1424,180 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** Page[ProposalSummary] */
+        Page_ProposalSummary_: {
+            /** Items */
+            items: components["schemas"]["ProposalSummary"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** Page[RunSummary] */
         Page_RunSummary_: {
             /** Items */
             items: components["schemas"]["RunSummary"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /**
+         * ProposalDetail
+         * @description `payload.value` é o valor inteiro proposto e `base_text` o valor do campo quando a
+         *     proposta foi aberta: o diff é entre os dois.
+         */
+        ProposalDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Source Run Id
+             * Format: uuid
+             */
+            source_run_id: string;
+            /** Mandate Id */
+            mandate_id: string;
+            /** Mandate Version */
+            mandate_version: number;
+            payload: components["schemas"]["ProposalPayload"];
+            /** Field Name */
+            field_name: string;
+            /** Payload Hash */
+            payload_hash: string;
+            /** Base Hash */
+            base_hash: string;
+            /** Base Text */
+            base_text: string | null;
+            /** Rationale */
+            rationale: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "writing" | "applied" | "rejected" | "expired" | "stale" | "failed";
+            /** Error Code */
+            error_code: ("payload_mismatch" | "jira_write_scope_missing" | "jira_forbidden" | "jira_rejected" | "jira_error" | "write_unconfirmed") | null;
+            /**
+             * Requested By
+             * Format: uuid
+             */
+            requested_by: string;
+            /** Decided By */
+            decided_by: string | null;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decision Note */
+            decision_note: string | null;
+            /** Approved Payload Hash */
+            approved_payload_hash: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Applied At */
+            applied_at: string | null;
+            mandate: components["schemas"]["Mandate"] | null;
+            /** Events */
+            events: components["schemas"]["ProposalEvent"][];
+        };
+        /**
+         * ProposalEvent
+         * @description Uma mudança de status. `kind` é o status em que a proposta entrou; o detalhe nunca leva
+         *     texto da issue.
+         */
+        ProposalEvent: {
+            /** Id */
+            id: number;
+            /**
+             * Proposal Id
+             * Format: uuid
+             */
+            proposal_id: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "pending" | "approved" | "writing" | "applied" | "rejected" | "expired" | "stale" | "failed";
+            /** Actor */
+            actor: string | null;
+            /** Detail */
+            detail: {
+                [key: string]: string | number | null;
+            };
+        };
+        /**
+         * ProposalPayload
+         * @description O que vai para o Jira. A aprovação fica presa ao hash destes quatro valores.
+         */
+        ProposalPayload: {
+            /** Issue Key */
+            issue_key: string;
+            /** Field Id */
+            field_id: string;
+            /** Logical Field */
+            logical_field: string;
+            /** Value */
+            value: string;
+        };
+        /** ProposalSummary */
+        ProposalSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Issue Key */
+            issue_key: string;
+            /** Mandate Id */
+            mandate_id: string;
+            /** Logical Field */
+            logical_field: string;
+            /** Field Name */
+            field_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "approved" | "writing" | "applied" | "rejected" | "expired" | "stale" | "failed";
+            /** Error Code */
+            error_code: ("payload_mismatch" | "jira_write_scope_missing" | "jira_forbidden" | "jira_rejected" | "jira_error" | "write_unconfirmed") | null;
+            /**
+             * Requested By
+             * Format: uuid
+             */
+            requested_by: string;
+            /** Decided By */
+            decided_by: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
         };
         /** Quote */
         Quote: {
@@ -1360,6 +1642,11 @@ export interface components {
              */
             after: "correct" | "false_fail" | "false_pass" | "inconclusive" | "invalid_evidence" | "excluded";
         };
+        /** RejectProposal */
+        RejectProposal: {
+            /** Note */
+            note: string;
+        };
         /** RunAccepted */
         RunAccepted: {
             /**
@@ -1371,7 +1658,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+            status: "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled";
         };
         /** RunDetail */
         RunDetail: {
@@ -1388,7 +1675,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+            status: "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled";
             /** Overall */
             overall: ("pass" | "fail" | "inconclusive") | null;
             error: components["schemas"]["RunError"] | null;
@@ -1412,6 +1699,8 @@ export interface components {
             started_at: string | null;
             /** Feedback */
             feedback: components["schemas"]["FindingFeedback"][];
+            /** Proposal Id */
+            proposal_id: string | null;
         };
         /** RunError */
         RunError: {
@@ -1419,7 +1708,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "worker_lost" | "issue_not_found" | "jira_not_connected" | "jira_reconnect_required" | "jira_error" | "llm_error" | "config_error" | "domain_rule" | "internal_error";
+            code: "worker_lost" | "issue_not_found" | "jira_not_connected" | "jira_reconnect_required" | "jira_error" | "llm_error" | "llm_refusal" | "invalid_llm_output" | "config_error" | "domain_rule" | "internal_error";
             /** Message */
             message: string;
         };
@@ -1441,7 +1730,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "queued" | "started" | "node_finished" | "succeeded" | "failed" | "requeued" | "cancelled";
+            kind: "queued" | "started" | "node_finished" | "waiting" | "succeeded" | "failed" | "requeued" | "cancelled";
             /** Node */
             node: string | null;
             /** Detail */
@@ -1464,7 +1753,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+            status: "queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled";
             /** Overall */
             overall: ("pass" | "fail" | "inconclusive") | null;
             error: components["schemas"]["RunError"] | null;
@@ -1768,7 +2057,7 @@ export interface operations {
     list_runs_api_v1_runs_get: {
         parameters: {
             query?: {
-                status?: ("queued" | "running" | "succeeded" | "failed" | "cancelled") | null;
+                status?: ("queued" | "running" | "waiting" | "succeeded" | "failed" | "cancelled") | null;
                 cursor?: string | null;
                 limit?: number;
             };
@@ -1914,6 +2203,248 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FindingFeedback"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    request_proposal_api_v1_runs__run_id__findings__mandate_id__proposals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                mandate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProposal"];
+            };
+        };
+        responses: {
+            /** @description Pedido repetido: a mesma execução */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunAccepted"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunAccepted"];
+                };
+            };
+            /** @description Execução ou achado não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description domain_rule (execução não concluída ou achado que não é fail), idempotency_conflict, jira_not_connected ou jira_reconnect_required */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_proposals_api_v1_proposals_get: {
+        parameters: {
+            query?: {
+                status?: ("pending" | "approved" | "writing" | "applied" | "rejected" | "expired" | "stale" | "failed") | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ProposalSummary_"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_proposal_api_v1_proposals__proposal_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalDetail"];
+                };
+            };
+            /** @description Não existe, ou você não lê a issue */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    approve_proposal_api_v1_proposals__proposal_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveProposal"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalDetail"];
+                };
+            };
+            /** @description Não existe, ou você não lê a issue */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description payload_mismatch, proposal_expired, jira_write_scope_missing ou invalid_transition */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reject_proposal_api_v1_proposals__proposal_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectProposal"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalDetail"];
+                };
+            };
+            /** @description Não existe, ou você não lê a issue */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description invalid_transition */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description Default Response */

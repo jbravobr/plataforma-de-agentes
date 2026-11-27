@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-11-27T11:49:05Z	3c-web	regenerei schema.d.ts e troquei terminal:boolean por phase active|waiting|final no RUN_STATUS	run em waiting espera uma pessoa: o polling tem de parar ali sem chamar de final; um enum de fase evita dois booleanos que precisam andar juntos (modele o domínio)	web/src/domain/vocab.ts web/src/api/queries.ts	typecheck lint test verdes (35 testes)
