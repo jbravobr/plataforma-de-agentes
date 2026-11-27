@@ -2,7 +2,7 @@ import tomllib
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, model_validator
 
 from plataforma.domain import Frozen
 
@@ -34,10 +34,33 @@ class ApprovalsConfig(Frozen):
     ttl_hours: float = Field(default=24, gt=0)
 
 
+class Destination(Frozen):
+    """Onde um agente gerador publica: o espaço e a página-pai, por id ou por título."""
+
+    space_key: str = Field(min_length=1)
+    parent_id: str | None = Field(default=None, pattern=r"^\d+$")
+    parent_title: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def _one_parent(self) -> "Destination":
+        if (self.parent_id is None) == (self.parent_title is None):
+            raise ValueError("informe parent_id ou parent_title, um dos dois")
+        return self
+
+
+class GenerationConfig(Frozen):
+    """Agentes geradores: quanto do Confluence entra no contexto e onde cada um publica."""
+
+    max_page_chars: int = Field(default=20_000, gt=0)
+    max_context_chars: int = Field(default=60_000, gt=0)
+    destinations: dict[str, Destination] = Field(default_factory=dict)
+
+
 class PlatformConfig(Frozen):
     models: ModelsConfig
     paths: PathsConfig
     approvals: ApprovalsConfig = ApprovalsConfig()
+    generation: GenerationConfig = GenerationConfig()
 
 
 def read_toml(path: Path) -> dict:
