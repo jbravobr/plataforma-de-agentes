@@ -2034,7 +2034,7 @@
           "catálogo"
         ],
         "summary": "List Mandates",
-        "description": "Catálogo de Mandates lido dos YAML, inclusive os que não estão vigentes.",
+        "description": "Mandates aprovados e vigentes hoje, uma versão por id.",
         "operationId": "list_mandates_api_v1_mandates_get",
         "responses": {
           "200": {

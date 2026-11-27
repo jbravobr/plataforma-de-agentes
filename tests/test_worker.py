@@ -8,10 +8,14 @@ from builders import user_id
 from workers import CONFIG, OAUTH, ROOT, worker_settings
 
 from plataforma.db import make_engine
-from plataforma.evaluation.mandates import load_mandates
+from plataforma.evaluation.mandates import StaticCatalog
+from plataforma.evaluation.types import MandateScope
 from plataforma.gabarito.bundle import load_bundle
 from plataforma.gabarito.service import GabaritoService
 from plataforma.gabarito.store import Store
+from plataforma.jira.fields import load_fields_config
+from plataforma.mandates.repository import Mandates
+from plataforma.mandates.types import MandateDraft
 from plataforma.runs.queue import RunQueue
 from plataforma.runs.types import AgentRunInput, SuiteEvalInput
 from plataforma.runtime import open_worker
@@ -90,7 +94,7 @@ def test_failures_end_the_run_with_a_stable_code(db_url, queue, ana, overrides, 
 
 
 def test_suite_eval_job_records_the_eval_run_with_the_run_id(db_url, engine, queue):
-    service = GabaritoService(Store(engine), load_mandates(ROOT / "mandates"))
+    service = GabaritoService(Store(engine), StaticCatalog.from_yaml(ROOT / "mandates"))
     service.import_bundle("arquitetura", load_bundle(ROOT / "eval/seed/solution_architect.yaml"))
     owner = user_id(engine, "arquitetura")
     job = SuiteEvalInput(agent_id="solution_architect", suite_id="solution_architect-smoke")
@@ -103,6 +107,40 @@ def test_suite_eval_job_records_the_eval_run_with_the_run_id(db_url, engine, que
     report = service.get_run(str(run.id))
     assert report.metrics.cases_scored == 12
     assert report.metrics.gate.passed
+
+
+def test_an_approval_after_the_worker_started_enters_the_next_evaluation(
+    db_url, engine, queue, ana
+):
+    mandates = Mandates(
+        engine,
+        clock=lambda: datetime.now(UTC),
+        fields=load_fields_config(CONFIG.paths.jira_fields),
+    )
+    rule = MandateDraft(
+        title="Resumo curto",
+        text="O resumo cabe numa linha.",
+        severity="guidance",
+        scope=MandateScope(projects=["PSR"]),
+        fields=["summary"],
+        valid_from=datetime(2026, 1, 1).date(),
+        source="teste",
+        owner="arquitetura",
+    )
+    before, _ = queue.enqueue(ana, agent_job("PSR-431"), "k1")
+
+    with open_worker(worker_settings(db_url), CONFIG, {}) as worker:
+        worker.run_once()
+        mandates.create("ana", "ARQ-030", rule, owners=["bia"])
+        mandates.transition("ana", "ARQ-030", 1, "submit")
+        mandates.transition("bia", "ARQ-030", 1, "approve")
+        after, _ = queue.enqueue(ana, agent_job("PSR-431"), "k2")
+        worker.run_once()
+
+    used = [list(pair) for pair in queue.get(before.id).evaluation.mandates_used]
+    assert used == [["ARQ-014", 3], ["ARQ-021", 2]]
+    used = [list(pair) for pair in queue.get(after.id).evaluation.mandates_used]
+    assert used == [["ARQ-014", 3], ["ARQ-021", 2], ["ARQ-030", 1]]
 
 
 def wait_for(condition, timeout: float, what: str) -> None:

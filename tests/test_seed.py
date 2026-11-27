@@ -3,7 +3,7 @@ from pathlib import Path
 from builders import sqlite_engine
 
 from plataforma.evaluation.heuristic import HeuristicEvaluator
-from plataforma.evaluation.mandates import load_mandates
+from plataforma.evaluation.mandates import StaticCatalog
 from plataforma.gabarito.bundle import load_bundle
 from plataforma.gabarito.service import GabaritoService
 from plataforma.gabarito.store import Store
@@ -28,7 +28,7 @@ def test_seed_has_twelve_accepted_cases_labeled_by_seed_for_both_mandates():
 
 def test_seed_runs_end_to_end_with_the_fake_evaluator(tmp_path):
     service = GabaritoService(
-        Store(sqlite_engine(tmp_path / "db.sqlite")), load_mandates(ROOT / "mandates")
+        Store(sqlite_engine(tmp_path / "db.sqlite")), StaticCatalog.from_yaml(ROOT / "mandates")
     )
     service.import_bundle("arquitetura", load_bundle(SEED))
 

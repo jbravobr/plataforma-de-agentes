@@ -3,6 +3,7 @@ from typing import Protocol
 from uuid import UUID
 
 from plataforma.domain import DomainError
+from plataforma.evaluation.mandates import MandateCatalog
 from plataforma.evaluation.types import Mandate
 from plataforma.gabarito.service import NotFoundError
 from plataforma.identity import User
@@ -34,7 +35,7 @@ class ProposalService:
     """
 
     def __init__(
-        self, proposals: Proposals, runs: RunService, gate: IssueGate, catalog: list[Mandate]
+        self, proposals: Proposals, runs: RunService, gate: IssueGate, catalog: MandateCatalog
     ):
         self._proposals = proposals
         self._runs = runs
@@ -78,7 +79,7 @@ class ProposalService:
         self, user: User, proposal_id: UUID
     ) -> tuple[Proposal, Mandate | None, list[ProposalEvent]]:
         proposal = self.visible(user, proposal_id)
-        mandate = next((m for m in self._catalog if m.id == proposal.mandate_id), None)
+        mandate = self._catalog.get(proposal.mandate_id, proposal.mandate_version)
         return proposal, mandate, self._proposals.events(proposal_id)
 
     def approve(self, user: User, proposal_id: UUID, payload_hash: str) -> Proposal:

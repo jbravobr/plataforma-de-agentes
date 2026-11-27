@@ -13,8 +13,8 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from plataforma.config import ConfigError
 from plataforma.domain import DomainError
 from plataforma.evaluation.graph import build_graph
+from plataforma.evaluation.mandates import MandateCatalog
 from plataforma.evaluation.ports import Evaluator, IssueNotFoundError, IssueSource
-from plataforma.evaluation.types import Mandate
 from plataforma.gabarito.service import GabaritoService
 from plataforma.jira.access import JiraError, JiraNotConnectedError, JiraReconnectRequiredError
 from plataforma.logs import bound
@@ -66,7 +66,8 @@ def run_graph(graph: Any, payload: Any, config: dict, queue: RunQueue, claim: Cl
 class AgentRunner:
     """Roda o grafo da avaliação com checkpoint no thread do run.
 
-    Se um worker anterior morreu no meio, o grafo continua do último nó gravado.
+    Lê os Mandates vigentes do catálogo a cada run: uma aprovação vale sem reiniciar o
+    worker. Se um worker anterior morreu no meio, o grafo continua do último nó gravado.
     """
 
     def __init__(
@@ -74,7 +75,7 @@ class AgentRunner:
         *,
         sources: SourceFactory,
         evaluator: Evaluator,
-        catalog: list[Mandate],
+        catalog: MandateCatalog,
         checkpointer: BaseCheckpointSaver,
         queue: RunQueue,
         today: Callable[[], date],
@@ -89,11 +90,12 @@ class AgentRunner:
     def __call__(self, claim: Claim) -> Outcome:
         run = claim.run
         assert isinstance(run.job, AgentRunInput)
+        today = self._today()
         graph = build_graph(
             self._sources(run.requested_by),
             self._evaluator,
-            self._catalog,
-            self._today(),
+            self._catalog.active(today),
+            today,
             checkpointer=self._checkpointer,
         )
         config = {"configurable": {"thread_id": str(run.thread_id)}}

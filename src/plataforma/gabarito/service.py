@@ -1,10 +1,11 @@
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 from uuid import uuid4
 
 from plataforma.domain import DomainError, Frozen
 from plataforma.evaluation.graph import run_evaluation
+from plataforma.evaluation.mandates import MandateCatalog
 from plataforma.evaluation.ports import Evaluator, SnapshotIssueSource
 from plataforma.evaluation.types import FindingStatus, IssueSnapshot, Mandate
 from plataforma.gabarito.bundle import Bundle, pack, unpack
@@ -87,12 +88,12 @@ class GabaritoService:
     def __init__(
         self,
         store: Store,
-        catalog: list[Mandate],
+        catalog: MandateCatalog,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         new_id: Callable[[], str] = _new_id,
     ):
         self._store = store
-        self._catalog = {mandate.id: mandate for mandate in catalog}
+        self._catalog = catalog
         self._clock = clock
         self._new_id = new_id
 
@@ -113,10 +114,16 @@ class GabaritoService:
                 f"{actor} não é owner da suite {suite.id} (owners: {', '.join(suite.owners)})"
             )
 
-    def _check_mandates(self, mandate_ids: list[str]) -> None:
-        unknown = [mandate_id for mandate_id in mandate_ids if mandate_id not in self._catalog]
+    def _check_mandates(
+        self, mandate_ids: list[str], today: date | None = None
+    ) -> dict[str, Mandate]:
+        """Os Mandates aprovados e vigentes, lidos do catálogo agora; recusa id sem versão
+        vigente."""
+        active = {m.id: m for m in self._catalog.active(today or self._clock().date())}
+        unknown = [mandate_id for mandate_id in mandate_ids if mandate_id not in active]
         if unknown:
-            raise DomainError(f"Mandate(s) fora do catálogo: {', '.join(unknown)}")
+            raise DomainError(f"Mandate(s) sem versão aprovada e vigente: {', '.join(unknown)}")
+        return active
 
     # -- configurar --------------------------------------------------------
 
@@ -211,8 +218,9 @@ class GabaritoService:
             case = self._case(repo, case_id)
             suite = self._suite(repo, case.suite_id)
             labels = repo.labels_for([case_id])
+        versions = {m.id: m.version for m in self._catalog.active(self._clock().date())}
         return {
-            mandate_id: expected(labels, mandate_id, self._catalog[mandate_id].version)
+            mandate_id: expected(labels, mandate_id, versions.get(mandate_id))
             for mandate_id in suite.mandate_ids
         }
 
@@ -240,15 +248,16 @@ class GabaritoService:
             raise DomainError(f"caso {case.id} está {case.status}; não aceita rótulo")
         pair = [label for label in repo.labels_for([case.id]) if label.mandate_id == mandate_id]
         mine = [label for label in current_labels(pair) if label.author == actor]
+        now = self._clock()
         label = Label(
             id=self._new_id(),
             case_id=case.id,
             mandate_id=mandate_id,
-            mandate_version=self._catalog[mandate_id].version,
+            mandate_version=self._check_mandates([mandate_id], now.date())[mandate_id].version,
             verdict=verdict,
             rationale=rationale,
             author=actor,
-            created_at=self._clock(),
+            created_at=now,
             supersedes=mine[0].id if mine else None,
         )
         repo.save(label)
@@ -422,10 +431,10 @@ class GabaritoService:
                 raise DomainError(f"suite {suite_id} está {suite.status}; só active roda")
             cases, labels_by_case = self._accepted_with_labels(repo, suite_id)
             previous = repo.last_run(suite_id)
-        self._check_mandates(suite.mandate_ids)
-        catalog = [self._catalog[mandate_id] for mandate_id in suite.mandate_ids]
-        versions = {mandate.id: mandate.version for mandate in catalog}
         started = self._clock()
+        active = self._check_mandates(suite.mandate_ids, started.date())
+        catalog = [active[mandate_id] for mandate_id in suite.mandate_ids]
+        versions = {mandate.id: mandate.version for mandate in catalog}
         results = []
         for case in cases:
             evaluation = run_evaluation(

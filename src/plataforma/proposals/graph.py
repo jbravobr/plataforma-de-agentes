@@ -9,6 +9,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from plataforma.domain import DomainError
+from plataforma.evaluation.mandates import MandateCatalog
 from plataforma.evaluation.ports import IssueSource
 from plataforma.evaluation.types import Finding, IssueSnapshot, LogicalField, Mandate
 from plataforma.proposals.ports import Proposer
@@ -42,7 +43,7 @@ class ProposalDeps:
     sources: Callable[[UUID], IssueSource]
     writers: WriterFactory
     proposer: Proposer
-    catalog: list[Mandate]
+    catalog: MandateCatalog
     proposals: Proposals
     clock: Callable[[], datetime]
 
@@ -56,9 +57,11 @@ def build_proposal_graph(deps: ProposalDeps, run: Run, checkpointer: BaseCheckpo
     def load_base(state: ProposalState) -> ProposalState:
         source_run = deps.runs(UUID(state["source_run_id"]))
         finding = failed_finding(source_run, requester, state["mandate_id"])
-        mandate = next((m for m in deps.catalog if m.id == state["mandate_id"]), None)
+        mandate = deps.catalog.get(finding.mandate_id, finding.mandate_version)
         if mandate is None:
-            raise DomainError(f"o Mandate {state['mandate_id']} não está no catálogo")
+            raise DomainError(
+                f"o Mandate {finding.mandate_id} v{finding.mandate_version} não está no catálogo"
+            )
         snapshot = deps.sources(requester).load(source_run.job.issue_key)
         writer = deps.writers(requester)
         base: dict[LogicalField, FieldBase] = {}

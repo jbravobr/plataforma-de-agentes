@@ -6,6 +6,7 @@ from builders import mandate, snapshot, sqlite_engine
 
 from plataforma.db import make_engine
 from plataforma.domain import DomainError
+from plataforma.evaluation.mandates import StaticCatalog
 from plataforma.evaluation.ports import Claims
 from plataforma.evaluation.types import ClaimedFinding, Quote
 from plataforma.gabarito.bundle import Bundle, dump_bundle, load_bundle
@@ -49,7 +50,7 @@ def service(tmp_path):
     ids = count(1)
     return GabaritoService(
         Store(sqlite_engine(tmp_path / "var" / "db.sqlite")),
-        CATALOG,
+        StaticCatalog(CATALOG),
         clock=lambda: T0 + timedelta(seconds=next(ticks)),
         new_id=lambda: f"id{next(ids)}",
     )
@@ -203,7 +204,7 @@ class TestIncrement:
     def test_consensus_asks_to_relabel_when_the_label_is_for_an_old_version(self, active, tmp_path):
         case = accepted_case(active)
         active.label("bia", case.id, "ARQ-014", "pass", "tem motivo")
-        newer = [CATALOG[0].model_copy(update={"version": 4}), CATALOG[1]]
+        newer = StaticCatalog([CATALOG[0].model_copy(update={"version": 4}), CATALOG[1]])
         later = GabaritoService(Store(make_engine(f"sqlite:///{tmp_path}/var/db.sqlite")), newer)
 
         assert later.case_consensus(case.id)["ARQ-014"] == Stale(versions=[3])
@@ -325,7 +326,8 @@ class TestYaml:
         path = tmp_path / "suite.yaml"
         path.write_text(dump_bundle(exported), encoding="utf-8")
 
-        fresh = GabaritoService(Store(sqlite_engine(tmp_path / "other.sqlite")), CATALOG)
+        other = Store(sqlite_engine(tmp_path / "other.sqlite"))
+        fresh = GabaritoService(other, StaticCatalog(CATALOG))
         first = fresh.import_bundle("ana", load_bundle(path))
         again = fresh.import_bundle("ana", load_bundle(path))
 

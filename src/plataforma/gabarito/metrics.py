@@ -41,9 +41,10 @@ def consensus(labels: list[Label]) -> Consensus:
     return Disputed(votes=votes)
 
 
-def expected(labels: list[Label], mandate_id: str, version: int) -> Consensus:
-    """Consenso dos rótulos vigentes dados para a versão avaliada do Mandate. O rótulo vigente
-    de outra versão não conta; se só há desses, o caso pede rotular de novo."""
+def expected(labels: list[Label], mandate_id: str, version: int | None) -> Consensus:
+    """Consenso dos rótulos vigentes dados para a versão avaliada do Mandate (None: nenhuma
+    versão vigente). O rótulo vigente de outra versão não conta; se só há desses, o caso pede
+    rotular de novo."""
     current = current_labels([label for label in labels if label.mandate_id == mandate_id])
     same = [label for label in current if label.mandate_version == version]
     if current and not same:

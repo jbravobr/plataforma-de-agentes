@@ -13,7 +13,6 @@ from plataforma.config import PlatformConfig
 from plataforma.db import make_engine, sqlalchemy_url, upgrade
 from plataforma.evaluation.heuristic import HeuristicEvaluator
 from plataforma.evaluation.llm import build_llm_evaluator
-from plataforma.evaluation.mandates import load_mandates
 from plataforma.evaluation.ports import (
     Evaluator,
     IssueSource,
@@ -28,6 +27,7 @@ from plataforma.jira.fields import FieldLayer, load_fields_config, resolve_field
 from plataforma.jira.oauth import AtlassianOAuth, ConnectionKeys
 from plataforma.jira.snapshots import load_snapshot_dir
 from plataforma.jira.source import JiraIssueSource, UserJiraIssueSource
+from plataforma.mandates.repository import DbCatalog
 from plataforma.proposals.graph import ProposalDeps
 from plataforma.proposals.heuristic import HeuristicProposer
 from plataforma.proposals.llm import build_llm_proposer
@@ -200,7 +200,7 @@ def open_worker(
 ) -> Iterator[Worker]:
     engine = make_engine(settings.database_url)
     queue = run_queue(settings, engine)
-    catalog = load_mandates(config.paths.mandates_dir)
+    catalog = DbCatalog(engine)
     fake = settings.evaluator == "fake"
     evaluator = evaluator or build_evaluator(config, fake, env)
     jira = jira_connections(settings, engine, atlassian_transport)

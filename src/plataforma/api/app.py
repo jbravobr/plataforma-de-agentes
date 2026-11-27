@@ -9,9 +9,9 @@ from plataforma.api.routes import catalog, gabarito, health, identity, jira, pro
 from plataforma.auth import OidcVerifier
 from plataforma.config import PlatformConfig, load_platform_config
 from plataforma.db import make_engine
-from plataforma.evaluation.mandates import load_mandates
 from plataforma.gabarito.service import GabaritoService
 from plataforma.gabarito.store import Store
+from plataforma.mandates.repository import DbCatalog
 from plataforma.proposals.service import ProposalService
 from plataforma.runs.service import RunService
 from plataforma.runtime import clock, issue_gate, jira_connections, run_queue
@@ -31,7 +31,7 @@ def create_app(
 ) -> FastAPI:
     config = config or load_platform_config()
     engine = make_engine(settings.database_url)
-    catalog_ = load_mandates(config.paths.mandates_dir)
+    catalog_ = DbCatalog(engine)
     gabarito_ = GabaritoService(Store(engine), catalog_)
     queue = run_queue(settings, engine)
     runs_ = RunService(engine, queue, gabarito_, clock)

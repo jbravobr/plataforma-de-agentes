@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from test_run_queue import Clock
 
 from plataforma.db import make_engine
+from plataforma.evaluation.mandates import StaticCatalog
 from plataforma.evaluation.ports import SnapshotIssueSource, Usage
 from plataforma.evaluation.types import Evaluation, Finding, Quote
 from plataforma.proposals.graph import ProposalDeps
@@ -85,7 +86,7 @@ class Lab:
             sources=lambda _user: SnapshotIssueSource([SNAP]),
             writers=self.jira.writer,
             proposer=proposer or HeuristicProposer(),
-            catalog=[ARQ_014],
+            catalog=StaticCatalog([ARQ_014]),
             proposals=self.proposals,
             clock=self.clock,
         )

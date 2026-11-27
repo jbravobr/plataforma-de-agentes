@@ -3,7 +3,7 @@ from builders import as_user
 from workers import ROOT
 
 from plataforma.db import make_engine
-from plataforma.evaluation.mandates import load_mandates
+from plataforma.evaluation.mandates import StaticCatalog
 from plataforma.gabarito.bundle import load_bundle
 from plataforma.gabarito.service import GabaritoService
 from plataforma.gabarito.store import Store
@@ -24,7 +24,7 @@ def start(api, issue_key="PSR-431", key="k1", user="ana"):
 @pytest.fixture
 def seeded(db_url):
     engine = make_engine(db_url)
-    service = GabaritoService(Store(engine), load_mandates(ROOT / "mandates"))
+    service = GabaritoService(Store(engine), StaticCatalog.from_yaml(ROOT / "mandates"))
     service.import_bundle("arquitetura", load_bundle(ROOT / "eval/seed/solution_architect.yaml"))
     engine.dispose()
 

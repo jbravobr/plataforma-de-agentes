@@ -2,12 +2,15 @@ import os
 from uuid import uuid4
 
 import pytest
+from builders import FETCHED
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from workers import CONFIG, worker_settings
 
 from plataforma.api.app import create_app
-from plataforma.db import sqlalchemy_url
+from plataforma.db import make_engine, sqlalchemy_url
+from plataforma.evaluation.mandates import load_mandates
+from plataforma.mandates.repository import Mandates
 from plataforma.runtime import migrate, open_worker
 
 
@@ -37,9 +40,16 @@ def _database(admin, template: str | None = None):
 
 @pytest.fixture(scope="session")
 def pg_template(pg_admin):
-    """Banco migrado uma vez por sessão; cada teste copia dele, o que é mais rápido que migrar."""
+    """Banco migrado e com os YAML de mandates/ carregados, como depois de `plataforma db
+    upgrade` e `plataforma mandates load-yaml`, uma vez por sessão; cada teste copia dele, o
+    que é mais rápido que migrar."""
     for name, url in _database(pg_admin):
         migrate(url)
+        engine = make_engine(url)
+        Mandates(engine, clock=lambda: FETCHED, fields=[]).load_yaml(
+            "arquitetura", load_mandates(CONFIG.paths.mandates_dir)
+        )
+        engine.dispose()
         yield name
 
 

@@ -26,13 +26,14 @@ def workspace(tmp_path, monkeypatch):
         '[models]\nevaluation = "avaliacao-padrao"\n'
         "[paths]\n"
         f'mandates_dir = "{(ROOT / "mandates").as_posix()}"\n'
-        'jira_fields = "config/jira_fields.toml"\n'
+        f'jira_fields = "{(ROOT / "tests" / "fixtures" / "jira_fields.toml").as_posix()}"\n'
         'database = "var/plataforma.db"\n',
         encoding="utf-8",
     )
     (tmp_path / "psr-431.yaml").write_text(SNAPSHOT, encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("PLATAFORMA_USER", raising=False)
+    cli("mandates", "load-yaml", "--author", "arquitetura")
     return tmp_path
 
 

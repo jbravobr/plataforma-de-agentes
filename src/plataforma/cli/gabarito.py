@@ -10,7 +10,6 @@ from plataforma.cli.common import Author, actor_from, boundary
 from plataforma.config import PlatformConfig, load_platform_config
 from plataforma.db import database_url, open_database
 from plataforma.domain import DomainError
-from plataforma.evaluation.mandates import load_mandates
 from plataforma.evaluation.ports import load_snapshot
 from plataforma.evaluation.types import FindingStatus
 from plataforma.gabarito.bundle import dump_bundle, load_bundle
@@ -26,6 +25,7 @@ from plataforma.gabarito.types import (
     SuiteStatus,
     Thresholds,
 )
+from plataforma.mandates.repository import DbCatalog
 from plataforma.runtime import build_evaluator
 
 EXIT_GATE_FAILED = 1
@@ -46,8 +46,8 @@ Verdict = Annotated[FindingStatus, typer.Option()]
 
 def _service() -> tuple[GabaritoService, PlatformConfig]:
     config = load_platform_config()
-    store = Store(open_database(database_url(config, os.environ)))
-    return GabaritoService(store, load_mandates(config.paths.mandates_dir)), config
+    engine = open_database(database_url(config, os.environ))
+    return GabaritoService(Store(engine), DbCatalog(engine)), config
 
 
 def _git_sha() -> str | None:
