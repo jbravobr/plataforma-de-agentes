@@ -10,12 +10,11 @@ from pydantic import BaseModel, ValidationError
 from starlette.exceptions import HTTPException
 
 from plataforma.auth import AuthError, AuthUnavailableError
-from plataforma.domain import DomainError
+from plataforma.domain import DomainError, InvalidTransitionError
 from plataforma.gabarito.service import NotFoundError, PermissionDeniedError
 from plataforma.jira.access import JiraNotConnectedError, JiraReconnectRequiredError
 from plataforma.jira.connection import OAuthNotConfiguredError
 from plataforma.logs import bound
-from plataforma.proposals.lifecycle import InvalidTransitionError
 from plataforma.proposals.repository import PayloadMismatchError, ProposalExpiredError
 from plataforma.proposals.service import WriteScopeMissingError
 from plataforma.runs.queue import IdempotencyConflictError

@@ -1,4 +1,4 @@
-from plataforma.domain import DomainError
+from plataforma.domain import InvalidTransitionError
 from plataforma.proposals.types import ProposalStatus, ProposalTransition
 
 PROPOSAL_TRANSITIONS: dict[tuple[ProposalStatus, ProposalTransition], ProposalStatus] = {
@@ -16,10 +16,6 @@ PROPOSAL_TRANSITIONS: dict[tuple[ProposalStatus, ProposalTransition], ProposalSt
 }
 
 FINAL: set[ProposalStatus] = {"applied", "rejected", "expired", "stale", "failed"}
-
-
-class InvalidTransitionError(DomainError):
-    pass
 
 
 def transition_proposal(current: ProposalStatus, event: ProposalTransition) -> ProposalStatus:

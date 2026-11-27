@@ -7,10 +7,10 @@ from sqlalchemy import Engine, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from plataforma.domain import DomainError
+from plataforma.domain import DomainError, InvalidTransitionError
 from plataforma.evaluation.types import Mandate
 from plataforma.jira.adf import jira_value_to_text
-from plataforma.proposals.lifecycle import InvalidTransitionError, transition_proposal
+from plataforma.proposals.lifecycle import transition_proposal
 from plataforma.proposals.rules import raw_hash
 from plataforma.proposals.store import ProposalEventRow, ProposalRow
 from plataforma.proposals.types import (

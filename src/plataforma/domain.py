@@ -13,6 +13,10 @@ class DomainError(Exception):
     pass
 
 
+class InvalidTransitionError(DomainError):
+    """O estado atual não aceita o evento pedido."""
+
+
 def canonical_hash(value: Any) -> str:
     """sha256 do JSON canônico (chaves ordenadas, sem escapar acentos)."""
     canonical = json.dumps(value, sort_keys=True, ensure_ascii=False)

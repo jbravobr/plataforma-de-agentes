@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 from test_run_queue import LEASE, Clock
 
 from plataforma.db import make_engine
+from plataforma.domain import InvalidTransitionError
 from plataforma.evaluation.ports import Usage
-from plataforma.proposals.lifecycle import InvalidTransitionError
 from plataforma.proposals.repository import (
     PayloadMismatchError,
     ProposalExpiredError,
