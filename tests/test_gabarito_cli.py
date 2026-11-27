@@ -2,6 +2,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 from typer.testing import CliRunner
 
 from plataforma.cli import app
@@ -126,10 +127,24 @@ def test_invalid_slug_and_bad_target_are_clean_errors(workspace):
     assert "RUN_ID" in cli("gabarito", "report", code=2)
 
 
-def test_import_requires_author_who_owns_the_suite(workspace):
+def test_import_new_suite_requires_owner_and_existing_accepts_proposals(workspace):
     seed = str(ROOT / "eval" / "seed" / "solution_architect.yaml")
 
     assert "PLATAFORMA_USER" in cli("gabarito", "import", seed, code=2)
     assert "não é owner" in cli("gabarito", "import", seed, "--author", "bia", code=2)
     assert "suite criada" in cli("gabarito", "import", seed, "--author", "arquitetura")
+    before = yaml.safe_load(cli("gabarito", "suite", "show", "solution_architect-smoke"))
+
+    raw = yaml.safe_load(Path(seed).read_text(encoding="utf-8"))
+    raw["suite"]["owners"] = ["bia"]
+    raw["cases"] = [{**raw["cases"][0], "id": "bia-01", "created_by": "bia"}]
+    proposal = workspace / "bia.yaml"
+    proposal.write_text(yaml.safe_dump(raw, allow_unicode=True), encoding="utf-8")
+    assert "suite já existia; inseridos: 1 caso(s)" in cli(
+        "gabarito", "import", str(proposal), "--author", "bia"
+    )
+
+    after = yaml.safe_load(cli("gabarito", "suite", "show", "solution_architect-smoke"))
+    assert after["suite"] == before["suite"]
+    assert after["cases"] == {**before["cases"], "proposed": 1}
     assert "gate: PASSOU" in cli("gabarito", "run", "--suite", "solution_architect-smoke", "--fake")

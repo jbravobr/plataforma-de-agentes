@@ -429,15 +429,17 @@ class GabaritoService:
     def import_bundle(self, actor: str, bundle: Bundle) -> ImportSummary:
         """Insere o que falta (suite, casos, rótulos, críticas por id); não altera o que existe.
 
-        Suite existente: só owner dela importa. Suite nova: o ator precisa estar nos owners do
-        bundle. Tudo ou nada: qualquer item fora da suite recusa o bundle inteiro.
+        Suite nova: o ator precisa estar nos owners do bundle. Suite existente: qualquer ator
+        importa, a suite do arquivo é ignorada e, sem ser owner, os casos entram como proposed.
+        Tudo ou nada: qualquer item fora da suite recusa o bundle inteiro.
         """
         self._check_mandates(bundle.suite.mandate_ids)
         cases, labels = unpack(bundle)
         with self._store.transaction() as repo:
             stored_suite = repo.get_suite(bundle.suite.id)
             suite = stored_suite or bundle.suite
-            self._require_owner(suite, actor)
+            if stored_suite is None:
+                self._require_owner(suite, actor)
             self._check_import_scope(repo, suite, cases, labels, bundle.critiques)
             by_owner = actor in suite.owners
             admitted = [

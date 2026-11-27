@@ -425,13 +425,29 @@ class TestImportCuration:
             service.import_bundle("bia", bundle(cases=[raw_case("c1")]))
         self.assert_untouched(service)
 
-    def test_existing_suite_requires_stored_owner(self, service):
+    def test_non_owner_proposes_cases_without_touching_suite(self, service):
         service.create_suite("ana", SUITE)
-        takeover = SUITE.model_copy(update={"owners": ["bia"]})
+        takeover = SUITE.model_copy(update={"owners": ["bia"], "name": "tomada"})
+        critiques = [raw_critique("label", "l1")]
 
-        with pytest.raises(PermissionDeniedError, match="bia"):
-            service.import_bundle("bia", bundle(takeover, [raw_case("c1")]))
-        assert service.get_suite(SUITE.id)[1] == {}
+        summary = service.import_bundle(
+            "bia", bundle(takeover, [raw_case("c1", labels=[{"id": "l1"}])], critiques)
+        )
+
+        suite, counts = service.get_suite(SUITE.id)
+        assert suite == SUITE
+        assert counts == {"proposed": 1}
+        assert (summary.suite_created, summary.cases, summary.labels, summary.critiques) == (
+            False, 1, 1, 1,
+        )
+
+    def test_non_owner_import_keeps_scope_checks(self, other):
+        other.create_suite("ana", SUITE)
+        cases = [raw_case("c-nova"), raw_case("c-outra")]
+
+        with pytest.raises(DomainError, match="caso c-outra já existe na suite outra"):
+            other.import_bundle("bia", bundle(cases=cases))
+        assert other.get_suite(SUITE.id)[1] == {}
 
     def test_case_id_from_another_suite_refuses_whole_bundle(self, other):
         cases = [raw_case("c-nova"), raw_case("c-outra", labels=[{"verdict": "fail"}])]
