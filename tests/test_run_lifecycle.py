@@ -19,6 +19,11 @@ def test_valid_transitions(current, event):
         ("succeeded", "requeue"),
         ("failed", "claim"),
         ("cancelled", "claim"),
+        ("queued", "wait"),
+        ("queued", "resume"),
+        ("waiting", "claim"),
+        ("waiting", "succeed"),
+        ("waiting", "requeue"),
     ],
 )
 def test_invalid_transitions_are_domain_errors(current, event):

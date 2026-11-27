@@ -1,18 +1,16 @@
-import hashlib
-import json
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import Field
 
-from plataforma.domain import Frozen
+from plataforma.domain import Frozen, canonical_hash
 from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.types import Evaluation, FindingStatus, IssueSnapshot
 
-RunStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
+RunStatus = Literal["queued", "running", "waiting", "succeeded", "failed", "cancelled"]
 RunEventKind = Literal[
-    "queued", "started", "node_finished", "succeeded", "failed", "requeued", "cancelled"
+    "queued", "started", "node_finished", "waiting", "succeeded", "failed", "requeued", "cancelled"
 ]
 ErrorCode = Literal[
     "worker_lost",
@@ -44,8 +42,7 @@ Job = Annotated[AgentRunInput | SuiteEvalInput, Field(discriminator="kind")]
 
 
 def request_hash(job: AgentRunInput | SuiteEvalInput) -> str:
-    canonical = json.dumps(job.model_dump(mode="json"), sort_keys=True, ensure_ascii=False)
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return canonical_hash(job.model_dump(mode="json"))
 
 
 class Run(Frozen):

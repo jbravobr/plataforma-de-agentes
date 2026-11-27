@@ -3,7 +3,9 @@ from typing import Literal
 from plataforma.domain import DomainError
 from plataforma.runs.types import RunEventKind, RunStatus
 
-RunTransition = Literal["claim", "succeed", "fail", "requeue", "give_up", "cancel"]
+RunTransition = Literal[
+    "claim", "succeed", "fail", "requeue", "give_up", "cancel", "wait", "resume"
+]
 
 RUN_TRANSITIONS: dict[tuple[RunStatus, RunTransition], RunStatus] = {
     ("queued", "claim"): "running",
@@ -12,6 +14,9 @@ RUN_TRANSITIONS: dict[tuple[RunStatus, RunTransition], RunStatus] = {
     ("running", "requeue"): "queued",
     ("running", "give_up"): "failed",
     ("queued", "cancel"): "cancelled",
+    ("running", "wait"): "waiting",
+    ("waiting", "resume"): "queued",
+    ("waiting", "cancel"): "cancelled",
 }
 
 EVENT_OF: dict[RunTransition, RunEventKind] = {
@@ -21,6 +26,8 @@ EVENT_OF: dict[RunTransition, RunEventKind] = {
     "requeue": "requeued",
     "give_up": "failed",
     "cancel": "cancelled",
+    "wait": "waiting",
+    "resume": "queued",
 }
 
 FINAL: set[RunStatus] = {"succeeded", "failed", "cancelled"}

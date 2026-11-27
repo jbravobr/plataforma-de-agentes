@@ -1,11 +1,9 @@
-import hashlib
-import json
 from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
-from plataforma.domain import Frozen
+from plataforma.domain import Frozen, canonical_hash
 
 LogicalField = str
 Severity = Literal["mandatory", "guidance"]
@@ -36,9 +34,7 @@ class IssueSnapshot(Frozen):
     fetched_at: datetime
 
     def content_hash(self) -> str:
-        content = self.model_dump(mode="json", exclude={"fetched_at"})
-        canonical = json.dumps(content, sort_keys=True, ensure_ascii=False)
-        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        return canonical_hash(self.model_dump(mode="json", exclude={"fetched_at"}))
 
 
 class MandateScope(Frozen):
