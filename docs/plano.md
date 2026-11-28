@@ -30,7 +30,7 @@ Atualize o estado de uma fase no mesmo commit que muda esse estado.
 | 5.5 | Agentes geradores: diagramas, ADR e plano de DR | Concluída, com pendências | `fase-5_5/agentes-geradores` |
 | 5.6 | Workflows de agentes, Skills e Builder | Concluída, com pendências | `fase-5_6/workflows` |
 | 6 | Endurecimento | Concluída, com pendências | `fase-6/endurecimento-v2` |
-| 6D | Pendências menores | Concluída, sem push | `fase-6d/pendencias` |
+| 6D | Pendências menores | Concluída, fora do `main` | `fase-6d/pendencias` |
 | 7 | Itens por demanda | Planejada, sem ordem entre os itens | nenhuma |
 
 Em 2026-11-28, o PR #3 levou ao `main` tudo o que as branches das fases 1 a 6 tinham, no merge commit `ed328db`. A 6D parte desse commit e ainda não entrou no `main`.
