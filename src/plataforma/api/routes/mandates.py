@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
@@ -65,6 +65,11 @@ class MandatePatch(Frozen):
 
 class Decision(Frozen):
     note: str | None = None
+    updated_at: datetime | None = Field(
+        default=None,
+        description="approve: o `updated_at` da versão que a tela mostrou. A aprovação vale só "
+        "para essa versão; sem ele, ou se a versão mudou depois, 409 mandate_changed.",
+    )
 
 
 class MandateDetail(BaseModel):
@@ -160,6 +165,7 @@ def new_draft(mandate_id: str, user: CurrentUser, ctx: Context) -> MandateRecord
 def edit_draft(
     mandate_id: str, version: int, body: MandatePatch, user: CurrentUser, ctx: Context
 ) -> MandateRecord:
+    """Só owners e quem criou a versão editam o rascunho; trocar os owners, só owners."""
     changes = body.model_dump(mode="json", exclude_unset=True, exclude={"owners"})
     return ctx.mandates.edit(user.subject, mandate_id, version, changes, body.owners)
 
@@ -170,7 +176,7 @@ def edit_draft(
         **NOT_FOUND,
         **_conflict(
             "invalid_transition, incomplete_mandate, unknown_field, unknown_agent, "
-            "same_editor_cannot_approve ou not_owner"
+            "same_editor_cannot_approve, mandate_changed ou not_owner"
         ),
     },
 )
@@ -182,6 +188,10 @@ def decide(
     user: CurrentUser,
     ctx: Context,
 ) -> MandateRecord:
-    """submit e discard: qualquer pessoa. approve, request-changes e retire: só owners, e
-    quem fez a última edição não aprova. Aprovar aposenta a versão aprovada anterior."""
-    return ctx.mandates.transition(user.subject, mandate_id, version, ACTIONS[action], body.note)
+    """submit: qualquer pessoa. discard: owners e quem criou a versão. approve,
+    request-changes e retire: só owners. Quem criou ou editou a versão não a aprova, e
+    approve leva o `updated_at` da versão exibida. Aprovar aposenta a versão aprovada
+    anterior."""
+    return ctx.mandates.transition(
+        user.subject, mandate_id, version, ACTIONS[action], body.note, body.updated_at
+    )

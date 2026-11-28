@@ -10,7 +10,14 @@ from plataforma.evaluation.mandates import active_mandates, for_agent
 from plataforma.evaluation.types import Mandate, MandateStatus
 from plataforma.gabarito.service import NotFoundError
 from plataforma.jira.fields import FieldLayer
-from plataforma.mandates.lifecycle import OPEN, NotOwnerError, decide, transition_mandate
+from plataforma.mandates.lifecycle import (
+    OPEN,
+    MandateChangedError,
+    NotOwnerError,
+    decide,
+    require_keeper,
+    transition_mandate,
+)
 from plataforma.mandates.rules import (
     as_mandate,
     check_agents,
@@ -232,14 +239,16 @@ class Mandates:
         changes: dict[str, Any],
         owners: list[str] | None = None,
     ) -> MandateRecord:
-        """Só rascunho muda, e cada edição grava o evento `edited`. `changes` vem em JSON e
-        cobre só os campos enviados. Trocar os owners exige ser owner."""
+        """Só rascunho muda, só por owners e quem criou a versão, e cada edição grava o evento
+        `edited`. `changes` vem em JSON e cobre só os campos enviados. Trocar os owners exige
+        ser owner."""
         with Session(self._engine) as session, session.begin():
             row = self._one(self._locked(session, mandate_id), mandate_id, version)
             if row.status != "draft":
                 raise InvalidTransitionError(
                     f"{mandate_id} v{version} está {row.status}; só rascunho aceita edição"
                 )
+            require_keeper(record_from_row(row), actor)
             if owners is not None:
                 if actor not in row.owners:
                     raise NotOwnerError(f"{actor} não é owner de {mandate_id}")
@@ -250,6 +259,15 @@ class Mandates:
             self._event(session, row, row.updated_at, actor, kind="edited")
             return record_from_row(row)
 
+    @staticmethod
+    def _editors(session: Session, mandate_id: str, version: int) -> set[str]:
+        query = select(MandateEventRow.actor).where(
+            MandateEventRow.mandate_id == mandate_id,
+            MandateEventRow.version == version,
+            MandateEventRow.kind == "edited",
+        )
+        return set(session.scalars(query))
+
     def transition(
         self,
         actor: str,
@@ -257,13 +275,21 @@ class Mandates:
         version: int,
         event: MandateTransition,
         note: str | None = None,
+        shown_updated_at: datetime | None = None,
     ) -> MandateRecord:
+        """`shown_updated_at`: o `updated_at` da versão que a tela de quem aprova mostrou. A
+        aprovação vale só para essa versão; sem ele, ou com outro, MandateChangedError."""
         now = self._clock()
         with Session(self._engine) as session, session.begin():
             rows = self._locked(session, mandate_id)
             row = self._one(rows, mandate_id, version)
             record = record_from_row(row)
-            status = decide(record, event, actor)
+            status = decide(record, event, actor, self._editors(session, mandate_id, version))
+            if event == "approve" and shown_updated_at != record.updated_at:
+                raise MandateChangedError(
+                    f"{mandate_id} v{version} mudou desde que foi exibida; veja a versão atual "
+                    "antes de aprovar"
+                )
             if event == "submit":
                 complete(record, self._fields, self._agents, self._sections)
             if event == "approve":

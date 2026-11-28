@@ -27,7 +27,7 @@ from plataforma.gabarito.service import NotFoundError, PermissionDeniedError
 from plataforma.jira.access import JiraNotConnectedError, JiraReconnectRequiredError
 from plataforma.jira.connection import OAuthNotConfiguredError
 from plataforma.logs import bound
-from plataforma.mandates.lifecycle import NotOwnerError, SameEditorError
+from plataforma.mandates.lifecycle import MandateChangedError, NotOwnerError, SameEditorError
 from plataforma.mandates.repository import OpenDraftExistsError
 from plataforma.mandates.rules import (
     IncompleteMandateError,
@@ -82,6 +82,7 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     UnknownAgentError: (409, "unknown_agent"),
     OpenDraftExistsError: (409, "open_draft_exists"),
     SameEditorError: (409, "same_editor_cannot_approve"),
+    MandateChangedError: (409, "mandate_changed"),
     NotOwnerError: (409, "not_owner"),
     PayloadMismatchError: (409, "payload_mismatch"),
     ProposalExpiredError: (409, "proposal_expired"),

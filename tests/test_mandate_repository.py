@@ -13,7 +13,7 @@ from plataforma.evaluation.mandates import StaticCatalog
 from plataforma.evaluation.types import MandateScope
 from plataforma.gabarito.service import NotFoundError
 from plataforma.jira.fields import load_fields_config
-from plataforma.mandates.lifecycle import NotOwnerError, SameEditorError
+from plataforma.mandates.lifecycle import MandateChangedError, NotOwnerError, SameEditorError
 from plataforma.mandates.repository import DbCatalog, Mandates, OpenDraftExistsError
 from plataforma.mandates.rules import IncompleteMandateError, UnknownFieldError
 from plataforma.mandates.store import MandateRow
@@ -70,8 +70,8 @@ def approve(repo, mandate_id, version=1, **changes):
     else:
         repo.new_draft("ana", mandate_id)
         repo.edit("ana", mandate_id, version, body(**changes).model_dump(mode="json"))
-    repo.transition("ana", mandate_id, version, "submit")
-    return repo.transition("bia", mandate_id, version, "approve")
+    shown = repo.transition("ana", mandate_id, version, "submit")
+    return repo.transition("bia", mandate_id, version, "approve", shown_updated_at=shown.updated_at)
 
 
 def ids_in(catalog):
@@ -128,7 +128,7 @@ class TestApproval:
     def test_retiring_n_minus_1_rolls_back_with_a_failed_approval(self, repo, monkeypatch):
         approve(repo, "T-1")
         repo.new_draft("ana", "T-1")
-        repo.transition("ana", "T-1", 2, "submit")
+        shown = repo.transition("ana", "T-1", 2, "submit")
         original = Mandates._event
 
         def fail_on_approved(session, row, *args):
@@ -138,7 +138,7 @@ class TestApproval:
 
         monkeypatch.setattr(Mandates, "_event", staticmethod(fail_on_approved))
         with pytest.raises(RuntimeError):
-            repo.transition("bia", "T-1", 2, "approve")
+            repo.transition("bia", "T-1", 2, "approve", shown_updated_at=shown.updated_at)
 
         assert [record.status for record in repo.versions("T-1")] == ["approved", "review"]
 
@@ -151,18 +151,19 @@ class TestApproval:
 
     def test_submit_does_not_make_the_submitter_the_editor(self, repo):
         repo.create("ana", "T-1", body(), owners=["bia"])
-        repo.transition("bia", "T-1", 1, "submit")
+        shown = repo.transition("bia", "T-1", 1, "submit")
 
-        assert repo.transition("bia", "T-1", 1, "approve").approved_by == "bia"
+        approved = repo.transition("bia", "T-1", 1, "approve", shown_updated_at=shown.updated_at)
+        assert approved.approved_by == "bia"
 
     def test_non_owner_does_not_approve_ask_changes_or_retire(self, repo):
         repo.create("ana", "T-1", body(), owners=["bia"])
-        repo.transition("ana", "T-1", 1, "submit")
+        shown = repo.transition("ana", "T-1", 1, "submit")
 
         for event in ("approve", "request_changes"):
             with pytest.raises(NotOwnerError):
                 repo.transition("caio", "T-1", 1, event)
-        repo.transition("bia", "T-1", 1, "approve")
+        repo.transition("bia", "T-1", 1, "approve", shown_updated_at=shown.updated_at)
         with pytest.raises(NotOwnerError):
             repo.transition("caio", "T-1", 1, "retire")
 
@@ -179,18 +180,8 @@ class TestApproval:
         )
 
 
-TWO_PEOPLE_GAP = pytest.mark.xfail(
-    strict=True,
-    reason="aprovar não confere a versão exibida, a regra das duas pessoas só olha o último "
-    "editor, e qualquer pessoa edita e descarta o rascunho",
-)
-
-
 class TestTwoPeople:
-    @TWO_PEOPLE_GAP
     def test_approval_is_bound_to_the_version_the_approver_saw(self, repo):
-        from plataforma.mandates.lifecycle import MandateChangedError
-
         repo.create("ana", "T-1", body(), owners=["bia"])
         shown = repo.transition("ana", "T-1", 1, "submit")
         repo.transition("bia", "T-1", 1, "request_changes", "explique o risco")
@@ -202,15 +193,12 @@ class TestTwoPeople:
         with pytest.raises(MandateChangedError):
             repo.transition("bia", "T-1", 1, "approve")
         current = repo.version("T-1", 1)
-        approved = repo.transition(
-            "bia", "T-1", 1, "approve", shown_updated_at=current.updated_at
-        )
+        approved = repo.transition("bia", "T-1", 1, "approve", shown_updated_at=current.updated_at)
         assert (approved.status, approved.body.text) == (
             "approved",
             "Outra redação, que a bia não leu.",
         )
 
-    @TWO_PEOPLE_GAP
     def test_whoever_wrote_any_part_of_the_version_does_not_approve(self, repo):
         repo.create("ana", "T-1", body(), owners=["bia", "caio"])
         repo.edit("ana", "T-1", 1, {"text": "Texto da ana."})
@@ -223,7 +211,6 @@ class TestTwoPeople:
         approved = repo.transition("caio", "T-1", 1, "approve", shown_updated_at=shown.updated_at)
         assert approved.approved_by == "caio"
 
-    @TWO_PEOPLE_GAP
     def test_the_creator_who_never_edited_does_not_approve_either(self, repo):
         repo.create("ana", "T-1", body(), owners=["bia", "caio"])
         repo.edit("bia", "T-1", 1, {"title": "Título da bia"})
@@ -232,7 +219,6 @@ class TestTwoPeople:
         with pytest.raises(SameEditorError):
             repo.transition("ana", "T-1", 1, "approve", shown_updated_at=shown.updated_at)
 
-    @TWO_PEOPLE_GAP
     def test_only_owners_and_the_creator_edit_or_discard_the_draft(self, repo):
         repo.create("ana", "T-1", body(), owners=["bia"])
 
@@ -308,13 +294,13 @@ class TestDrafts:
         assert repo.transition("ana", "T-2", 1, "submit").status == "review"
 
     def test_edit_merges_sent_fields_and_only_owners_change_owners(self, repo):
-        repo.create("ana", "T-1", MandateDraft(title="t", text="x"))
+        repo.create("ana", "T-1", MandateDraft(title="t", text="x"), owners=["bia"])
 
-        edited = repo.edit("caio", "T-1", 1, {"severity": "guidance"})
+        edited = repo.edit("bia", "T-1", 1, {"severity": "guidance"})
         assert (edited.body.title, edited.body.severity, edited.edited_by) == (
             "t",
             "guidance",
-            "caio",
+            "bia",
         )
         with pytest.raises(NotOwnerError):
             repo.edit("caio", "T-1", 1, {}, owners=["caio"])
@@ -394,7 +380,7 @@ class TestRovoImport:
     def test_the_provenance_survives_the_edits_of_the_draft(self, repo):
         [loaded] = repo.import_rovo("ana", [rovo()], SA)
 
-        repo.edit("bia", loaded.mandate_id, 1, {"title": "Rollback testado", "text": "outra"})
+        repo.edit("ana", loaded.mandate_id, 1, {"title": "Rollback testado", "text": "outra"})
 
         record = repo.version(loaded.mandate_id, 1)
         assert record.provenance.prompt == "Aponte falha se faltar o plano de rollback."

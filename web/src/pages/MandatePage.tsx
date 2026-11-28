@@ -78,6 +78,7 @@ export function MandateContentTab() {
   const [editing, setEditing] = useState(false);
   const record = view.latest;
   const owner = subject !== undefined && record.owners.includes(subject);
+  const keeper = owner || (subject !== undefined && record.created_by === subject);
 
   return (
     <section aria-labelledby="conteudo-versao" className="section stack">
@@ -95,7 +96,13 @@ export function MandateContentTab() {
         <MandateForm record={record} owner={owner} onDone={() => setEditing(false)} />
       ) : (
         <>
-          <VersionActions record={record} view={view} owner={owner} onEdit={() => setEditing(true)} />
+          <VersionActions
+            record={record}
+            view={view}
+            owner={owner}
+            keeper={keeper}
+            onEdit={() => setEditing(true)}
+          />
           <MandateFacts record={record} />
         </>
       )}
@@ -158,17 +165,20 @@ function MandateFacts({ record }: { record: MandateRecord }) {
   );
 }
 
-/** Ações da versão por status e papel. O backend confere de novo transição, papel e a regra de
- * duas pessoas; a recusa (409) aparece com a explicação do código. */
+/** Ações da versão por status e papel: `keeper` é owner ou quem criou a versão. O backend
+ * confere de novo transição, papel, a regra de duas pessoas e a versão exibida; a recusa (409)
+ * aparece com a explicação do código. */
 function VersionActions({
   record,
   view,
   owner,
+  keeper,
   onEdit,
 }: {
   record: MandateRecord;
   view: MandateView;
   owner: boolean;
+  keeper: boolean;
   onEdit: () => void;
 }) {
   const decision = useMandateDecision(record.id, record.version);
@@ -176,13 +186,14 @@ function VersionActions({
   const [asking, setAsking] = useState<MandateAction | null>(null);
   const [note, setNote] = useState("");
   const actions = MANDATE_ACTIONS[record.status];
-  const allowed = actions.filter((action) => owner || !MANDATE_ACTION[action].ownerOnly);
+  const can = { anyone: true, owner, keeper };
+  const allowed = actions.filter((action) => can[MANDATE_ACTION[action].who]);
   const hidden = actions.length > allowed.length;
 
   function decide(action: MandateAction, withNote?: string) {
     newDraft.reset();
     decision.mutate(
-      { action, note: withNote },
+      { action, note: withNote, updatedAt: record.updated_at },
       {
         onSuccess: () => {
           setAsking(null);
@@ -207,7 +218,7 @@ function VersionActions({
   return (
     <div className="stack">
       <div className="actions">
-        {record.status === "draft" && (
+        {record.status === "draft" && keeper && (
           <button type="button" className="button secondary" onClick={onEdit} disabled={busy}>
             Editar rascunho
           </button>
@@ -237,11 +248,17 @@ function VersionActions({
           </button>
         )}
       </div>
-      {hidden && (
-        <p className="muted small">
-          Só os owners (<Subjects values={record.owners} />) aprovam, pedem mudança ou aposentam esta regra.
-        </p>
-      )}
+      {hidden &&
+        (record.status === "draft" ? (
+          <p className="muted small">
+            Só os owners (<Subjects values={record.owners} />) e quem criou a versão (<code>{record.created_by}</code>)
+            editam e descartam este rascunho.
+          </p>
+        ) : (
+          <p className="muted small">
+            Só os owners (<Subjects values={record.owners} />) aprovam, pedem mudança ou aposentam esta regra.
+          </p>
+        ))}
       {view.canBranch && (
         <p className="muted small">
           A nova versão nasce como rascunho v{record.version + 1}, copiada da última versão aprovada. A versão em vigor

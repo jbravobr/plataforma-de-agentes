@@ -698,15 +698,18 @@ export function useEditDraft(id: string, version: number) {
   );
 }
 
+/** `updatedAt`: o da versão que a tela mostra. Aprovar vale só para essa versão; se ela mudou
+ * depois, a API recusa com 409 mandate_changed. */
 export function useMandateDecision(id: string, version: number) {
   const api = useApi();
-  return useMandateWrite(({ action, note }: { action: MandateAction; note?: string }) =>
-    unwrap(
-      api.POST("/api/v1/mandates/{mandate_id}/versions/{version}/{action}", {
-        params: { path: { mandate_id: id, version, action } },
-        body: { note: note || null },
-      }),
-    ),
+  return useMandateWrite(
+    ({ action, note, updatedAt }: { action: MandateAction; note?: string; updatedAt: string }) =>
+      unwrap(
+        api.POST("/api/v1/mandates/{mandate_id}/versions/{version}/{action}", {
+          params: { path: { mandate_id: id, version, action } },
+          body: { note: note || null, updated_at: updatedAt },
+        }),
+      ),
   );
 }
 

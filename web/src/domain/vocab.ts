@@ -360,24 +360,25 @@ export const MANDATE_ACTIONS: Record<MandateStatus, MandateAction[]> = {
   discarded: [],
 };
 
-/** `ownerOnly`: só owners veem o botão. `ask`: o que a decisão pede antes de ir (nota
- * obrigatória ou confirmação, para o que não tem volta). */
+/** `who`: quem vê o botão — qualquer pessoa, só owners, ou owners e quem criou a versão.
+ * `ask`: o que a decisão pede antes de ir (nota obrigatória ou confirmação, para o que não tem
+ * volta). */
 export const MANDATE_ACTION: Record<
   MandateAction,
-  { label: string; ownerOnly: boolean; ask: "none" | "note" | "confirm"; confirm?: string }
+  { label: string; who: "anyone" | "owner" | "keeper"; ask: "none" | "note" | "confirm"; confirm?: string }
 > = {
-  submit: { label: "Enviar para revisão", ownerOnly: false, ask: "none" },
-  approve: { label: "Aprovar", ownerOnly: true, ask: "none" },
-  "request-changes": { label: "Pedir mudança", ownerOnly: true, ask: "note" },
+  submit: { label: "Enviar para revisão", who: "anyone", ask: "none" },
+  approve: { label: "Aprovar", who: "owner", ask: "none" },
+  "request-changes": { label: "Pedir mudança", who: "owner", ask: "note" },
   retire: {
     label: "Aposentar",
-    ownerOnly: true,
+    who: "owner",
     ask: "confirm",
     confirm: "A versão aprovada sai das avaliações a partir de agora. Aposentar não tem volta.",
   },
   discard: {
     label: "Descartar rascunho",
-    ownerOnly: false,
+    who: "keeper",
     ask: "confirm",
     confirm: "O rascunho fica no histórico como descartado e não pode mais ser editado.",
   },
@@ -392,8 +393,10 @@ export const MANDATE_CONFLICT: Partial<Record<string, string>> = {
     "Um campo lógico da regra não é lido por um dos agentes marcados: no de avaliação, ele precisa estar mapeado no Jira para os projetos do escopo; no gerador, precisa ser uma seção do artefato dele.",
   unknown_agent: "Um agente da regra não existe na plataforma. Edite o rascunho e marque só agentes da lista.",
   open_draft_exists: "Esta regra já tem uma versão aberta, em rascunho ou em revisão. Termine ou descarte essa versão antes.",
-  same_editor_cannot_approve: "Você fez a última edição desta versão. Outro owner da regra precisa aprovar.",
-  not_owner: "Só os owners da regra aprovam, pedem mudança, aposentam ou trocam os owners.",
+  same_editor_cannot_approve: "Você criou ou editou esta versão. Outro owner da regra precisa aprovar.",
+  mandate_changed: "A versão mudou desde que esta tela a mostrou. Leia o texto atualizado antes de aprovar.",
+  not_owner:
+    "Só os owners da regra aprovam, pedem mudança, aposentam ou trocam os owners. Editar e descartar o rascunho: owners e quem criou a versão.",
 };
 
 export const PROVENANCE_KIND: Record<ProvenanceKind, string> = {

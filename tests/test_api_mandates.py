@@ -27,6 +27,12 @@ def code(response):
     return response.status_code, response.json()["code"]
 
 
+def approve(api, path, user, **body):
+    """Aprova com o `updated_at` da versão como a tela a mostraria agora."""
+    shown = call(api, "GET", path, user).json()["updated_at"]
+    return call(api, "POST", f"{path}/approve", user, json={**body, "updated_at": shown})
+
+
 def imported(api):
     response = api.post(
         f"{API}/import",
@@ -63,15 +69,9 @@ def test_imported_prompt_is_structured_reviewed_by_another_person_and_evaluates(
     assert edit.status_code == 200, edit.text
     assert call(api, "POST", "/ROVO-1/versions/1/submit", json={}).status_code == 200
 
-    assert code(call(api, "POST", "/ROVO-1/versions/1/approve", json={})) == (
-        409,
-        "same_editor_cannot_approve",
-    )
-    assert code(call(api, "POST", "/ROVO-1/versions/1/approve", "caio", json={})) == (
-        409,
-        "not_owner",
-    )
-    approved = call(api, "POST", "/ROVO-1/versions/1/approve", "bia", json={"note": "ok"})
+    assert code(approve(api, "/ROVO-1/versions/1", "ana")) == (409, "same_editor_cannot_approve")
+    assert code(approve(api, "/ROVO-1/versions/1", "caio")) == (409, "not_owner")
+    approved = approve(api, "/ROVO-1/versions/1", "bia", note="ok")
     assert (approved.status_code, approved.json()["status"]) == (200, "approved")
 
     run = api.post(
@@ -92,7 +92,7 @@ def test_new_version_of_an_approved_rule_retires_the_old_one(api):
     assert call(api, "PATCH", "/ARQ-014/versions/4", "caio", json=text).status_code == 200
     assert call(api, "POST", "/ARQ-014/versions/4/submit", "caio", json={}).status_code == 200
 
-    approved = call(api, "POST", "/ARQ-014/versions/4/approve", "arquitetura", json={})
+    approved = approve(api, "/ARQ-014/versions/4", "arquitetura")
 
     assert approved.status_code == 200, approved.text
     versions = call(api, "GET", "/ARQ-014").json()["versions"]
@@ -110,7 +110,7 @@ def test_in_force_lists_the_approved_version_even_with_a_draft_open(api):
     expired |= {"valid_to": "2026-02-01", "owners": ["ana", "bia"]}
     assert call(api, "POST", "", json={"id": "ARQ-030", **expired}).status_code == 201
     assert call(api, "POST", "/ARQ-030/versions/1/submit", json={}).status_code == 200
-    assert call(api, "POST", "/ARQ-030/versions/1/approve", "bia", json={}).status_code == 200
+    assert approve(api, "/ARQ-030/versions/1", "bia").status_code == 200
 
     sa = "&agent=solution_architect"
     latest = call(api, "GET", f"?status=approved{sa}").json()
@@ -128,7 +128,6 @@ def test_in_force_lists_the_approved_version_even_with_a_draft_open(api):
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="approve não confere o updated_at que a tela mostrou")
 def test_approve_is_bound_to_the_version_the_screen_showed(api):
     rule = {"id": "ARQ-030", "title": "Riscos", "text": "x", "source": "s", **STRUCTURE}
     assert call(api, "POST", "", json={**rule, "owners": ["bia"]}).status_code == 201
@@ -160,15 +159,17 @@ def test_logical_fields_come_from_the_toml_with_the_projects_that_map_them(api):
 def test_editing_a_draft_is_an_edited_event_in_the_history(api):
     imported(api)
 
-    edit = call(api, "PATCH", "/ROVO-1/versions/1", "bia", json={"title": "Outro título"})
+    edit = call(api, "PATCH", "/ROVO-1/versions/1", json={"title": "Outro título"})
+    stranger = call(api, "PATCH", "/ROVO-1/versions/1", "bia", json={"title": "Da bia"})
     refused = call(api, "PATCH", "/ARQ-014/versions/3", json={"text": "outro"})
 
     assert edit.status_code == 200, edit.text
+    assert code(stranger) == (409, "not_owner")
     assert code(refused) == (409, "invalid_transition")
     events = call(api, "GET", "/ROVO-1").json()["events"]
     assert [(e["version"], e["kind"], e["actor"]) for e in events] == [
         (1, "draft", "ana"),
-        (1, "edited", "bia"),
+        (1, "edited", "ana"),
     ]
     assert "edited" not in [e["kind"] for e in call(api, "GET", "/ARQ-014").json()["events"]]
 

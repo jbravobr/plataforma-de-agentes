@@ -815,7 +815,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Edit Draft */
+        /**
+         * Edit Draft
+         * @description Só owners e quem criou a versão editam o rascunho; trocar os owners, só owners.
+         */
         patch: operations["edit_draft_api_v1_mandates__mandate_id__versions__version__patch"];
         trace?: never;
     };
@@ -870,8 +873,10 @@ export interface paths {
         put?: never;
         /**
          * Decide
-         * @description submit e discard: qualquer pessoa. approve, request-changes e retire: só owners, e
-         *     quem fez a última edição não aprova. Aprovar aposenta a versão aprovada anterior.
+         * @description submit: qualquer pessoa. discard: owners e quem criou a versão. approve,
+         *     request-changes e retire: só owners. Quem criou ou editou a versão não a aprova, e
+         *     approve leva o `updated_at` da versão exibida. Aprovar aposenta a versão aprovada
+         *     anterior.
          */
         post: operations["decide_api_v1_mandates__mandate_id__versions__version___action__post"];
         delete?: never;
@@ -1458,6 +1463,11 @@ export interface components {
         Decision: {
             /** Note */
             note?: string | null;
+            /**
+             * Updated At
+             * @description approve: o `updated_at` da versão que a tela mostrou. A aprovação vale só para essa versão; sem ele, ou se a versão mudou depois, 409 mandate_changed.
+             */
+            updated_at?: string | null;
         };
         /** Disputed */
         Disputed: {
@@ -5394,7 +5404,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description invalid_transition, incomplete_mandate, unknown_field, unknown_agent, same_editor_cannot_approve ou not_owner */
+            /** @description invalid_transition, incomplete_mandate, unknown_field, unknown_agent, same_editor_cannot_approve, mandate_changed ou not_owner */
             409: {
                 headers: {
                     [name: string]: unknown;

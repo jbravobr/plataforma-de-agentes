@@ -171,8 +171,20 @@ describe("estruturar e enviar o rascunho", () => {
     expect(screen.getByText("Owners").nextElementSibling).toHaveTextContent("ana, bia");
   });
 
-  it("quem não é owner edita o rascunho sem mandar owners e não vê aprovar", async () => {
-    const api = apiWith(rovo({ owners: ["ana"] }));
+  it("quem não é owner nem criou a versão não vê editar nem descartar, e lê quem pode", async () => {
+    const api = apiWith(rovo({ owners: ["ana", "bia"] }));
+    renderApp("/regras/ROVO-1", { user: "caio", api });
+
+    expect(await screen.findByText(/editam e descartam este rascunho/)).toHaveTextContent(
+      "Só os owners (ana, bia) e quem criou a versão (ana) editam e descartam este rascunho.",
+    );
+    expect(screen.queryByRole("button", { name: "Editar rascunho" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Descartar rascunho" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Enviar para revisão" })).toBeInTheDocument();
+  });
+
+  it("quem criou a versão sem ser owner edita o rascunho sem mandar owners", async () => {
+    const api = apiWith(rovo({ owners: ["ana"], created_by: "caio" }));
     const { events } = renderApp("/regras/ROVO-1", { user: "caio", api });
 
     await events.click(await screen.findByRole("button", { name: "Editar rascunho" }));
@@ -187,7 +199,7 @@ describe("estruturar e enviar o rascunho", () => {
   });
 
   it("salvar o rascunho entra no histórico como Rascunho editado, com quem editou", async () => {
-    const api = apiWith(rovo());
+    const api = apiWith(rovo({ owners: ["ana", "bia"] }));
     const { events } = renderApp("/regras/ROVO-1", { user: "bia", api });
 
     await events.click(await screen.findByRole("button", { name: "Editar rascunho" }));
@@ -204,13 +216,13 @@ describe("estruturar e enviar o rascunho", () => {
 });
 
 describe("aprovar a regra", () => {
-  it("ana, que fez a última edição, recebe a recusa; bia, owner, aprova e a regra entra em vigor", async () => {
+  it("ana, que criou a versão, recebe a recusa; bia, owner, aprova a versão que viu e a regra entra em vigor", async () => {
     const api = apiWith(rovo({ status: "review", owners: ["ana", "bia"] }, STRUCTURED));
     const { events } = renderApp("/regras/ROVO-1", { user: "ana", api });
 
     await events.click(await screen.findByRole("button", { name: "Aprovar" }));
     const refused = await screen.findByRole("alert");
-    expect(refused).toHaveTextContent("Você fez a última edição desta versão. Outro owner da regra precisa aprovar.");
+    expect(refused).toHaveTextContent("Você criou ou editou esta versão. Outro owner da regra precisa aprovar.");
     expect(refused).toHaveTextContent("same_editor_cannot_approve");
     expect(await versionHeading()).toHaveTextContent("Em revisão");
 
@@ -220,6 +232,8 @@ describe("aprovar a regra", () => {
     await waitFor(async () => expect(await versionHeading()).toHaveTextContent("Versão v1 · Aprovada"));
     expect(await screen.findByText(/em vigor: v1/)).toBeInTheDocument();
     expect(screen.getByText("Aprovada por").nextElementSibling).toHaveTextContent("bia");
+    const approvals = api.requestsTo("POST", "/api/v1/mandates/ROVO-1/versions/1/approve");
+    expect(approvals.at(-1)!.body).toEqual({ note: null, updated_at: T0 });
 
     await second.events.click(screen.getByRole("link", { name: "Histórico" }));
     const history = (await screen.findByRole("heading", { name: "Histórico", level: 2 })).closest("section")!;
@@ -244,7 +258,7 @@ describe("aprovar a regra", () => {
     await waitFor(async () => expect(await versionHeading()).toHaveTextContent("Versão v1 · Rascunho"));
     expect(screen.getByRole("note")).toHaveTextContent("Nota da revisão: Cite também os alertas.");
     const [sent] = api.requestsTo("POST", "/api/v1/mandates/ROVO-1/versions/1/request-changes");
-    expect(sent.body).toEqual({ note: "Cite também os alertas." });
+    expect(sent.body).toEqual({ note: "Cite também os alertas.", updated_at: T0 });
     await events.click(screen.getByRole("link", { name: "Histórico" }));
     expect(await screen.findByText("Mudança pedida, voltou para rascunho")).toBeInTheDocument();
   });
@@ -297,6 +311,22 @@ describe("aprovar a regra", () => {
       },
       button: "Aprovar",
       after: "Versão v1 · Aprovada",
+    },
+    {
+      code: "mandate_changed",
+      title: "A versão mudou desde que esta tela a mostrou. Leia o texto atualizado antes de aprovar.",
+      user: "bia",
+      path: "/regras/ROVO-1",
+      seed: [rovo({ status: "review", owners: ["ana", "bia"] }, STRUCTURED)],
+      meanwhile: (api) => {
+        api.mandateVersions = api.mandateVersions.map((r) =>
+          r.id === "ROVO-1"
+            ? { ...r, body: { ...r.body, text: "Texto trocado depois da tela." }, updated_at: "2026-11-28T09:00:00Z" }
+            : r,
+        );
+      },
+      button: "Aprovar",
+      after: "Versão v1 · Em revisão",
     },
     {
       code: "open_draft_exists",

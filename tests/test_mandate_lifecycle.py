@@ -78,9 +78,23 @@ def test_non_owner_does_not_decide(status, event):
         decide(record(status), event, "caio")
 
 
-@pytest.mark.parametrize(("status", "event"), [("draft", "submit"), ("draft", "discard")])
-def test_anyone_submits_and_discards_a_draft(status, event):
-    assert decide(record(status), event, "caio") == VALID[(status, event)]
+def test_anyone_submits_a_draft():
+    assert decide(record("draft"), "submit", "caio") == "review"
+
+
+def test_only_owners_and_the_creator_discard_a_draft():
+    with pytest.raises(NotOwnerError):
+        decide(record("draft", owners=("bia",)), "discard", "caio")
+    assert decide(record("draft", owners=("bia",)), "discard", "ana") == "discarded"
+    assert decide(record("draft", owners=("bia",)), "discard", "bia") == "discarded"
+
+
+def test_neither_the_creator_nor_an_editor_approves():
+    with pytest.raises(SameEditorError):
+        decide(record(edited_by="bia"), "approve", "ana")
+    with pytest.raises(SameEditorError):
+        decide(record(owners=("ana", "bia", "caio")), "approve", "caio", editors={"caio"})
+    assert decide(record(owners=("ana", "bia", "caio")), "approve", "bia", {"caio"}) == "approved"
 
 
 def test_invalid_transition_comes_before_permission():

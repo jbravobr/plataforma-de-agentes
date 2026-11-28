@@ -119,7 +119,10 @@ describe("regras por agente", () => {
   it("409 unknown_agent explica a recusa; o rascunho troca o agente que saiu do registry e vai para revisão", async () => {
     const api = dorApi();
     api.mandateVersions.push(
-      mandateRecord({ ...dorMandate, id: "DOR-020", status: "draft", agents: ["dor_antigo"] }),
+      {
+        ...mandateRecord({ ...dorMandate, id: "DOR-020", status: "draft", agents: ["dor_antigo"] }),
+        created_by: "ana",
+      },
     );
     const { events } = renderApp("/regras/DOR-020", { user: "ana", api });
 

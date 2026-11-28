@@ -150,8 +150,8 @@ def test_an_approval_after_the_worker_started_enters_the_next_evaluation(
     with open_worker(worker_settings(db_url), CONFIG, {}) as worker:
         worker.run_once()
         mandates.create("ana", "ARQ-030", rule, owners=["bia"])
-        mandates.transition("ana", "ARQ-030", 1, "submit")
-        mandates.transition("bia", "ARQ-030", 1, "approve")
+        shown = mandates.transition("ana", "ARQ-030", 1, "submit")
+        mandates.transition("bia", "ARQ-030", 1, "approve", shown_updated_at=shown.updated_at)
         after, _ = queue.enqueue(ana, agent_job("PSR-431"), "k2")
         worker.run_once()
 

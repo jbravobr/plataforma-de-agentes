@@ -102,7 +102,9 @@ def test_a_new_rule_for_the_dor_enters_only_the_dor_evaluation(api, work):
     submitted = api.post("/api/v1/mandates/DOR-005/versions/1/submit", json={}, headers=ANA)
     assert submitted.status_code == 200, submitted.text
     approved = api.post(
-        "/api/v1/mandates/DOR-005/versions/1/approve", json={}, headers=as_user("bia")
+        "/api/v1/mandates/DOR-005/versions/1/approve",
+        json={"updated_at": submitted.json()["updated_at"]},
+        headers=as_user("bia"),
     )
     assert approved.status_code == 200, approved.text
 

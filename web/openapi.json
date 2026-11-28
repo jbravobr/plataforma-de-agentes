@@ -3145,6 +3145,7 @@
           "mandates"
         ],
         "summary": "Edit Draft",
+        "description": "Só owners e quem criou a versão editam o rascunho; trocar os owners, só owners.",
         "operationId": "edit_draft_api_v1_mandates__mandate_id__versions__version__patch",
         "security": [
           {
@@ -3379,7 +3380,7 @@
           "mandates"
         ],
         "summary": "Decide",
-        "description": "submit e discard: qualquer pessoa. approve, request-changes e retire: só owners, e\nquem fez a última edição não aprova. Aprovar aposenta a versão aprovada anterior.",
+        "description": "submit: qualquer pessoa. discard: owners e quem criou a versão. approve,\nrequest-changes e retire: só owners. Quem criou ou editou a versão não a aprova, e\napprove leva o `updated_at` da versão exibida. Aprovar aposenta a versão aprovada\nanterior.",
         "operationId": "decide_api_v1_mandates__mandate_id__versions__version___action__post",
         "security": [
           {
@@ -3464,7 +3465,7 @@
             }
           },
           "409": {
-            "description": "invalid_transition, incomplete_mandate, unknown_field, unknown_agent, same_editor_cannot_approve ou not_owner",
+            "description": "invalid_transition, incomplete_mandate, unknown_field, unknown_agent, same_editor_cannot_approve, mandate_changed ou not_owner",
             "content": {
               "application/json": {
                 "schema": {
@@ -5037,6 +5038,19 @@
               }
             ],
             "title": "Note"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At",
+            "description": "approve: o `updated_at` da versão que a tela mostrou. A aprovação vale só para essa versão; sem ele, ou se a versão mudou depois, 409 mandate_changed."
           }
         },
         "additionalProperties": false,

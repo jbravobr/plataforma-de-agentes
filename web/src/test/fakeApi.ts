@@ -440,6 +440,19 @@ export class FakeApi {
     return this.mandateVersions.filter((record) => record.id === id).sort((a, b) => a.version - b.version);
   }
 
+  /** Owners e quem criou a versão: quem edita e descarta o rascunho. */
+  private keeps(record: S["MandateRecord"], user: string): boolean {
+    return record.owners.includes(user) || record.created_by === user;
+  }
+
+  /** Quem criou a versão e quem tem evento `edited` nela: ninguém deles a aprova. */
+  private authors(record: S["MandateRecord"]): Set<string> {
+    const edits = this.mandateEvents.filter(
+      (event) => event.mandate_id === record.id && event.version === record.version && event.kind === "edited",
+    );
+    return new Set([record.created_by, record.edited_by, ...edits.map((event) => event.actor)]);
+  }
+
   private saveVersionAndEvent(
     record: S["MandateRecord"],
     actor: string,
@@ -890,6 +903,9 @@ export class FakeApi {
         if (record.status !== "draft") {
           return this.error(409, "invalid_transition", `${id} v${record.version} está ${record.status}; só rascunho aceita edição`);
         }
+        if (!this.keeps(record, ctx.user)) {
+          return this.error(409, "not_owner", `${ctx.user} não é owner de ${id} nem criou a v${record.version}`);
+        }
         const { owners, ...changes } = ctx.body as S["MandatePatch"];
         if (owners && !record.owners.includes(ctx.user)) return this.error(409, "not_owner", `${ctx.user} não é owner de ${id}`);
         this.seq += 1;
@@ -914,8 +930,14 @@ export class FakeApi {
         if (OWNER_ONLY.includes(action) && !record.owners.includes(ctx.user)) {
           return this.error(409, "not_owner", `${ctx.user} não é owner de ${id} (owners: ${record.owners.join(", ")})`);
         }
-        if (action === "approve" && record.edited_by === ctx.user) {
-          return this.error(409, "same_editor_cannot_approve", `${ctx.user} fez a última edição de ${id} v${record.version}`);
+        if (action === "discard" && !this.keeps(record, ctx.user)) {
+          return this.error(409, "not_owner", `${ctx.user} não é owner de ${id} nem criou a v${record.version}`);
+        }
+        if (action === "approve" && this.authors(record).has(ctx.user)) {
+          return this.error(409, "same_editor_cannot_approve", `${ctx.user} escreveu parte de ${id} v${record.version}`);
+        }
+        if (action === "approve" && (ctx.body as S["Decision"] | undefined)?.updated_at !== record.updated_at) {
+          return this.error(409, "mandate_changed", `${id} v${record.version} mudou desde que foi exibida`);
         }
         if (action === "submit") {
           const problem = this.incomplete(record);
