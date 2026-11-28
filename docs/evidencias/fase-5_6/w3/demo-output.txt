@@ -1,0 +1,45 @@
+[drafts] banco Postgres próprio w3demo_1795832361; plataforma api + worker + vite dev; assistente fake; GitHub real em jbravobr/plataforma-de-agentes sobre fase-5_6/workflows; token só no ambiente
+$ plataforma db upgrade -> rc=0
+API em :8000 e web em :5173 no ar
+1. /builder: o repositório e o branch base vêm de [builder]; o token, do ambiente
+   PRs em jbravobr/plataforma-de-agentes sobre fase-5_6/workflows.
+  tela 01-builder-vazio.png
+2. mensagem com padrão de token: a API recusa antes do modelo e nada é gravado
+   aviso: Tire o segredo da mensagem: o Builder não guarda nem envia token, chave ou senha.
+  tela 02-segredo-recusado.png
+3. pedido da demo: "quero um workflow que gere só ADR e diagramas para Epics"
+   pedido 22ec7b4e-eecf-48d8-a600-1cff75ab7761; recomendação: Criar um workflow
+   validação: Validaçãoagents check e workflows check sem problemas com os arquivos sobre o commit-base 25b40d0b40d4.
+   diff: workflows/adr_diagramas.toml novo
+   aprovação: Aprovar vale só para este diff sobre este commit-base (hash f74ae9060999). A plataforma cria a branch e abre o Pull Request; a revisão e o merge ficam no GitHub.
+  tela 03-demo-rascunho.png
+4. pedido que exige Skill inexistente: "quero um agente que poste no Slack o resumo de cada Epic avaliada"
+   pedido 446b004c-415a-44e6-8f44-5b6d1c64239a; recomendação: Falta uma Skill: abrir solicitação de implementação
+   Skill proposta: slack.message.post@1
+  tela 04-skill-que-falta-rascunho.png
+  tela 05-pedidos-em-rascunho.png
+erros de console fora do 422 pedido: 0
+processos encerrados; worker.log com 0 linha(s) de erro
+o token aparece 0 vez(es) nos logs da API e do worker
+[approve] banco Postgres próprio w3demo_1795832361; plataforma api + worker + vite dev; assistente fake; GitHub real em jbravobr/plataforma-de-agentes sobre fase-5_6/workflows; token só no ambiente
+API em :8000 e web em :5173 no ar
+5. aprovar o rascunho da demo: o worker cria a branch builder/<id> e abre o PR
+   hash mostrado: f74ae9060999ffac0095872699db27cce9a2bbde94487acd437a6f834ee508aa
+   aberto: https://github.com/jbravobr/plataforma-de-agentes/pull/1
+   status: Aberto no GitHub
+  tela 06-demo-pr-aberto.png
+6. aprovar a solicitação de implementação: o worker abre a issue
+   hash mostrado: 85efab6b0c1b272d95059f929bdbdf91ebe3595e3276cfd2f3dce32fe79caf42
+   aberto: https://github.com/jbravobr/plataforma-de-agentes/issues/2
+   status: Aberto no GitHub
+  tela 07-issue-aberta.png
+7. o estado do PR é lido de novo do GitHub ao abrir o pedido
+   StatusAberto no GitHubPull RequestPR #1 Aberto · lido em 27/11/2026, 23:20:16
+  tela 08-demo-estado-do-pr.png
+  tela 09-pedidos-abertos.png
+erros de console fora do 422 pedido: 0
+processos encerrados; worker.log com 0 linha(s) de erro
+o token aparece 0 vez(es) nos logs da API e do worker
+GitHub, PR #1: https://github.com/jbravobr/plataforma-de-agentes/pull/1; estado open, merged False; builder/22ec7b4e-eecf-48d8-a600-1cff75ab7761 -> fase-5_6/workflows; arquivos ['workflows/adr_diagramas.toml']; título 'feat(workflows): workflow adr_diagramas (ADR e diagramas)'
+GitHub, issue #2: https://github.com/jbravobr/plataforma-de-agentes/issues/2; estado open; título 'Solicitação de implementação: Skill slack.message.post@1'
+[cleanup] banco w3demo_1795832361 apagado (sobrou 0)
