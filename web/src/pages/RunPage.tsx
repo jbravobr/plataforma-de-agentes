@@ -140,6 +140,20 @@ export function RunPage() {
 
       {data.payload_purged_at && <PurgedNotice at={data.payload_purged_at}>{RUN_PURGED[data.kind]}</PurgedNotice>}
 
+      {data.payload_purged_at && data.proposals.length > 0 && (
+        <section aria-labelledby="propostas-pedidas" className="section">
+          <h2 id="propostas-pedidas">Propostas pedidas</h2>
+          <ul className="list">
+            {data.proposals.map((request) => (
+              <li key={request.run_id}>
+                <Link to={`/regras/${request.mandate_id}`}>Regra {request.mandate_id}</Link>
+                <FindingProposalLink request={request} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {data.kind === "generation" && !data.payload_purged_at && events.data && <ContextRead events={events.data} />}
 
       {data.steps && (

@@ -109,6 +109,35 @@ describe("execução expirada pela retenção", () => {
     }
   });
 
+  it("avaliação expirada lista as propostas pedidas, que antes só apareciam nos achados", async () => {
+    const api = new FakeApi();
+    api.addFinishedRun("run-src", "ana");
+    api.addProposalRun("run-p", "ana", SOURCE, "applied");
+    api.expireRun("run-src");
+    renderApp("/execucoes/run-src", { user: "ana", api });
+
+    await purgedNotice();
+    expect(screen.queryByRole("heading", { name: "Achados" })).not.toBeInTheDocument();
+    const requested = screen.getByRole("heading", { name: "Propostas pedidas" }).closest("section")!;
+    const [item] = within(requested).getAllByRole("listitem");
+    expect(item).toHaveTextContent("Regra ARQ-014");
+    expect(item).toHaveTextContent("Proposta de correção: Aplicada");
+    expect(within(item).getByRole("link", { name: "Ver a proposta para a regra ARQ-014" })).toHaveAttribute(
+      "href",
+      "/propostas/prop-run-p",
+    );
+  });
+
+  it("avaliação expirada sem proposta pedida não mostra a lista", async () => {
+    const api = new FakeApi();
+    api.addFinishedRun("run-src", "ana");
+    api.expireRun("run-src");
+    renderApp("/execucoes/run-src", { user: "ana", api });
+
+    await purgedNotice();
+    expect(screen.queryByRole("heading", { name: "Propostas pedidas" })).not.toBeInTheDocument();
+  });
+
   it("a lista de execuções diz que o veredito expirou só na avaliação", async () => {
     const api = withGenerators();
     api.addFinishedRun("run-a", "ana");
