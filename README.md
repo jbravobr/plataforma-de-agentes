@@ -1,0 +1,404 @@
+# Plataforma de agentes
+
+Agentes de IA avaliam issues do Jira contra as regras de arquitetura da organização. Eles também geram registros de decisão de arquitetura (ADR), diagramas e planos de desastre e recuperação (DR). Nada chega ao Jira, ao Confluence ou ao GitHub sem a aprovação de uma pessoa.
+
+A plataforma usa LangGraph, FastAPI, React, Postgres e LiteLLM.
+
+[![ci](https://github.com/jbravobr/plataforma-de-agentes/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jbravobr/plataforma-de-agentes/actions/workflows/ci.yml)
+[![Python 3.11](https://img.shields.io/badge/python-3.11-3776AB)](pyproject.toml)
+[![Node.js 26 na CI](https://img.shields.io/badge/node.js-26-5FA04E)](.github/workflows/ci.yml)
+
+![Tela de uma execução do workflow issue_completa com os cinco passos concluídos e a linha do tempo](docs/evidencias/fase-5_6/w4/telas/12-workflow-concluido.png)
+
+<sub>O workflow `issue_completa` concluído na demo local da fase 5.6. A demo usou issues de snapshot, o avaliador fake e os geradores fake.</sub>
+
+Para usar a plataforma pela web, leia o [manual do usuário](docs/manual/README.md). Para o estado de cada fase, leia o [plano de desenvolvimento](docs/plano.md).
+
+## Por que existe
+
+Os arquitetos revisam issues do Jira contra regras corporativas chamadas Mandates. Uma regra diz, por exemplo, que a descrição explica o contexto e a motivação da mudança. Essa revisão manual não escala. Um LLM sozinho também não resolve, porque ele erra de um jeito difícil de ver.
+
+A plataforma põe o modelo dentro de limites que o servidor confere:
+
+- O servidor calcula o veredito. O modelo devolve achados com citações, e o servidor confere cada citação contra o texto da issue. Um `fail` sem evidência válida vira `inconclusive`.
+- Os gabaritos medem a avaliação. Um gabarito é uma suite de issues congeladas com o veredito que os arquitetos esperam. `plataforma gabarito run` compara a avaliação com esses rótulos e sai com código 1 quando a suite passa das metas.
+- A escrita espera uma pessoa. A pessoa vê o diff e aprova. A plataforma escreve com o token de quem aprovou, e só se o conteúdo aprovado e o valor-base continuam os mesmos.
+- Agentes e workflows são arquivos TOML no Git. Toda mudança entra por Pull Request revisado. O Builder, o assistente que prepara essas mudanças, também só abre o PR.
+
+O time usa hoje prompts do Rovo para parte dessas regras. A plataforma importa esses prompts como Mandates em rascunho, com versão e com aprovação por uma segunda pessoa.
+
+## Principais recursos
+
+- **Avaliação de issues.** O agente `solution_architect` avalia a issue contra os Mandates de arquitetura. O agente `definition_of_ready` avalia se a Story está pronta para entrar na sprint.
+- **Geração de artefatos.** `architecture_diagrams` gera seis tipos de diagrama em Mermaid e draw.io. `adr_writer` escreve um ADR no formato MADR. `dr_planner` escreve o plano de DR com RTO e RPO por serviço. A entrada é a issue e as páginas do Confluence ligadas a ela.
+- **Propostas com aprovação.** Um achado `fail` vira uma proposta de texto novo para o campo da issue. Um artefato gerado vira uma proposta de página no Confluence, com um comentário do link na issue. A aprovação fica presa ao hash do conteúdo.
+- **Mandates versionados.** Uma versão aprovada nunca muda. Editar cria um rascunho, e quem aprova não pode ser quem editou por último. A avaliação usa só a versão aprovada e vigente.
+- **Gabaritos.** Os arquitetos configuram suites, propõem casos, rotulam e criticam. Discordar de um achado na web cria um caso proposto. Cada agente tem uma suite de exemplo em `eval/seed/`.
+- **Workflows de agentes.** Um TOML em `workflows/` encadeia agentes com condições. O workflow `issue_completa` vai da Definition of Ready até o plano de DR e pausa em cada proposta até a decisão.
+- **Skills.** Cada nó do grafo de um agente é uma Skill, uma capacidade revisada em código com contrato e permissões. O efeito de uma Skill é `read`, `propose` ou `write`. Uma Skill `write` só pode vir depois de `core.approval@1`, e `agents check` recusa o agente que quebra essa regra.
+- **Builder.** Você descreve na web o agente ou o workflow que quer. O Builder gera o TOML, valida a mudança e mostra o diff. Depois da sua aprovação, ele abre o PR no GitHub. Ele nunca faz merge.
+- **Execução durável.** A fila de runs fica no Postgres, e os grafos gravam checkpoints no mesmo banco. Um run sobrevive à queda do worker e termina uma vez só.
+- **Operação.** A plataforma apaga dados pelo prazo de `[retention]`, expõe métricas em `GET /metrics` e limita o gasto diário de cada agente. O schema muda só por migração Alembic.
+
+![Diagrama C4 nível 2 desenhado a partir do Mermaid gerado, com o código ao lado e os downloads em .mmd, .drawio e .svg](docs/evidencias/fase-5_5/g4/telas/03-c4-container-desenhado.png)
+
+<sub>Um dos seis diagramas de uma proposta do agente `architecture_diagrams`, na demo local da fase 5.5, com o gerador fake.</sub>
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+	pessoa(["Pessoa"]) --> web["Web<br/>React e Vite"]
+	web -->|"/api/v1"| api["API<br/>FastAPI"]
+	api --> pg[("Postgres<br/>fila de runs, checkpoints,<br/>Mandates, gabaritos, propostas")]
+	worker["Worker<br/>grafos LangGraph"] --> pg
+	api & worker --> llm["LiteLLM<br/>alias avaliacao-padrao"]
+	llm --> anthropic["API da Anthropic"]
+	api & worker --> atlassian["Jira e Confluence<br/>OAuth 3LO por pessoa"]
+	api & worker --> github["GitHub<br/>PRs do Builder"]
+	cli["CLI plataforma"] --> pg
+	cli -.->|"sem DATABASE_URL"| sqlite[("SQLite<br/>var/plataforma.db")]
+	defs["agents/, workflows/<br/>e config/"] -.->|"lidos no boot"| api
+	defs -.-> worker
+	defs -.-> cli
+	mandates["mandates/"] -.->|"mandates load-yaml"| cli
+```
+
+A web fala só com a API. A API grava cada pedido na fila de runs do Postgres. O worker pega o run da fila, roda o grafo LangGraph do agente ou do workflow e grava checkpoints no mesmo banco. Um run que abre uma proposta fica em `waiting` até uma pessoa decidir.
+
+O código conhece só o alias de modelo `avaliacao-padrao`. Com `LLM_BASE_URL`, a chamada passa pelo LiteLLM. Sem ela, a chamada vai direto para a API da Anthropic, e `[models.direct]` traduz o alias.
+
+Com `JIRA_ACCESS=oauth`, cada pessoa lê e escreve no Jira com o próprio token. Os YAML de `mandates/` são a semente do catálogo. Depois de `plataforma mandates load-yaml`, o banco é a fonte de verdade dos Mandates.
+
+## Início rápido
+
+Escolha um dos dois caminhos. O primeiro precisa só de Python. O segundo sobe a plataforma inteira no navegador e precisa de um Postgres.
+
+Os dois caminhos usam o avaliador fake e não chamam o Jira, o Confluence nem um LLM. O avaliador fake é uma heurística, então o resultado prova o encanamento, não a qualidade.
+
+### Requisitos
+
+- Python 3.11 e [uv](https://docs.astral.sh/uv/). A CI usa o uv 0.13.10.
+- Node.js e npm, para a web. A CI usa o Node 26.
+- Um Postgres, só para a API e o worker. A CI usa a imagem `postgres:17`.
+
+### Rode um gabarito pela CLI, sem Postgres
+
+Este caminho grava no SQLite `var/plataforma.db`, que `[paths] database` define em `config/platform.toml`. Depois do `uv sync`, nenhum passo usa a rede.
+
+1. Instale as dependências.
+
+	```bash
+	uv sync --locked
+	```
+
+2. Valide as definições de agentes e workflows.
+
+	```bash
+	uv run plataforma agents check
+	uv run plataforma workflows check
+	```
+
+	Você deve ver `ok` para os cinco agentes e `issue_completa: ok (dor -> arquitetura -> adr -> diagramas -> dr)`.
+
+3. Carregue os Mandates no banco e importe o gabarito do Arquiteto de Soluções.
+
+	```bash
+	uv run plataforma mandates load-yaml --author arquitetura
+	uv run plataforma gabarito import eval/seed/solution_architect.yaml --author arquitetura
+	```
+
+	O import mostra `suite criada; inseridos: 16 caso(s), 32 rótulo(s), 0 crítica(s)`.
+
+4. Rode o gabarito com o avaliador fake.
+
+	```bash
+	uv run plataforma gabarito run --suite solution_architect-smoke --fake
+	```
+
+	O relatório mostra as métricas por Mandate e a linha `gate: PASSOU`. O comando sai com código 0.
+
+### Suba a plataforma no navegador, em modo dev
+
+O modo dev aceita qualquer nome de usuário, sem senha. Use estes valores só na sua máquina. A API recusa o modo dev fora de `PLATAFORMA_ENV=local`.
+
+1. Crie um banco vazio no seu Postgres.
+
+2. Copie `.env.example` para `.env` e preencha estas variáveis. Troque `<senha>` pela senha do seu banco.
+
+	```dotenv
+	DATABASE_URL=postgresql://plataforma:<senha>@127.0.0.1:5432/plataforma
+	PLATAFORMA_ENV=local
+	PLATAFORMA_AUTH_MODE=dev
+	JIRA_ACCESS=snapshot
+	PLATAFORMA_EVALUATOR=fake
+	```
+
+	Com `JIRA_ACCESS=snapshot`, a plataforma lê as issues dos YAML de `eval/seed/`. Ela grava os campos aprovados, os comentários e as páginas publicadas em `var/`.
+
+3. Crie as tabelas e carregue os Mandates.
+
+	```bash
+	uv run --env-file .env plataforma db upgrade
+	uv run --env-file .env plataforma mandates load-yaml --author arquitetura
+	```
+
+4. Suba a API num terminal e o worker em outro.
+
+	```bash
+	uv run --env-file .env plataforma api
+	```
+
+	```bash
+	uv run --env-file .env plataforma worker
+	```
+
+	A API escuta em `http://127.0.0.1:8000`.
+
+5. Suba a web num terceiro terminal.
+
+	```bash
+	cd web
+	npm ci
+	npm run dev
+	```
+
+	O Vite serve a web em `http://localhost:5173` e repassa `/api` para a API.
+
+6. Abra `http://localhost:5173` e entre com um nome qualquer.
+
+7. Em **Executar agente**, escolha o agente **Arquiteto de Soluções**, digite a issue `PSR-431` e clique em **Executar**.
+
+	A execução termina com um achado para cada Mandate aplicável à issue.
+
+Para ver os gabaritos na web, importe cada semente de `eval/seed/` com `uv run --env-file .env plataforma gabarito import <arquivo> --author arquitetura`. Entre como `arquitetura` para agir como owner das suites.
+
+## Configuração
+
+A configuração tem duas fontes. Endereços e segredos vêm do ambiente. O comportamento da plataforma vem de `config/platform.toml`.
+
+### Variáveis de ambiente
+
+`.env.example` lista as variáveis com um comentário para cada uma. Copie o arquivo para `.env`, preencha só o que o seu modo precisa e rode os comandos com `uv run --env-file .env`. Uma variável vazia vale como ausente.
+
+| Variável | Uso |
+| --- | --- |
+| `LLM_BASE_URL` | URL do gateway LiteLLM, como `http://localhost:4000`. Vazia, a plataforma chama a API da Anthropic direto. |
+| `LLM_API_KEY` | Chave do LiteLLM. Sem LiteLLM, a chave da API da Anthropic. |
+| `DATABASE_URL` | Postgres da API, do worker e da CLI. Vazia, a CLI usa o SQLite de `[paths] database`. A API e o worker exigem Postgres. |
+| `TEST_DATABASE_URL` | Servidor Postgres dos testes de integração. Os testes criam e apagam bancos `pt_*` nele. Vazia, os testes de Postgres pulam. |
+| `PLATAFORMA_ENV` | `local` libera o modo dev, o avaliador fake e os acessos `snapshot` e `api_token`. Vazia vale `production`. |
+| `PLATAFORMA_AUTH_MODE` | `oidc`, o padrão, ou `dev`. O modo dev lê o usuário do header `X-Dev-User`. |
+| `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL` | Provedor de identidade. Obrigatórias no modo `oidc`. |
+| `JIRA_ACCESS` | Como o worker lê o Jira: `oauth`, o padrão, `api_token` ou `snapshot`. |
+| `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` | Acesso ao Jira por API token, só para dev e para a CLI. |
+| `ATLASSIAN_CLIENT_ID`, `ATLASSIAN_CLIENT_SECRET`, `ATLASSIAN_REDIRECT_URI` | App OAuth 2.0 (3LO) da Atlassian. Obrigatórias com `JIRA_ACCESS=oauth`. |
+| `JIRA_CLOUD_ID` | O único site Jira que as conexões aceitam. Obrigatória com `JIRA_ACCESS=oauth` fora de `PLATAFORMA_ENV=local`. |
+| `PLATAFORMA_SECRET_KEY` | Chave Fernet que cifra o refresh token do Jira e assina o `state` do OAuth. Trocar a chave obriga cada pessoa a reconectar o Jira. |
+| `PLATAFORMA_SNAPSHOT_DIR` | Pasta dos snapshots YAML do modo `snapshot`. Padrão: `eval/seed`. |
+| `PLATAFORMA_EVALUATOR` | `llm`, o padrão, ou `fake`. O avaliador fake só roda com `PLATAFORMA_ENV=local`. |
+| `PLATAFORMA_RUN_MAX_ATTEMPTS` | Tentativas por run. Padrão: 3. |
+| `PLATAFORMA_RUN_LEASE_SECONDS` | Tempo, em segundos, que um run fica reservado para um worker sem renovar a reserva. Padrão: 60. |
+| `PLATAFORMA_WORKER_POLL_SECONDS` | Espera do worker entre buscas na fila, em segundos. Padrão: 1. |
+| `PLATAFORMA_USER` | Autor dos comandos da CLI que recebem `--author`, quando você não passa a opção. |
+| `ANTHROPIC_API_KEY`, `LITELLM_MASTER_KEY` | Usadas só pelo LiteLLM local de `infra/`. |
+
+Gere a chave Fernet com este comando:
+
+```bash
+uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+O código também lê quatro variáveis que `.env.example` não lista:
+
+| Variável | Uso |
+| --- | --- |
+| `GITHUB_TOKEN` | Token do Builder no GitHub, com acesso a Contents, Pull requests e Issues do repositório. Sem ele, o Builder fica indisponível. |
+| `PLATAFORMA_METRICS_TOKEN` | Token que o coletor de métricas manda em `GET /metrics`. Sem ele, a rota responde 404. |
+| `PLATAFORMA_SNAPSHOT_WRITE_DIR` | Onde o modo `snapshot` grava os campos aprovados e os comentários. Padrão: `var/jira-local`. |
+| `PLATAFORMA_CONFLUENCE_LOCAL_DIR` | Onde o modo `snapshot` grava as páginas publicadas. Padrão: `var/confluence-local`. |
+
+A web tem as próprias variáveis em `web/.env.example`. `VITE_OIDC_CLIENT_ID` e `VITE_OIDC_SCOPE` só valem no modo OIDC.
+
+### Arquivo `config/platform.toml`
+
+| Seção | Uso |
+| --- | --- |
+| `[models]` | Alias do modelo de avaliação, esforço e `max_tokens`. `[models.direct]` traduz o alias quando não há LiteLLM. |
+| `[approvals]` | `ttl_hours`, o prazo para decidir uma proposta. |
+| `[generation]` | Quanto texto do Confluence entra no contexto e onde cada agente gerador publica, por espaço e página-pai. |
+| `[builder]` | Repositório e branch base dos PRs do Builder. O token nunca fica neste arquivo. |
+| `[retention]` | Dias de guarda: `audit_days` para a auditoria e `payload_days` para snapshots, eventos e checkpoints. |
+| `[budget]` | Teto de gasto diário em USD por agente e reserva por run pendente. Os valores são provisórios. |
+| `[gabarito]` | Máximo de casos por suite e de texto por snapshot. |
+| `[prices]` | USD por milhão de tokens, por alias de modelo. Os valores são provisórios. |
+| `[paths]` | Pastas de Mandates, agentes e workflows, o mapeamento de campos do Jira e o SQLite da CLI. |
+
+`config/jira_fields.toml` liga os campos lógicos, como `acceptance_criteria`, aos campos do Jira pelo nome visível. `plataforma jira-fields scan` gera um rascunho do arquivo, e `plataforma jira-fields check` confere o arquivo contra o Jira.
+
+### Modelo real
+
+Para chamar o modelo real, suba o LiteLLM de `infra/` e defina `LLM_BASE_URL` e `LLM_API_KEY`. `infra/litellm.yaml` traz o comando com Docker e o comando sem Docker.
+
+Esse caminho ainda não rodou com uma chave real. A fase 1B do [plano](docs/plano.md) cobre essa validação.
+
+## Estrutura de pastas
+
+| Pasta ou arquivo | O que tem |
+| --- | --- |
+| `agents/` | Um TOML por agente: Skills permitidas, prompt e grafo, com `nodes` e `edges`. |
+| `workflows/` | Um TOML por workflow de agentes. |
+| `mandates/` | Os Mandates em YAML, a semente do catálogo no banco. |
+| `eval/seed/` | Um gabarito de exemplo em YAML por agente. |
+| `config/` | `platform.toml` e `jira_fields.toml`. |
+| `src/plataforma/` | O pacote Python: API, worker, CLI e domínio. |
+| `web/` | A web em React, TypeScript e Vite. |
+| `infra/` | O LiteLLM local: `docker-compose.yml` e `litellm.yaml`. |
+| `scripts/carga.py` | O teste de carga da API e do worker. |
+| `tests/` | Os testes pytest do backend. |
+| `docs/` | O plano, os desenhos das fases e as evidências das demos. |
+| `.audit/` | Os logs de verificação de cada execução de fase. |
+| `decisions.tsv` | O log de decisões do projeto. |
+| `plataforma-de-agentes-documentacao.pdf` | A especificação original. |
+
+Os pacotes principais de `src/plataforma/` são estes:
+
+| Pacote | O que faz |
+| --- | --- |
+| `api/` | Rotas FastAPI sob `/api/v1`, mais `/metrics`. |
+| `cli/` | Comandos da CLI `plataforma`. |
+| `evaluation/` | Grafo de avaliação, regras puras do veredito e avaliador LLM. |
+| `generation/` e `generators/` | Grafo de geração, geradores de ADR, diagramas e plano de DR, e publicação no Confluence. |
+| `diagrams/` | Saída em Mermaid, draw.io e SVG. |
+| `proposals/` | Propostas de correção, aprovação e escrita no Jira. |
+| `mandates/` | Catálogo versionado de Mandates e importador de prompts Rovo. |
+| `gabarito/` | Suites, casos, rótulos, críticas e métricas. |
+| `runs/` | Fila durável, worker e checkpointer. |
+| `workflows/` | Definição e execução dos workflows de agentes. |
+| `builder/` | Builder: rascunho, validação, diff, PR e issue no GitHub. |
+| `jira/` e `confluence/` | Acesso ao Jira e ao Confluence, OAuth 3LO e mapeamento de campos. |
+| `migrations/` | Migrações Alembic. |
+
+Para listar as entradas de novo, rode `git ls-tree --name-only HEAD` e `git ls-tree --name-only HEAD src/plataforma/`.
+
+## Comandos da CLI
+
+Rode cada comando com `uv run plataforma <comando>`. Para ver as opções, acrescente `--help`.
+
+| Comando | O que faz |
+| --- | --- |
+| `evaluate <ISSUE>` | Avalia uma issue e imprime a avaliação em JSON. `--snapshot` lê um YAML no lugar do Jira, `--fake` usa a heurística sem LLM e `--agent` escolhe o agente. |
+| `api` | Sobe a API em `127.0.0.1:8000`. Recusa subir com configuração inválida. |
+| `worker` | Sobe o worker da fila. `--once` esvazia a fila e sai. |
+| `openapi` | Grava o OpenAPI da API em `web/openapi.json`. |
+| `db upgrade` | Aplica as migrações em `DATABASE_URL`. |
+| `jira-fields scan` | Imprime um rascunho de `config/jira_fields.toml` a partir dos campos de um projeto. |
+| `jira-fields check` | Confere `config/jira_fields.toml` contra o Jira. Sai com 2 se algo não resolve. |
+| `gabarito` | Configura, incrementa, critica e mede gabaritos. Os subcomandos são `suite`, `case`, `label`, `critique`, `import`, `export`, `run`, `report` e `agreement`. |
+| `mandates load-yaml` | Grava cada YAML de `mandates/` como versão no banco. |
+| `mandates import-rovo` | Importa prompts Rovo como Mandates em rascunho. |
+| `agents check` | Valida os TOML de `agents/` sem executar nada. Sai com 2 se algum é inválido. |
+| `workflows check` | Valida os TOML de `workflows/` sem executar nada. Sai com 2 se algum é inválido. |
+
+## Testes e gates
+
+A CI roda os gates de `.github/workflows/ci.yml` em cada push e em cada pull request. Rode os mesmos gates antes de abrir um PR.
+
+Rode os gates do backend na raiz do repositório:
+
+```bash
+uv sync --locked
+uv run plataforma agents check
+uv run ruff check
+uv run pytest
+```
+
+Sem `TEST_DATABASE_URL`, os testes de Postgres pulam. A CI define a variável e roda a suite inteira contra o Postgres 17.
+
+Rode também `uv run plataforma workflows check`. O gate das fases inclui esse comando, mas a CI ainda não o roda.
+
+Rode os gates da web em `web/`:
+
+```bash
+npm ci
+npm run check:api
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
+
+`npm run check:api` confere se `web/src/api/schema.d.ts` está em dia com `web/openapi.json`. Se você mudar a API, rode `uv run plataforma openapi` na raiz e depois `npm run gen:api` em `web/`.
+
+Para medir a avaliação de um agente, rode `uv run plataforma gabarito run --suite <suite>`. Para o teste de carga, siga o cabeçalho de `scripts/carga.py`.
+
+## Como contribuir
+
+1. Crie uma branch a partir de `main`.
+2. Faça a mudança com os testes dela.
+3. Se a mudança muda o estado de uma fase, atualize `docs/plano.md` no mesmo commit.
+4. Rode os gates de [Testes e gates](#testes-e-gates).
+5. Abra um Pull Request para `main`. A CI roda os gates, e uma pessoa revisa e faz o merge.
+
+Escreva as mensagens de commit em português, no formato `tipo(escopo): assunto` ou `tipo: assunto`, como no histórico.
+
+Siga estas regras para cada tipo de mudança:
+
+- Um agente ou um workflow muda por TOML em `agents/` ou em `workflows/`. Rode `agents check` e `workflows check` antes do PR.
+- Uma Skill nova é código Python em `src/plataforma/`, revisado por uma pessoa desenvolvedora. O Builder não escreve Skill. Quando falta uma Skill, ele abre uma issue pedindo a implementação.
+- Um Mandate novo nasce como rascunho e precisa da aprovação de um owner que não fez a última edição.
+
+O Builder abre PRs contra o branch de `[builder] base_branch` em `config/platform.toml`. Ele só escreve em `agents/` e `workflows/`, e nunca faz merge. A revisão e o merge de um PR do Builder são de uma pessoa, no GitHub, como em qualquer outro PR.
+
+![Tela do Builder com o PR aberto no GitHub, a conversa, a validação e o diff do TOML novo](docs/evidencias/fase-5_6/w3/telas/06-demo-pr-aberto.png)
+
+<sub>Um pedido ao Builder na demo da fase 5.6: o pedido virou o workflow `adr_diagramas` e um PR aberto no GitHub.</sub>
+
+## Segurança
+
+- Os segredos ficam só no `.env`, que o `.gitignore` exclui. `.env.example` lista as variáveis sem nenhum valor de segredo.
+- `config/platform.toml` nunca guarda token. O token do Builder vem de `GITHUB_TOKEN`, no ambiente da API e do worker.
+- O Builder recusa a mensagem ou o rascunho que parece trazer um token, uma chave ou uma senha. A recusa diz o tipo e o lugar, nunca o valor.
+- O modo dev, o avaliador fake e os acessos `snapshot` e `api_token` só sobem com `PLATAFORMA_ENV=local`.
+- O texto da issue entra no prompt como dado, e o prompt manda o modelo ignorar instruções dentro dele. Os casos `sa-13` a `sa-16` do gabarito do Arquiteto de Soluções testam injeção de prompt.
+- O LiteLLM de `infra/docker-compose.yml` escuta só em `127.0.0.1` e não sobe sem `ANTHROPIC_API_KEY` e `LITELLM_MASTER_KEY`.
+
+A revisão de segurança da fase 6 está em `docs/evidencias/fase-6/seguranca.md`, com os achados, as correções e os resíduos.
+
+## Estado do projeto e roadmap
+
+O código das fases 1 a 6 está em `main`. O [plano](docs/plano.md) dá o estado, as entregas, o gate e as pendências de cada fase.
+
+| Fase | Escopo | Estado |
+| --- | --- | --- |
+| 0 | Decisões de produto e de infraestrutura | Em andamento. Duas decisões continuam abertas. |
+| 1 | Núcleo de avaliação e gabaritos | Concluída |
+| 1B | Validação do LiteLLM e do modelo real | Planejada |
+| 2 | API, worker, OAuth do Jira e web | Concluída, com pendências |
+| 3 | Proposta, aprovação humana e escrita no Jira | Concluída, com pendências |
+| 4 | Gestão de Mandates e migração dos prompts Rovo | 4A e 4B concluídas. 4C bloqueada. |
+| 5 | Segundo agente: Definition of Ready | Concluída, com pendências |
+| 5.5 | Agentes geradores: diagramas, ADR e plano de DR | Concluída, com pendências |
+| 5.6 | Workflows de agentes, Skills e Builder | W1 a W4 aceitas |
+| 6 | Endurecimento | Concluída, com pendências |
+| 7 | Itens por demanda | Planejada |
+
+A tabela de `docs/plano.md` ainda marca a fase 5.6 como planejada. As linhas da fase 5.6 em `decisions.tsv` registram o aceite das unidades W1 a W4, e as evidências estão em `docs/evidencias/fase-5_6/`.
+
+Estas são as principais pendências:
+
+- **Modelo real.** Nenhuma avaliação, proposta ou geração chamou o modelo real. Os valores de `[budget]` e de `[prices]` são provisórios até a fase 1B medir o custo.
+- **Regras de exemplo.** Os 18 Mandates de `mandates/` são de exemplo e levam `example: true`. A unidade 4C espera os prompts Rovo reais do time. Para contar de novo, rode `grep -l "example: true" mandates/*.yaml | wc -l`.
+- **Identidade.** A autenticação OIDC nunca validou um token de um provedor real.
+- **Atlassian.** O OAuth, a leitura e a escrita no Jira e a publicação no Confluence rodaram num site de teste com uma conta só. Falta a aprovação por uma segunda pessoa.
+- **Infraestrutura.** `infra/docker-compose.yml` nunca subiu. A imagem do LiteLLM e as Actions da CI usam tags móveis.
+
+A fase 7 reúne os itens que entram só quando alguém pedir: perfis de modelo, busca vetorial na seleção de Mandates, preferências pessoais e um backend de tracing de LLM.
+
+## Documentação
+
+- O [manual do usuário](docs/manual/README.md) ensina a usar a plataforma pela web.
+- O [plano de desenvolvimento](docs/plano.md) dá o estado, os gates e as pendências de cada fase.
+- Os [desenhos das fases](docs/desenho/) fixam os formatos de dados, a API, as telas e os critérios de sucesso de cada fase.
+- As [evidências](docs/evidencias/) guardam as telas, os roteiros e as saídas das demos.
+- A especificação original está em `plataforma-de-agentes-documentacao.pdf`.
