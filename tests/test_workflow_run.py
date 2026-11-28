@@ -52,9 +52,12 @@ def workflow(workflow_id: str, *steps: str) -> str:
 
 
 class Lab:
-    """Issues em YAML, Confluence e Jira locais num diretório do teste, e os workflows dados."""
+    """Issues em YAML, Confluence e Jira locais num diretório do teste, e os workflows dados
+    (sem eles, os de workflows/)."""
 
-    def __init__(self, db_url, tmp_path, workflows: dict[str, str], ttl_hours: float = 24):
+    def __init__(
+        self, db_url, tmp_path, workflows: dict[str, str] | None = None, ttl_hours: float = 24
+    ):
         self.settings = worker_settings(
             db_url,
             snapshot_dir=tmp_path / "issues",
@@ -71,11 +74,13 @@ class Lab:
                 "fetched_at": FETCHED.isoformat(),
             }
             (self.settings.snapshot_dir / f"{key}.yaml").write_text(yaml.safe_dump(snapshot))
-        directory = tmp_path / "workflows"
-        directory.mkdir()
-        for workflow_id, text in workflows.items():
-            (directory / f"{workflow_id}.toml").write_text(text, "utf-8")
-        paths = LOCAL_CONFIG.paths.model_copy(update={"workflows_dir": directory})
+        paths = LOCAL_CONFIG.paths
+        if workflows is not None:
+            directory = tmp_path / "workflows"
+            directory.mkdir()
+            for workflow_id, text in workflows.items():
+                (directory / f"{workflow_id}.toml").write_text(text, "utf-8")
+            paths = paths.model_copy(update={"workflows_dir": directory})
         approvals = LOCAL_CONFIG.approvals.model_copy(update={"ttl_hours": ttl_hours})
         self.config = LOCAL_CONFIG.model_copy(update={"paths": paths, "approvals": approvals})
         self.engine = make_engine(db_url)
