@@ -1,3 +1,4 @@
+import pytest
 from builders import snapshot
 
 from plataforma.config import GenerationConfig
@@ -112,3 +113,19 @@ def test_given_pages_come_first_and_share_the_limits_with_the_linked_ones():
     ]
     assert [(item.ref, item.reason) for item in context.skipped] == [("2", "context_full")]
     assert confluence.asked == ["1"]
+
+
+@pytest.mark.xfail(strict=True, reason="o id de uma URL de qualquer host lê a página deste site")
+def test_a_link_to_another_site_does_not_bring_the_page_with_that_id_from_this_one():
+    other = "https://outro.atlassian.net/wiki/spaces/X/pages"
+    issue = snapshot("PSR-1", description=f"{other}/1/Restrita e {WIKI}/2")
+    links = [f"{other}/3", "appId=abc&pageId=4"]
+    confluence = Pages(p1="Restrita.", p2="Visão.", p3="Outra restrita.", p4="Do remote link.")
+
+    context = load_context(issue, links, confluence, GenerationConfig())
+
+    assert [page.page_id for page in context.pages] == ["4", "2"]
+    assert sorted((item.ref, item.reason) for item in context.skipped) == [
+        ("1", "foreign_site"),
+        ("3", "foreign_site"),
+    ]

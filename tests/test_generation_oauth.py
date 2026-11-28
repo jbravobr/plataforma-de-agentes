@@ -221,6 +221,26 @@ def test_the_page_and_the_comment_go_out_with_the_token_of_whoever_approved(
     assert url in str(comment["body"])
 
 
+@pytest.mark.xfail(strict=True, reason="quem lê a issue vê e decide a proposta sem ler as páginas")
+def test_who_cannot_read_a_page_of_the_context_neither_sees_nor_decides(api, atlassian, drain):
+    atlassian.confluence.hidden["1001"] = {"bia"}
+    connect(api, atlassian, "ana", READ)
+    connect(api, atlassian, "bia", PUBLISH)
+    _, proposal = generate(api, drain)
+    path = f"/api/v1/proposals/{proposal['id']}"
+
+    seen = api.get(path, headers=BIA)
+    shown = {"payload_hash": proposal["payload_hash"]}
+    approved = api.post(f"{path}/approve", json=shown, headers=BIA)
+    rejected = api.post(f"{path}/reject", json={"note": "não"}, headers=BIA)
+
+    assert [r.status_code for r in (seen, approved, rejected)] == [404, 404, 404]
+    assert [(p["page_id"], p["title"]) for p in proposal["payload"]["sources"]] == [
+        ("1001", "Visão de pedidos")
+    ]
+    assert status_of(api, proposal) == ("pending", None)
+
+
 def test_approving_a_page_needs_the_publish_scopes(api, atlassian, drain):
     publisher = connect(api, atlassian, "bia", PUBLISH)
     reader = connect(api, atlassian, "ana", (*READ_WRITE, *READ[1:]))
