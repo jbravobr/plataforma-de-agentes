@@ -24,7 +24,7 @@ import type {
 import { readContext } from "../domain/generation";
 import { highlight } from "../domain/highlight";
 import { useIdempotencyKey } from "../domain/idempotency";
-import { cancellable } from "../domain/workflows";
+import { cancellable, runEventLabel } from "../domain/workflows";
 import {
   ERROR_ACTION,
   fieldLabel,
@@ -32,7 +32,6 @@ import {
   NODE,
   REASON,
   RUN_ERROR,
-  RUN_EVENT,
   RUN_PURGED,
   RUN_STATUS,
   SEVERITY,
@@ -154,7 +153,7 @@ export function RunPage() {
         <section aria-labelledby="linha-do-tempo" className="section">
           <h2 id="linha-do-tempo">Linha do tempo</h2>
           {events.isError && <ErrorNotice error={events.error} />}
-          {events.data && <Timeline events={events.data} />}
+          {events.data && <Timeline events={events.data} steps={data.steps} />}
         </section>
       )}
 
@@ -273,13 +272,13 @@ function ContextRead({ events }: { events: RunEvent[] }) {
   );
 }
 
-function Timeline({ events }: { events: RunEvent[] }) {
+function Timeline({ events, steps }: { events: RunEvent[]; steps: RunDetail["steps"] }) {
   if (!events.length) return <p className="muted">Nenhum evento ainda.</p>;
   return (
     <ol className="timeline">
       {events.map((event) => (
         <li key={event.id}>
-          <Time value={event.at} /> · <strong>{RUN_EVENT[event.kind]}</strong>
+          <Time value={event.at} /> · <strong>{runEventLabel(event, steps)}</strong>
           {event.node && <> · {NODE[event.node] ?? event.node}</>}
           {Object.entries(event.detail).map(([key, value]) => (
             <span key={key} className="muted small">

@@ -297,6 +297,44 @@ describe("execução de workflow", () => {
     );
   });
 
+  it("na linha do tempo, o passo pulado tem rótulo próprio, e o que rodou segue como etapa concluída", async () => {
+    const api = withWorkflow();
+    api.addWorkflowRun(
+      "wf-1",
+      "ana",
+      [
+        { status: "succeeded", run_id: "run-dor", overall: "fail" },
+        { status: "skipped", reason: "step.dor.overall in [pass]: overall de dor é fail" },
+      ],
+      { status: "succeeded", attempts: 1, finished_at: fx.T0 },
+    );
+    const event = (id: number, kind: S["RunEvent"]["kind"], node: string | null = null): S["RunEvent"] => ({
+      id,
+      run_id: "wf-1",
+      at: fx.T0,
+      kind,
+      node,
+      detail: {},
+    });
+    api.runs.get("wf-1")!.events.push(
+      event(2, "started"),
+      event(3, "node_finished", "dor"),
+      event(4, "node_finished", "arquitetura"),
+      event(5, "succeeded"),
+    );
+    renderApp("/execucoes/wf-1", { user: "ana", api });
+
+    const timeline = (await screen.findByRole("heading", { name: "Linha do tempo" })).closest("section")!;
+    const items = await within(timeline).findAllByRole("listitem");
+    expect(items.map((item) => item.textContent!.split(" · ").slice(1).join(" · "))).toEqual([
+      "Entrou na fila",
+      "Começou",
+      "Etapa concluída · dor",
+      "Passo pulado · arquitetura",
+      "Concluída",
+    ]);
+  });
+
   it("o passo que falhou diz o erro, e o publicado leva à proposta aplicada", async () => {
     const api = withWorkflow();
     api.addWorkflowRun(

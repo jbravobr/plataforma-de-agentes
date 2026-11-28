@@ -1,5 +1,6 @@
-import type { AgentView, RunDetail, WorkflowView } from "../api/types";
+import type { AgentView, RunDetail, RunEvent, WorkflowView } from "../api/types";
 import { agentOptions, type ChoiceOption } from "./generation";
+import { RUN_EVENT, SKIPPED_STEP_EVENT } from "./vocab";
 
 /** Uma opção de um passo do workflow no formulário: a do agente do passo, marcada de saída com
  * o que o TOML do workflow dá para o passo (ou, sem isso, com o padrão do agente). */
@@ -38,6 +39,15 @@ export function optionsByStep(options: StepOption[], choices: StepChoices): Step
     changed[option.step] = { ...changed[option.step], [option.name]: value };
   }
   return changed;
+}
+
+/** O rótulo do evento na linha do tempo. No run de workflow, o nó de cada passo é o id dele, e o
+ * passo pulado também termina o nó. */
+export function runEventLabel(event: RunEvent, steps: RunDetail["steps"]): string {
+  const skipped =
+    event.kind === "node_finished" &&
+    steps?.some((step) => step.id === event.node && step.status === "skipped");
+  return skipped ? SKIPPED_STEP_EVENT : RUN_EVENT[event.kind];
 }
 
 /** A API só cancela execução na fila sem proposta; workflow, só antes da primeira tentativa

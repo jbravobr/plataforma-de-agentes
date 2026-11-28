@@ -85,6 +85,9 @@ export const RUN_EVENT: Record<RunEventKind, string> = {
   cancelled: "Cancelada",
 };
 
+/** O `node_finished` do passo de workflow que a condição pulou: o nó terminou, o passo não rodou. */
+export const SKIPPED_STEP_EVENT = "Passo pulado";
+
 export const NODE: Record<string, string> = {
   load_issue: "Leitura da issue",
   select_mandates: "Seleção das regras",
