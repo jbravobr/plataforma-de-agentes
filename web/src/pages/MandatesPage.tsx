@@ -2,6 +2,7 @@ import { useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useAgents, useCreateMandate, useImportRovo, useMandateList, useMandatesInForce, useMe } from "../api/queries";
 import type { Loaded, MandateRecord, MandateStatus } from "../api/types";
+import { useDebounced } from "../domain/debounce";
 import { splitList } from "../domain/format";
 import { parseRovoYaml } from "../domain/rovo";
 import { MANDATE_CONFLICT, MANDATE_FIELD, MANDATE_STATUS, MANDATE_STATUSES, SEVERITY } from "../domain/vocab";
@@ -55,13 +56,17 @@ export function AgentChoice({ value, onChange }: { value: string[]; onChange: (a
   );
 }
 
+/** Quanto a busca espera a pessoa parar de digitar antes de consultar a API. */
+const SEARCH_WAIT_MS = 300;
+
 export function MandatesPage() {
   usePageTitle("Regras");
   const [status, setStatus] = useState<MandateStatus | null>(null);
   const [query, setQuery] = useState("");
   const [agent, setAgent] = useState<string | null>(null);
   const agents = useAgents();
-  const list = useMandateList(status, query.trim(), agent);
+  const search = useDebounced(query.trim(), SEARCH_WAIT_MS);
+  const list = useMandateList(status, search, agent);
   const inForce = useMandatesInForce();
   const versionInForce = new Map((inForce.data ?? []).map((record) => [record.id, record.version]));
 

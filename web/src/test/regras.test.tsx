@@ -410,6 +410,18 @@ describe("lista de regras", () => {
     expect(api.requestsTo("GET", "/api/v1/mandates").at(-1)!.query.get("status")).toBe("approved");
   });
 
+  it("a busca espera a pessoa parar de digitar e consulta a API uma vez, com o texto final", async () => {
+    const { api, events } = renderApp("/regras", { user: "ana" });
+    expect(await screen.findByRole("row", { name: /^ARQ-014/ })).toBeInTheDocument();
+
+    await events.type(screen.getByLabelText("Buscar por id ou título"), "ARQ-021");
+
+    await waitFor(() => expect(screen.queryByRole("row", { name: /^ARQ-014/ })).not.toBeInTheDocument());
+    expect(screen.getByRole("row", { name: /^ARQ-021/ })).toBeInTheDocument();
+    const searches = api.requestsTo("GET", "/api/v1/mandates").filter((request) => request.query.has("q"));
+    expect(searches.map((request) => request.query.get("q"))).toEqual(["ARQ-021"]);
+  });
+
   it("Nova regra cria o rascunho v1 com quem cria como primeiro owner e abre a regra", async () => {
     const { api, events, where } = renderApp("/regras", { user: "ana" });
 
