@@ -30,6 +30,7 @@ TABLES = {
     "finding_audit",
     "proposal_audit",
     "retention_sweeps",
+    "llm_usage",
 }
 
 
@@ -80,6 +81,13 @@ def test_migrations_form_a_single_line_from_base_to_head():
 
     assert len(script.get_heads()) == 1
     assert len(script.get_bases()) == 1
+
+
+def test_the_6a_migration_is_the_head_right_after_the_builder_requests():
+    script = ScriptDirectory.from_config(alembic_config("sqlite://"))
+
+    assert script.get_heads() == ["0012"]
+    assert script.get_revision("0012").down_revision == "0011w3"
 
 
 @pytest.mark.postgres
