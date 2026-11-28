@@ -68,6 +68,51 @@ def measure(evaluator):
     return AgentMeasure(evaluation_agent(SUITE.agent_id), evaluator)
 
 
+LIMITS_GAP = pytest.mark.xfail(
+    strict=True, reason="a suite aceita casos sem limite de número e tamanho"
+)
+
+
+def limited(tmp_path):
+    """Suite ativa num serviço que aceita 2 casos de até 50 caracteres."""
+    from plataforma.config import GabaritoConfig
+
+    service = GabaritoService(
+        Store(sqlite_engine(tmp_path / "var" / "db.sqlite")),
+        StaticCatalog(CATALOG),
+        clock=lambda: T0,
+        limits=GabaritoConfig(max_cases=2, max_snapshot_chars=50),
+    )
+    service.create_suite("ana", SUITE)
+    service.update_suite("ana", SUITE.id, {"status": "active"})
+    return service
+
+
+@LIMITS_GAP
+def test_a_suite_takes_up_to_max_cases_and_a_snapshot_up_to_max_snapshot_chars(tmp_path):
+    service = limited(tmp_path)
+    small = snapshot("PSR-1", description="Migrar.", acceptance_criteria="p95 < 200 ms")
+    big = snapshot("PSR-2", description="x" * 51)
+
+    with pytest.raises(DomainError, match="50 caracteres"):
+        service.add_case("bia", SUITE.id, big, [])
+    service.add_case("bia", SUITE.id, small, [])
+    service.add_case("bia", SUITE.id, small, [])
+    with pytest.raises(DomainError, match="no máximo 2 casos"):
+        service.add_case("bia", SUITE.id, small, [])
+
+
+@LIMITS_GAP
+def test_an_import_over_the_limits_is_refused_whole(tmp_path):
+    service = limited(tmp_path)
+    many = [raw_case(f"c{n}") for n in range(3)]
+
+    with pytest.raises(DomainError, match="no máximo 2 casos"):
+        service.import_bundle("ana", bundle(SUITE, many))
+
+    assert service.list_cases(SUITE.id) == []
+
+
 def accepted_case(service, snap=SNAP):
     case = service.add_case("bia", SUITE.id, snap, ["tag"])
     service.transition_case("ana", case.id, "accept")

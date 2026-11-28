@@ -141,8 +141,10 @@ def test_a_changed_workflow_diffs_against_the_base_file():
 
 
 TOKEN = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
-VALID = base_tree().files["workflows/issue_completa.toml"].replace(
-    'id = "issue_completa"', 'id = "nova"'
+VALID = (
+    base_tree()
+    .files["workflows/issue_completa.toml"]
+    .replace('id = "issue_completa"', 'id = "nova"')
 )
 
 
@@ -239,6 +241,24 @@ def test_a_generator_agent_without_a_publish_destination_fails_like_agents_check
     assert made.problems == [
         "adr_novo: workflow.nodes: confluence.page.propose_publish@1 sem destino em "
         "[generation.destinations.adr_novo] do platform.toml"
+    ]
+
+
+@pytest.mark.xfail(strict=True, reason="agente sem teto de gasto passa no check")
+def test_an_agent_without_a_daily_budget_fails_like_agents_check():
+    base = base_tree()
+    agent = base.files["agents/solution_architect.toml"].replace(
+        'id = "solution_architect"', 'id = "arquiteto_novo"'
+    )
+
+    made = draft(
+        change("agents/arquiteto_novo.toml", agent).model_copy(
+            update={"recommendation": "create_agent"}
+        )
+    )
+
+    assert made.problems == [
+        "arquiteto_novo: sem teto de gasto em [budget] daily_usd do platform.toml"
     ]
 
 

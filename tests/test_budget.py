@@ -7,7 +7,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from builders import as_user, user_id
@@ -361,6 +361,44 @@ def test_the_suite_eval_spends_in_the_budget_of_its_agent(db_url, seeded):  # no
     assert (key, str(run_id)) == ("solution_architect", queued["run_id"])
     assert spent_in % EVALUATED.input_tokens == 0 and spent_in > 0
     assert spent_out == spent_in // 10
+
+
+SUITE_GAP = pytest.mark.xfail(
+    strict=True, reason="o gabarito reserva um run só e o worker não confere o gasto entre casos"
+)
+
+
+@SUITE_GAP
+@pytest.mark.postgres
+def test_a_suite_eval_reserves_once_per_accepted_case(db_url, seeded):  # noqa: F811
+    with TestClient(reserving_app(db_url)) as api:
+        refused = api.post(f"/api/v1/suites/{SUITE}/eval-runs", json={}, headers=as_user("bia"))
+
+    assert (refused.status_code, refused.json()["code"]) == (429, "budget_exceeded")
+    assert "US$ 4.8000 reservados" in refused.json()["message"], "16 casos × US$ 0,30"
+
+
+@SUITE_GAP
+@pytest.mark.postgres
+def test_the_suite_eval_stops_between_cases_when_the_agent_reaches_its_limit(db_url, seeded):  # noqa: F811
+    config = priced(CONFIG, solution_architect=0.02)
+    settings = worker_settings(db_url)
+    with TestClient(create_app(settings, config=config)) as api:
+        queued = api.post(
+            f"/api/v1/suites/{SUITE}/eval-runs", json={}, headers=as_user("bia")
+        ).json()
+    with open_worker(settings, config, {}, evaluator=CostlyEvaluator()) as worker:
+        while worker.run_once():
+            pass
+
+    engine = make_engine(db_url)
+    with Session(engine) as session:
+        run = session.get(RunRow, UUID(queued["run_id"]))
+        finished = (run.status, run.error_code)
+    rows = usage_rows(engine)
+    engine.dispose()
+    assert finished == ("failed", "budget_exceeded")
+    assert rows == [("solution_architect", 3 * 1_000, 3 * 100)], "3 casos de US$ 0,0075"
 
 
 # -- pedidos -----------------------------------------------------------------
