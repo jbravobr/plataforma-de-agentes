@@ -7,6 +7,7 @@ corpo. Blob e árvore são endereçados pelo conteúdo, então refazê-los dá o
 só nasce se o branch base ainda aponta para o commit-base aprovado; se andou, o pedido fica
 `stale` sem nada escrito."""
 
+import time
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
@@ -87,10 +88,12 @@ class BuilderRunner:
         requests: BuilderRequests,
         github: GitHub | None,
         clock: Callable[[], datetime],
+        sleep: Callable[[float], None] = time.sleep,
     ):
         self._requests = requests
         self._github = github
         self._clock = clock
+        self._sleep = sleep
 
     def __call__(self, claim: Claim) -> Outcome:
         job = claim.run.job
