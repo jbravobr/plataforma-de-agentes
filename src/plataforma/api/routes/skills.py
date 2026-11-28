@@ -53,7 +53,7 @@ class WorkflowEdge(BaseModel):
     outcome: str | None = Field(default=None, description="O resultado que leva a `target`.")
 
 
-class WorkflowView(BaseModel):
+class AgentWorkflowView(BaseModel):
     entrypoint: str
     nodes: list[WorkflowNode]
     edges: list[WorkflowEdge]
@@ -66,7 +66,7 @@ def contract_fields(contract: type[Contract]) -> list[ContractField]:
     ]
 
 
-def workflow_view(workflow: Workflow) -> WorkflowView:
+def workflow_view(workflow: Workflow) -> AgentWorkflowView:
     edges: list[WorkflowEdge] = []
     for source, edge in workflow.edges.items():
         if isinstance(edge, Conditional):
@@ -76,7 +76,7 @@ def workflow_view(workflow: Workflow) -> WorkflowView:
             ]
         else:
             edges.append(WorkflowEdge(source=source, target=edge))
-    return WorkflowView(
+    return AgentWorkflowView(
         entrypoint=workflow.entrypoint,
         nodes=[WorkflowNode(name=name, skill=skill) for name, skill in workflow.nodes.items()],
         edges=edges,

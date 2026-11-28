@@ -9,7 +9,7 @@ from plataforma.agents import JOBS, Flow, IssueWithOptionsInput
 from plataforma.api.deps import AppContext, Context, CurrentUser
 from plataforma.api.errors import ErrorBody
 from plataforma.api.pagination import Page, decode_cursor, encode_cursor
-from plataforma.api.routes.skills import WorkflowView, workflow_view
+from plataforma.api.routes.skills import AgentWorkflowView, workflow_view
 from plataforma.domain import Frozen
 from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.types import Evaluation, FindingStatus, IssueSnapshot
@@ -67,7 +67,7 @@ class AgentView(BaseModel):
     )
     suite: str | None = Field(description="Gabarito padrão do agente.")
     skills: list[str] = Field(description="As Skills que as permissões do agente liberam.")
-    workflow: WorkflowView = Field(description="Os nós (cada um uma Skill) e as arestas.")
+    workflow: AgentWorkflowView = Field(description="Os nós (cada um uma Skill) e as arestas.")
 
 
 class CreateRun(Frozen):

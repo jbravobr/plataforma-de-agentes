@@ -961,7 +961,16 @@ export interface components {
              */
             skills: string[];
             /** @description Os nós (cada um uma Skill) e as arestas. */
-            workflow: components["schemas"]["plataforma__api__routes__skills__WorkflowView"];
+            workflow: components["schemas"]["AgentWorkflowView"];
+        };
+        /** AgentWorkflowView */
+        AgentWorkflowView: {
+            /** Entrypoint */
+            entrypoint: string;
+            /** Nodes */
+            nodes: components["schemas"]["WorkflowNode"][];
+            /** Edges */
+            edges: components["schemas"]["WorkflowEdge"][];
         };
         /** Agreed */
         Agreed: {
@@ -2893,16 +2902,7 @@ export interface components {
             inputs: string[];
         };
         /** WorkflowView */
-        plataforma__api__routes__skills__WorkflowView: {
-            /** Entrypoint */
-            entrypoint: string;
-            /** Nodes */
-            nodes: components["schemas"]["WorkflowNode"][];
-            /** Edges */
-            edges: components["schemas"]["WorkflowEdge"][];
-        };
-        /** WorkflowView */
-        plataforma__api__routes__workflows__WorkflowView: {
+        WorkflowView: {
             /** Id */
             id: string;
             /** Version */
@@ -3255,7 +3255,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["plataforma__api__routes__workflows__WorkflowView"][];
+                    "application/json": components["schemas"]["WorkflowView"][];
                 };
             };
             /** @description Default Response */

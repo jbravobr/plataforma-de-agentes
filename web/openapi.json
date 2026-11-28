@@ -522,7 +522,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/plataforma__api__routes__workflows__WorkflowView"
+                    "$ref": "#/components/schemas/WorkflowView"
                   },
                   "type": "array",
                   "title": "Response List Workflows Api V1 Workflows Get"
@@ -3430,7 +3430,7 @@
             "description": "As Skills que as permissões do agente liberam."
           },
           "workflow": {
-            "$ref": "#/components/schemas/plataforma__api__routes__skills__WorkflowView",
+            "$ref": "#/components/schemas/AgentWorkflowView",
             "description": "Os nós (cada um uma Skill) e as arestas."
           }
         },
@@ -3449,6 +3449,35 @@
           "workflow"
         ],
         "title": "AgentView"
+      },
+      "AgentWorkflowView": {
+        "properties": {
+          "entrypoint": {
+            "type": "string",
+            "title": "Entrypoint"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowEdge"
+            },
+            "type": "array",
+            "title": "Edges"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entrypoint",
+          "nodes",
+          "edges"
+        ],
+        "title": "AgentWorkflowView"
       },
       "Agreed": {
         "properties": {
@@ -8976,36 +9005,7 @@
         ],
         "title": "WorkflowStepView"
       },
-      "plataforma__api__routes__skills__WorkflowView": {
-        "properties": {
-          "entrypoint": {
-            "type": "string",
-            "title": "Entrypoint"
-          },
-          "nodes": {
-            "items": {
-              "$ref": "#/components/schemas/WorkflowNode"
-            },
-            "type": "array",
-            "title": "Nodes"
-          },
-          "edges": {
-            "items": {
-              "$ref": "#/components/schemas/WorkflowEdge"
-            },
-            "type": "array",
-            "title": "Edges"
-          }
-        },
-        "type": "object",
-        "required": [
-          "entrypoint",
-          "nodes",
-          "edges"
-        ],
-        "title": "WorkflowView"
-      },
-      "plataforma__api__routes__workflows__WorkflowView": {
+      "WorkflowView": {
         "properties": {
           "id": {
             "type": "string",
