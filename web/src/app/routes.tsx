@@ -18,6 +18,7 @@ import { ProposalPage } from "../pages/ProposalPage";
 import { ProposalsPage } from "../pages/ProposalsPage";
 import { RunAgentPage } from "../pages/RunAgentPage";
 import { RunPage } from "../pages/RunPage";
+import { RunWorkflowPage } from "../pages/RunWorkflowPage";
 import { RunsPage } from "../pages/RunsPage";
 import {
   SuiteAgreementTab,
@@ -37,6 +38,7 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <DashboardPage /> },
       { path: "executar", element: <RunAgentPage /> },
+      { path: "executar-workflow", element: <RunWorkflowPage /> },
       { path: "execucoes", element: <RunsPage /> },
       { path: "execucoes/:runId", element: <RunPage /> },
       { path: "propostas", element: <ProposalsPage /> },

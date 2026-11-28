@@ -28,6 +28,8 @@ const MANDATE_MOVES: Record<MandateAction, Partial<Record<MandateStatus, Mandate
 const OWNER_ONLY: MandateAction[] = ["approve", "request-changes", "retire"];
 const OPEN: MandateStatus[] = ["draft", "review"];
 const REQUIRED_BODY = ["severity", "scope", "fields", "agents", "valid_from", "source", "owner"] as const;
+/** O padrão de `IssueKey` no openapi.json. */
+const ISSUE_KEY = /^[A-Z][A-Z0-9_]*-[1-9][0-9]*$/;
 
 export class FakeApi {
   /** Usuários que a API recusa com 401. */
@@ -597,6 +599,34 @@ export class FakeApi {
       ),
       route("get", "/agents", () => HttpResponse.json(this.agents)),
       route("get", "/workflows", () => HttpResponse.json(this.workflows)),
+      route("post", "/workflows/:workflowId/runs", (ctx) => {
+        const workflowId = p(ctx, "workflowId");
+        const workflow = this.workflows.find((item) => item.id === workflowId);
+        if (!workflow) return this.error(404, "not_found", `workflow ${workflowId} não encontrado`);
+        const body = ctx.body as S["CreateWorkflowRun"];
+        if (!ISSUE_KEY.test(body.input.issue_key)) {
+          return this.error(
+            422,
+            "validation_error",
+            `body.input.issue_key: String should match pattern '${ISSUE_KEY.source}'`,
+          );
+        }
+        const unknown = Object.keys(body.input.options_by_step ?? {}).filter(
+          (stepId) => !workflow.steps.some((step) => step.id === stepId),
+        );
+        if (unknown.length) {
+          return this.error(422, "validation_error", `o workflow ${workflowId} não tem o passo ${unknown.join(", ")}`);
+        }
+        const key = `${ctx.user}:workflow:${body.idempotency_key}`;
+        const existing = this.keys.get(key);
+        if (existing) {
+          return HttpResponse.json({ run_id: existing, status: this.runs.get(existing)!.detail.status }, { status: 200 });
+        }
+        const id = `run-${this.runs.size + 1}`;
+        this.keys.set(key, id);
+        this.addWorkflowRun(id, ctx.user, [], { issue_key: body.input.issue_key });
+        return HttpResponse.json({ run_id: id, status: "queued" }, { status: 202 });
+      }),
       route("get", "/mandates", (ctx) => {
         const status = q(ctx, "status");
         const needle = (q(ctx, "q") ?? "").toLowerCase();

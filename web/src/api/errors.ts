@@ -42,3 +42,14 @@ function isErrorBody(body: unknown): body is ErrorBody {
 export function isApiError(error: unknown, code?: string): error is ApiError {
   return error instanceof ApiError && (code === undefined || error.code === code);
 }
+
+/** O problema de um campo num 422 do corpo do pedido. A API junta os problemas com "; " e
+ * escreve cada um como `body.input.issue_key: <mensagem>`. */
+export function fieldProblem(error: unknown, field: string): string | null {
+  if (!isApiError(error, "validation_error")) return null;
+  for (const problem of error.message.split("; ")) {
+    const cut = problem.indexOf(": ");
+    if (cut > 0 && problem.slice(0, cut).split(".").includes(field)) return problem.slice(cut + 2);
+  }
+  return null;
+}

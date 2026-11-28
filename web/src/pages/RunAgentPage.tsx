@@ -96,15 +96,18 @@ export function RunAgentPage() {
   );
 }
 
-/** Os valores de uma opção do agente, em caixas de marcar, na ordem do contrato. */
-function OptionChoices({
+/** Os valores de uma opção do agente, em caixas de marcar, na ordem do contrato. `defaults`:
+ * de onde vem o que vem marcado. */
+export function OptionChoices({
   option,
   value,
   onChange,
+  defaults = "O padrão do agente vem marcado.",
 }: {
   option: ChoiceOption;
   value: string[];
   onChange: (value: string[]) => void;
+  defaults?: string;
 }) {
   const term = AGENT_OPTION[option.name];
   const hintId = useId();
@@ -112,7 +115,8 @@ function OptionChoices({
     <fieldset className="field" aria-describedby={hintId}>
       <legend>{term?.label ?? option.name}</legend>
       <p id={hintId} className="hint">
-        {option.min > 0 && `Marque pelo menos ${option.min}. `}O padrão do agente vem marcado.
+        {option.min > 0 && `Marque pelo menos ${option.min}. `}
+        {defaults}
       </p>
       {option.choices.map((choice) => (
         <label key={choice} className="checkbox">

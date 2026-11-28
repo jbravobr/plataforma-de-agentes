@@ -188,6 +188,30 @@ export function useCreateRun() {
   });
 }
 
+export function useCreateWorkflowRun() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: {
+      workflowId: string;
+      issueKey: string;
+      /** Por passo, só as opções que trocam as do TOML. */
+      optionsByStep: Record<string, Record<string, string[]>>;
+      idempotencyKey: string;
+    }) =>
+      unwrapCreated(
+        api.POST("/api/v1/workflows/{workflow_id}/runs", {
+          params: { path: { workflow_id: request.workflowId } },
+          body: {
+            input: { issue_key: request.issueKey, options_by_step: request.optionsByStep },
+            idempotency_key: request.idempotencyKey,
+          },
+        }),
+      ),
+    onSuccess: () => client.invalidateQueries({ queryKey: qk.runs }),
+  });
+}
+
 export function useCancelRun(id: string) {
   const api = useApi();
   const client = useQueryClient();

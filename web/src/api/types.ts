@@ -13,6 +13,7 @@ export type User = R<"User">;
 export type AgentView = R<"AgentView">;
 export type Flow = AgentView["flow"];
 
+export type WorkflowView = R<"WorkflowView">;
 export type StepProgress = R<"StepProgress">;
 export type StepStatus = StepProgress["status"];
 

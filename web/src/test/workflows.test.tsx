@@ -1,8 +1,11 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import type { components } from "../api/schema";
 import { FakeApi } from "./fakeApi";
 import * as fx from "./fixtures";
 import { renderApp } from "./render";
+
+type S = components["schemas"];
 
 /** API falsa com os cinco agentes do workflow issue_completa. */
 function withWorkflow(): FakeApi {
@@ -12,6 +15,8 @@ function withWorkflow(): FakeApi {
 }
 
 const cells = (row: HTMLElement) => within(row).getAllByRole("cell").map((cell) => cell.textContent);
+const workflowBodies = (api: FakeApi) =>
+  api.requestsTo("POST", "/api/v1/workflows/issue_completa/runs").map((request) => request.body as S["CreateWorkflowRun"]);
 
 /** Workflow de ana parado na proposta do ADR: DoR e arquitetura passaram. */
 function waitingOnAdr(api: FakeApi): void {
@@ -27,6 +32,110 @@ function waitingOnAdr(api: FakeApi): void {
   );
   api.proposals.set("prop-adr", fx.pageProposal({ id: "prop-adr", run_id: "run-adr" }));
 }
+
+describe("executar workflow", () => {
+  it("manda a issue e só as opções que mudaram, e acompanha a execução por polling", async () => {
+    const api = withWorkflow();
+    const { events, where } = renderApp("/executar-workflow", { user: "ana", api });
+
+    const step = await screen.findByRole("group", { name: "Passo diagramas · Diagramas de arquitetura" });
+    const kinds = within(step).getByRole("group", { name: "Tipos de diagrama" });
+    const checked = within(kinds)
+      .getAllByRole("checkbox")
+      .filter((box) => (box as HTMLInputElement).checked)
+      .map((box) => box.closest("label")!.textContent);
+    expect(checked).toEqual(["C4 nível 1 (contexto)", "C4 nível 2 (contêineres)"]);
+    expect(screen.queryByRole("group", { name: /^Passo adr/ })).not.toBeInTheDocument();
+
+    await events.type(screen.getByLabelText(/Issue do Jira/), "psr-2");
+    await events.click(within(kinds).getByLabelText("Diagrama de sequência"));
+    await events.click(screen.getByRole("button", { name: "Executar workflow" }));
+
+    await waitFor(() => expect(where.pathname).toBe("/execucoes/run-1"));
+    expect(workflowBodies(api)[0].input).toEqual({
+      issue_key: "PSR-2",
+      options_by_step: { diagramas: { diagram_kinds: ["c4_context", "c4_container", "sequence"] } },
+    });
+    expect(await screen.findByText(/^Workflow de agentes · pedida em · workflow Issue completa$/)).toBeInTheDocument();
+    expect(await screen.findByText("Em andamento", { selector: ".run-status .badge" })).toBeInTheDocument();
+    const first = screen.getByRole("listitem", { name: "1. Passo dor · Definition of Ready" });
+    expect(within(first).getByText("Em andamento")).toBeInTheDocument();
+    expect(screen.getByRole("listitem", { name: "5. Passo dr · Planejador de DR" })).toHaveTextContent(
+      "Ainda não começou",
+    );
+  });
+
+  it("sem mudar as opções, o pedido não troca nada do TOML", async () => {
+    const api = withWorkflow();
+    const { events, where } = renderApp("/executar-workflow?issue=PSR-2", { user: "ana", api });
+
+    await events.click(await screen.findByRole("button", { name: "Executar workflow" }));
+
+    await waitFor(() => expect(where.pathname).toBe("/execucoes/run-1"));
+    expect(workflowBodies(api)[0].input).toEqual({ issue_key: "PSR-2", options_by_step: {} });
+  });
+
+  it("as opções seguem o esquema do agente: sem nenhum tipo de diagrama não dá para executar", async () => {
+    const { events } = renderApp("/executar-workflow", { user: "ana", api: withWorkflow() });
+
+    const kinds = within(await screen.findByRole("group", { name: /^Passo diagramas/ })).getByRole("group", {
+      name: "Tipos de diagrama",
+    });
+    expect(kinds).toHaveAccessibleDescription(/Marque pelo menos 1\. O que o workflow usa neste passo vem marcado\./);
+    await events.type(screen.getByLabelText(/Issue do Jira/), "PSR-2");
+    await events.click(within(kinds).getByLabelText("C4 nível 1 (contexto)"));
+    await events.click(within(kinds).getByLabelText("C4 nível 2 (contêineres)"));
+
+    expect(screen.getByRole("button", { name: "Executar workflow" })).toBeDisabled();
+  });
+
+  it("um 422 da API mostra o erro no campo da issue", async () => {
+    const api = withWorkflow();
+    const { events, where } = renderApp("/executar-workflow", { user: "ana", api });
+
+    await events.type(await screen.findByLabelText(/Issue do Jira/), "PSR-0");
+    await events.click(screen.getByRole("button", { name: "Executar workflow" }));
+
+    const issue = screen.getByLabelText(/Issue do Jira/);
+    await waitFor(() => expect(issue).toHaveAttribute("aria-invalid", "true"));
+    expect(issue).toHaveAccessibleDescription(
+      /A API recusou a chave: use o formato PROJETO-número, como PSR-431\. Detalhe: String should match pattern '\^\[A-Z\]\[A-Z0-9_\]\*-\[1-9\]\[0-9\]\*\$'/,
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(where.pathname).toBe("/executar-workflow");
+
+    await events.clear(issue);
+    expect(issue).not.toHaveAttribute("aria-invalid");
+    await events.type(issue, "PSR-2");
+    await events.click(screen.getByRole("button", { name: "Executar workflow" }));
+    await waitFor(() => expect(where.pathname).toBe("/execucoes/run-1"));
+  });
+
+  it("um 422 de outro campo aparece no aviso com a mensagem da API", async () => {
+    const api = withWorkflow();
+    api.fail("POST /api/v1/workflows/issue_completa/runs", 422, "validation_error", "o workflow issue_completa não tem o passo xpto");
+    const { events } = renderApp("/executar-workflow?issue=PSR-2", { user: "ana", api });
+
+    await events.click(await screen.findByRole("button", { name: "Executar workflow" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("A API recusou o pedido. Confira as opções dos passos.");
+    expect(alert).toHaveTextContent("o workflow issue_completa não tem o passo xpto");
+    expect(screen.getByLabelText(/Issue do Jira/)).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("um 409 de Jira sem conexão diz o que fazer e leva à conexão", async () => {
+    const api = withWorkflow();
+    api.fail("POST /api/v1/workflows/issue_completa/runs", 409, "jira_not_connected", "conecte o Jira primeiro");
+    const { events } = renderApp("/executar-workflow?issue=PSR-2", { user: "ana", api });
+
+    await events.click(await screen.findByRole("button", { name: "Executar workflow" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Conecte o Jira antes de executar: cada agente lê a issue com o seu acesso.");
+    expect(within(alert).getByRole("link", { name: "Conectar o Jira" })).toHaveAttribute("href", "/jira");
+  });
+});
 
 describe("execução de workflow", () => {
   it("o passo em espera fica em destaque e leva direto à proposta", async () => {

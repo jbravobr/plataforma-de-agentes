@@ -81,9 +81,14 @@ export function RunsPage() {
         title="Minhas execuções"
         subtitle="Avaliações, propostas de correção, gerações de artefato e workflows; cada passo de um workflow aparece também como execução própria. Só você vê as suas execuções: elas usam a sua permissão na Atlassian."
         actions={
-          <Link to="/executar" className="button">
-            Executar agente
-          </Link>
+          <>
+            <Link to="/executar" className="button">
+              Executar agente
+            </Link>
+            <Link to="/executar-workflow" className="button secondary">
+              Executar workflow
+            </Link>
+          </>
         }
       />
       <div className="filters">

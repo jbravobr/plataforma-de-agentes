@@ -30,6 +30,7 @@ export function RequireSession() {
 const NAV = [
   { to: "/", label: "Painel", end: true },
   { to: "/executar", label: "Executar agente" },
+  { to: "/executar-workflow", label: "Executar workflow" },
   { to: "/execucoes", label: "Execuções" },
   { to: "/propostas", label: "Propostas" },
   { to: "/gabaritos", label: "Gabaritos" },

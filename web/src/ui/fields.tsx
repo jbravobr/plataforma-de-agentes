@@ -8,8 +8,15 @@ function useFieldIds(hint: ReactNode | undefined) {
   return { id, hintId, describedBy: hint ? hintId : undefined };
 }
 
-export function TextField({ label, hint, ...input }: Common & InputHTMLAttributes<HTMLInputElement>) {
+/** `error`: o problema que a API achou no campo; marca o campo como inválido. */
+export function TextField({
+  label,
+  hint,
+  error,
+  ...input
+}: Common & { error?: ReactNode } & InputHTMLAttributes<HTMLInputElement>) {
   const { id, hintId, describedBy } = useFieldIds(hint);
+  const errorId = `${id}-error`;
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
@@ -18,7 +25,17 @@ export function TextField({ label, hint, ...input }: Common & InputHTMLAttribute
           {hint}
         </p>
       )}
-      <input id={id} aria-describedby={describedBy} {...input} />
+      <input
+        id={id}
+        aria-describedby={error ? [describedBy, errorId].filter(Boolean).join(" ") : describedBy}
+        aria-invalid={error ? true : undefined}
+        {...input}
+      />
+      {error && (
+        <p id={errorId} className="field-error">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

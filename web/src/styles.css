@@ -291,6 +291,13 @@ fieldset.field {
   font-size: 0.9rem;
 }
 
+.field-error {
+  margin: 0;
+  color: var(--bad-text);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));

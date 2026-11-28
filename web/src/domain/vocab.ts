@@ -154,6 +154,16 @@ export const ERROR_ACTION: Partial<Record<string, { to: string; label: string }>
   confluence_scope_missing: { to: "/jira", label: "Reconectar o Jira" },
 };
 
+/** Por que a API recusou o pedido de execução, no título do aviso. */
+export const RUN_REFUSED: Partial<Record<string, string>> = {
+  jira_not_connected: "Conecte o Jira antes de executar: cada agente lê a issue com o seu acesso.",
+  jira_reconnect_required: "A sua conexão com o Jira precisa ser refeita antes de executar.",
+  idempotency_conflict:
+    "A chave deste pedido já foi usada com outro conteúdo. Recarregue a página e peça de novo.",
+  validation_error: "A API recusou o pedido. Confira as opções dos passos.",
+  not_found: "Este workflow não existe mais no deploy. Recarregue a página.",
+};
+
 /** Status da proposta: tom e fase valem para os dois tipos. `pending` espera uma pessoa; depois
  * da aprovação o worker escreve sozinho (`active`) até um status final. O rótulo daqui é o do
  * filtro; a tela de cada proposta usa `proposalStatus`, que diz onde ela escreve. */
