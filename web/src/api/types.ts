@@ -102,3 +102,12 @@ export type Person = R<"Person">;
 export type ProposalStatus = ProposalSummary["status"];
 export type ProposalKind = ProposalSummary["kind"];
 export type ProposalErrorCode = NonNullable<ProposalSummary["error_code"]>;
+
+export type BuilderInfo = R<"BuilderInfo">;
+export type BuilderRequestView = R<"BuilderRequestView">;
+export type BuilderRequestSummary = R<"BuilderRequestSummary">;
+export type BuilderDraft = R<"DraftView">;
+export type BuilderStatus = BuilderRequestView["status"];
+export type GitHubLink = R<"GitHubLink">;
+export type LinkState = GitHubLink["state"];
+export type Recommendation = NonNullable<BuilderDraft["recommendation"]>;

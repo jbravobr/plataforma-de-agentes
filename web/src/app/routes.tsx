@@ -1,5 +1,6 @@
 import { useRoutes, type RouteObject } from "react-router";
 import { OIDC_CALLBACK_PATH } from "../auth/oidc";
+import { BuilderPage, BuilderRequestPage } from "../pages/BuilderPage";
 import { CasePage } from "../pages/CasePage";
 import { CatalogPage } from "../pages/CatalogPage";
 import { CritiquePage } from "../pages/CritiquePage";
@@ -41,6 +42,8 @@ export const routes: RouteObject[] = [
       { path: "executar", element: <RunAgentPage /> },
       { path: "executar-workflow", element: <RunWorkflowPage /> },
       { path: "catalogo", element: <CatalogPage /> },
+      { path: "builder", element: <BuilderPage /> },
+      { path: "builder/:requestId", element: <BuilderRequestPage /> },
       { path: "execucoes", element: <RunsPage /> },
       { path: "execucoes/:runId", element: <RunPage /> },
       { path: "propostas", element: <ProposalsPage /> },

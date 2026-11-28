@@ -6,10 +6,13 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useApi } from "../app/context";
+import { BUILDER_STATUS } from "../domain/builder";
 import { backoff, usePolling } from "../domain/polling";
 import { PROPOSAL_STATUS, RUN_STATUS, type Phase } from "../domain/vocab";
 import { unwrap, unwrapCreated } from "./client";
 import type {
+  BuilderRequestView,
+  BuilderStatus,
   CaseCreate,
   CaseStatus,
   CritiqueCreate,
@@ -69,6 +72,9 @@ export const qk = {
   proposalList: (status: ProposalStatus | null) => ["proposals", "list", status],
   pendingProposals: ["proposals", "pending"],
   proposal: (id: string) => ["proposal", id],
+  builderInfo: ["builder", "info"],
+  builderRequests: ["builder", "requests"],
+  builderRequest: (id: string) => ["builder", "request", id],
 } as const;
 
 const phase = (status: RunStatus | undefined) => (status === undefined ? undefined : RUN_STATUS[status].phase);
@@ -696,6 +702,89 @@ export function useMandateDecision(id: string, version: number) {
       api.POST("/api/v1/mandates/{mandate_id}/versions/{version}/{action}", {
         params: { path: { mandate_id: id, version, action } },
         body: { note: note || null },
+      }),
+    ),
+  );
+}
+
+// -- Builder ------------------------------------------------------------------------
+
+const BUILDER_ACTIVE = (status: BuilderStatus | undefined) =>
+  status !== undefined && BUILDER_STATUS[status].phase === "active";
+
+/** Se o Builder está disponível neste ambiente; só muda com um deploy. */
+export function useBuilderInfo() {
+  const api = useApi();
+  return useQuery({ queryKey: qk.builderInfo, queryFn: () => unwrap(api.GET("/api/v1/builder")), staleTime: Infinity });
+}
+
+export function useBuilderRequests() {
+  const api = useApi();
+  return useQuery({ queryKey: qk.builderRequests, queryFn: () => unwrap(api.GET("/api/v1/builder/requests")) });
+}
+
+/** O pedido; consulta de novo enquanto o worker abre o PR ou a issue. Cada leitura de um pedido
+ * aberto lê o estado do PR no GitHub. */
+export function useBuilderRequest(id: string) {
+  const api = useApi();
+  const polling = usePolling();
+  return useQuery({
+    queryKey: qk.builderRequest(id),
+    queryFn: () =>
+      unwrap(api.GET("/api/v1/builder/requests/{request_id}", { params: { path: { request_id: id } } })),
+    refetchInterval: (query) =>
+      BUILDER_ACTIVE(query.state.data?.status) ? backoff(polling, query.state.dataUpdateCount) : false,
+  });
+}
+
+export function useStartBuilder() {
+  const api = useApi();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (request: { message: string; idempotencyKey: string }) =>
+      unwrap(
+        api.POST("/api/v1/builder/requests", {
+          body: { message: request.message, idempotency_key: request.idempotencyKey },
+        }),
+      ),
+    onSuccess: (request) => {
+      client.setQueryData(qk.builderRequest(request.id), request);
+      return client.invalidateQueries({ queryKey: qk.builderRequests });
+    },
+  });
+}
+
+function useBuilderChange<V>(id: string, call: (value: V) => Promise<BuilderRequestView>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: call,
+    onSuccess: (request) => {
+      client.setQueryData(qk.builderRequest(id), request);
+      return client.invalidateQueries({ queryKey: qk.builderRequests });
+    },
+  });
+}
+
+export function useSayToBuilder(id: string) {
+  const api = useApi();
+  return useBuilderChange(id, (message: string) =>
+    unwrap(
+      api.POST("/api/v1/builder/requests/{request_id}/messages", {
+        params: { path: { request_id: id } },
+        body: { message },
+      }),
+    ),
+  );
+}
+
+/** Aprova com o hash que a tela mostrou; a API recusa (diff_mismatch) se o rascunho mudou. */
+export function useApproveBuilder(id: string) {
+  const api = useApi();
+  return useBuilderChange(id, (payloadHash: string) =>
+    unwrap(
+      api.POST("/api/v1/builder/requests/{request_id}/approve", {
+        params: { path: { request_id: id } },
+        body: { payload_hash: payloadHash },
       }),
     ),
   );

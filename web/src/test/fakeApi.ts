@@ -83,6 +83,11 @@ export class FakeApi {
   contextDetail: S["RunEvent"]["detail"] = { pages: "1001", truncated: "", skipped: "", chars: 120 };
   /** A página que a publicação escreve, quando a proposta de página chega a applied. */
   pageUrl = "http://confluence.local/wiki/spaces/ARQ/pages/7";
+  /** O Builder: disponível ou não neste ambiente, os pedidos e o que o worker falso abre. */
+  builderInfo: S["BuilderInfo"] = { available: true, repo: fx.REPO, base_branch: fx.BASE_BRANCH, reason: null };
+  builderRequests = new Map<string, S["BuilderRequestView"]>();
+  /** Pedidos que o worker falso deixa stale: o branch base andou. */
+  builderStale = new Set<string>();
   private keys = new Map<string, string>();
   private seq = 0;
 
@@ -489,6 +494,42 @@ export class FakeApi {
     return null;
   }
 
+  /** O assistente falso: a mensagem mais recente da pessoa que ele reconhece decide o rascunho. */
+  private builderDraft(id: string, messages: S["Message"][]): S["DraftView"] {
+    const asked = messages.filter((m) => m.role === "person").map((m) => m.text.toLowerCase()).reverse();
+    const known = asked.find((text) => /workflow|slack|quebrad/.test(text)) ?? "";
+    if (known.includes("slack")) return fx.builderIssueDraft();
+    if (known.includes("quebrad")) return fx.builderBrokenDraft(id);
+    if (known.includes("workflow")) return fx.builderDraft(id);
+    return fx.builderClarify();
+  }
+
+  private builderAnswer(id: string, messages: S["Message"][], text: string): Pick<S["BuilderRequestView"], "messages" | "draft"> {
+    const asked = [...messages, { role: "person" as const, text, at: this.now() }];
+    const draft = this.builderDraft(id, asked);
+    const answer = draft.message ?? "A resposta do assistente foi recusada e descartada.";
+    return { draft, messages: [...asked, { role: "builder", text: answer, at: this.now() }] };
+  }
+
+  /** O worker falso: o pedido aprovado vira aberto (ou stale) na leitura seguinte. */
+  private advanceBuilder(request: S["BuilderRequestView"]): void {
+    if (request.status !== "approved" || this.frozen.has(request.id)) return;
+    if (this.builderStale.has(request.id)) {
+      Object.assign(request, { status: "stale" });
+      return;
+    }
+    const issue = request.draft?.target === "issue";
+    const number = this.builderRequests.size + 40;
+    const link: S["GitHubLink"] = {
+      kind: issue ? "issue" : "pull_request",
+      number,
+      url: `https://github.com/${fx.REPO}/${issue ? "issues" : "pull"}/${number}`,
+      state: "open",
+      checked_at: this.now(),
+    };
+    Object.assign(request, { status: "opened", link });
+  }
+
   private advanceRun(id: string): void {
     const run = this.runs.get(id);
     if (!run || this.frozen.has(id)) return;
@@ -601,6 +642,80 @@ export class FakeApi {
       route("get", "/agents", () => HttpResponse.json(this.agents)),
       route("get", "/skills", () => HttpResponse.json(this.skills)),
       route("get", "/workflows", () => HttpResponse.json(this.workflows)),
+      route("get", "/builder", () => HttpResponse.json(this.builderInfo)),
+      route("get", "/builder/requests", ({ user }) =>
+        HttpResponse.json(
+          [...this.builderRequests.values()]
+            .filter((request) => request.requested_by.id === fx.userId(user))
+            .reverse()
+            .map((request) => ({
+              id: request.id,
+              status: request.status,
+              title: request.draft?.title ?? request.messages[0].text,
+              link: request.link,
+              created_at: request.created_at,
+              updated_at: request.updated_at,
+            })),
+        ),
+      ),
+      route("post", "/builder/requests", (ctx) => {
+        if (!this.builderInfo.available) return this.error(503, "builder_unavailable", `o Builder está indisponível: ${this.builderInfo.reason}`);
+        const body = ctx.body as S["StartBuilder"];
+        const keyed = `${ctx.user}:builder:${body.idempotency_key}`;
+        const existing = this.keys.get(keyed);
+        if (existing) return HttpResponse.json(this.builderRequests.get(existing), { status: 200 });
+        const id = this.next("bld");
+        const at = this.now();
+        const request: S["BuilderRequestView"] = {
+          id,
+          status: "draft",
+          requested_by: fx.person(ctx.user),
+          ...this.builderAnswer(id, [], body.message),
+          approved_by: null,
+          approved_at: null,
+          approved_hash: null,
+          link: null,
+          error_code: null,
+          created_at: at,
+          updated_at: at,
+        };
+        this.keys.set(keyed, id);
+        this.builderRequests.set(id, request);
+        return HttpResponse.json(request, { status: 201 });
+      }),
+      route("get", "/builder/requests/:requestId", (ctx) => {
+        const request = this.builderRequests.get(p(ctx, "requestId"));
+        if (!request || request.requested_by.id !== fx.userId(ctx.user)) return this.error(404, "not_found", "pedido não encontrado");
+        this.advanceBuilder(request);
+        return HttpResponse.json(request);
+      }),
+      route("post", "/builder/requests/:requestId/messages", (ctx) => {
+        const request = this.builderRequests.get(p(ctx, "requestId"));
+        if (!request || request.requested_by.id !== fx.userId(ctx.user)) return this.error(404, "not_found", "pedido não encontrado");
+        if (request.status !== "draft" && request.status !== "stale") {
+          return this.error(409, "invalid_transition", `pedido ao Builder em ${request.status} não aceita revise`);
+        }
+        const body = ctx.body as S["SayToBuilder"];
+        Object.assign(request, { status: "draft", ...this.builderAnswer(request.id, request.messages, body.message), updated_at: this.now() });
+        this.builderStale.delete(request.id);
+        return HttpResponse.json(request);
+      }),
+      route("post", "/builder/requests/:requestId/approve", (ctx) => {
+        const request = this.builderRequests.get(p(ctx, "requestId"));
+        if (!request || request.requested_by.id !== fx.userId(ctx.user)) return this.error(404, "not_found", "pedido não encontrado");
+        if (request.status !== "draft") return this.error(409, "invalid_transition", `pedido ao Builder em ${request.status} não aceita approve`);
+        const shown = (ctx.body as S["ApproveBuilder"]).payload_hash;
+        if (!request.draft?.payload_hash) return this.error(409, "not_approvable", "o rascunho não é aprovável");
+        if (shown !== request.draft.payload_hash) return this.error(409, "diff_mismatch", "o rascunho mudou desde que foi exibido");
+        Object.assign(request, {
+          status: "approved",
+          approved_by: fx.person(ctx.user),
+          approved_at: this.now(),
+          approved_hash: shown,
+          updated_at: this.now(),
+        });
+        return HttpResponse.json(request);
+      }),
       route("post", "/workflows/:workflowId/runs", (ctx) => {
         const workflowId = p(ctx, "workflowId");
         const workflow = this.workflows.find((item) => item.id === workflowId);

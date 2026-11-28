@@ -579,3 +579,94 @@ export const issueCompleta: S["WorkflowView"] = {
     { id: "dr", agent_id: "dr_planner", options: {}, when: "always", on_fail: "stop", inputs: ["adr", "diagramas"] },
   ],
 };
+
+// -- Builder ------------------------------------------------------------------
+
+export const REPO = "org/plataforma";
+export const BASE_BRANCH = "fase-5_6/workflows";
+export const BASE_SHA = "4f1c2b".padEnd(40, "0");
+
+const DEMO_TOML = [
+  "[workflow]",
+  'id = "adr_diagramas"',
+  'version = "1.0.0"',
+  'name = "ADR e diagramas"',
+  "",
+  "[[steps]]",
+  'id = "adr"',
+  'agent = "adr_writer"',
+  "",
+  "[[steps]]",
+  'id = "diagramas"',
+  'agent = "architecture_diagrams"',
+  'inputs = ["adr"]',
+];
+
+/** O rascunho do pedido da demo: um workflow novo, sem problema, com o PR a abrir. */
+export function builderDraft(requestId: string): S["DraftView"] {
+  const content = DEMO_TOML.join("\n") + "\n";
+  return {
+    recommendation: "create_workflow",
+    message: "Recomendo criar um workflow `adr_diagramas` com os passos adr, diagramas.",
+    title: "feat(workflows): workflow adr_diagramas (ADR e diagramas)",
+    files: [{ path: "workflows/adr_diagramas.toml", content }],
+    missing_skill: null,
+    refused: [],
+    problems: [],
+    base_sha: BASE_SHA,
+    diff: ["--- /dev/null", "+++ b/workflows/adr_diagramas.toml", "@@ -0,0 +1,13 @@", ...DEMO_TOML.map((line) => `+${line}`)].join("\n") + "\n",
+    target: "pull_request",
+    branch: `builder/${requestId}`,
+    payload_hash: fakeHash(31),
+  };
+}
+
+/** Workflow que cita um agente que não existe: o diff aparece, a aprovação não. */
+export function builderBrokenDraft(requestId: string): S["DraftView"] {
+  return {
+    ...builderDraft(requestId),
+    problems: ["workflows/adr_diagramas.toml: steps[1].agent: 'nao_existe' não é um agente de agents/"],
+    payload_hash: null,
+    target: null,
+    branch: null,
+  };
+}
+
+export function builderIssueDraft(): S["DraftView"] {
+  return {
+    recommendation: "missing_skill",
+    message: "Nenhuma Skill do catálogo posta no Slack. Recomendo abrir a solicitação de implementação.",
+    title: "Solicitação de implementação: Skill slack.message.post@1",
+    files: [],
+    missing_skill: {
+      id: "slack.message.post@1",
+      purpose: "Postar uma mensagem num canal do Slack.",
+      effect: "write",
+      contract: "Lê o canal e o texto da mensagem; devolve o link da mensagem postada.",
+    },
+    refused: [],
+    problems: [],
+    base_sha: BASE_SHA,
+    diff: "",
+    target: "issue",
+    branch: null,
+    payload_hash: fakeHash(32),
+  };
+}
+
+export function builderClarify(): S["DraftView"] {
+  return {
+    recommendation: "clarify",
+    message: "Não entendi o que mudar. Diga que artefatos o workflow gera.",
+    title: "Pedido ao Builder",
+    files: [],
+    missing_skill: null,
+    refused: [],
+    problems: [],
+    base_sha: BASE_SHA,
+    diff: "",
+    target: null,
+    branch: null,
+    payload_hash: null,
+  };
+}
