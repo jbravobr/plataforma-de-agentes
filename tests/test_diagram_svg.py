@@ -195,3 +195,20 @@ def test_the_css_of_the_svg_reaches_no_server(monkeypatch, listening, host):
 
     assert rendered is not None and b"/fill.png" in rendered
     assert seen == []
+
+
+@needs_mmdc
+@pytest.mark.xfail(strict=True, reason="diretiva: o MERMAID_CONFIG não tem a lista secure")
+@pytest.mark.parametrize(
+    ("directive", "planted"),
+    [
+        ("{'themeCSS': 'svg { --plataforma-diretiva: 1; }'}", b"--plataforma-diretiva"),
+        ("{'fontFamily': 'plataforma-fonte-da-diretiva'}", b"plataforma-fonte-da-diretiva"),
+    ],
+    ids=["themeCSS", "fontFamily"],
+)
+def test_a_directive_in_the_diagram_does_not_reach_the_svg(directive, planted):
+    rendered = render_svg(f"%%{{init: {directive}}}%%\n{FLOW}", local=True, timeout=120)
+
+    assert rendered is not None and b"<svg" in rendered[:2000]
+    assert planted not in rendered

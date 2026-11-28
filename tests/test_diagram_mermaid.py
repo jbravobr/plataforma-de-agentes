@@ -11,6 +11,60 @@ def lines_of(model):
     return to_mermaid(model).splitlines()
 
 
+DIRECTIVE = "%%{init: {'themeCSS': 'svg { --plataforma-diretiva: 1; }'}}%%"
+"""Uma diretiva do Mermaid como o texto de fora a escreveria num campo do diagrama."""
+TEXT_FIELDS = {"title", "label", "description", "technology", "protocol", "condition"}
+C4_DIRECTIVE = pytest.mark.xfail(
+    strict=True, reason="diretiva no C4: o texto e o título do C4 deixam passar % { }"
+)
+
+
+def with_text(value, written: str):
+    """O modelo em JSON com todo campo de texto trocado por `written`."""
+    if isinstance(value, list):
+        return [with_text(item, written) for item in value]
+    if not isinstance(value, dict):
+        return value
+    return {
+        key: written if key in TEXT_FIELDS and isinstance(item, str) else with_text(item, written)
+        for key, item in value.items()
+    }
+
+
+def without_frontmatter(mermaid: str) -> str:
+    """O mermaid tira o frontmatter antes de procurar diretiva; o título vai nele em JSON."""
+    return mermaid.split("\n---\n", 1)[1] if mermaid.startswith("---\n") else mermaid
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [pytest.param(k, marks=C4_DIRECTIVE) if k.startswith("c4") else k for k in EXAMPLES],
+)
+def test_no_text_of_the_model_becomes_a_mermaid_directive(kind):
+    dumped = with_text(EXAMPLES[kind].model_dump(mode="json"), f"Texto {DIRECTIVE}")
+
+    output = to_mermaid(DIAGRAM_ADAPTER.validate_python(dumped))
+
+    assert "%%" not in without_frontmatter(output)
+
+
+@C4_DIRECTIVE
+def test_c4_text_swaps_percent_and_braces_for_full_width_ones():
+    model = DIAGRAM_ADAPTER.validate_python(
+        {
+            "kind": "c4_context",
+            "title": "Meta 100% {v2}",
+            "nodes": [{"id": "a", "label": "50% {a}", "type": "person", "description": "x"}],
+        }
+    )
+
+    assert lines_of(model) == [
+        "C4Context",
+        "  title Meta 100％ ｛v2｝",
+        '  Person(a, "50％ ｛a｝", "x")',
+    ]
+
+
 def test_label_escapes_quotes_brackets_accents_and_line_breaks():
     assert text('API "pedidos" [v2] <x> & C# 50% a|b; `c`\nação') == (
         "API #quot;pedidos#quot; [v2] #lt;x#gt; #amp; C#35; 50#37; a#124;b#59; #96;c#96;<br/>ação"
