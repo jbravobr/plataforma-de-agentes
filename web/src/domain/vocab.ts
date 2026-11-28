@@ -172,6 +172,15 @@ export const ERROR_ACTION: Partial<Record<string, { to: string; label: string }>
   confluence_scope_missing: { to: "/jira", label: "Reconectar o Jira" },
 };
 
+/** Códigos que dizem a mesma coisa em qualquer tela: o título troca o da tela e a explicação
+ * vem depois da mensagem da API. */
+export const ERROR_TERM: Partial<Record<string, { title: string; explain?: string }>> = {
+  budget_exceeded: {
+    title: "Orçamento diário esgotado",
+    explain: "O teto de gasto vale por dia em UTC e zera à 0h UTC. O que já está na fila continua.",
+  },
+};
+
 /** Por que a API recusou o pedido de execução, no título do aviso. */
 export const RUN_REFUSED: Partial<Record<string, string>> = {
   jira_not_connected: "Conecte o Jira antes de executar: cada agente lê a issue com o seu acesso.",
