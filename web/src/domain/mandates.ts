@@ -20,8 +20,9 @@ export function mandateView(versions: MandateRecord[]): MandateView {
 }
 
 /** A mudança que cada evento registra. Rascunho depois de outro evento da mesma versão é o
- * pedido de mudança na revisão. */
+ * pedido de mudança na revisão; `edited` é a edição de um rascunho, sem mudança de status. */
 export function eventLabel(event: MandateEvent, previous: MandateEvent[]): string {
+  if (event.kind === "edited") return "Rascunho editado";
   if (event.kind !== "draft") return MANDATE_STATUS[event.kind].label;
   return previous.some((other) => other.version === event.version)
     ? "Mudança pedida, voltou para rascunho"

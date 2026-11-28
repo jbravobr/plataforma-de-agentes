@@ -138,6 +138,22 @@ def test_logical_fields_come_from_the_toml_with_the_projects_that_map_them(api):
     ]
 
 
+def test_editing_a_draft_is_an_edited_event_in_the_history(api):
+    imported(api)
+
+    edit = call(api, "PATCH", "/ROVO-1/versions/1", "bia", json={"title": "Outro título"})
+    refused = call(api, "PATCH", "/ARQ-014/versions/3", json={"text": "outro"})
+
+    assert edit.status_code == 200, edit.text
+    assert code(refused) == (409, "invalid_transition")
+    events = call(api, "GET", "/ROVO-1").json()["events"]
+    assert [(e["version"], e["kind"], e["actor"]) for e in events] == [
+        (1, "draft", "ana"),
+        (1, "edited", "bia"),
+    ]
+    assert "edited" not in [e["kind"] for e in call(api, "GET", "/ARQ-014").json()["events"]]
+
+
 def test_approved_version_is_immutable(api):
     response = call(api, "PATCH", "/ARQ-014/versions/3", "arquitetura", json={"text": "outro"})
 

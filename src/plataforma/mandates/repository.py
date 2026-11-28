@@ -26,6 +26,7 @@ from plataforma.mandates.types import (
     Loaded,
     MandateDraft,
     MandateEvent,
+    MandateEventKind,
     MandateRecord,
     MandateTransition,
     Provenance,
@@ -88,9 +89,10 @@ class DbCatalog:
 class Mandates:
     """Os Mandates no banco, fonte de verdade do catálogo.
 
-    Cada escrita trava as versões do id na transação. Toda mudança de status grava um evento
-    na mesma transação, e aprovar a versão N aposenta a aprovada anterior junto. `agents` são
-    os ids do registry: o submit e a carga do YAML recusam regra de agente que não existe.
+    Cada escrita trava as versões do id na transação. Toda mudança de status e toda edição de
+    rascunho gravam um evento na mesma transação, e aprovar a versão N aposenta a aprovada
+    anterior junto. `agents` são os ids do registry: o submit e a carga do YAML recusam regra
+    de agente que não existe.
     """
 
     def __init__(
@@ -130,14 +132,20 @@ class Mandates:
 
     @staticmethod
     def _event(
-        session: Session, row: MandateRow, at: datetime, actor: str, note: str | None = None
+        session: Session,
+        row: MandateRow,
+        at: datetime,
+        actor: str,
+        note: str | None = None,
+        kind: MandateEventKind | None = None,
     ) -> None:
+        """`kind`: sem ele, o status atual da versão."""
         session.add(
             MandateEventRow(
                 mandate_id=row.id,
                 version=row.version,
                 at=at,
-                kind=row.status,
+                kind=kind or row.status,
                 actor=actor,
                 note=note,
             )
@@ -224,8 +232,8 @@ class Mandates:
         changes: dict[str, Any],
         owners: list[str] | None = None,
     ) -> MandateRecord:
-        """Só rascunho muda. `changes` vem em JSON e cobre só os campos enviados. Trocar os
-        owners exige ser owner."""
+        """Só rascunho muda, e cada edição grava o evento `edited`. `changes` vem em JSON e
+        cobre só os campos enviados. Trocar os owners exige ser owner."""
         with Session(self._engine) as session, session.begin():
             row = self._one(self._locked(session, mandate_id), mandate_id, version)
             if row.status != "draft":
@@ -239,6 +247,7 @@ class Mandates:
             row.body = MandateDraft.model_validate({**row.body, **changes}).model_dump(mode="json")
             row.edited_by = actor
             row.updated_at = self._clock()
+            self._event(session, row, row.updated_at, actor, kind="edited")
             return record_from_row(row)
 
     def transition(

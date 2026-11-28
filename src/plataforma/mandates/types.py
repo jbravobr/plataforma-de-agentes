@@ -7,6 +7,7 @@ from plataforma.domain import Frozen
 from plataforma.evaluation.types import LogicalField, MandateScope, MandateStatus, Severity
 
 MandateTransition = Literal["submit", "request_changes", "approve", "retire", "discard"]
+MandateEventKind = Literal[MandateStatus, "edited"]
 ProvenanceKind = Literal["rovo", "yaml", "manual"]
 
 
@@ -62,13 +63,14 @@ class MandateRecord(Frozen):
 
 
 class MandateEvent(Frozen):
-    """Uma mudança de status: `kind` é o status novo."""
+    """Uma mudança na versão: `kind` é o status novo, ou `edited` quando o rascunho foi editado
+    e o status não mudou."""
 
     id: int
     mandate_id: str
     version: int
     at: datetime
-    kind: MandateStatus
+    kind: MandateEventKind
     actor: str
     note: str | None = None
 

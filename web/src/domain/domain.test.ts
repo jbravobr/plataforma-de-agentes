@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Label } from "../api/types";
+import type { Label, MandateEvent } from "../api/types";
 import { highlight } from "./highlight";
 import { labelTrails } from "./labels";
-import { safeHttpUrl } from "./mandates";
+import { eventLabel, safeHttpUrl } from "./mandates";
 import { backoff } from "./polling";
 
 describe("highlight", () => {
@@ -67,5 +67,25 @@ describe("safeHttpUrl", () => {
     expect(safeHttpUrl("data:text/html,oi")).toBeNull();
     expect(safeHttpUrl("página sem esquema")).toBeNull();
     expect(safeHttpUrl(null)).toBeNull();
+  });
+});
+
+describe("eventLabel", () => {
+  const event = (id: number, kind: MandateEvent["kind"]): MandateEvent => ({
+    id,
+    mandate_id: "ARQ-014",
+    version: 4,
+    at: "2026-11-28T10:00:00Z",
+    kind,
+    actor: "ana",
+  });
+
+  it("nomeia a edição de um rascunho sem confundir com mudança de status", () => {
+    const created = event(1, "draft");
+    const edited = event(2, "edited");
+
+    expect(eventLabel(created, [])).toBe("Rascunho criado");
+    expect(eventLabel(edited, [created])).toBe("Rascunho editado");
+    expect(eventLabel(event(3, "draft"), [created, edited])).toBe("Mudança pedida, voltou para rascunho");
   });
 });

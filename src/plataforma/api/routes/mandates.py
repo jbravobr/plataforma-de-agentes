@@ -70,7 +70,9 @@ class Decision(Frozen):
 class MandateDetail(BaseModel):
     id: str
     versions: list[MandateRecord] = Field(description="Da mais antiga à mais nova.")
-    events: list[MandateEvent] = Field(description="Mudanças de status, em ordem.")
+    events: list[MandateEvent] = Field(
+        description="Mudanças de status e edições de rascunho, em ordem."
+    )
 
 
 @router.get("/mandates")

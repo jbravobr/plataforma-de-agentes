@@ -2183,7 +2183,7 @@ export interface components {
             versions: components["schemas"]["MandateRecord"][];
             /**
              * Events
-             * @description Mudanças de status, em ordem.
+             * @description Mudanças de status e edições de rascunho, em ordem.
              */
             events: components["schemas"]["MandateEvent"][];
         };
@@ -2220,7 +2220,8 @@ export interface components {
         };
         /**
          * MandateEvent
-         * @description Uma mudança de status: `kind` é o status novo.
+         * @description Uma mudança na versão: `kind` é o status novo, ou `edited` quando o rascunho foi editado
+         *     e o status não mudou.
          */
         MandateEvent: {
             /** Id */
@@ -2238,7 +2239,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "draft" | "review" | "approved" | "retired" | "discarded";
+            kind: "draft" | "review" | "approved" | "retired" | "discarded" | "edited";
             /** Actor */
             actor: string;
             /** Note */

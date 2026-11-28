@@ -7042,7 +7042,7 @@
             },
             "type": "array",
             "title": "Events",
-            "description": "Mudanças de status, em ordem."
+            "description": "Mudanças de status e edições de rascunho, em ordem."
           }
         },
         "type": "object",
@@ -7205,7 +7205,8 @@
               "review",
               "approved",
               "retired",
-              "discarded"
+              "discarded",
+              "edited"
             ],
             "title": "Kind"
           },
@@ -7236,7 +7237,7 @@
           "actor"
         ],
         "title": "MandateEvent",
-        "description": "Uma mudança de status: `kind` é o status novo."
+        "description": "Uma mudança na versão: `kind` é o status novo, ou `edited` quando o rascunho foi editado\ne o status não mudou."
       },
       "MandatePatch": {
         "properties": {

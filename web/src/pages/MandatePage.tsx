@@ -551,7 +551,7 @@ export function MandateHistoryTab() {
   return (
     <section aria-labelledby="historico" className="section">
       <h2 id="historico">Histórico</h2>
-      <p className="muted small">Cada mudança de status, em ordem. A edição de um rascunho não entra aqui.</p>
+      <p className="muted small">Cada mudança de status e cada edição de rascunho, em ordem.</p>
       <ol className="timeline">
         {events.map((event, index) => (
           <li key={event.id}>
