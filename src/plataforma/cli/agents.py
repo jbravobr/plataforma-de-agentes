@@ -4,11 +4,9 @@ from typing import Annotated
 import typer
 import yaml
 
-from plataforma.agents import check_agents
+from plataforma.agents import check_agents, unpublished
 from plataforma.cli.common import EXIT_ERROR, boundary
 from plataforma.config import load_platform_config
-
-PROPOSE_PUBLISH = "confluence.page.propose_publish@1"
 
 agents_app = typer.Typer(no_args_is_help=True, help="Agentes: os TOML de agents/.")
 SEED_DIR = Path("eval/seed")
@@ -41,13 +39,7 @@ def check(
         config = load_platform_config()
         agents, problems = check_agents(directory or config.paths.agents_dir, config.models)
         suites = seed_suites(seed_dir) if seed_dir.is_dir() else set()
-    problems += [
-        f"{agent.id}: workflow.nodes: {PROPOSE_PUBLISH} sem destino em "
-        f"[generation.destinations.{agent.id}] do platform.toml"
-        for agent in agents
-        if PROPOSE_PUBLISH in agent.workflow.nodes.values()
-        and agent.id not in config.generation.destinations
-    ]
+    problems += unpublished(agents, config.generation.destinations)
     for problem in problems:
         typer.echo(f"erro: {problem}", err=True)
     for agent in agents:

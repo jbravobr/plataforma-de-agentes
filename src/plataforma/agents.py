@@ -4,7 +4,7 @@ O TOML declara identidade, modelo, permissões, prompt e o workflow (nós que s�
 registro e as arestas entre eles). Nada nele aponta para código: os ids de Skill e de roteador
 só resolvem no registro revisado em `plataforma/skills.py`."""
 
-from collections.abc import Iterator
+from collections.abc import Container, Iterable, Iterator
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -27,6 +27,7 @@ Flow = Literal["evaluation", "generation"]
 artefato (Skill artifact.generate.*), evaluation quando não."""
 PROPOSE_UPDATE = "jira.issue.propose_update@1"
 """Com ela nas permissões, o agente oferece propor correção de um achado fail."""
+PROPOSE_PUBLISH = "confluence.page.propose_publish@1"
 
 
 class IssueInput(Frozen):
@@ -211,6 +212,17 @@ def check_agents(
     if not agents and not problems:
         problems.append(f"{directory}: nenhum agente (*.toml)")
     return agents, problems
+
+
+def unpublished(agents: Iterable[AgentDefinition], destinations: Container[str]) -> list[str]:
+    """Agente que propõe publicar no Confluence sem destino em [generation.destinations] do
+    platform.toml."""
+    return [
+        f"{agent.id}: workflow.nodes: {PROPOSE_PUBLISH} sem destino em "
+        f"[generation.destinations.{agent.id}] do platform.toml"
+        for agent in agents
+        if PROPOSE_PUBLISH in agent.workflow.nodes.values() and agent.id not in destinations
+    ]
 
 
 class AgentRegistry:

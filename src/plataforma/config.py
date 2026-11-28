@@ -57,11 +57,22 @@ class GenerationConfig(Frozen):
     destinations: dict[str, Destination] = Field(default_factory=dict)
 
 
+class BuilderConfig(Frozen):
+    """Onde o Builder abre PR e issue. O token vem de GITHUB_TOKEN no ambiente, nunca daqui."""
+
+    repo: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+    base_branch: str = Field(min_length=1)
+    model: str | None = Field(
+        default=None, description="Alias do modelo do assistente; sem ele, o de avaliação."
+    )
+
+
 class PlatformConfig(Frozen):
     models: ModelsConfig
     paths: PathsConfig
     approvals: ApprovalsConfig = ApprovalsConfig()
     generation: GenerationConfig = GenerationConfig()
+    builder: BuilderConfig | None = None
 
 
 def read_toml(path: Path) -> dict:
