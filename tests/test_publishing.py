@@ -25,6 +25,7 @@ from plataforma.generation.ports import Workspace
 from plataforma.generation.publishing import next_publish_step, publish_approved
 from plataforma.generation.types import Attachment
 from plataforma.jira.access import JiraError
+from plataforma.proposals.ports import WriteForbiddenError
 from plataforma.proposals.repository import Proposals
 from plataforma.proposals.store import ProposalRow
 from plataforma.proposals.types import PagePayload, PageProposal
@@ -60,14 +61,23 @@ class Recording:
 
 
 class DyingComments(LocalComments):
+    """Pode morrer depois de criar; recusa editar o comentário de outra pessoa, como o Jira."""
+
     def __init__(self, directory, die: list[bool]):
         super().__init__(directory)
         self._die = die
+        self.foreign: set[str] = set()
 
     def create(self, issue_key, link):
-        super().create(issue_key, link)
+        created = super().create(issue_key, link)
         if self._die and self._die.pop():
             raise WorkerKilled
+        return created
+
+    def update(self, issue_key, comment_id, link):
+        if comment_id in self.foreign:
+            raise WriteForbiddenError(f"o Jira recusou PUT no comentário {comment_id}")
+        return super().update(issue_key, comment_id, link)
 
 
 class Lab:
@@ -119,6 +129,13 @@ class Lab:
         approved = self.proposals.approve(proposal.id, who or self.bia, proposal.payload_hash)
         assert self.queue.claim().run.id == approved.run_id
         return approved
+
+    def plant(self) -> dict[str, str]:
+        """Comentário de outra pessoa com a marca do artefato, posto antes da publicação."""
+        planted = {"id": "eve-1", "text": f"isca\nplataforma:{ARTIFACT_ID}"}
+        self.comments._save("PSR-431", [*self.comments.comments("PSR-431"), planted])
+        self.comments.foreign.add(planted["id"])
+        return planted
 
     def publish(self, proposal):
         return publish_approved(self.proposals, self.workspace, proposal.id, self.clock)
@@ -279,6 +296,60 @@ def test_worker_killed_after_publishing_resumes_without_a_second_page_or_comment
     [stored] = lab.published()
     assert stored.version == 1
     assert len(lab.comments.comments("PSR-431")) == 1
+
+
+L3 = pytest.mark.xfail(strict=True, reason="L3: a publicação edita o comentário marcado alheio")
+
+
+@pytestmark_db
+@L3
+def test_a_planted_marked_comment_is_left_alone_and_the_link_goes_in_a_new_comment(lab):
+    planted = lab.plant()
+    proposal = lab.propose()
+    lab.approve(proposal)
+
+    done = lab.publish(proposal)
+
+    assert (done.status, done.error_code) == ("applied", None)
+    first, ours = lab.comments.comments("PSR-431")
+    assert first == planted
+    assert done.page_url in ours["text"].splitlines()
+
+
+@pytestmark_db
+@L3
+def test_worker_killed_after_creating_the_comment_resumes_without_a_second_one(lab):
+    planted = lab.plant()
+    proposal = lab.propose()
+    lab.approve(proposal)
+    lab.comment_die.append(True)
+    with pytest.raises(WorkerKilled):
+        lab.publish(proposal)
+
+    done = lab.publish(proposal)
+
+    assert (done.status, done.error_code) == ("applied", None)
+    first, ours = lab.comments.comments("PSR-431")
+    assert first == planted
+    assert done.page_url in ours["text"].splitlines()
+
+
+@pytestmark_db
+@L3
+def test_a_republication_edits_the_comment_the_platform_created(lab):
+    planted = lab.plant()
+    lab.publish(lab.approve(lab.propose()))
+    _, ours = lab.comments.comments("PSR-431")
+    second = lab.propose(ARTIFACT.model_copy(update={"contexto": "novo contexto"}))
+    lab.approve(second)
+
+    done = lab.publish(second)
+
+    assert (done.status, done.error_code) == ("applied", None)
+    first, edited = lab.comments.comments("PSR-431")
+    assert first == planted
+    assert edited["id"] == ours["id"]
+    assert edited["text"] != ours["text"]
 
 
 @pytestmark_db
