@@ -225,8 +225,9 @@ class JiraConnections:
 
     def access_token(self, user_id: UUID) -> AccessToken:
         """Troca o refresh token por um access token e grava o refresh token novo, com a linha
-        travada do começo ao fim. invalid_grant marca a conexão como needs_reconnect. Os
-        escopos que vierem na resposta substituem os gravados; sem eles, ficam os de antes."""
+        travada do começo ao fim. invalid_grant, ou um refresh token que a chave da plataforma
+        não decifra mais, marca a conexão como needs_reconnect. Os escopos que vierem na
+        resposta substituem os gravados; sem eles, ficam os de antes."""
         oauth, keys = self._app()
         with Session(self._engine) as session, session.begin():
             row = session.scalar(
@@ -248,7 +249,7 @@ class JiraConnections:
                 row.scopes = grant.scopes if grant.scopes is not None else row.scopes
             cloud_id = row.cloud_id
         if grant is None:
-            raise JiraReconnectRequiredError("a Atlassian recusou o refresh token; reconecte")
+            raise JiraReconnectRequiredError("a concessão do Jira não vale mais; reconecte")
         return AccessToken(value=grant.access_token, cloud_id=cloud_id, expires_at=grant.expires_at)
 
     def mark_needs_reconnect(self, user_id: UUID) -> None:

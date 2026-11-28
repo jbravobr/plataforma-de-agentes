@@ -23,7 +23,6 @@ from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 from workers import CONFIG, OAUTH, worker_settings
 
-from plataforma.config import ConfigError
 from plataforma.db import make_engine
 from plataforma.jira.access import (
     JiraClient,
@@ -38,6 +37,7 @@ from plataforma.jira.oauth import (
     SCOPES,
     AtlassianOAuth,
     ConnectionKeys,
+    GrantRejectedError,
     InvalidStateError,
     JiraSite,
     SiteNotAllowedError,
@@ -134,7 +134,7 @@ def test_refresh_token_cipher_hides_the_token_and_needs_the_same_key():
 
     assert "refresh-segredo" not in cipher
     assert KEYS.decrypt(cipher).get_secret_value() == "refresh-segredo"
-    with pytest.raises(ConfigError, match="PLATAFORMA_SECRET_KEY não decifra"):
+    with pytest.raises(GrantRejectedError, match="PLATAFORMA_SECRET_KEY não decifra"):
         ConnectionKeys(SecretStr(Fernet.generate_key().decode())).decrypt(cipher)
 
 
@@ -521,6 +521,20 @@ def test_worker_failures_from_oauth_have_stable_codes(
 
     failed = queue.get(run.id)
     assert (failed.status, failed.error_code) == ("failed", code)
+
+
+@postgres
+def test_a_new_secret_key_asks_the_person_to_reconnect(db_url, engine, connections, atlassian, ana):
+    connect(connections, atlassian)
+    queue, run = enqueue(engine, ana)
+    rotated = {**OAUTH, "secret_key": Fernet.generate_key().decode()}
+
+    drain(worker_settings(db_url, jira_access="oauth", **rotated), atlassian)
+
+    failed = queue.get(run.id)
+    assert (failed.status, failed.error_code) == ("failed", "jira_reconnect_required")
+    assert connections.get(ana).status == "needs_reconnect"
+    assert atlassian.refreshes == [], "sem decifrar o refresh token, nada vai à Atlassian"
 
 
 # -- segredos ------------------------------------------------------------------

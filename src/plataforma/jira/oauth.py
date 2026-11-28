@@ -14,7 +14,6 @@ import jwt
 from cryptography.fernet import Fernet, InvalidToken
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 
-from plataforma.config import ConfigError
 from plataforma.domain import Frozen
 from plataforma.jira.access import JiraError
 from plataforma.settings import AtlassianSettings
@@ -58,7 +57,9 @@ class InvalidStateError(Exception):
 
 
 class GrantRejectedError(JiraError):
-    """A Atlassian respondeu invalid_grant: só uma nova autorização resolve."""
+    """A concessão gravada não serve mais: a Atlassian respondeu invalid_grant, ou
+    PLATAFORMA_SECRET_KEY mudou e não decifra o refresh token. Só uma nova autorização
+    resolve."""
 
 
 class SiteNotAllowedError(JiraError):
@@ -115,7 +116,7 @@ class ConnectionKeys:
         try:
             return SecretStr(self._fernet.decrypt(cipher.encode("ascii")).decode("utf-8"))
         except InvalidToken:
-            raise ConfigError(
+            raise GrantRejectedError(
                 "PLATAFORMA_SECRET_KEY não decifra o refresh token gravado; a chave mudou?"
             ) from None
 
