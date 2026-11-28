@@ -13,7 +13,9 @@ class ProposalRow(Base):
     """Proposta e aprovação numa linha só: o id é o approval_id do plano. O payload fica em
     colunas, e o hash é sempre recalculado delas. `kind` diz quais colunas valem:
     field_update usa as do campo (mandate_id até base_hash, e cloud_id); page_publish usa
-    `page` (o payload, com o cloud_id dentro), `attachments`, `findings` e `page_url`."""
+    `page` (o payload, com o cloud_id dentro), `attachments`, `findings`, `page_url` e as do
+    comentário com o link na issue, `comment_nonce` e `comment_id`. Estas duas ficam fora do
+    modelo da proposta: o nonce não sai na API."""
 
     __tablename__ = "proposals"
     __table_args__ = (
@@ -37,6 +39,8 @@ class ProposalRow(Base):
     attachments: Mapped[list | None] = mapped_column(JSON)
     findings: Mapped[list | None] = mapped_column(JSON)
     page_url: Mapped[str | None] = mapped_column(Text)
+    comment_nonce: Mapped[str | None] = mapped_column(String(32))
+    comment_id: Mapped[str | None] = mapped_column(String(64))
     payload_hash: Mapped[str] = mapped_column(String(64))
     base_hash: Mapped[str | None] = mapped_column(String(64))
     base_text: Mapped[str | None] = mapped_column(Text)

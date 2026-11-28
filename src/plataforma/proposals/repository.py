@@ -1,3 +1,4 @@
+import secrets
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
@@ -17,6 +18,7 @@ from plataforma.proposals.lifecycle import transition_proposal
 from plataforma.proposals.rules import raw_hash
 from plataforma.proposals.store import ProposalEventRow, ProposalRow
 from plataforma.proposals.types import (
+    CommentSlot,
     FieldBase,
     FieldProposal,
     FindingProposal,
@@ -242,17 +244,41 @@ class Proposals:
                 self._apply(session, row, event, now)
             return proposal_from_row(row), resumed
 
+    def comment_slot(self, proposal_id: UUID) -> CommentSlot:
+        """O nonce da marca, gerado na primeira chamada e o mesmo na retomada, e o comentário
+        que a última publicação aplicada do mesmo artefato, na mesma issue e site, gravou."""
+        with Session(self._engine) as session, session.begin():
+            row = self._locked(session, proposal_id)
+            row.comment_nonce = row.comment_nonce or secrets.token_hex(16)
+            page = ProposalRow.page
+            previous_id = session.scalar(
+                select(ProposalRow.comment_id)
+                .where(
+                    ProposalRow.kind == "page_publish",
+                    ProposalRow.issue_key == row.issue_key,
+                    ProposalRow.comment_id.is_not(None),
+                    page["artifact_id"].as_string() == row.page["artifact_id"],
+                    page["cloud_id"].as_string().is_not_distinct_from(row.page.get("cloud_id")),
+                )
+                .order_by(ProposalRow.applied_at.desc())
+                .limit(1)
+            )
+            return CommentSlot(nonce=row.comment_nonce, previous_id=previous_id)
+
     def finish(
         self,
         proposal_id: UUID,
         event: ProposalTransition,
         error_code: ProposalErrorCode | None = None,
         page_url: str | None = None,
+        comment_id: str | None = None,
     ) -> Proposal:
-        """`page_url`: a página que a publicação escreveu ou achou já escrita."""
+        """`page_url`: a página que a publicação escreveu ou achou já escrita; `comment_id`, o
+        comentário com o link dela na issue."""
         with Session(self._engine) as session, session.begin():
             row = self._locked(session, proposal_id)
             row.page_url = page_url or row.page_url
+            row.comment_id = comment_id or row.comment_id
             self._apply(session, row, event, self._clock(), error_code=error_code)
             return proposal_from_row(row)
 

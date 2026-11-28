@@ -1,6 +1,7 @@
 """Publicação da página aprovada contra o Confluence local: reconciliação, hash, retomada e o
 comentário único na issue."""
 
+import re
 from datetime import timedelta
 
 import pytest
@@ -223,7 +224,9 @@ def test_publishing_writes_page_attachments_hash_and_one_comment_as_the_approver
     assert {user for user, *_ in lab.calls} == {lab.bia}
     assert [name for _, name, _ in lab.calls][-1] == "set_property"
     [comment] = lab.comments.comments("PSR-431")
-    assert comment["text"].splitlines()[1:] == [done.page_url, f"plataforma:{ARTIFACT_ID}"]
+    url, mark = comment["text"].splitlines()[1:]
+    assert url == done.page_url
+    assert re.fullmatch(f"plataforma:{ARTIFACT_ID}:[0-9a-f]{{32}}", mark)
 
 
 @pytestmark_db
@@ -298,11 +301,7 @@ def test_worker_killed_after_publishing_resumes_without_a_second_page_or_comment
     assert len(lab.comments.comments("PSR-431")) == 1
 
 
-L3 = pytest.mark.xfail(strict=True, reason="L3: a publicação edita o comentário marcado alheio")
-
-
 @pytestmark_db
-@L3
 def test_a_planted_marked_comment_is_left_alone_and_the_link_goes_in_a_new_comment(lab):
     planted = lab.plant()
     proposal = lab.propose()
@@ -317,7 +316,6 @@ def test_a_planted_marked_comment_is_left_alone_and_the_link_goes_in_a_new_comme
 
 
 @pytestmark_db
-@L3
 def test_worker_killed_after_creating_the_comment_resumes_without_a_second_one(lab):
     planted = lab.plant()
     proposal = lab.propose()
@@ -335,7 +333,6 @@ def test_worker_killed_after_creating_the_comment_resumes_without_a_second_one(l
 
 
 @pytestmark_db
-@L3
 def test_a_republication_edits_the_comment_the_platform_created(lab):
     planted = lab.plant()
     lab.publish(lab.approve(lab.propose()))
@@ -350,6 +347,20 @@ def test_a_republication_edits_the_comment_the_platform_created(lab):
     assert first == planted
     assert edited["id"] == ours["id"]
     assert edited["text"] != ours["text"]
+
+
+@pytestmark_db
+def test_a_republication_whose_comment_was_deleted_writes_a_new_one(lab):
+    lab.publish(lab.approve(lab.propose()))
+    lab.comments._save("PSR-431", [])
+    second = lab.propose(ARTIFACT.model_copy(update={"contexto": "novo contexto"}))
+    lab.approve(second)
+
+    done = lab.publish(second)
+
+    assert (done.status, done.error_code) == ("applied", None)
+    [comment] = lab.comments.comments("PSR-431")
+    assert done.page_url in comment["text"].splitlines()
 
 
 @pytestmark_db

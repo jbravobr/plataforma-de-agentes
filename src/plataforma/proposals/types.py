@@ -148,6 +148,15 @@ class PageProposal(ProposalBase):
 Proposal = FieldProposal | PageProposal
 
 
+class CommentSlot(Frozen):
+    """O comentário com o link da página na issue, para a publicação de uma proposta.
+    `nonce` entra na marca do comentário e, até o POST, só existe no banco. `previous_id`: o
+    comentário que a plataforma criou numa publicação anterior do mesmo artefato e site."""
+
+    nonce: str
+    previous_id: str | None
+
+
 class ProposalEvent(Frozen):
     """Uma mudança de status. `kind` é o status em que a proposta entrou; o detalhe nunca leva
     texto da issue."""

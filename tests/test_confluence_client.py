@@ -19,7 +19,7 @@ from plataforma.confluence.ports import (
     PageConflictError,
 )
 from plataforma.generation.comments import JiraComments, LocalComments, link_adf
-from plataforma.generation.ports import PageLink, comment_lines
+from plataforma.generation.ports import CommentGoneError, PageLink, comment_lines
 from plataforma.generation.types import Attachment
 from plataforma.jira.access import ApiTokenAccess, JiraClient, JiraError
 from plataforma.jira.adf import adf_to_text
@@ -191,16 +191,29 @@ def comments(request, tmp_path):
 
 def test_the_comment_with_the_marker_is_found_and_edited_in_place(comments):
     assert comments.find("PSR-431", "plataforma:a") is None
-    comments.create("PSR-431", LINK)
+    created = comments.create("PSR-431", LINK)
 
     found = comments.find("PSR-431", "plataforma:a")
-    comments.update("PSR-431", found.id, LINK.model_copy(update={"title": "Outro"}))
+    comments.update("PSR-431", found, LINK.model_copy(update={"title": "Outro", "marker": "m2"}))
 
-    assert found.text == "\n".join(comment_lines(LINK))
-    again = comments.find("PSR-431", "plataforma:a")
-    assert again.id == found.id
-    assert again.text.startswith("Página publicada no Confluence depois de aprovação: Outro")
+    assert found == created
+    assert comments.find("PSR-431", "plataforma:a") is None
+    assert comments.find("PSR-431", "m2") == created
     assert comments.find("PSR-431", "plataforma:") is None
+
+
+def test_the_first_of_two_comments_with_the_same_marker_is_found(comments):
+    first = comments.create("PSR-431", LINK)
+    comments.create("PSR-431", LINK)
+
+    assert comments.find("PSR-431", LINK.marker) == first
+
+
+def test_editing_a_comment_that_is_gone_says_so(comments):
+    created = comments.create("PSR-431", LINK)
+
+    with pytest.raises(CommentGoneError):
+        comments.update("PSR-431", f"{created}9", LINK)
 
 
 def test_jira_comment_is_adf_with_the_url_as_a_link_and_reads_back_as_the_lines():
@@ -210,9 +223,7 @@ def test_jira_comment_is_adf_with_the_url_as_a_link_and_reads_back_as_the_lines(
             {"id": str(n), "body": link_adf(LINK.model_copy(update={"marker": f"m{n}"}))}
         )
 
-    found = JiraComments(jira(fake)).find("PSR-431", "m110")
-
-    assert found.id == "110"
+    assert JiraComments(jira(fake)).find("PSR-431", "m110") == "110"
     assert adf_to_text(link_adf(LINK)) == "\n".join(comment_lines(LINK))
     url = link_adf(LINK)["content"][0]["content"][2]
     assert url["marks"] == [{"type": "link", "attrs": {"href": LINK.url}}]

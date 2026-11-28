@@ -16,7 +16,7 @@ from plataforma.confluence.ports import (
     Page,
     PageConflictError,
 )
-from plataforma.generation.ports import IssueComments, PageLink, Workspace, comment_lines
+from plataforma.generation.ports import CommentGoneError, IssueComments, PageLink, Workspace
 from plataforma.jira.access import JiraError
 from plataforma.proposals.ports import WriteForbiddenError
 from plataforma.proposals.repository import Proposals
@@ -46,8 +46,10 @@ COMMENT_ERRORS: dict[type[JiraError], ProposalErrorCode] = {
 }
 
 
-def marker(artifact_id: str) -> str:
-    return f"plataforma:{artifact_id}"
+def marker(artifact_id: str, nonce: str) -> str:
+    """A linha que identifica o artefato e a escrita. O nonce só existe no banco até o POST:
+    quem comenta na issue não forja a marca de uma escrita antes de ela acontecer."""
+    return f"plataforma:{artifact_id}:{nonce}"
 
 
 def _first(table: dict, exc: Exception):
@@ -96,13 +98,19 @@ def _write(
     return page
 
 
-def publish_comment(comments: IssueComments, issue_key: str, link: PageLink) -> None:
-    """Um comentário por artefato: o que tem o marcador é editado, e só se o texto mudou."""
-    found = comments.find(issue_key, link.marker)
-    if found is None:
-        comments.create(issue_key, link)
-    elif found.text != "\n".join(comment_lines(link)):
-        comments.update(issue_key, found.id, link)
+def publish_comment(
+    comments: IssueComments, issue_key: str, link: PageLink, previous_id: str | None
+) -> str:
+    """Um comentário por artefato, e só um que a plataforma criou: o de `previous_id`, que uma
+    publicação anterior gravou, é editado. Sem ele, ou se ele sumiu, a marca com o nonce acha o
+    que esta escrita já criou antes de o worker morrer; senão, cria. Devolve o id."""
+    if previous_id is not None:
+        try:
+            comments.update(issue_key, previous_id, link)
+            return previous_id
+        except CommentGoneError:
+            pass
+    return comments.find(issue_key, link.marker) or comments.create(issue_key, link)
 
 
 def publish_approved(
@@ -115,8 +123,8 @@ def publish_approved(
 
     Confere o hash do payload e dos anexos antes de tocar no Confluence. Retomada depois de
     worker morto (proposta já em `writing`) segue o mesmo caminho: a propriedade
-    `plataforma.payload_hash` diz que a página já foi escrita, e o marcador no comentário
-    evita um segundo comentário.
+    `plataforma.payload_hash` diz que a página já foi escrita, e a marca com o nonce da
+    proposta evita um segundo comentário.
     """
     proposal, resumed = proposals.begin_write(proposal_id)
     if proposal.status != "writing":
@@ -144,10 +152,15 @@ def publish_approved(
         except ConfluenceError as exc:
             logger.warning("publicação falhou", extra={"error": type(exc).__name__})
             return proposals.finish(proposal_id, *_first(WRITE_ERRORS, exc))
-    link = PageLink(title=payload.title, url=page.url, marker=marker(payload.artifact_id))
+    slot = proposals.comment_slot(proposal_id)
+    link = PageLink(
+        title=payload.title, url=page.url, marker=marker(payload.artifact_id, slot.nonce)
+    )
     try:
-        publish_comment(workspace.comments, payload.issue_key, link)
+        comment_id = publish_comment(
+            workspace.comments, payload.issue_key, link, slot.previous_id
+        )
     except JiraError as exc:
         logger.warning("comentário na issue falhou", extra={"error": type(exc).__name__})
         return proposals.finish(proposal_id, "fail", _first(COMMENT_ERRORS, exc), page.url)
-    return proposals.finish(proposal_id, "applied", page_url=page.url)
+    return proposals.finish(proposal_id, "applied", page_url=page.url, comment_id=comment_id)

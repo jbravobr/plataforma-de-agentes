@@ -86,7 +86,8 @@ def test_migrations_form_a_single_line_from_base_to_head():
 def test_the_6c_migration_is_the_head_right_after_the_6a_one():
     script = ScriptDirectory.from_config(alembic_config("sqlite://"))
 
-    assert script.get_heads() == ["0013"]
+    assert script.get_heads() == ["0014"]
+    assert script.get_revision("0014").down_revision == "0013"
     assert script.get_revision("0013").down_revision == "0012"
     assert script.get_revision("0012").down_revision == "0011w3"
 

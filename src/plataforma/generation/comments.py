@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 
-from plataforma.generation.ports import FoundComment, PageLink, comment_lines
+from plataforma.generation.ports import CommentGoneError, PageLink, comment_lines
 from plataforma.jira.access import API, JiraAccess, JiraError, reread_on_429
 from plataforma.jira.adf import jira_value_to_text
 from plataforma.proposals.ports import WriteForbiddenError
@@ -48,26 +48,28 @@ class JiraComments:
             raise JiraError(f"o Jira não respondeu em {path} ({type(exc).__name__})") from None
         if response.status_code == 403:
             raise WriteForbiddenError(f"o Jira recusou {method} em {path}")
+        if response.status_code == 404 and method == "PUT":
+            raise CommentGoneError(f"o Jira não achou {path}")
         if response.is_error:
             raise JiraError(f"Jira respondeu {response.status_code} em {method} {path}")
         return response
 
-    def find(self, issue_key: str, marker: str) -> FoundComment | None:
+    def find(self, issue_key: str, marker: str) -> str | None:
         start = 0
         while True:
-            params = {"startAt": str(start), "maxResults": str(PAGE_SIZE)}
+            params = {"startAt": str(start), "maxResults": str(PAGE_SIZE), "orderBy": "created"}
             data = self._send("GET", f"/issue/{issue_key}/comment", params=params).json()
             comments = data.get("comments", [])
             for comment in comments:
-                text = jira_value_to_text(comment.get("body")) or ""
-                if _has_marker(text, marker):
-                    return FoundComment(id=str(comment["id"]), text=text)
+                if _has_marker(jira_value_to_text(comment.get("body")) or "", marker):
+                    return str(comment["id"])
             start += len(comments)
             if not comments or start >= data.get("total", 0):
                 return None
 
-    def create(self, issue_key: str, link: PageLink) -> None:
-        self._send("POST", f"/issue/{issue_key}/comment", json={"body": link_adf(link)})
+    def create(self, issue_key: str, link: PageLink) -> str:
+        body = {"body": link_adf(link)}
+        return str(self._send("POST", f"/issue/{issue_key}/comment", json=body).json()["id"])
 
     def update(self, issue_key: str, comment_id: str, link: PageLink) -> None:
         path = f"/issue/{issue_key}/comment/{comment_id}"
@@ -94,28 +96,33 @@ class LocalComments:
         partial.write_text(json.dumps(comments, ensure_ascii=False, indent=2), "utf-8")
         os.replace(partial, self._path(issue_key))
 
-    def find(self, issue_key: str, marker: str) -> FoundComment | None:
+    def find(self, issue_key: str, marker: str) -> str | None:
         return next(
             (
-                FoundComment(id=comment["id"], text=comment["text"])
+                comment["id"]
                 for comment in self.comments(issue_key)
                 if _has_marker(comment["text"], marker)
             ),
             None,
         )
 
-    def create(self, issue_key: str, link: PageLink) -> None:
+    def create(self, issue_key: str, link: PageLink) -> str:
         comments = self.comments(issue_key)
+        comment_id = str(1 + max((int(c["id"]) for c in comments if c["id"].isdigit()), default=0))
         text = "\n".join(comment_lines(link))
-        self._save(issue_key, [*comments, {"id": str(len(comments) + 1), "text": text}])
+        self._save(issue_key, [*comments, {"id": comment_id, "text": text}])
+        return comment_id
 
     def update(self, issue_key: str, comment_id: str, link: PageLink) -> None:
+        comments = self.comments(issue_key)
+        if all(comment["id"] != comment_id for comment in comments):
+            raise CommentGoneError(f"o comentário {comment_id} de {issue_key} não existe")
         text = "\n".join(comment_lines(link))
-        comments = [
+        edited = [
             {**comment, "text": text} if comment["id"] == comment_id else comment
-            for comment in self.comments(issue_key)
+            for comment in comments
         ]
-        self._save(issue_key, comments)
+        self._save(issue_key, edited)
 
 
 class NoRemoteLinks:

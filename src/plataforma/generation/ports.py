@@ -7,6 +7,7 @@ from plataforma.confluence.ports import Confluence
 from plataforma.domain import Frozen
 from plataforma.evaluation.ports import Usage
 from plataforma.generation.types import Artifact, GenerationContext
+from plataforma.jira.access import JiraError
 
 Options = dict[str, JsonValue]
 
@@ -41,14 +42,13 @@ class IssueLinks(Protocol):
         ...
 
 
-class FoundComment(Frozen):
-    id: str
-    text: str
+class CommentGoneError(JiraError):
+    """O comentário que a plataforma ia editar não existe mais."""
 
 
 class PageLink(Frozen):
     """O comentário que leva o link da página publicada à issue. `marker` identifica o
-    artefato: com ele, a plataforma edita o comentário em vez de criar outro."""
+    artefato e a escrita: com ele, a retomada acha o comentário que ela mesma já criou."""
 
     title: str
     url: str
@@ -65,13 +65,17 @@ def comment_lines(link: PageLink) -> list[str]:
 
 
 class IssueComments(Protocol):
-    def find(self, issue_key: str, marker: str) -> FoundComment | None:
-        """O comentário que tem `marker` numa linha só dele."""
+    def find(self, issue_key: str, marker: str) -> str | None:
+        """O id do comentário mais antigo que tem `marker` numa linha só dele."""
         ...
 
-    def create(self, issue_key: str, link: PageLink) -> None: ...
+    def create(self, issue_key: str, link: PageLink) -> str:
+        """O id do comentário criado."""
+        ...
 
-    def update(self, issue_key: str, comment_id: str, link: PageLink) -> None: ...
+    def update(self, issue_key: str, comment_id: str, link: PageLink) -> None:
+        """`CommentGoneError` se o comentário não existe mais."""
+        ...
 
 
 @dataclass(frozen=True)
