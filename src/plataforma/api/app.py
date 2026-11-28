@@ -3,6 +3,7 @@ from collections.abc import Mapping
 import httpx
 from fastapi import APIRouter, FastAPI
 
+from plataforma.api.body_limit import BodyLimit
 from plataforma.api.deps import AppContext, authenticator
 from plataforma.api.errors import ErrorBody, install_error_handlers, install_request_context
 from plataforma.api.routes import (
@@ -116,6 +117,11 @@ def create_app(
         api.include_router(module.router)
     app.include_router(api)
     app.include_router(metrics.router)
+    app.add_middleware(
+        BodyLimit,
+        default=settings.max_body_bytes,
+        routes={f"{API_PREFIX}/mandates/import": mandates.IMPORT_MAX_BYTES},
+    )
     install_error_handlers(app)
     install_request_context(app)
     return app

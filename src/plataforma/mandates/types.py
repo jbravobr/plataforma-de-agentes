@@ -10,6 +10,7 @@ MandateTransition = Literal["submit", "request_changes", "approve", "retire", "d
 MAX_TITLE = 255
 MAX_TEXT = 20_000
 """Uma regra entra inteira em todo prompt de avaliação do agente: o texto tem teto."""
+MAX_URL = 2_000
 MandateEventKind = Literal[MandateStatus, "edited"]
 ProvenanceKind = Literal["rovo", "yaml", "manual"]
 
@@ -84,7 +85,7 @@ MandateId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$", max_len
 class RovoPrompt(Frozen):
     """Um prompt Rovo como foi capturado da página do Confluence."""
 
-    confluence_url: str = Field(min_length=1, max_length=2_000)
+    confluence_url: str = Field(min_length=1, max_length=MAX_URL)
     page_title: str = Field(min_length=1, max_length=MAX_TITLE)
     prompt: str = Field(min_length=1, max_length=MAX_TEXT)
     captured_at: datetime
