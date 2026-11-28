@@ -86,6 +86,15 @@ def status_of(api, proposal: dict) -> tuple[str, str | None]:
     return current["status"], current["error_code"]
 
 
+@pytest.mark.xfail(strict=True, reason="a proposta de campo não guarda o site do Jira")
+def test_the_field_proposal_keeps_the_jira_site_of_the_requester(api, atlassian, drain):
+    connect(api, atlassian, "ana", READ_WRITE)
+
+    _, proposal = waiting_proposal(api, drain)
+
+    assert proposal["payload"]["cloud_id"] == atlassian.sites[0]["id"]
+
+
 @pytest.mark.parametrize("approver", ["bia", "ana"])
 def test_the_put_goes_out_with_the_token_of_whoever_approved(api, atlassian, drain, approver):
     connect(api, atlassian, "ana", READ_WRITE if approver == "ana" else ("read:jira-work",))

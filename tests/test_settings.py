@@ -98,6 +98,15 @@ def test_oauth_is_the_default_jira_access_and_needs_the_atlassian_app():
         load_settings({**OIDC, "ATLASSIAN_REDIRECT_URI": "/callback", "DATABASE_URL": PG})
 
 
+@pytest.mark.xfail(strict=True, reason="JIRA_ACCESS=oauth sobe sem JIRA_CLOUD_ID fora do local")
+def test_oauth_outside_local_needs_the_jira_site_of_the_organization():
+    with pytest.raises(ConfigError, match="fora de PLATAFORMA_ENV=local exige JIRA_CLOUD_ID"):
+        load_settings({**OIDC, "DATABASE_URL": PG})
+    local = {"PLATAFORMA_ENV": "local", "PLATAFORMA_AUTH_MODE": "dev", "DATABASE_URL": PG}
+    settings = load_settings({**ATLASSIAN, **local})
+    assert (settings.jira_access, settings.jira_cloud_id) == ("oauth", None)
+
+
 def test_the_atlassian_app_needs_a_fernet_secret_key():
     with pytest.raises(ConfigError, match="exige PLATAFORMA_SECRET_KEY"):
         load_settings({**OIDC, "PLATAFORMA_SECRET_KEY": "", "DATABASE_URL": PG})
