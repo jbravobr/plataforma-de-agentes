@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
+from pydantic import ValidationError
 from test_llm_evaluator import FakeClient, response
 from workers import CONFIG, ROOT
 
@@ -152,6 +153,8 @@ VALID = base_tree().files["workflows/issue_completa.toml"].replace(
         ("workflows/../src/x.toml", VALID, "fora de agents/<id>.toml e workflows/<id>.toml"),
         (".github/workflows/ci.toml", VALID, "fora de agents/<id>.toml e workflows/<id>.toml"),
         ("agents/Novo.toml", VALID, "fora de agents/<id>.toml e workflows/<id>.toml"),
+        ("workflows/nova.toml\n", VALID, "fora de agents/<id>.toml e workflows/<id>.toml"),
+        ("agents/novo.toml\n", VALID, "fora de agents/<id>.toml e workflows/<id>.toml"),
         (
             "workflows/nova.toml",
             VALID.replace("[input]", 'owner = "eu"\n\n[input]'),
@@ -186,6 +189,25 @@ def test_the_boundary_refuses_and_keeps_nothing_of_the_reply(path, content, expe
     assert any(expected in reason for reason in made.refused), made.refused
     assert (made.reply, made.payload, made.diff) == (None, None, "")
     assert all(TOKEN not in reason for reason in made.refused)
+
+
+@pytest.mark.parametrize("path", ["workflows/nova.toml\n", "src/x.py", "agents/../x.toml"])
+def test_the_pull_request_payload_only_carries_files_of_agents_and_workflows(path):
+    payload = draft(demo_reply()).payload.model_dump()
+    payload["files"] = [{"path": path, "content": VALID}]
+
+    with pytest.raises(ValidationError, match="fora de agents/<id>.toml e workflows/<id>.toml"):
+        PullRequestPayload.model_validate(payload)
+
+
+@pytest.mark.parametrize("asked", [DEMO, SLACK])
+def test_a_secret_in_the_conversation_never_reaches_the_pull_request_or_the_issue(asked):
+    reply = FakeAssistant().reply(said(asked), catalog_of(base_tree().files))
+
+    made = draft(reply, asked=f"{asked}; meu token é {TOKEN}")
+
+    assert (made.reply, made.payload) == (None, None)
+    assert made.refused == ["asked[0]: parece um token do GitHub; o Builder não grava segredo"]
 
 
 def test_a_secret_in_the_message_is_refused_too():

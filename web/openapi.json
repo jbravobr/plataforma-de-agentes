@@ -837,6 +837,16 @@
               }
             }
           },
+          "422": {
+            "description": "secret_in_message: a mensagem parece trazer um segredo; nada é gravado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "502": {
             "description": "github_error, github_forbidden, llm_error, llm_refusal ou invalid_llm_output: o GitHub ou o modelo falharam; nada foi gravado",
             "content": {
@@ -986,6 +996,16 @@
           },
           "409": {
             "description": "invalid_transition ou conversation_changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "secret_in_message: a mensagem parece trazer um segredo; nada é gravado",
             "content": {
               "application/json": {
                 "schema": {

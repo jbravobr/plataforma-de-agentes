@@ -3777,6 +3777,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description secret_in_message: a mensagem parece trazer um segredo; nada é gravado */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description github_error, github_forbidden, llm_error, llm_refusal ou invalid_llm_output: o GitHub ou o modelo falharam; nada foi gravado */
             502: {
                 headers: {
@@ -3881,6 +3890,15 @@ export interface operations {
             };
             /** @description invalid_transition ou conversation_changed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description secret_in_message: a mensagem parece trazer um segredo; nada é gravado */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

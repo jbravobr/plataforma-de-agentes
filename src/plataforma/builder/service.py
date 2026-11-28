@@ -8,7 +8,7 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from plataforma.builder.assistant import Assistant, catalog_of
-from plataforma.builder.drafting import draft_of
+from plataforma.builder.drafting import draft_of, secrets
 from plataforma.builder.github import GitHub, GitHubError, Opened
 from plataforma.builder.repository import BuilderRequests
 from plataforma.builder.types import (
@@ -17,6 +17,7 @@ from plataforma.builder.types import (
     Draft,
     LinkKind,
     Message,
+    SecretInMessageError,
     branch_of,
     transition,
 )
@@ -78,6 +79,16 @@ class BuilderService:
         assert self._github is not None and self._config.builder is not None
         return self._github, self._config.builder
 
+    def _asked(self, text: str) -> Message:
+        """A mensagem da pessoa, recusada antes de chamar o modelo ou gravar se parece trazer
+        um segredo: ela entraria na conversa e no corpo do PR ou da issue."""
+        if secrets({"message": text}):
+            raise SecretInMessageError(
+                "a mensagem parece trazer um segredo (token, chave ou senha); o Builder não "
+                "guarda nem envia segredo. Tire-o e mande de novo"
+            )
+        return Message(role="person", text=text, at=self._clock())
+
     def _answer(self, request_id: UUID, messages: list[Message]) -> tuple[Draft, Message]:
         github, builder = self._require()
         base = github.snapshot(builder.base_branch)
@@ -103,8 +114,8 @@ class BuilderService:
         existing = self._requests.find(user.id, idempotency_key)
         if existing is not None:
             return existing, False
+        asked = self._asked(text)
         request_id = self._new_id()
-        asked = Message(role="person", text=text, at=self._clock())
         draft, answer = self._answer(request_id, [asked])
         return self._requests.create(request_id, user.id, idempotency_key, [asked, answer], draft)
 
@@ -112,7 +123,7 @@ class BuilderService:
         """Uma mensagem nova refaz o rascunho; só antes da aprovação, ou depois de stale."""
         request = self.visible(user, request_id)
         transition(request.status, "revise")
-        asked = Message(role="person", text=text, at=self._clock())
+        asked = self._asked(text)
         draft, answer = self._answer(request.id, [*request.messages, asked])
         return self._requests.revise(request.id, len(request.messages), [asked, answer], draft)
 

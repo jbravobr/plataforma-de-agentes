@@ -19,6 +19,7 @@ from plataforma.builder.types import (
     ConversationChangedError,
     DiffMismatchError,
     NotApprovableError,
+    SecretInMessageError,
 )
 from plataforma.domain import DomainError, InvalidTransitionError
 from plataforma.gabarito.service import NotFoundError, PermissionDeniedError
@@ -84,6 +85,7 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     WriteScopeMissingError: (409, "jira_write_scope_missing"),
     PublishScopeMissingError: (409, "confluence_scope_missing"),
     BuilderUnavailableError: (503, "builder_unavailable"),
+    SecretInMessageError: (422, "secret_in_message"),
     NotApprovableError: (409, "not_approvable"),
     DiffMismatchError: (409, "diff_mismatch"),
     ConversationChangedError: (409, "conversation_changed"),

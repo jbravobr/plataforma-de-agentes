@@ -7,11 +7,12 @@ assistente (`BuilderReply`), que passa pela fronteira e pelos checks e vira o ra
 (`Draft`). Só um rascunho sem recusa e sem problema tem `payload`: é ele que a pessoa aprova e
 o worker manda ao GitHub."""
 
+import re
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from plataforma.domain import DomainError, Frozen, InvalidTransitionError, canonical_hash
 from plataforma.workflow import Effect, SkillId
@@ -30,6 +31,10 @@ CHANGES: frozenset[Recommendation] = frozenset(
     {"create_workflow", "change_workflow", "create_agent", "change_agent"}
 )
 MAX_FILE_CHARS = 20_000
+WRITABLE = re.compile(r"(?P<directory>agents|workflows)/[a-z][a-z0-9_]*\.toml")
+"""O único caminho que o Builder escreve. Sempre com `fullmatch`: `match` com `$` aceitaria
+um fim de linha depois de `.toml`."""
+OUTSIDE = "fora de agents/<id>.toml e workflows/<id>.toml"
 MAX_TEXT_CHARS = 8_000
 
 
@@ -90,6 +95,15 @@ class PullRequestPayload(Frozen):
     title: str
     body: str
     files: list[FileChange] = Field(min_length=1)
+
+    @field_validator("files")
+    @classmethod
+    def _writable(cls, files: list[FileChange]) -> list[FileChange]:
+        """A última fronteira antes do GitHub: nenhum arquivo fora de agents/ e workflows/."""
+        outside = [file.path for file in files if WRITABLE.fullmatch(file.path) is None]
+        if outside:
+            raise ValueError(f"{', '.join(map(repr, outside))} {OUTSIDE}")
+        return files
 
 
 class IssuePayload(Frozen):
@@ -205,6 +219,10 @@ class NotApprovableError(DomainError):
 
 class DiffMismatchError(DomainError):
     """O hash que a pessoa viu não é o do rascunho gravado."""
+
+
+class SecretInMessageError(DomainError):
+    """A mensagem da pessoa parece trazer um segredo; nada é guardado nem enviado."""
 
 
 class ConversationChangedError(DomainError):

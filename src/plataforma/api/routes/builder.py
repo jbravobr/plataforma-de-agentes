@@ -33,6 +33,10 @@ Text = Annotated[str, Field(min_length=1, max_length=4_000, pattern=r"\S")]
 NOT_VISIBLE = {404: {"model": ErrorBody, "description": "Não existe, ou não é seu"}}
 CONVERSE = {
     409: {"model": ErrorBody, "description": "invalid_transition ou conversation_changed"},
+    422: {
+        "model": ErrorBody,
+        "description": "secret_in_message: a mensagem parece trazer um segredo; nada é gravado",
+    },
     502: {
         "model": ErrorBody,
         "description": "github_error, github_forbidden, llm_error, llm_refusal ou "

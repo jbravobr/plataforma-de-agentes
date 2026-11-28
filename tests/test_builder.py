@@ -295,6 +295,31 @@ def test_a_new_message_redrafts_and_a_repeated_start_returns_the_same_request(la
     assert writes(github) == []
 
 
+def test_a_message_with_a_secret_is_refused_before_the_model_and_nothing_is_stored(lab, github):
+    token = "ghp_" + "Z9y8X7w6V5u4T3s2R1q0P9o8N7m6L5k4J3i2"
+    with lab.api() as api:
+        started = api.post(
+            "/api/v1/builder/requests",
+            json={"message": f"{DEMO}; token {token}", "idempotency_key": "k"},
+            headers=ANA,
+        )
+        request = start(api)
+        said = api.post(
+            f"/api/v1/builder/requests/{request['id']}/messages",
+            json={"message": f"use o token {token}"},
+            headers=ANA,
+        )
+        listed = api.get("/api/v1/builder/requests", headers=ANA).json()
+        kept = detail(api, request)
+
+    for response in (started, said):
+        assert (response.status_code, response.json()["code"]) == (422, "secret_in_message")
+        assert token not in response.text
+    assert [item["id"] for item in listed] == [request["id"]]
+    assert all(token not in message["text"] for message in kept["messages"])
+    assert len(kept["messages"]) == 2
+
+
 def test_only_the_requester_sees_the_request(lab):
     with lab.api() as api:
         request = start(api)

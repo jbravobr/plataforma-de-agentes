@@ -18,6 +18,8 @@ from pydantic import BaseModel, ValidationError
 
 from plataforma.agents import AgentDefinition, AgentRegistry, check_agents, unpublished
 from plataforma.builder.types import (
+    OUTSIDE,
+    WRITABLE,
     BaseTree,
     BuilderReply,
     Draft,
@@ -33,7 +35,6 @@ DIRECTORIES: dict[str, type[BaseModel]] = {
     "workflows": WorkflowDefinition,
 }
 """Onde o Builder escreve e o schema de cada diretório."""
-PATH = re.compile(r"^(?P<directory>agents|workflows)/[a-z][a-z0-9_]*\.toml$")
 SECRETS: dict[str, re.Pattern[str]] = {
     "um token do GitHub": re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{20,})"),
     "uma chave de API de modelo": re.compile(r"\bsk-(ant-)?[A-Za-z0-9_-]{20,}"),
@@ -69,9 +70,9 @@ def _unknown_keys(path: str, model: type[BaseModel], data: dict) -> list[str]:
 
 def _file_refusals(index: int, file: FileChange) -> list[str]:
     where = f"files[{index}]"
-    found = PATH.match(file.path)
+    found = WRITABLE.fullmatch(file.path)
     if found is None:
-        return [f"{where}.path: {file.path!r} fora de agents/<id>.toml e workflows/<id>.toml"]
+        return [f"{where}.path: {file.path!r} {OUTSIDE}"]
     if PYTHON.search(file.content):
         return [f"{file.path}: parece código Python; o Builder só gera TOML"]
     try:
@@ -81,18 +82,23 @@ def _file_refusals(index: int, file: FileChange) -> list[str]:
     return _unknown_keys(file.path, DIRECTORIES[found["directory"]], data)
 
 
+def secrets(texts: Mapping[str, str]) -> list[str]:
+    """Onde cada texto parece trazer um segredo, e de que tipo; nunca o valor."""
+    return [
+        f"{where}: parece {kind}; o Builder não grava segredo"
+        for where, text in texts.items()
+        for kind, pattern in SECRETS.items()
+        if pattern.search(text)
+    ]
+
+
 def refusals(reply: BuilderReply) -> list[str]:
     """O que a fronteira recusa na resposta do assistente. Vazio: ela pode ser guardada."""
     texts = {"title": reply.title, "message": reply.message}
     texts |= {f"files[{i}].content": file.content for i, file in enumerate(reply.files)}
     if reply.missing_skill is not None:
         texts |= {"missing_skill": reply.missing_skill.model_dump_json()}
-    found = [
-        f"{where}: parece {kind}; o Builder não grava segredo"
-        for where, text in texts.items()
-        for kind, pattern in SECRETS.items()
-        if pattern.search(text)
-    ]
+    found = secrets(texts)
     paths = [file.path for file in reply.files]
     found += [f"{path}: arquivo repetido" for path in sorted(set(paths)) if paths.count(path) > 1]
     for index, file in enumerate(reply.files):
@@ -192,14 +198,17 @@ def draft_of(
     config: PlatformConfig,
 ) -> Draft:
     """O rascunho de uma resposta. `asked`: as mensagens da pessoa na conversa, que entram na
-    descrição do PR ou da issue."""
-    refused = refusals(reply)
+    descrição do PR ou da issue; segredo nelas, ou no corpo montado, recusa o rascunho."""
+    refused = refusals(reply) + secrets({f"asked[{i}]": text for i, text in enumerate(asked)})
     if refused:
         return Draft(reply=None, refused=refused, base_sha=base.sha)
     if reply.recommendation == "clarify":
         return Draft(reply=reply, base_sha=base.sha)
     if reply.missing_skill is not None:
         body = issue_body(reply, asked)
+        leaked = secrets({"body": body})
+        if leaked:
+            return Draft(reply=None, refused=leaked, base_sha=base.sha)
         payload = IssuePayload(repo=repo, title=reply.title, body=body)
         return Draft(reply=reply, base_sha=base.sha, payload=payload)
     problems = check_files(base, reply.files, config)
@@ -208,13 +217,17 @@ def draft_of(
         for file in reply.files
         if base.files.get(file.path) == file.content
     ]
+    body = pull_request_body(reply, asked, base.sha)
+    leaked = secrets({"body": body})
+    if leaked:
+        return Draft(reply=None, refused=leaked, base_sha=base.sha)
     payload = PullRequestPayload(
         repo=repo,
         base_branch=base_branch,
         base_sha=base.sha,
         branch=branch,
         title=reply.title,
-        body=pull_request_body(reply, asked, base.sha),
+        body=body,
         files=reply.files,
     )
     return Draft(
