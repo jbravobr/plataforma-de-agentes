@@ -4344,6 +4344,8 @@
                   "github_unavailable",
                   "github_forbidden",
                   "github_error",
+                  "github_transient",
+                  "github_rate_limited",
                   "branch_conflict",
                   "run_ended"
                 ]

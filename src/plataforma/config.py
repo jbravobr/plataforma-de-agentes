@@ -57,6 +57,16 @@ class GenerationConfig(Frozen):
     destinations: dict[str, Destination] = Field(default_factory=dict)
 
 
+class OpenRetry(Frozen):
+    """Erro passageiro do GitHub ao abrir o PR ou a issue: até `attempts` tentativas. A espera
+    antes da seguinte é a que o GitHub pediu ou, sem pedido, começa em `first_wait_seconds` e
+    dobra; nunca passa de `max_wait_seconds`. O worker espera parado, com o lease renovado."""
+
+    attempts: int = Field(default=4, ge=1)
+    first_wait_seconds: float = Field(default=2.0, ge=0)
+    max_wait_seconds: float = Field(default=60.0, ge=0)
+
+
 class BuilderConfig(Frozen):
     """Onde o Builder abre PR e issue. O token vem de GITHUB_TOKEN no ambiente, nunca daqui."""
 
@@ -65,6 +75,7 @@ class BuilderConfig(Frozen):
     model: str | None = Field(
         default=None, description="Alias do modelo do assistente; sem ele, o de avaliação."
     )
+    retry: OpenRetry = Field(default_factory=OpenRetry)
 
 
 class RetentionConfig(Frozen):

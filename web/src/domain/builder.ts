@@ -50,6 +50,9 @@ export const BUILDER_ERROR: Record<string, string> = {
   github_unavailable: "o worker não tem GITHUB_TOKEN",
   github_forbidden: "o GitHub recusou o token (sem permissão no repositório)",
   github_error: "o GitHub respondeu com erro",
+  github_transient:
+    "o GitHub falhou de forma passageira (rede ou 5xx) em todas as tentativas",
+  github_rate_limited: "o GitHub limitou a taxa de requisições em todas as tentativas",
   branch_conflict: "a branch do pedido já existe com outro conteúdo",
   run_ended: "a execução que abria o PR terminou sem abrir",
 };

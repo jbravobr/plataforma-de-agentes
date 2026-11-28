@@ -1218,7 +1218,7 @@ export interface components {
             /** @description O PR ou a issue, com o estado lido do GitHub ao abrir esta página. */
             link: components["schemas"]["GitHubLink"] | null;
             /** Error Code */
-            error_code: ("github_unavailable" | "github_forbidden" | "github_error" | "branch_conflict" | "run_ended") | null;
+            error_code: ("github_unavailable" | "github_forbidden" | "github_error" | "github_transient" | "github_rate_limited" | "branch_conflict" | "run_ended") | null;
             /**
              * Created At
              * Format: date-time
