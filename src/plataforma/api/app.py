@@ -6,6 +6,7 @@ from fastapi import APIRouter, FastAPI
 from plataforma.api.deps import AppContext, authenticator
 from plataforma.api.errors import ErrorBody, install_error_handlers, install_request_context
 from plataforma.api.routes import (
+    builder,
     gabarito,
     health,
     identity,
@@ -28,6 +29,7 @@ from plataforma.proposals.service import ProposalService
 from plataforma.runs.service import RunService
 from plataforma.runtime import (
     agent_registry,
+    builder_service,
     clock,
     issue_gate,
     jira_connections,
@@ -47,6 +49,7 @@ def create_app(
     env: Mapping[str, str] | None = None,
     verifier: OidcVerifier | None = None,
     atlassian_transport: httpx.BaseTransport | None = None,
+    github_transport: httpx.BaseTransport | None = None,
 ) -> FastAPI:
     config = config or load_platform_config()
     agents = agent_registry(config)
@@ -84,11 +87,23 @@ def create_app(
             proposal_book(config, engine, queue), runs_, gate, catalog_, agents
         ),
         jira=jira_,
+        builder=builder_service(settings, config, env or {}, engine, queue, github_transport),
         integrations=health.integrations(settings, env or {}),
         clock=clock,
     )
     api = APIRouter(prefix=API_PREFIX, responses={"default": {"model": ErrorBody}})
-    modules = (identity, runs, workflows, skills, proposals, gabarito, mandates, jira, health)
+    modules = (
+        identity,
+        runs,
+        workflows,
+        skills,
+        builder,
+        proposals,
+        gabarito,
+        mandates,
+        jira,
+        health,
+    )
     for module in modules:
         api.include_router(module.router)
     app.include_router(api)

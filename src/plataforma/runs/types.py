@@ -73,8 +73,22 @@ class WorkflowRunInput(Frozen):
     options: dict[str, dict[str, JsonValue]] = Field(default_factory=dict)
 
 
-JobInput = AgentRunInput | SuiteEvalInput | ProposalInput | GenerationInput | WorkflowRunInput
-JobKind = Literal["agent_run", "suite_eval", "proposal", "generation", "workflow"]
+class BuilderInput(Frozen):
+    """Abre no GitHub o PR ou a issue de um pedido ao Builder aprovado."""
+
+    kind: Literal["builder"] = "builder"
+    builder_request_id: UUID
+
+
+JobInput = (
+    AgentRunInput
+    | SuiteEvalInput
+    | ProposalInput
+    | GenerationInput
+    | WorkflowRunInput
+    | BuilderInput
+)
+JobKind = Literal["agent_run", "suite_eval", "proposal", "generation", "workflow", "builder"]
 Job = Annotated[JobInput, Field(discriminator="kind")]
 
 

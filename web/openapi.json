@@ -683,6 +683,419 @@
         ]
       }
     },
+    "/api/v1/builder": {
+      "get": {
+        "tags": [
+          "builder"
+        ],
+        "summary": "Builder Info",
+        "description": "Se o Builder está disponível, o repositório e o branch base dos PRs.",
+        "operationId": "builder_info_api_v1_builder_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuilderInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/builder/requests": {
+      "get": {
+        "tags": [
+          "builder"
+        ],
+        "summary": "List Builder Requests",
+        "description": "Os seus pedidos ao Builder, mais recentes primeiro.",
+        "operationId": "list_builder_requests_api_v1_builder_requests_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BuilderRequestSummary"
+                  },
+                  "title": "Response List Builder Requests Api V1 Builder Requests Get"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "builder"
+        ],
+        "summary": "Start Builder Request",
+        "description": "Começa a conversa: o assistente lê o catálogo no commit-base e responde com a\nrecomendação, os arquivos, o diff e a validação.",
+        "operationId": "start_builder_request_api_v1_builder_requests_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartBuilder"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuilderRequestView"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "200": {
+            "description": "Pedido repetido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuilderRequestView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_transition ou conversation_changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "github_error, github_forbidden, llm_error, llm_refusal ou invalid_llm_output: o GitHub ou o modelo falharam; nada foi gravado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "builder_unavailable: falta [builder] ou token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builder/requests/{request_id}": {
+      "get": {
+        "tags": [
+          "builder"
+        ],
+        "summary": "Get Builder Request",
+        "operationId": "get_builder_request_api_v1_builder_requests__request_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuilderRequestView"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "description": "Não existe, ou não é seu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builder/requests/{request_id}/messages": {
+      "post": {
+        "tags": [
+          "builder"
+        ],
+        "summary": "Say To Builder",
+        "description": "Uma mensagem nova refaz o rascunho. Só antes da aprovação, ou depois de stale.",
+        "operationId": "say_to_builder_api_v1_builder_requests__request_id__messages_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SayToBuilder"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuilderRequestView"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "description": "Não existe, ou não é seu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_transition ou conversation_changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "github_error, github_forbidden, llm_error, llm_refusal ou invalid_llm_output: o GitHub ou o modelo falharam; nada foi gravado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "builder_unavailable: falta [builder] ou token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/builder/requests/{request_id}/approve": {
+      "post": {
+        "tags": [
+          "builder"
+        ],
+        "summary": "Approve Builder Request",
+        "description": "Aprova o rascunho com o hash que a tela mostrou; o worker cria a branch builder/<id> e\nabre o PR (ou a issue da Skill que falta). A plataforma nunca faz merge.",
+        "operationId": "approve_builder_request_api_v1_builder_requests__request_id__approve_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveBuilder"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuilderRequestView"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "description": "Não existe, ou não é seu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_transition, not_approvable (recusa, problema ou só pergunta) ou diff_mismatch (o rascunho mudou desde que foi exibido)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/runs/{run_id}/findings/{mandate_id}/proposals": {
       "post": {
         "tags": [
@@ -3526,6 +3939,22 @@
         ],
         "title": "AgreementReport"
       },
+      "ApproveBuilder": {
+        "properties": {
+          "payload_hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Payload Hash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "payload_hash"
+        ],
+        "title": "ApproveBuilder",
+        "description": "O `payload_hash` que a tela mostrou. A aprovação vale só para esse diff sobre esse\ncommit-base."
+      },
       "ApproveProposal": {
         "properties": {
           "payload_hash": {
@@ -3624,6 +4053,242 @@
         ],
         "title": "AuthConfig",
         "description": "O que o navegador precisa para entrar. `dev`: tela de login dev, header X-Dev-User."
+      },
+      "BuilderInfo": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "repo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo"
+          },
+          "base_branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Branch"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "available",
+          "repo",
+          "base_branch",
+          "reason"
+        ],
+        "title": "BuilderInfo"
+      },
+      "BuilderRequestSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "approved",
+              "opening",
+              "opened",
+              "stale",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "O título do rascunho, ou a primeira mensagem."
+          },
+          "link": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GitHubLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "title",
+          "link",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "BuilderRequestSummary"
+      },
+      "BuilderRequestView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "approved",
+              "opening",
+              "opened",
+              "stale",
+              "failed"
+            ],
+            "title": "Status",
+            "description": "draft: conversa aberta; approved e opening: o worker abre o PR ou a issue; opened: aberto (veja `link`); stale: o branch base andou antes da branch existir, mande outra mensagem para refazer; failed: veja `error_code`."
+          },
+          "requested_by": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            },
+            "type": "array",
+            "title": "Messages"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approved_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Person"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "approved_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Hash"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GitHubLink"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "O PR ou a issue, com o estado lido do GitHub ao abrir esta página."
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "github_unavailable",
+                  "github_forbidden",
+                  "github_error",
+                  "branch_conflict",
+                  "run_ended"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "requested_by",
+          "messages",
+          "draft",
+          "approved_by",
+          "approved_at",
+          "approved_hash",
+          "link",
+          "error_code",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "BuilderRequestView"
       },
       "Case": {
         "properties": {
@@ -4315,6 +4980,153 @@
           "votes"
         ],
         "title": "Disputed"
+      },
+      "DraftView": {
+        "properties": {
+          "recommendation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "create_workflow",
+                  "change_workflow",
+                  "create_agent",
+                  "change_agent",
+                  "missing_skill",
+                  "clarify"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileChange"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "missing_skill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MissingSkill"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refused": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Refused"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "base_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Sha"
+          },
+          "diff": {
+            "type": "string",
+            "title": "Diff"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pull_request",
+                  "issue"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target",
+            "description": "O que a aprovação abre no GitHub; null se nada sai da plataforma."
+          },
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch",
+            "description": "PR: a branch builder/<id> que a aprovação cria."
+          },
+          "payload_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recommendation",
+          "message",
+          "title",
+          "files",
+          "missing_skill",
+          "refused",
+          "problems",
+          "base_sha",
+          "diff",
+          "target",
+          "branch",
+          "payload_hash"
+        ],
+        "title": "DraftView",
+        "description": "O rascunho atual. `refused`: o que a fronteira recusou na resposta do assistente (os\narquivos não são guardados). `problems`: o que agents check e workflows check acharam com\nos arquivos sobre o commit-base. `payload_hash` existe só quando o rascunho é aprovável."
       },
       "ErrorBody": {
         "properties": {
@@ -5010,6 +5822,28 @@
         "title": "FieldProposalDetail",
         "description": "`payload.value` é o valor inteiro proposto e `base_text` o valor do campo quando a\nproposta foi aberta: o diff é entre os dois."
       },
+      "FileChange": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Path"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 20000,
+            "title": "Content"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "content"
+        ],
+        "title": "FileChange",
+        "description": "Um arquivo inteiro como fica depois da mudança. O caminho é conferido na fronteira."
+      },
       "Finding": {
         "properties": {
           "mandate_id": {
@@ -5324,6 +6158,51 @@
         "type": "object",
         "title": "GenerationCase",
         "description": "O resto da entrada de um agente gerador: as páginas do Confluence em texto e as\nopções. Os rótulos do caso são sobre o artefato gerado a partir disso e da issue."
+      },
+      "GitHubLink": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "pull_request",
+              "issue"
+            ],
+            "title": "Kind"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "merged",
+              "closed"
+            ],
+            "title": "State"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "number",
+          "url",
+          "state",
+          "checked_at"
+        ],
+        "title": "GitHubLink",
+        "description": "O PR ou a issue que o pedido abriu, com o último estado lido do GitHub."
       },
       "Integrations": {
         "properties": {
@@ -6566,6 +7445,35 @@
         "type": "object",
         "title": "MandateScope"
       },
+      "Message": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "person",
+              "builder"
+            ],
+            "title": "Role"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "text",
+          "at"
+        ],
+        "title": "Message"
+      },
       "Metrics": {
         "properties": {
           "suite": {
@@ -6603,6 +7511,48 @@
           "regressions"
         ],
         "title": "Metrics"
+      },
+      "MissingSkill": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+@[1-9][0-9]*$",
+            "title": "Id"
+          },
+          "purpose": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Purpose"
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "read",
+              "propose",
+              "write"
+            ],
+            "title": "Effect"
+          },
+          "contract": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Contract",
+            "description": "O que a Skill lê e o que ela devolve."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "purpose",
+          "effect",
+          "contract"
+        ],
+        "title": "MissingSkill",
+        "description": "A Skill que o pedido exige e o registro não tem: vira a solicitação de implementação."
       },
       "OidcInfo": {
         "properties": {
@@ -7643,7 +8593,8 @@
               "suite_eval",
               "proposal",
               "generation",
-              "workflow"
+              "workflow",
+              "builder"
             ],
             "title": "Kind",
             "description": "agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito; generation: geração de artefato; workflow: workflow de agentes."
@@ -8043,7 +8994,8 @@
               "suite_eval",
               "proposal",
               "generation",
-              "workflow"
+              "workflow",
+              "builder"
             ],
             "title": "Kind",
             "description": "agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito; generation: geração de artefato; workflow: workflow de agentes."
@@ -8201,6 +9153,23 @@
         ],
         "title": "RunSummary"
       },
+      "SayToBuilder": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "SayToBuilder"
+      },
       "SkillCatalog": {
         "properties": {
           "skills": {
@@ -8313,6 +9282,30 @@
         ],
         "title": "Stale",
         "description": "Os rótulos vigentes são de outras versões do Mandate: o caso pede rotular de novo."
+      },
+      "StartBuilder": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Message"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Idempotency Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "message",
+          "idempotency_key"
+        ],
+        "title": "StartBuilder"
       },
       "StepProgress": {
         "properties": {

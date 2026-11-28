@@ -49,6 +49,10 @@ class RunRow(Base):
     step_id: Mapped[str | None] = mapped_column(String(50))
     steps: Mapped[dict | None] = mapped_column(JSON)
     """Run de workflow: como cada passo terminou, por id do passo (StepRecord)."""
+    builder_request_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("builder_requests.id", name="fk_runs_builder_request_id")
+    )
+    """Run do Builder: o pedido aprovado cujo PR ou issue ele abre."""
     definition: Mapped[dict | None] = mapped_column(JSON)
     """A definição que o run roda, gravada na primeira execução (PinnedDefinition)."""
     requested_by: Mapped[UUID] = mapped_column(ForeignKey(UserRow.id))

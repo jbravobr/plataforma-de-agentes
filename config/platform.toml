@@ -28,6 +28,12 @@ parent_id = "426096"
 space_key = "ARQ"
 parent_id = "426096"
 
+# Builder: o repositório onde ele abre o PR (ou a issue de Skill que falta) e o branch base dos
+# PRs. O token vem de GITHUB_TOKEN no ambiente da API e do worker, nunca deste arquivo.
+[builder]
+repo = "jbravobr/plataforma-de-agentes"
+base_branch = "fase-5_6/workflows"
+
 [paths]
 mandates_dir = "mandates"
 agents_dir = "agents"

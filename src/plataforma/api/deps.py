@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from plataforma.agents import AgentRegistry
 from plataforma.auth import DEV_USER_HEADER, OidcVerifier, bearer_token, dev_principal
+from plataforma.builder.service import BuilderService
 from plataforma.gabarito.service import GabaritoService
 from plataforma.identity import Principal, User, ensure_user
 from plataforma.jira.connection import JiraConnections
@@ -41,6 +42,7 @@ class AppContext:
     runs: RunService
     proposals: ProposalService
     jira: JiraConnections
+    builder: BuilderService
     integrations: Any
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
 

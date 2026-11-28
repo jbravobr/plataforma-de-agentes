@@ -10,6 +10,11 @@ import httpx
 from sqlalchemy import Engine
 
 from plataforma.agents import AgentDefinition, AgentRegistry
+from plataforma.builder.assistant import build_assistant
+from plataforma.builder.github import GitHub
+from plataforma.builder.repository import BuilderRequests
+from plataforma.builder.runner import BuilderRunner
+from plataforma.builder.service import BuilderService
 from plataforma.config import PlatformConfig
 from plataforma.confluence.client import ConfluenceClient
 from plataforma.confluence.local import ConfluenceLocal
@@ -257,6 +262,32 @@ def proposals(config: PlatformConfig, engine: Engine, queue: RunQueue) -> Propos
     return Proposals(engine, queue, clock=clock, ttl=timedelta(hours=config.approvals.ttl_hours))
 
 
+def builder_github(
+    settings: Settings, config: PlatformConfig, transport: httpx.BaseTransport | None = None
+) -> GitHub | None:
+    """O repositório de [builder] com o token de GITHUB_TOKEN; sem um dos dois, nenhum."""
+    if config.builder is None or settings.github_token is None:
+        return None
+    return GitHub(config.builder.repo, settings.github_token.get_secret_value(), transport)
+
+
+def builder_service(
+    settings: Settings,
+    config: PlatformConfig,
+    env: Env,
+    engine: Engine,
+    queue: RunQueue,
+    transport: httpx.BaseTransport | None = None,
+) -> BuilderService:
+    """O Builder da API. Com PLATAFORMA_EVALUATOR=fake, o assistente fake; sem [builder] ou
+    sem token, ele responde que está indisponível."""
+    fake = settings.evaluator == "fake"
+    github = builder_github(settings, config, transport)
+    assistant = build_assistant(config, fake, env) if github is not None else None
+    requests = BuilderRequests(engine, queue, clock=clock)
+    return BuilderService(requests, assistant, github, config, clock)
+
+
 @contextmanager
 def open_worker(
     settings: Settings,
@@ -266,10 +297,11 @@ def open_worker(
     atlassian_transport: httpx.BaseTransport | None = None,
     generator: Generator | None = None,
     render: Callable[[Mapping[str, DiagramModel]], dict[str, str]] = render_figures,
+    github_transport: httpx.BaseTransport | None = None,
 ) -> Iterator[Worker]:
     """`evaluator` e `generator`, quando dados, substituem o avaliador de todos os agentes e
-    o gerador de todos os geradores; `render`, o mermaid-cli que renderiza o SVG das figuras
-    (testes)."""
+    o gerador de todos os geradores; `render`, o mermaid-cli que renderiza o SVG das figuras;
+    `github_transport`, o GitHub do Builder (testes)."""
     agents = agent_registry(config)
     workflows = workflow_registry(config, agents)
     engine = make_engine(settings.database_url)
@@ -286,6 +318,7 @@ def open_worker(
     }
     jira = jira_connections(settings, engine, atlassian_transport)
     book = proposals(config, engine, queue)
+    builder = BuilderRequests(engine, queue, clock=clock)
     ports = Ports(
         sources=SOURCES[settings.jira_access](settings, config, env, jira),
         workspaces=WORKSPACES[settings.jira_access](settings, env, jira),
@@ -311,12 +344,15 @@ def open_worker(
                 "proposal": ProposalRunner(**running),
                 "generation": GenerationRunner(**running),
                 "workflow": WorkflowRunner(workflows=workflows, **running),
+                "builder": BuilderRunner(
+                    builder, builder_github(settings, config, github_transport), clock
+                ),
             }
             yield Worker(
                 queue,
                 handlers,
                 heartbeat_every=settings.run_lease_seconds / 3,
-                sweep=book.sweep,
+                sweep=lambda: book.sweep() + builder.fail_abandoned(),
             )
     finally:
         engine.dispose()

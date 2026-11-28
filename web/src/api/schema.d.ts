@@ -226,6 +226,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/builder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Builder Info
+         * @description Se o Builder está disponível, o repositório e o branch base dos PRs.
+         */
+        get: operations["builder_info_api_v1_builder_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/builder/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Builder Requests
+         * @description Os seus pedidos ao Builder, mais recentes primeiro.
+         */
+        get: operations["list_builder_requests_api_v1_builder_requests_get"];
+        put?: never;
+        /**
+         * Start Builder Request
+         * @description Começa a conversa: o assistente lê o catálogo no commit-base e responde com a
+         *     recomendação, os arquivos, o diff e a validação.
+         */
+        post: operations["start_builder_request_api_v1_builder_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/builder/requests/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Builder Request */
+        get: operations["get_builder_request_api_v1_builder_requests__request_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/builder/requests/{request_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say To Builder
+         * @description Uma mensagem nova refaz o rascunho. Só antes da aprovação, ou depois de stale.
+         */
+        post: operations["say_to_builder_api_v1_builder_requests__request_id__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/builder/requests/{request_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Builder Request
+         * @description Aprova o rascunho com o hash que a tela mostrou; o worker cria a branch builder/<id> e
+         *     abre o PR (ou a issue da Skill que falta). A plataforma nunca faz merge.
+         */
+        post: operations["approve_builder_request_api_v1_builder_requests__request_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runs/{run_id}/findings/{mandate_id}/proposals": {
         parameters: {
             query?: never;
@@ -993,6 +1096,15 @@ export interface components {
             mandates: components["schemas"]["MandateAgreement"][];
         };
         /**
+         * ApproveBuilder
+         * @description O `payload_hash` que a tela mostrou. A aprovação vale só para esse diff sobre esse
+         *     commit-base.
+         */
+        ApproveBuilder: {
+            /** Payload Hash */
+            payload_hash: string;
+        };
+        /**
          * ApproveProposal
          * @description O `payload_hash` que a tela mostrou. A aprovação vale só para esse payload.
          */
@@ -1035,6 +1147,83 @@ export interface components {
              */
             mode: "oidc" | "dev";
             oidc: components["schemas"]["OidcInfo"] | null;
+        };
+        /** BuilderInfo */
+        BuilderInfo: {
+            /** Available */
+            available: boolean;
+            /** Repo */
+            repo: string | null;
+            /** Base Branch */
+            base_branch: string | null;
+            /** Reason */
+            reason: string | null;
+        };
+        /** BuilderRequestSummary */
+        BuilderRequestSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "approved" | "opening" | "opened" | "stale" | "failed";
+            /**
+             * Title
+             * @description O título do rascunho, ou a primeira mensagem.
+             */
+            title: string;
+            link: components["schemas"]["GitHubLink"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** BuilderRequestView */
+        BuilderRequestView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @description draft: conversa aberta; approved e opening: o worker abre o PR ou a issue; opened: aberto (veja `link`); stale: o branch base andou antes da branch existir, mande outra mensagem para refazer; failed: veja `error_code`.
+             * @enum {string}
+             */
+            status: "draft" | "approved" | "opening" | "opened" | "stale" | "failed";
+            requested_by: components["schemas"]["Person"];
+            /** Messages */
+            messages: components["schemas"]["Message"][];
+            draft: components["schemas"]["DraftView"] | null;
+            approved_by: components["schemas"]["Person"] | null;
+            /** Approved At */
+            approved_at: string | null;
+            /** Approved Hash */
+            approved_hash: string | null;
+            /** @description O PR ou a issue, com o estado lido do GitHub ao abrir esta página. */
+            link: components["schemas"]["GitHubLink"] | null;
+            /** Error Code */
+            error_code: ("github_unavailable" | "github_forbidden" | "github_error" | "branch_conflict" | "run_ended") | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** Case */
         Case: {
@@ -1282,6 +1471,43 @@ export interface components {
                 [key: string]: "pass" | "fail" | "inconclusive";
             };
         };
+        /**
+         * DraftView
+         * @description O rascunho atual. `refused`: o que a fronteira recusou na resposta do assistente (os
+         *     arquivos não são guardados). `problems`: o que agents check e workflows check acharam com
+         *     os arquivos sobre o commit-base. `payload_hash` existe só quando o rascunho é aprovável.
+         */
+        DraftView: {
+            /** Recommendation */
+            recommendation: ("create_workflow" | "change_workflow" | "create_agent" | "change_agent" | "missing_skill" | "clarify") | null;
+            /** Message */
+            message: string | null;
+            /** Title */
+            title: string | null;
+            /** Files */
+            files: components["schemas"]["FileChange"][];
+            missing_skill: components["schemas"]["MissingSkill"] | null;
+            /** Refused */
+            refused: string[];
+            /** Problems */
+            problems: string[];
+            /** Base Sha */
+            base_sha: string | null;
+            /** Diff */
+            diff: string;
+            /**
+             * Target
+             * @description O que a aprovação abre no GitHub; null se nada sai da plataforma.
+             */
+            target: ("pull_request" | "issue") | null;
+            /**
+             * Branch
+             * @description PR: a branch builder/<id> que a aprovação cria.
+             */
+            branch: string | null;
+            /** Payload Hash */
+            payload_hash: string | null;
+        };
         /** ErrorBody */
         ErrorBody: {
             /** Code */
@@ -1512,6 +1738,16 @@ export interface components {
             /** Events */
             events: components["schemas"]["ProposalEventView"][];
         };
+        /**
+         * FileChange
+         * @description Um arquivo inteiro como fica depois da mudança. O caminho é conferido na fronteira.
+         */
+        FileChange: {
+            /** Path */
+            path: string;
+            /** Content */
+            content: string;
+        };
         /** Finding */
         Finding: {
             /** Mandate Id */
@@ -1623,6 +1859,31 @@ export interface components {
             options?: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
+        };
+        /**
+         * GitHubLink
+         * @description O PR ou a issue que o pedido abriu, com o último estado lido do GitHub.
+         */
+        GitHubLink: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "pull_request" | "issue";
+            /** Number */
+            number: number;
+            /** Url */
+            url: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "open" | "merged" | "closed";
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
         };
         /**
          * Integrations
@@ -2054,6 +2315,21 @@ export interface components {
             /** Issue Types */
             issue_types?: string[] | null;
         };
+        /** Message */
+        Message: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "person" | "builder";
+            /** Text */
+            text: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
         /** Metrics */
         Metrics: {
             suite: components["schemas"]["OutcomeStats"];
@@ -2066,6 +2342,26 @@ export interface components {
             gate: components["schemas"]["Gate"];
             /** Regressions */
             regressions: components["schemas"]["Regression"][];
+        };
+        /**
+         * MissingSkill
+         * @description A Skill que o pedido exige e o registro não tem: vira a solicitação de implementação.
+         */
+        MissingSkill: {
+            /** Id */
+            id: string;
+            /** Purpose */
+            purpose: string;
+            /**
+             * Effect
+             * @enum {string}
+             */
+            effect: "read" | "propose" | "write";
+            /**
+             * Contract
+             * @description O que a Skill lê e o que ela devolve.
+             */
+            contract: string;
         };
         /** OidcInfo */
         OidcInfo: {
@@ -2448,7 +2744,7 @@ export interface components {
              * @description agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito; generation: geração de artefato; workflow: workflow de agentes.
              * @enum {string}
              */
-            kind: "agent_run" | "suite_eval" | "proposal" | "generation" | "workflow";
+            kind: "agent_run" | "suite_eval" | "proposal" | "generation" | "workflow" | "builder";
             /**
              * Source Run Id
              * @description Proposta: a avaliação que achou o fail.
@@ -2570,7 +2866,7 @@ export interface components {
              * @description agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito; generation: geração de artefato; workflow: workflow de agentes.
              * @enum {string}
              */
-            kind: "agent_run" | "suite_eval" | "proposal" | "generation" | "workflow";
+            kind: "agent_run" | "suite_eval" | "proposal" | "generation" | "workflow" | "builder";
             /**
              * Source Run Id
              * @description Proposta: a avaliação que achou o fail.
@@ -2618,6 +2914,11 @@ export interface components {
             created_at: string;
             /** Finished At */
             finished_at: string | null;
+        };
+        /** SayToBuilder */
+        SayToBuilder: {
+            /** Message */
+            message: string;
         };
         /** SkillCatalog */
         SkillCatalog: {
@@ -2667,6 +2968,13 @@ export interface components {
             kind: "stale";
             /** Versions */
             versions: number[];
+        };
+        /** StartBuilder */
+        StartBuilder: {
+            /** Message */
+            message: string;
+            /** Idempotency Key */
+            idempotency_key: string;
         };
         /**
          * StepProgress
@@ -3356,6 +3664,299 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SkillCatalog"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    builder_info_api_v1_builder_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuilderInfo"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_builder_requests_api_v1_builder_requests_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuilderRequestSummary"][];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    start_builder_request_api_v1_builder_requests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartBuilder"];
+            };
+        };
+        responses: {
+            /** @description Pedido repetido */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuilderRequestView"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuilderRequestView"];
+                };
+            };
+            /** @description invalid_transition ou conversation_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description github_error, github_forbidden, llm_error, llm_refusal ou invalid_llm_output: o GitHub ou o modelo falharam; nada foi gravado */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description builder_unavailable: falta [builder] ou token */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_builder_request_api_v1_builder_requests__request_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuilderRequestView"];
+                };
+            };
+            /** @description Não existe, ou não é seu */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    say_to_builder_api_v1_builder_requests__request_id__messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SayToBuilder"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuilderRequestView"];
+                };
+            };
+            /** @description Não existe, ou não é seu */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description invalid_transition ou conversation_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description github_error, github_forbidden, llm_error, llm_refusal ou invalid_llm_output: o GitHub ou o modelo falharam; nada foi gravado */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description builder_unavailable: falta [builder] ou token */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    approve_builder_request_api_v1_builder_requests__request_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveBuilder"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuilderRequestView"];
+                };
+            };
+            /** @description Não existe, ou não é seu */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description invalid_transition, not_approvable (recusa, problema ou só pergunta) ou diff_mismatch (o rascunho mudou desde que foi exibido) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description Default Response */

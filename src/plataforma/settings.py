@@ -26,6 +26,7 @@ ENV_NAMES = {
     "run_max_attempts": "PLATAFORMA_RUN_MAX_ATTEMPTS",
     "run_lease_seconds": "PLATAFORMA_RUN_LEASE_SECONDS",
     "worker_poll_seconds": "PLATAFORMA_WORKER_POLL_SECONDS",
+    "github_token": "GITHUB_TOKEN",
 }
 GROUP_ENV_NAMES = {
     "oidc": {
@@ -78,6 +79,8 @@ class Settings(Frozen):
     run_max_attempts: int = Field(default=3, ge=1)
     run_lease_seconds: float = Field(default=60.0, gt=0)
     worker_poll_seconds: float = Field(default=1.0, gt=0)
+    github_token: SecretStr | None = None
+    """Token do Builder no GitHub (Contents, Pull requests e Issues do repositório)."""
 
     @property
     def local(self) -> bool:

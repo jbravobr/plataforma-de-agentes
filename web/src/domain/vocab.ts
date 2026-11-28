@@ -46,6 +46,7 @@ export const JOB_KIND: Record<JobKind, string> = {
   suite_eval: "Eval de gabarito",
   generation: "Geração de artefato",
   workflow: "Workflow de agentes",
+  builder: "PR ou issue do Builder",
 };
 
 /** Em que pé está algo que a tela acompanha: `active` muda sozinho (a tela consulta de novo),

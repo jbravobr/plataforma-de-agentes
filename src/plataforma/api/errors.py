@@ -3,6 +3,7 @@ import re
 import time
 from uuid import uuid4
 
+import anthropic
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -11,6 +12,14 @@ from starlette.exceptions import HTTPException
 
 from plataforma.agents import AgentNotFoundError
 from plataforma.auth import AuthError, AuthUnavailableError
+from plataforma.builder.assistant import AssistantOutputError, AssistantRefusedError
+from plataforma.builder.github import GitHubError, GitHubForbiddenError
+from plataforma.builder.types import (
+    BuilderUnavailableError,
+    ConversationChangedError,
+    DiffMismatchError,
+    NotApprovableError,
+)
 from plataforma.domain import DomainError, InvalidTransitionError
 from plataforma.gabarito.service import NotFoundError, PermissionDeniedError
 from plataforma.jira.access import JiraNotConnectedError, JiraReconnectRequiredError
@@ -74,6 +83,15 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     ProposalExpiredError: (409, "proposal_expired"),
     WriteScopeMissingError: (409, "jira_write_scope_missing"),
     PublishScopeMissingError: (409, "confluence_scope_missing"),
+    BuilderUnavailableError: (503, "builder_unavailable"),
+    NotApprovableError: (409, "not_approvable"),
+    DiffMismatchError: (409, "diff_mismatch"),
+    ConversationChangedError: (409, "conversation_changed"),
+    AssistantRefusedError: (502, "llm_refusal"),
+    AssistantOutputError: (502, "invalid_llm_output"),
+    GitHubForbiddenError: (502, "github_forbidden"),
+    GitHubError: (502, "github_error"),
+    anthropic.APIError: (502, "llm_error"),
     DomainError: (409, "domain_rule"),
     ValidationError: (422, "validation_error"),
 }

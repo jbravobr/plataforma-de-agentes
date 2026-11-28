@@ -37,6 +37,7 @@ JOB_COLUMNS = (
     "source_run_id",
     "mandate_id",
     "options",
+    "builder_request_id",
 )
 RUN_COLUMNS = tuple(field for field in Run.model_fields if field != "job")
 FINISH_OF: dict[str, RunTransition] = {
@@ -183,6 +184,13 @@ class RunQueue:
         """Mesmo (usuário, chave) e mesmo pedido devolve o run existente; pedido diferente, 409.
         Um achado tem uma proposta em andamento de cada vez: o pedido de outra devolve o run
         dela."""
+        with Session(self._engine) as session, session.begin():
+            return self.enqueue_in(session, user_id, job, idempotency_key)
+
+    def enqueue_in(
+        self, session: Session, user_id: UUID, job: JobInput, idempotency_key: str | None
+    ) -> tuple[Run, bool]:
+        """`enqueue` na transação de quem chama: o run só existe se ela confirmar."""
         digest = request_hash(job)
         now = self._clock()
         values = {
@@ -196,25 +204,24 @@ class RunQueue:
             "created_at": now,
             **job.model_dump(),
         }
-        with Session(self._engine) as session, session.begin():
-            twin = self._live_twin(session, job)
-            if twin is not None:
-                return run_from_row(twin), False
-            inserted = session.scalar(
-                insert(RunRow)
-                .values(**values)
-                .on_conflict_do_nothing(index_elements=["requested_by", "idempotency_key"])
-                .returning(RunRow.id)
-            )
-            if inserted is None:
-                row = session.scalar(
-                    select(RunRow).where(
-                        RunRow.requested_by == user_id, RunRow.idempotency_key == idempotency_key
-                    )
+        twin = self._live_twin(session, job)
+        if twin is not None:
+            return run_from_row(twin), False
+        inserted = session.scalar(
+            insert(RunRow)
+            .values(**values)
+            .on_conflict_do_nothing(index_elements=["requested_by", "idempotency_key"])
+            .returning(RunRow.id)
+        )
+        if inserted is None:
+            row = session.scalar(
+                select(RunRow).where(
+                    RunRow.requested_by == user_id, RunRow.idempotency_key == idempotency_key
                 )
-                return self._repeated(row, digest), False
-            self._event(session, inserted, "queued", now, job=job.kind)
-            return run_from_row(session.get(RunRow, inserted)), True
+            )
+            return self._repeated(row, digest), False
+        self._event(session, inserted, "queued", now, job=job.kind)
+        return run_from_row(session.get(RunRow, inserted)), True
 
     def cancel(self, run_id: UUID) -> Run:
         with Session(self._engine) as session, session.begin():

@@ -21,6 +21,7 @@ TABLES = {
     "proposal_events",
     "mandates",
     "mandate_events",
+    "builder_requests",
 }
 
 
