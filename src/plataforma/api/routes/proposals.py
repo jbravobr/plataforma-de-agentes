@@ -177,6 +177,7 @@ def _detail(ctx: Context, user: CurrentUser, proposal_id: UUID) -> ProposalDetai
         409: {
             "model": ErrorBody,
             "description": "domain_rule (execução não concluída ou achado que não é fail), "
+            "payload_expired (a retenção apagou a avaliação da execução), "
             "idempotency_conflict, jira_not_connected ou jira_reconnect_required",
         },
         **BUDGET_EXCEEDED,

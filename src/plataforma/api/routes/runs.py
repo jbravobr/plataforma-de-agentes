@@ -303,7 +303,17 @@ def cancel_run(run_id: UUID, user: CurrentUser, ctx: Context) -> RunAccepted:
     return RunAccepted(run_id=run.id, status=run.status)
 
 
-@router.post("/runs/{run_id}/findings/{mandate_id}/feedback", status_code=201)
+@router.post(
+    "/runs/{run_id}/findings/{mandate_id}/feedback",
+    status_code=201,
+    responses={
+        409: {
+            "model": ErrorBody,
+            "description": "domain_rule (execução não concluída), feedback_exists ou "
+            "payload_expired (a retenção apagou a avaliação da execução)",
+        },
+    },
+)
 def give_feedback(
     run_id: UUID, mandate_id: str, body: FeedbackRequest, user: CurrentUser, ctx: Context
 ) -> FindingFeedback:

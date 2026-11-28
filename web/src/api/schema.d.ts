@@ -3567,6 +3567,15 @@ export interface operations {
                     "application/json": components["schemas"]["FindingFeedback"];
                 };
             };
+            /** @description domain_rule (execução não concluída), feedback_exists ou payload_expired (a retenção apagou a avaliação da execução) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Default Response */
             default: {
                 headers: {
@@ -4088,7 +4097,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description domain_rule (execução não concluída ou achado que não é fail), idempotency_conflict, jira_not_connected ou jira_reconnect_required */
+            /** @description domain_rule (execução não concluída ou achado que não é fail), payload_expired (a retenção apagou a avaliação da execução), idempotency_conflict, jira_not_connected ou jira_reconnect_required */
             409: {
                 headers: {
                     [name: string]: unknown;
