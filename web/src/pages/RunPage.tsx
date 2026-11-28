@@ -51,7 +51,7 @@ import { WorkflowName, WorkflowSteps } from "./WorkflowRun";
 export function RunPage() {
   const { runId = "" } = useParams();
   const run = useRun(runId);
-  const events = useRunEvents(runId, run.data?.status);
+  const events = useRunEvents(runId, run.data?.status, run.data?.attempts);
   const mandates = useMandatesInForce();
   const agents = useAgents();
   usePageTitle(run.data ? `Execução ${run.data.issue_key}` : "Execução");

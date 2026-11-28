@@ -265,6 +265,20 @@ describe("execução de workflow", () => {
     );
   });
 
+  it("workflow que sai de uma espera e cai em outra entre duas consultas atualiza a linha do tempo", async () => {
+    const api = withWorkflow();
+    waitingOnAdr(api);
+    renderApp("/execucoes/wf-1", { user: "ana", api });
+
+    const timeline = (await screen.findByRole("heading", { name: "Linha do tempo" })).parentElement!;
+    const before = (await within(timeline).findAllByRole("listitem")).length;
+    const run = api.runs.get("wf-1")!;
+    run.events.push({ id: run.events.length + 1, run_id: "wf-1", at: fx.T0, kind: "node_finished", node: "adr", detail: {} });
+    run.detail = { ...run.detail, attempts: 2 };
+
+    await waitFor(() => expect(within(timeline).getAllByRole("listitem")).toHaveLength(before + 1));
+  });
+
   it("execução de proposta em espera não volta a consultar sozinha", async () => {
     const api = withWorkflow();
     api.addFinishedRun("run-src", "ana");
