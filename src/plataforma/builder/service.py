@@ -94,10 +94,10 @@ class BuilderService:
 
     def _answer(self, request_id: UUID, messages: list[Message]) -> tuple[Draft, Message]:
         """Cada resposta do assistente conta no orçamento `builder`; com o gasto do dia e as
-        respostas em andamento no teto, o assistente nem é chamado."""
+        respostas em andamento no teto, nem o GitHub nem o assistente são chamados."""
         github, builder = self._require()
-        base = github.snapshot(builder.base_branch)
         with self._budget.spending(BUILDER, request_id) as spent:
+            base = github.snapshot(builder.base_branch)
             reply, usage = self._assistant.reply(messages, catalog_of(base.files))
             spent(self._assistant.model_alias, usage)
         draft = draft_of(

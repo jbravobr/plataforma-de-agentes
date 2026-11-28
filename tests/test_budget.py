@@ -495,9 +495,6 @@ def test_the_builder_assistant_spends_in_the_builder_budget(db_url, monkeypatch)
 
 
 @pytest.mark.postgres
-@pytest.mark.xfail(
-    strict=True, reason="Builder: o snapshot do GitHub roda antes de conferir o orçamento"
-)
 def test_a_builder_request_over_the_limit_never_calls_github(db_url):
     github = FakeGitHub.seeded(ROOT)
     settings = worker_settings(db_url, github_token=TOKEN)
