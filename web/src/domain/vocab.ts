@@ -13,6 +13,7 @@ import type {
   JiraStatus,
   MandateAction,
   MandateStatus,
+  OnFail,
   Outcome,
   ProposalErrorCode,
   ProposalKind,
@@ -22,6 +23,7 @@ import type {
   RunEventKind,
   RunStatus,
   Severity,
+  SkillEffect,
   StepStatus,
   SuiteStatus,
   Verdict,
@@ -88,6 +90,13 @@ export const NODE: Record<string, string> = {
   publish: "Publicação no Confluence",
 };
 
+/** O efeito de uma Skill fora da plataforma. */
+export const SKILL_EFFECT: Record<SkillEffect, Term> = {
+  read: { label: "Leitura", tone: "neutral" },
+  propose: { label: "Proposta", tone: "info" },
+  write: { label: "Escrita", tone: "warn" },
+};
+
 /** Como um passo do workflow está no run: `pending` ainda não começou; `not_run` não vai mais
  * rodar porque o workflow terminou antes dele. */
 export const STEP_STATUS: Record<StepStatus, Term> = {
@@ -99,6 +108,13 @@ export const STEP_STATUS: Record<StepStatus, Term> = {
   not_applied: { label: "Proposta não aplicada", tone: "warn" },
   skipped: { label: "Pulado", tone: "neutral" },
   not_run: { label: "Não rodou", tone: "neutral" },
+};
+
+/** O que o workflow faz quando o passo não roda pela condição, falha ou não tem a proposta
+ * aplicada. */
+export const ON_FAIL: Record<OnFail, string> = {
+  stop: "Para o workflow",
+  continue: "Segue para o próximo passo",
 };
 
 /** Os tipos de diagrama do agente de diagramas, com os títulos que a página publicada usa. */

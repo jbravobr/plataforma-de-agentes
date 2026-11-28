@@ -520,6 +520,36 @@ export const drPlanner: S["AgentView"] = {
   ...chain(generationNodes("dr")),
 };
 
+/** Uma parte do catálogo de `GET /skills`, com os valores do registro: leitura, proposta e
+ * escrita. */
+export const skillCatalog: S["SkillCatalog"] = {
+  skills: [
+    ["confluence.page.propose_publish@1", "propose", false, ["read:confluence-content.all"], "Abre a proposta de publicar o artefato como página no destino do agente."],
+    ["confluence.page.publish@1", "write", true, ["write:page:confluence", "write:jira-work"], "Publica a página aprovada e comenta o link na issue, com o acesso de quem aprovou."],
+    ["core.approval@1", "read", false, [], "Pausa o run até uma pessoa aprovar a proposta aberta antes."],
+    ["jira.issue.read@1", "read", false, ["read:jira-work"], "Lê a issue do Jira com o acesso de quem pediu."],
+    ["mandates.evaluate@1", "read", false, [], "Pergunta ao avaliador do agente se a issue cumpre as regras aplicáveis."],
+  ].map(([id, effect, approval, scopes, purpose]) => ({
+    id: id as string,
+    purpose: purpose as string,
+    owner: "plataforma",
+    effect: effect as S["SkillView"]["effect"],
+    scopes: scopes as string[],
+    requires_approval: approval as boolean,
+    input: [],
+    output: [],
+  })),
+  routers: [
+    {
+      id: "mandates.route_overall@1",
+      purpose: "Escolhe o caminho pelo veredito geral.",
+      owner: "plataforma",
+      input: [],
+      outcomes: ["pass", "fail", "inconclusive"],
+    },
+  ],
+};
+
 /** workflows/issue_completa.toml como `GET /workflows` o devolve. */
 export const issueCompleta: S["WorkflowView"] = {
   id: "issue_completa",

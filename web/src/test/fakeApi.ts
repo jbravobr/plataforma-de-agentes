@@ -50,6 +50,7 @@ export class FakeApi {
 
   /** O registry de agentes, como `GET /agents` devolve. */
   agents: S["AgentView"][] = fx.agents.map((agent) => ({ ...agent }));
+  skills: S["SkillCatalog"] = fx.skillCatalog;
   workflows: S["WorkflowView"][] = [fx.issueCompleta];
   suites = new Map<string, S["Suite"]>([[fx.SUITE_ID, fx.smokeSuite()]]);
   cases = new Map<string, S["Case"]>();
@@ -598,6 +599,7 @@ export class FakeApi {
         HttpResponse.json({ ...fx.person(user), subject: user, email: null, created_at: fx.T0 }),
       ),
       route("get", "/agents", () => HttpResponse.json(this.agents)),
+      route("get", "/skills", () => HttpResponse.json(this.skills)),
       route("get", "/workflows", () => HttpResponse.json(this.workflows)),
       route("post", "/workflows/:workflowId/runs", (ctx) => {
         const workflowId = p(ctx, "workflowId");

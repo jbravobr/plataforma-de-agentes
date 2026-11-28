@@ -35,6 +35,7 @@ const NAV = [
   { to: "/propostas", label: "Propostas" },
   { to: "/gabaritos", label: "Gabaritos" },
   { to: "/regras", label: "Regras" },
+  { to: "/catalogo", label: "Catálogo" },
   { to: "/jira", label: "Jira" },
 ];
 

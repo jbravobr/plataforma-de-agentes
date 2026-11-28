@@ -12,8 +12,13 @@ export type OidcInfo = R<"OidcInfo">;
 export type User = R<"User">;
 export type AgentView = R<"AgentView">;
 export type Flow = AgentView["flow"];
+export type WorkflowEdge = R<"WorkflowEdge">;
+export type SkillView = R<"SkillView">;
+export type SkillEffect = SkillView["effect"];
 
 export type WorkflowView = R<"WorkflowView">;
+export type WorkflowStep = R<"WorkflowStepView">;
+export type OnFail = WorkflowStep["on_fail"];
 export type StepProgress = R<"StepProgress">;
 export type StepStatus = StepProgress["status"];
 

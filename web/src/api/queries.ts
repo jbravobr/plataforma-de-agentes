@@ -35,6 +35,7 @@ export const PAGE_SIZE = 20;
 export const qk = {
   me: ["me"],
   agents: ["agents"],
+  skills: ["skills"],
   workflows: ["workflows"],
   runs: ["runs"],
   runList: (status: RunStatus | null) => ["runs", "list", status],
@@ -83,6 +84,12 @@ export function useMe() {
 export function useAgents() {
   const api = useApi();
   return useQuery({ queryKey: qk.agents, queryFn: () => unwrap(api.GET("/api/v1/agents")), staleTime: Infinity });
+}
+
+/** Skills e roteadores do registro: só mudam com um deploy. */
+export function useSkills() {
+  const api = useApi();
+  return useQuery({ queryKey: qk.skills, queryFn: () => unwrap(api.GET("/api/v1/skills")), staleTime: Infinity });
 }
 
 /** Os workflows de workflows/*.toml: só mudam com um deploy. */

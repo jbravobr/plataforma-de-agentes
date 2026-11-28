@@ -15,6 +15,8 @@ function withWorkflow(): FakeApi {
 }
 
 const cells = (row: HTMLElement) => within(row).getAllByRole("cell").map((cell) => cell.textContent);
+const rowOf = (table: HTMLElement, first: string) =>
+  within(table).getAllByRole("row").find((row) => row.querySelector("td")?.textContent === first)!;
 const workflowBodies = (api: FakeApi) =>
   api.requestsTo("POST", "/api/v1/workflows/issue_completa/runs").map((request) => request.body as S["CreateWorkflowRun"]);
 
@@ -32,6 +34,82 @@ function waitingOnAdr(api: FakeApi): void {
   );
   api.proposals.set("prop-adr", fx.pageProposal({ id: "prop-adr", run_id: "run-adr" }));
 }
+
+describe("catálogo", () => {
+  it("mostra cada Skill com o efeito e se exige aprovação", async () => {
+    renderApp("/catalogo", { user: "ana", api: withWorkflow() });
+
+    const skills = (await screen.findByRole("heading", { name: "Skills" })).parentElement!;
+    const table = await within(skills).findByRole("table");
+    expect(within(table).getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+      "Skill",
+      "Efeito",
+      "Aprovação",
+      "Para quê",
+      "Escopos Atlassian",
+    ]);
+    expect(cells(rowOf(table, "confluence.page.publish@1")).slice(0, 3)).toEqual([
+      "confluence.page.publish@1",
+      "Escrita",
+      "Exige aprovação",
+    ]);
+    expect(cells(rowOf(table, "confluence.page.propose_publish@1")).slice(0, 3)).toEqual([
+      "confluence.page.propose_publish@1",
+      "Proposta",
+      "Não exige",
+    ]);
+    expect(cells(rowOf(table, "jira.issue.read@1"))).toEqual([
+      "jira.issue.read@1",
+      "Leitura",
+      "Não exige",
+      "Lê a issue do Jira com o acesso de quem pediu.",
+      "read:jira-work",
+    ]);
+  });
+
+  it("mostra os nós do workflow do TOML de cada agente, com a Skill e o efeito dela", async () => {
+    renderApp("/catalogo", { user: "ana", api: withWorkflow() });
+
+    const nodes = await screen.findByRole("table", { name: "Nós de Redator de ADR" });
+    expect(within(nodes).getAllByRole("row").slice(1).map(cells)).toEqual([
+      ["load_context · início", "confluence.context.read@1", "—"],
+      ["draft", "artifact.generate.adr@1", "—"],
+      ["check_artifact", "artifact.check@1", "—"],
+      ["review_rules", "mandates.review_artifact@1", "—"],
+      ["open_proposal", "confluence.page.propose_publish@1", "Proposta"],
+      ["await_approval", "core.approval@1", "Leitura"],
+      ["publish", "confluence.page.publish@1", "Escrita"],
+    ]);
+    const edges = screen.getByRole("list", { name: "Arestas de Redator de ADR" });
+    expect(within(edges).getAllByRole("listitem").at(-1)).toHaveTextContent("publish → fim");
+    expect(screen.getByRole("table", { name: "Nós de Arquiteto de Soluções" })).toBeInTheDocument();
+  });
+
+  it("mostra os passos de cada workflow com when, on_fail, inputs e opções, e leva a executá-lo", async () => {
+    const { events, where } = renderApp("/catalogo", { user: "ana", api: withWorkflow() });
+
+    const steps = await screen.findByRole("table", { name: "Passos de Issue completa" });
+    expect(within(steps).getAllByRole("row").slice(1).map(cells)).toEqual([
+      ["dor", "Definition of Ready", "Sempre", "Para o workflow", "—", "Padrão do agente"],
+      ["arquitetura", "Arquiteto de Soluções", "step.dor.overall in [pass]", "Para o workflow", "—", "Padrão do agente"],
+      ["adr", "Redator de ADR", "Sempre", "Para o workflow", "—", "Padrão do agente"],
+      [
+        "diagramas",
+        "Diagramas de arquitetura",
+        "Sempre",
+        "Segue para o próximo passo",
+        "adr",
+        "Tipos de diagrama: C4 nível 1 (contexto), C4 nível 2 (contêineres)",
+      ],
+      ["dr", "Planejador de DR", "Sempre", "Para o workflow", "adr, diagramas", "Padrão do agente"],
+    ]);
+
+    await events.click(screen.getByRole("link", { name: "Executar Issue completa" }));
+    await waitFor(() => expect(where.pathname).toBe("/executar-workflow"));
+    expect(where.search).toBe("?workflow=issue_completa");
+    expect(await screen.findByLabelText("Workflow")).toHaveValue("issue_completa");
+  });
+});
 
 describe("executar workflow", () => {
   it("manda a issue e só as opções que mudaram, e acompanha a execução por polling", async () => {
