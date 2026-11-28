@@ -14,6 +14,7 @@ from plataforma.domain import Frozen
 from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.types import Evaluation, FindingStatus, IssueSnapshot
 from plataforma.generators.catalog import generator_sections, input_model
+from plataforma.pinning import pinned_workflow
 from plataforma.proposals.types import FindingProposal
 from plataforma.runs.lifecycle import FINAL
 from plataforma.runs.types import (
@@ -26,6 +27,7 @@ from plataforma.runs.types import (
     RunStatus,
     WorkflowRunInput,
 )
+from plataforma.workflows.definition import WorkflowNotFoundError
 from plataforma.workflows.run import StepProgress, StepRecord, progress
 
 router = APIRouter(tags=["execuções"])
@@ -42,6 +44,8 @@ ERROR_MESSAGES: dict[ErrorCode, str] = {
     "invalid_llm_output": "o modelo não devolveu a proposta no formato pedido",
     "config_error": "a configuração do servidor está incompleta",
     "domain_rule": "a execução foi recusada por uma regra do domínio",
+    "definition_changed": "a definição do agente ou do workflow mudou desde que a execução "
+    "começou; peça uma execução nova",
     "internal_error": "erro interno",
 }
 Limit = Annotated[int, Query(ge=1, le=100)]
@@ -244,11 +248,17 @@ def list_runs(
 
 
 def _steps(run: Run, ctx: AppContext) -> list[StepProgress] | None:
+    """Os passos do workflow que o run roda: o gravado na primeira execução e, antes dela, o
+    do registry. Run que nunca rodou de um workflow que saiu do registry não tem passos."""
     if not isinstance(run.job, WorkflowRunInput):
         return None
+    try:
+        workflow = pinned_workflow(run) or ctx.workflows.get(run.job.workflow_id)
+    except WorkflowNotFoundError:
+        return []
     records, children = ctx.runs.steps_of(run)
     return progress(
-        ctx.workflows.get(run.job.workflow_id),
+        workflow,
         run.status in FINAL,
         {step_id: StepRecord.model_validate(record) for step_id, record in records.items()},
         children,

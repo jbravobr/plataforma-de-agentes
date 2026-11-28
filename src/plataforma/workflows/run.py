@@ -24,6 +24,7 @@ from plataforma.factory import agent_input, build_agent_graph, run_result
 from plataforma.generation.graph import artifact_id, page_title
 from plataforma.generation.types import ContextPage
 from plataforma.generators.catalog import agent_options
+from plataforma.pinning import hold, of_workflow
 from plataforma.ports import Ports, RunContext
 from plataforma.proposals.types import ProposalStatus
 from plataforma.runs.queue import RunQueue
@@ -33,6 +34,7 @@ from plataforma.runs.types import (
     Failed,
     Outcome,
     Run,
+    RunStatus,
     Succeeded,
     Waiting,
     WorkflowRunInput,
@@ -87,6 +89,19 @@ class StepProgress(Frozen):
     reason: str | None = None
 
 
+CHILD_PROGRESS: dict[RunStatus, ProgressStatus] = {
+    "queued": "running",
+    "running": "running",
+    "waiting": "waiting",
+    "succeeded": "succeeded",
+    "failed": "failed",
+    "cancelled": "not_applied",
+}
+"""O passo cujo run filho existe e o pai ainda não gravou como terminou: o status do filho. O
+filho termina sem registro quando o pai termina antes (worker_lost, definition_changed) e
+`_end_steps` o falha ou cancela."""
+
+
 def progress(
     workflow: WorkflowDefinition,
     finished: bool,
@@ -94,8 +109,8 @@ def progress(
     children: Mapping[str, Run],
 ) -> list[StepProgress]:
     """Cada passo do workflow na ordem do TOML. Passo que terminou: como terminou; com run
-    filho ainda vivo: rodando ou esperando; sem nenhum dos dois: pending, ou not_run se o
-    run do workflow já terminou (com o passo que o parou no motivo)."""
+    filho e sem registro: pelo status do filho (CHILD_PROGRESS); sem nenhum dos dois: pending,
+    ou not_run se o run do workflow já terminou (com o passo que o parou no motivo)."""
     stopped = next(
         (
             step.id
@@ -113,9 +128,14 @@ def progress(
         if record is not None:
             found.append(StepProgress(**base, **record.model_dump()))
         elif child is not None:
-            status = "waiting" if child.status == "waiting" else "running"
             found.append(
-                StepProgress(**base, status=status, run_id=child.id, proposal_id=child.proposal_id)
+                StepProgress(
+                    **base,
+                    status=CHILD_PROGRESS[child.status],
+                    run_id=child.id,
+                    proposal_id=child.proposal_id,
+                    error_code=child.error_code,
+                )
             )
         elif finished:
             reason = f"o workflow parou no passo {stopped}" if stopped else None
@@ -292,7 +312,8 @@ def outcome(values: Mapping[str, Any]) -> Outcome:
 
 class WorkflowRunner:
     """Roda o grafo pai no thread do run do workflow, até a proposta de um passo esperar
-    decisão ou até o fim. Um passo que espera fica em waiting junto com o pai."""
+    decisão ou até o fim. Um passo que espera fica em waiting junto com o pai. Só retoma com o
+    TOML do workflow e os dos agentes dos passos iguais aos da primeira execução (`hold`)."""
 
     def __init__(
         self,
@@ -323,8 +344,11 @@ class WorkflowRunner:
     def __call__(self, claim: Claim) -> Outcome:
         run = claim.run
         assert isinstance(run.job, WorkflowRunInput)
-        workflow = self._workflows.get(run.job.workflow_id)
-        context = WorkflowContext(workflow, run, self._agents, self._ports, self._queue)
+        workflow_id = run.job.workflow_id
+        pinned = hold(
+            self._queue, run, lambda: of_workflow(self._workflows, self._agents, workflow_id)
+        )
+        context = WorkflowContext(pinned.workflow, run, self._agents, self._ports, self._queue)
         graph = build_workflow_graph(context, self._checkpointer)
         config = {"configurable": {"thread_id": str(run.thread_id)}}
         step_run = self._steps(run)

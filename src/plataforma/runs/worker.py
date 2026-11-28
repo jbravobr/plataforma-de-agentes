@@ -20,6 +20,7 @@ from plataforma.gabarito.service import GabaritoService
 from plataforma.generation.ports import GeneratorOutputError, GeneratorRefusedError
 from plataforma.jira.access import JiraError, JiraNotConnectedError, JiraReconnectRequiredError
 from plataforma.logs import bound
+from plataforma.pinning import DefinitionChangedError, hold, of_agent
 from plataforma.ports import Ports, RunContext
 from plataforma.proposals.ports import ProposerOutputError, ProposerRefusedError
 from plataforma.runs.queue import RunQueue
@@ -43,6 +44,7 @@ ERROR_CODES: dict[type[Exception], ErrorCode] = {
     JiraError: "jira_error",
     anthropic.APIError: "llm_error",
     ConfigError: "config_error",
+    DefinitionChangedError: "definition_changed",
     DomainError: "domain_rule",
 }
 
@@ -88,7 +90,8 @@ class AgentRunner:
     """Roda o grafo do agente do run, montado pela factory, com checkpoint no thread do run.
 
     Lê os Mandates vigentes do catálogo a cada run: uma aprovação vale sem reiniciar o
-    worker. Se um worker anterior morreu no meio, o grafo continua do último nó gravado.
+    worker. Se um worker anterior morreu no meio, o grafo continua do último nó gravado, desde
+    que o TOML do agente seja o da primeira execução (`hold`).
     """
 
     def __init__(
@@ -107,7 +110,8 @@ class AgentRunner:
     def __call__(self, claim: Claim) -> Outcome:
         run = claim.run
         assert isinstance(run.job, AgentRunInput)
-        agent = self._agents.get(run.job.agent_id)
+        agent_id = run.job.agent_id
+        agent = hold(self._queue, run, lambda: of_agent(self._agents, agent_id)).agents[agent_id]
         context = RunContext(agent, run, self._ports, self._ports.clock().date())
         graph = build_agent_graph(agent, context, self._checkpointer)
         config = {"configurable": {"thread_id": str(run.thread_id)}}

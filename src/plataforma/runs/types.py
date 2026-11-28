@@ -24,6 +24,7 @@ ErrorCode = Literal[
     "invalid_llm_output",
     "config_error",
     "domain_rule",
+    "definition_changed",
     "internal_error",
 ]
 IssueKey = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]*-[1-9][0-9]*$", max_length=50)]
@@ -100,6 +101,8 @@ class Run(Frozen):
     proposal_id: UUID | None
     parent_run_id: UUID | None = None
     step_id: str | None = None
+    definition: dict[str, JsonValue] | None = None
+    """A definição que o run roda, gravada na primeira execução (PinnedDefinition)."""
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None

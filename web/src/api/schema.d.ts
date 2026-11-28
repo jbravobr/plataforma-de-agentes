@@ -2528,7 +2528,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "worker_lost" | "issue_not_found" | "jira_not_connected" | "jira_reconnect_required" | "jira_error" | "confluence_error" | "llm_error" | "llm_refusal" | "invalid_llm_output" | "config_error" | "domain_rule" | "internal_error";
+            code: "worker_lost" | "issue_not_found" | "jira_not_connected" | "jira_reconnect_required" | "jira_error" | "confluence_error" | "llm_error" | "llm_refusal" | "invalid_llm_output" | "config_error" | "domain_rule" | "definition_changed" | "internal_error";
             /** Message */
             message: string;
         };
@@ -2691,7 +2691,7 @@ export interface components {
             /** Proposal Status */
             proposal_status?: ("pending" | "approved" | "writing" | "applied" | "rejected" | "expired" | "stale" | "failed") | null;
             /** Error Code */
-            error_code?: ("worker_lost" | "issue_not_found" | "jira_not_connected" | "jira_reconnect_required" | "jira_error" | "confluence_error" | "llm_error" | "llm_refusal" | "invalid_llm_output" | "config_error" | "domain_rule" | "internal_error") | null;
+            error_code?: ("worker_lost" | "issue_not_found" | "jira_not_connected" | "jira_reconnect_required" | "jira_error" | "confluence_error" | "llm_error" | "llm_refusal" | "invalid_llm_output" | "config_error" | "domain_rule" | "definition_changed" | "internal_error") | null;
             /** Reason */
             reason?: string | null;
         };

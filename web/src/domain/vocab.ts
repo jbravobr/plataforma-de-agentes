@@ -159,6 +159,7 @@ export const RUN_ERROR: Record<RunErrorCode, string> = {
   invalid_llm_output: "Resposta do modelo inválida",
   config_error: "Configuração incompleta",
   domain_rule: "Regra do domínio",
+  definition_changed: "A definição mudou depois do início",
   internal_error: "Erro interno",
 };
 

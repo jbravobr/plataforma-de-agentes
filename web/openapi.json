@@ -7938,6 +7938,7 @@
               "invalid_llm_output",
               "config_error",
               "domain_rule",
+              "definition_changed",
               "internal_error"
             ],
             "title": "Code"
@@ -8414,6 +8415,7 @@
                   "invalid_llm_output",
                   "config_error",
                   "domain_rule",
+                  "definition_changed",
                   "internal_error"
                 ]
               },

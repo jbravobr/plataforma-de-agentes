@@ -294,6 +294,14 @@ class RunQueue:
             children = session.scalars(select(RunRow).where(RunRow.parent_run_id == run_id))
             return records or {}, {row.step_id: run_from_row(row) for row in children}
 
+    def pin(self, run_id: UUID, definition: dict[str, Any] | None) -> dict[str, Any] | None:
+        """A definição que o run roda: a gravada nele, ou `definition` na primeira execução."""
+        with Session(self._engine) as session, session.begin():
+            row = self._locked(session, run_id)
+            if row.definition is None:
+                row.definition = definition
+            return row.definition
+
     # -- worker ------------------------------------------------------------
 
     def claim(self) -> Claim | None:

@@ -49,6 +49,8 @@ class RunRow(Base):
     step_id: Mapped[str | None] = mapped_column(String(50))
     steps: Mapped[dict | None] = mapped_column(JSON)
     """Run de workflow: como cada passo terminou, por id do passo (StepRecord)."""
+    definition: Mapped[dict | None] = mapped_column(JSON)
+    """A definição que o run roda, gravada na primeira execução (PinnedDefinition)."""
     requested_by: Mapped[UUID] = mapped_column(ForeignKey(UserRow.id))
     idempotency_key: Mapped[str | None] = mapped_column(String(200))
     request_hash: Mapped[str] = mapped_column(String(64))
