@@ -1,0 +1,14 @@
+# Dois prompts Rovo de exemplo para os testes do importador. São fictícios: o texto foi escrito
+# para os testes e as URLs apontam para um site de exemplo, não para páginas reais.
+- confluence_url: https://exemplo.atlassian.net/wiki/spaces/ARQ/pages/1001/Observabilidade
+  page_title: Observabilidade em serviços novos
+  prompt: >-
+    Verifique se a Story de um serviço novo diz como ele será observado: métricas,
+    logs e alertas. Aponte falha se a descrição não citar nenhum dos três.
+  captured_at: 2026-11-20T10:00:00Z
+- confluence_url: https://exemplo.atlassian.net/wiki/spaces/ARQ/pages/1002/Dados-pessoais
+  page_title: Retenção de dados pessoais
+  prompt: >-
+    Se a Story trata dados pessoais, os critérios de aceite dizem onde os dados ficam
+    guardados e por quanto tempo. Aponte falha se não disserem.
+  captured_at: 2026-11-20T10:05:00Z

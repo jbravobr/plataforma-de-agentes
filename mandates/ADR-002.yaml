@@ -1,0 +1,15 @@
+id: ADR-002
+version: 1
+title: Cada opção tem prós e contras
+text: >-
+  Cada opção considerada no ADR lista pelo menos um pró e um contra concretos.
+severity: mandatory
+scope: {}
+fields: [opcoes]
+agents: [adr_writer]
+status: approved
+valid_from: 2026-01-01
+valid_to: null
+source: Exemplo da G3 da fase 5.5 (docs/desenho/fase-5_5.md); o time ainda não validou
+owner: arquitetura
+example: true

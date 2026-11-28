@@ -1,0 +1,16 @@
+Protótipo de SVG da G2 (fase 5.5), 2026-11-27
+Máquina: Windows 11 Pro 10.0.26300, Chrome 158.0.8127.89 instalado, Node 26.13.1, npx 11.9.0
+mermaid-cli 12.2.0 (mermaid 12.4.0) via npx, com PUPPETEER_SKIP_DOWNLOAD=true e executablePath = Chrome instalado
+Comando: uv run python -m plataforma.diagrams docs/evidencias/fase-5_5/diagramas
+
+infra_cloud: SVG ok em 2.3s, 262309 bytes
+infra_onprem: SVG ok em 2.3s, 302409 bytes
+c4_context: SVG ok em 2.0s, 389557 bytes
+c4_container: SVG ok em 2.0s, 395623 bytes
+workflow: SVG ok em 2.3s, 337422 bytes
+sequence: SVG ok em 2.0s, 203844 bytes
+
+Primeira chamada com o cache do npx frio (download da versão fixada): 25.2s, medido por pytest --durations em tests/test_diagram_svg.py.
+Cada chamada sobe um node e um Chrome; o tempo acima é quase todo isso.
+Cada SVG embute a fonte "Recursive Variable" em base64 (cerca de 160 KB no workflow), por isso 200 a 400 KB por arquivo.
+drawio-viewer/*.png: os .drawio desta pasta abertos no viewer oficial (viewer.diagrams.net) em Chrome headless.

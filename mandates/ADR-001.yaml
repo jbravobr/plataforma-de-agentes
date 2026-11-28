@@ -1,0 +1,16 @@
+id: ADR-001
+version: 1
+title: Contexto do ADR diz o problema e o motivo
+text: >-
+  O contexto do ADR diz qual é o problema e por que a decisão precisa ser tomada
+  agora.
+severity: mandatory
+scope: {}
+fields: [contexto]
+agents: [adr_writer]
+status: approved
+valid_from: 2026-01-01
+valid_to: null
+source: Exemplo da G3 da fase 5.5 (docs/desenho/fase-5_5.md); o time ainda não validou
+owner: arquitetura
+example: true

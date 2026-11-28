@@ -1,0 +1,14 @@
+# Mapeamento de campo lógico -> campo do Jira, pelo NOME visível do campo.
+# O nome é resolvido para o ID no boot; nome inexistente ou ambíguo é erro de config.
+# Para fixar o ID, use { id = "customfield_NNNNN" }.
+# Precedência: projects.<P>.issue_types.<T> > projects.<P> > defaults.
+#
+# Site de teste: jbravobr.atlassian.net. "Critérios de aceite" é o customfield_10046 e vale
+# para todos os tipos do projeto PSR, inclusive Epic.
+
+[defaults]
+summary = "Summary"
+description = "Description"
+
+[projects.PSR]
+acceptance_criteria = "Critérios de aceite"

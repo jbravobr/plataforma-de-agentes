@@ -1,0 +1,136 @@
+Demo local da G3 (fase 5.5), 2026-11-27, com processos reais: Postgres 17 (plataforma-pg), plataforma db upgrade, mandates load-yaml, gabarito import e run --fake das três sementes, plataforma api e plataforma worker --once, modo JIRA_ACCESS=snapshot com Confluence local. Comando: uv run python docs/evidencias/fase-5_5/g3/demo_local.py <pasta>; o banco temporário é apagado no fim.
+SVG pelo mmdc 12.2.0 com o Chrome instalado (Windows 11). Conteúdo dos artefatos: gerador fake, de exemplo.
+
+$ plataforma db upgrade  -> rc=0
+banco no schema atual
+$ plataforma mandates load-yaml --author arquitetura  -> rc=0
+ADR-001 v1: gravado
+ADR-002 v1: gravado
+ADR-003 v1: gravado
+ADR-004 v1: gravado
+ARQ-014 v3: gravado
+ARQ-021 v2: gravado
+DIA-001 v1: gravado
+DIA-002 v1: gravado
+DIA-003 v1: gravado
+DIA-004 v1: gravado
+DOR-001 v1: gravado
+DOR-002 v1: gravado
+DOR-003 v1: gravado
+DOR-004 v1: gravado
+DRP-001 v1: gravado
+DRP-002 v1: gravado
+DRP-003 v1: gravado
+DRP-004 v1: gravado
+$ plataforma gabarito import eval/seed/architecture_diagrams.yaml --author arquitetura  -> rc=0
+suite criada; inseridos: 8 caso(s), 32 rótulo(s), 0 crítica(s); já existentes: 0
+$ plataforma gabarito run --suite architecture_diagrams-smoke --fake  -> rc=0
+run bdeb3742d1b0 | suite architecture_diagrams-smoke
+início 2026-11-27T21:13:48.442344+00:00 | modelo fake-gerador+fake-heuristica | prompt architecture_diagrams@diagramas-v1-fake | git 3eac0cebcd46d66655b399159ee478be691e18c2
+mandates: DIA-001 v1, DIA-002 v1, DIA-003 v1, DIA-004 v1
+casos pontuados: 8
+
+              total  correct  false_fail  false_pass  inconclusive  invalid_evidence  excluded
+suite            32       32           0           0             0                 0         0
+DIA-001           8        8           0           0             0                 0         0
+DIA-002           8        8           0           0             0                 0         0
+DIA-003           8        8           0           0             0                 0         0
+DIA-004           8        8           0           0             0                 0         0
+
+gate: PASSOU
+  [ok  ] false_fail_rate        0 <= 0.25
+  [ok  ] false_pass_rate        0 <= 0.25
+  [ok  ] inconclusive_rate      0 <= 0.25
+  [ok  ] invalid_evidence_rate  0 <= 0
+  [ok  ] min_cases              8 >= 8
+
+regressões vs run anterior:
+  nenhuma
+
+pendências (disputado, sem rótulo ou rótulo antigo, fora da métrica):
+  nenhuma
+
+erros do avaliador:
+  nenhum
+$ plataforma gabarito import eval/seed/adr_writer.yaml --author arquitetura  -> rc=0
+suite criada; inseridos: 8 caso(s), 32 rótulo(s), 0 crítica(s); já existentes: 0
+$ plataforma gabarito run --suite adr_writer-smoke --fake  -> rc=0
+run 1c69b87a870f | suite adr_writer-smoke
+início 2026-11-27T21:13:55.808185+00:00 | modelo fake-gerador+fake-heuristica | prompt adr_writer@adr-v1-fake | git 3eac0cebcd46d66655b399159ee478be691e18c2
+mandates: ADR-001 v1, ADR-002 v1, ADR-003 v1, ADR-004 v1
+casos pontuados: 8
+
+              total  correct  false_fail  false_pass  inconclusive  invalid_evidence  excluded
+suite            32       32           0           0             0                 0         0
+ADR-001           8        8           0           0             0                 0         0
+ADR-002           8        8           0           0             0                 0         0
+ADR-003           8        8           0           0             0                 0         0
+ADR-004           8        8           0           0             0                 0         0
+
+gate: PASSOU
+  [ok  ] false_fail_rate        0 <= 0.25
+  [ok  ] false_pass_rate        0 <= 0.25
+  [ok  ] inconclusive_rate      0 <= 0.25
+  [ok  ] invalid_evidence_rate  0 <= 0
+  [ok  ] min_cases              8 >= 8
+
+regressões vs run anterior:
+  nenhuma
+
+pendências (disputado, sem rótulo ou rótulo antigo, fora da métrica):
+  nenhuma
+
+erros do avaliador:
+  nenhum
+$ plataforma gabarito import eval/seed/dr_planner.yaml --author arquitetura  -> rc=0
+suite criada; inseridos: 8 caso(s), 32 rótulo(s), 0 crítica(s); já existentes: 0
+$ plataforma gabarito run --suite dr_planner-smoke --fake  -> rc=0
+run f875064902c6 | suite dr_planner-smoke
+início 2026-11-27T21:14:03.162157+00:00 | modelo fake-gerador+fake-heuristica | prompt dr_planner@plano-dr-v1-fake | git 3eac0cebcd46d66655b399159ee478be691e18c2
+mandates: DRP-001 v1, DRP-002 v1, DRP-003 v1, DRP-004 v1
+casos pontuados: 8
+
+              total  correct  false_fail  false_pass  inconclusive  invalid_evidence  excluded
+suite            32       32           0           0             0                 0         0
+DRP-001           8        8           0           0             0                 0         0
+DRP-002           8        8           0           0             0                 0         0
+DRP-003           8        8           0           0             0                 0         0
+DRP-004           8        8           0           0             0                 0         0
+
+gate: PASSOU
+  [ok  ] false_fail_rate        0 <= 0.25
+  [ok  ] false_pass_rate        0 <= 0.25
+  [ok  ] inconclusive_rate      0 <= 0.25
+  [ok  ] invalid_evidence_rate  0 <= 0
+  [ok  ] min_cases              8 >= 8
+
+regressões vs run anterior:
+  nenhuma
+
+pendências (disputado, sem rótulo ou rótulo antigo, fora da métrica):
+  nenhuma
+
+erros do avaliador:
+  nenhum
+POST /agents/architecture_diagrams/runs -> 202 {'run_id': '67f2afaa-b562-4a7b-98e2-dc35067cb72d', 'status': 'queued'}
+POST /agents/adr_writer/runs -> 202 {'run_id': '779f1a75-d9cf-4c19-b550-6350d08edd81', 'status': 'queued'}
+POST /agents/dr_planner/runs -> 202 {'run_id': 'acee902b-6123-4de7-8e6c-1660c3a68fb4', 'status': 'queued'}
+worker --once rc=0 em 20.6s
+architecture_diagrams: run waiting (fake-gerador, architecture_diagrams@diagramas-v1-fake); proposta page_publish pending: [PSR-960] Diagramas de arquitetura — Migrar banco de pedidos; anexos ['PSR-960-infra_cloud.mmd', 'PSR-960-infra_cloud.drawio', 'PSR-960-infra_cloud.svg', 'PSR-960-infra_onprem.mmd', 'PSR-960-infra_onprem.drawio', 'PSR-960-infra_onprem.svg', 'PSR-960-c4_context.mmd', 'PSR-960-c4_context.drawio', 'PSR-960-c4_context.svg', 'PSR-960-c4_container.mmd', 'PSR-960-c4_container.drawio', 'PSR-960-c4_container.svg', 'PSR-960-workflow.mmd', 'PSR-960-workflow.drawio', 'PSR-960-workflow.svg', 'PSR-960-sequence.mmd', 'PSR-960-sequence.drawio', 'PSR-960-sequence.svg']; achados [('DIA-001', 'pass'), ('DIA-002', 'pass'), ('DIA-003', 'pass'), ('DIA-004', 'fail')]
+  SVG (bytes): {'PSR-960-infra_cloud.svg': 75918, 'PSR-960-infra_onprem.svg': 116738, 'PSR-960-c4_context.svg': 33867, 'PSR-960-c4_container.svg': 39943, 'PSR-960-workflow.svg': 151806, 'PSR-960-sequence.svg': 35980}
+  aprovar -> 200 approved
+adr_writer: run waiting (fake-gerador, adr_writer@adr-v1-fake); proposta page_publish pending: [PSR-960] ADR — Migrar banco de pedidos; anexos ['PSR-960-adr-c4_context.mmd', 'PSR-960-adr-c4_context.drawio', 'PSR-960-adr-c4_context.svg']; achados [('ADR-001', 'pass'), ('ADR-002', 'pass'), ('ADR-003', 'pass'), ('ADR-004', 'pass')]
+  SVG (bytes): {'PSR-960-adr-c4_context.svg': 33854}
+  aprovar -> 200 approved
+dr_planner: run waiting (fake-gerador, dr_planner@plano-dr-v1-fake); proposta page_publish pending: [PSR-960] Plano de DR — Migrar banco de pedidos; anexos ['PSR-960-dr-infra_cloud.mmd', 'PSR-960-dr-infra_cloud.drawio', 'PSR-960-dr-infra_cloud.svg']; achados [('DRP-001', 'fail'), ('DRP-002', 'pass'), ('DRP-003', 'pass'), ('DRP-004', 'pass')]
+  SVG (bytes): {'PSR-960-dr-infra_cloud.svg': 75897}
+  aprovar -> 200 approved
+worker --once rc=0 em 3.8s
+architecture_diagrams: proposta applied, página http://confluence.local/wiki/spaces/ARQ/pages/100002 v1, anexos no disco ['PSR-960-c4_container.drawio', 'PSR-960-c4_container.mmd', 'PSR-960-c4_container.svg', 'PSR-960-c4_context.drawio', 'PSR-960-c4_context.mmd', 'PSR-960-c4_context.svg', 'PSR-960-infra_cloud.drawio', 'PSR-960-infra_cloud.mmd', 'PSR-960-infra_cloud.svg', 'PSR-960-infra_onprem.drawio', 'PSR-960-infra_onprem.mmd', 'PSR-960-infra_onprem.svg', 'PSR-960-sequence.drawio', 'PSR-960-sequence.mmd', 'PSR-960-sequence.svg', 'PSR-960-workflow.drawio', 'PSR-960-workflow.mmd', 'PSR-960-workflow.svg']
+adr_writer: proposta applied, página http://confluence.local/wiki/spaces/ARQ/pages/100003 v1, anexos no disco ['PSR-960-adr-c4_context.drawio', 'PSR-960-adr-c4_context.mmd', 'PSR-960-adr-c4_context.svg']
+dr_planner: proposta applied, página http://confluence.local/wiki/spaces/ARQ/pages/100004 v1, anexos no disco ['PSR-960-dr-infra_cloud.drawio', 'PSR-960-dr-infra_cloud.mmd', 'PSR-960-dr-infra_cloud.svg']
+comentários na PSR-960: 3
+  Página publicada no Confluence depois de aprovação: [PSR-960] Diagramas de arquitetura — Migrar banco de pedidos | http://confluence.local/wiki/spaces/ARQ/pages/100002 | plataforma:architecture_diagrams:PSR-960:diagramas
+  Página publicada no Confluence depois de aprovação: [PSR-960] ADR — Migrar banco de pedidos | http://confluence.local/wiki/spaces/ARQ/pages/100003 | plataforma:adr_writer:PSR-960:adr
+  Página publicada no Confluence depois de aprovação: [PSR-960] Plano de DR — Migrar banco de pedidos | http://confluence.local/wiki/spaces/ARQ/pages/100004 | plataforma:dr_planner:PSR-960:plano_dr
+banco g3demo_1795814013 apagado

@@ -1,0 +1,14 @@
+[workflow]
+id = "notas"
+version = "1.0.0"
+name = "Duas notas"
+description = "Gera uma nota da issue e outra a partir da primeira; só para os testes."
+
+[[steps]]
+id = "primeira"
+agent = "gerador_teste"
+
+[[steps]]
+id = "segunda"
+agent = "gerador_teste"
+inputs = ["primeira"]

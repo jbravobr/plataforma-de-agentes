@@ -1,0 +1,16 @@
+id: DRP-003
+version: 1
+title: Riscos e lacunas registrados
+text: >-
+  O plano de DR registra os riscos e as lacunas conhecidos, como restore nunca
+  testado ou dependência sem DR.
+severity: mandatory
+scope: {}
+fields: [riscos]
+agents: [dr_planner]
+status: approved
+valid_from: 2026-01-01
+valid_to: null
+source: Exemplo da G3 da fase 5.5 (docs/desenho/fase-5_5.md); o time ainda não validou
+owner: arquitetura
+example: true

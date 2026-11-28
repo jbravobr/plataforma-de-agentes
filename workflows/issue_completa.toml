@@ -1,0 +1,34 @@
+[workflow]
+id = "issue_completa"
+version = "1.0.0"
+name = "Issue completa"
+description = "Da issue ao plano de DR: confere a Definition of Ready e, se a issue está pronta, avalia contra os Mandates de arquitetura, escreve o ADR, desenha os diagramas a partir do ADR e escreve o plano de DR a partir do ADR e dos diagramas. Cada artefato só chega ao Confluence com aprovação."
+
+[input]
+kind = "issue"
+
+[[steps]]
+id = "dor"
+agent = "definition_of_ready"
+
+[[steps]]
+id = "arquitetura"
+agent = "solution_architect"
+when = "step.dor.overall in [pass]"
+on_fail = "stop"
+
+[[steps]]
+id = "adr"
+agent = "adr_writer"
+
+[[steps]]
+id = "diagramas"
+agent = "architecture_diagrams"
+options = { diagram_kinds = ["c4_context", "c4_container"] }
+inputs = ["adr"]
+on_fail = "continue"
+
+[[steps]]
+id = "dr"
+agent = "dr_planner"
+inputs = ["adr", "diagramas"]

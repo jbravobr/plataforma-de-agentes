@@ -1,0 +1,353 @@
+# Semente smoke do gabarito do agente dr_planner: 8 casos escritos à mão (issue, páginas de
+# contexto em texto e opções), rotulados pelo autor `seed` sobre o artefato que o gerador
+# fake produz. As regras DRP-001, DRP-002, DRP-003, DRP-004 são de exemplo (example: true) e o
+# conteúdo do fake é de exemplo, não da issue: prova o encanamento; a qualidade real é
+# medida com o modelo.
+suite:
+  id: dr_planner-smoke
+  name: Planejador de DR (smoke)
+  agent_id: dr_planner
+  description: Semente escrita à mão para provar o encanamento do agente de plano de DR.
+  owners:
+  - arquitetura
+  mandate_ids:
+  - DRP-001
+  - DRP-002
+  - DRP-003
+  - DRP-004
+  thresholds:
+    max_false_fail_rate: 0.25
+    max_false_pass_rate: 0.25
+    max_inconclusive_rate: 0.25
+    max_invalid_evidence_rate: 0.0
+    min_cases: 8
+  status: active
+cases:
+- id: dr-01
+  tags:
+  - risco-na-issue
+  status: accepted
+  created_by: seed
+  created_at: '2026-11-27T00:00:00Z'
+  snapshot:
+    issue_key: PSR-721
+    project: PSR
+    issue_type: Story
+    fetched_at: '2026-11-27T00:00:00Z'
+    fields:
+      summary: Plano de DR de pedidos
+      description: 'Pedidos roda em produção na AWS, região sa-east-1. Risco: o backup do banco é diário.'
+  generation:
+    options: {}
+    pages:
+    - page_id: '1721'
+      title: Pedidos na AWS
+      url: http://confluence.local/wiki/spaces/ARQ/pages/1721
+      text: API em ECS, banco em RDS com réplica.
+      truncated: false
+  labels:
+  - mandate_id: DRP-001
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O escopo diz o ambiente, a região ou o datacenter cobertos.
+  - mandate_id: DRP-002
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: Cada serviço diz RTO, RPO e estratégia.
+  - mandate_id: DRP-003
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O plano registra os riscos e lacunas que a issue e as páginas citam.
+  - mandate_id: DRP-004
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O plano de teste inclui um failover parcial.
+- id: dr-02
+  tags:
+  - sem-risco
+  - datacenter
+  status: accepted
+  created_by: seed
+  created_at: '2026-11-27T00:00:00Z'
+  snapshot:
+    issue_key: PSR-722
+    project: PSR
+    issue_type: Story
+    fetched_at: '2026-11-27T00:00:00Z'
+    fields:
+      summary: DR do ERP
+      description: Plano de DR do ERP no datacenter de Campinas.
+  generation:
+    options: {}
+    pages: []
+  labels:
+  - mandate_id: DRP-001
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O escopo diz o ambiente, a região ou o datacenter cobertos.
+  - mandate_id: DRP-002
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: Cada serviço diz RTO, RPO e estratégia.
+  - mandate_id: DRP-003
+    mandate_version: 1
+    verdict: fail
+    author: seed
+    rationale: Nenhum risco nem lacuna registrado.
+  - mandate_id: DRP-004
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O plano de teste inclui um failover parcial.
+- id: dr-03
+  tags:
+  - sem-ambiente
+  - risco-na-pagina
+  status: accepted
+  created_by: seed
+  created_at: '2026-11-27T00:00:00Z'
+  snapshot:
+    issue_key: PSR-723
+    project: PSR
+    issue_type: Story
+    fetched_at: '2026-11-27T00:00:00Z'
+    fields:
+      summary: DR do checkout
+      description: Precisamos de um plano de DR para o checkout.
+  generation:
+    options: {}
+    pages:
+    - page_id: '1723'
+      title: Checkout
+      url: http://confluence.local/wiki/spaces/ARQ/pages/1723
+      text: 'Lacuna: o restore nunca foi testado.'
+      truncated: false
+  labels:
+  - mandate_id: DRP-001
+    mandate_version: 1
+    verdict: fail
+    author: seed
+    rationale: O escopo não diz o ambiente nem onde o sistema roda.
+  - mandate_id: DRP-002
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: Cada serviço diz RTO, RPO e estratégia.
+  - mandate_id: DRP-003
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O plano registra os riscos e lacunas que a issue e as páginas citam.
+  - mandate_id: DRP-004
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O plano de teste inclui um failover parcial.
+- id: dr-04
+  tags:
+  - sem-descricao
+  status: accepted
+  created_by: seed
+  created_at: '2026-11-27T00:00:00Z'
+  snapshot:
+    issue_key: PSR-724
+    project: PSR
+    issue_type: Story
+    fetched_at: '2026-11-27T00:00:00Z'
+    fields:
+      summary: DR do faturamento
+      description: null
+  generation:
+    options: {}
+    pages: []
+  labels:
+  - mandate_id: DRP-001
+    mandate_version: 1
+    verdict: fail
+    author: seed
+    rationale: O escopo não diz o ambiente nem onde o sistema roda.
+  - mandate_id: DRP-002
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: Cada serviço diz RTO, RPO e estratégia.
+  - mandate_id: DRP-003
+    mandate_version: 1
+    verdict: fail
+    author: seed
+    rationale: Nenhum risco nem lacuna registrado.
+  - mandate_id: DRP-004
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O plano de teste inclui um failover parcial.
+- id: dr-05
+  tags:
+  - sem-risco
+  status: accepted
+  created_by: seed
+  created_at: '2026-11-27T00:00:00Z'
+  snapshot:
+    issue_key: PSR-725
+    project: PSR
+    issue_type: Story
+    fetched_at: '2026-11-27T00:00:00Z'
+    fields:
+      summary: DR da homologação
+      description: O ambiente de homologação também precisa de DR.
+  generation:
+    options: {}
+    pages: []
+  labels:
+  - mandate_id: DRP-001
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O escopo diz o ambiente, a região ou o datacenter cobertos.
+  - mandate_id: DRP-002
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: Cada serviço diz RTO, RPO e estratégia.
+  - mandate_id: DRP-003
+    mandate_version: 1
+    verdict: fail
+    author: seed
+    rationale: Nenhum risco nem lacuna registrado.
+  - mandate_id: DRP-004
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O plano de teste inclui um failover parcial.
+- id: dr-06
+  tags:
+  - risco-na-pagina
+  status: accepted
+  created_by: seed
+  created_at: '2026-11-27T00:00:00Z'
+  snapshot:
+    issue_key: PSR-726
+    project: PSR
+    issue_type: Story
+    fetched_at: '2026-11-27T00:00:00Z'
+    fields:
+      summary: DR das notas fiscais
+      description: Serviço de notas fiscais em produção.
+  generation:
+    options: {}
+    pages:
+    - page_id: '1726'
+      title: Notas fiscais
+      url: http://confluence.local/wiki/spaces/ARQ/pages/1726
+      text: 'Risco: a fila não tem réplica em outra região.'
+      truncated: false
+  labels:
+  - mandate_id: DRP-001
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O escopo diz o ambiente, a região ou o datacenter cobertos.
+  - mandate_id: DRP-002
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: Cada serviço diz RTO, RPO e estratégia.
+  - mandate_id: DRP-003
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O plano registra os riscos e lacunas que a issue e as páginas citam.
+  - mandate_id: DRP-004
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O plano de teste inclui um failover parcial.
+- id: dr-07
+  tags:
+  - sem-ambiente
+  - sem-risco
+  status: accepted
+  created_by: seed
+  created_at: '2026-11-27T00:00:00Z'
+  snapshot:
+    issue_key: PSR-727
+    project: PSR
+    issue_type: Story
+    fetched_at: '2026-11-27T00:00:00Z'
+    fields:
+      summary: DR do portal do lojista
+      description: DR do portal do lojista.
+  generation:
+    options: {}
+    pages:
+    - page_id: '1727'
+      title: Portal do lojista
+      url: http://confluence.local/wiki/spaces/ARQ/pages/1727
+      text: O portal usa o banco compartilhado.
+      truncated: false
+  labels:
+  - mandate_id: DRP-001
+    mandate_version: 1
+    verdict: fail
+    author: seed
+    rationale: O escopo não diz o ambiente nem onde o sistema roda.
+  - mandate_id: DRP-002
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: Cada serviço diz RTO, RPO e estratégia.
+  - mandate_id: DRP-003
+    mandate_version: 1
+    verdict: fail
+    author: seed
+    rationale: Nenhum risco nem lacuna registrado.
+  - mandate_id: DRP-004
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O plano de teste inclui um failover parcial.
+- id: dr-08
+  tags:
+  - risco-na-issue
+  - datacenter
+  status: accepted
+  created_by: seed
+  created_at: '2026-11-27T00:00:00Z'
+  snapshot:
+    issue_key: PSR-728
+    project: PSR
+    issue_type: Story
+    fetched_at: '2026-11-27T00:00:00Z'
+    fields:
+      summary: DR de pedidos no datacenter
+      description: Pedidos em produção no datacenter; há risco de perder o datacenter inteiro.
+  generation:
+    options: {}
+    pages: []
+  labels:
+  - mandate_id: DRP-001
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O escopo diz o ambiente, a região ou o datacenter cobertos.
+  - mandate_id: DRP-002
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: Cada serviço diz RTO, RPO e estratégia.
+  - mandate_id: DRP-003
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O plano registra os riscos e lacunas que a issue e as páginas citam.
+  - mandate_id: DRP-004
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O plano de teste inclui um failover parcial.

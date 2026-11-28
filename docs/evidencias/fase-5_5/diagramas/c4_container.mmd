@@ -1,0 +1,20 @@
+C4Container
+  title Sistema de pedidos — contêineres
+  Person(cliente, "Cliente", "Compra pela loja on-line")
+  System_Ext(pagamento, "Gateway de pagamento", "Autoriza cartão e Pix")
+  System_Ext(erp, "ERP", "Faturamento e estoque")
+  System_Boundary(pedidos, "Sistema de pedidos") {
+    Container(web, "Loja web", "React", "Catálogo, carrinho e checkout")
+    Container(api, "API de pedidos", "Python, FastAPI", "Regras do pedido")
+    ContainerQueue(fila, "Fila de pedidos", "RabbitMQ", "Pedidos a cobrar")
+    Container(cobrador, "Cobrador", "Python", "Cobra e fatura")
+    ContainerDb(banco, "Banco de pedidos", "PostgreSQL", "Pedidos e itens")
+  }
+  Rel(cliente, web, "Usa", "HTTPS")
+  Rel(web, api, "Chama", "JSON/HTTPS")
+  Rel(api, banco, "Lê e grava", "SQL")
+  Rel(api, fila, "Publica pedido", "AMQP")
+  Rel(fila, cobrador, "Entrega pedido", "AMQP")
+  Rel(cobrador, pagamento, "Cobra", "REST")
+  Rel(cobrador, erp, "Fatura", "SOAP")
+  Rel(cobrador, banco, "Atualiza status", "SQL")

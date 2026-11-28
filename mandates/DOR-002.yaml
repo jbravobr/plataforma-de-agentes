@@ -1,0 +1,17 @@
+id: DOR-002
+version: 1
+title: Quem se beneficia e o valor esperado
+text: >-
+  A descrição diz quem se beneficia da entrega e qual é o valor esperado.
+severity: mandatory
+scope:
+  projects: [PSR]
+  issue_types: [Story]
+fields: [description]
+agents: [definition_of_ready]
+status: approved
+valid_from: 2026-01-01
+valid_to: null
+source: Exemplo do desenho da fase 5 (docs/desenho/fase-5.md); o time ainda não validou
+owner: arquitetura
+example: true

@@ -1,0 +1,16 @@
+id: DIA-002
+version: 1
+title: Cada contêiner diz a tecnologia
+text: >-
+  No diagrama de contêineres (C4 nível 2), todo contêiner, banco e fila dentro da
+  fronteira do sistema diz a tecnologia em que roda.
+severity: mandatory
+scope: {}
+fields: [c4_container]
+agents: [architecture_diagrams]
+status: approved
+valid_from: 2026-01-01
+valid_to: null
+source: Exemplo da G3 da fase 5.5 (docs/desenho/fase-5_5.md); o time ainda não validou
+owner: arquitetura
+example: true

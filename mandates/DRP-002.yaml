@@ -1,0 +1,16 @@
+id: DRP-002
+version: 1
+title: Todo serviço diz RTO, RPO e estratégia
+text: >-
+  Cada serviço coberto pelo plano de DR diz o RTO, o RPO e a estratégia de
+  recuperação.
+severity: mandatory
+scope: {}
+fields: [servicos]
+agents: [dr_planner]
+status: approved
+valid_from: 2026-01-01
+valid_to: null
+source: Exemplo da G3 da fase 5.5 (docs/desenho/fase-5_5.md); o time ainda não validou
+owner: arquitetura
+example: true

@@ -1,0 +1,378 @@
+# Semente smoke do gabarito do agente architecture_diagrams: 8 casos escritos à mão (issue, páginas de
+# contexto em texto e opções), rotulados pelo autor `seed` sobre o artefato que o gerador
+# fake produz. As regras DIA-001, DIA-002, DIA-003, DIA-004 são de exemplo (example: true) e o
+# conteúdo do fake é de exemplo, não da issue: prova o encanamento; a qualidade real é
+# medida com o modelo.
+suite:
+  id: architecture_diagrams-smoke
+  name: Diagramas de arquitetura (smoke)
+  agent_id: architecture_diagrams
+  description: Semente escrita à mão para provar o encanamento do agente de diagramas.
+  owners:
+  - arquitetura
+  mandate_ids:
+  - DIA-001
+  - DIA-002
+  - DIA-003
+  - DIA-004
+  thresholds:
+    max_false_fail_rate: 0.25
+    max_false_pass_rate: 0.25
+    max_inconclusive_rate: 0.25
+    max_invalid_evidence_rate: 0.0
+    min_cases: 8
+  status: active
+cases:
+- id: dia-01
+  tags:
+  - padrao
+  status: accepted
+  created_by: seed
+  created_at: '2026-11-27T00:00:00Z'
+  snapshot:
+    issue_key: PSR-701
+    project: PSR
+    issue_type: Story
+    fetched_at: '2026-11-27T00:00:00Z'
+    fields:
+      summary: Separar o cobrador da API de pedidos
+      description: Hoje a API de pedidos também cobra; o cobrador vira um serviço próprio que lê da fila.
+  generation:
+    options: {}
+    pages:
+    - page_id: '1701'
+      title: Visão do sistema de pedidos
+      url: http://confluence.local/wiki/spaces/ARQ/pages/1701
+      text: A API de pedidos publica na fila e o cobrador consome.
+      truncated: false
+  labels:
+  - mandate_id: DIA-001
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O C4 nível 1 mostra pessoas, o sistema e os sistemas externos com as relações.
+  - mandate_id: DIA-002
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: Cada contêiner do C4 nível 2 diz a tecnologia.
+  - mandate_id: DIA-003
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+  - mandate_id: DIA-004
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+- id: dia-02
+  tags:
+  - seis-tipos
+  status: accepted
+  created_by: seed
+  created_at: '2026-11-27T00:00:00Z'
+  snapshot:
+    issue_key: PSR-702
+    project: PSR
+    issue_type: Story
+    fetched_at: '2026-11-27T00:00:00Z'
+    fields:
+      summary: Mapa da arquitetura de pedidos em produção
+      description: 'Documentar a arquitetura de pedidos inteira: nuvem, datacenter, C4, fluxo e checkout.'
+  generation:
+    options:
+      diagram_kinds:
+      - infra_cloud
+      - infra_onprem
+      - c4_context
+      - c4_container
+      - workflow
+      - sequence
+    pages:
+    - page_id: '1702'
+      title: Pedidos na AWS
+      url: http://confluence.local/wiki/spaces/ARQ/pages/1702
+      text: Região sa-east-1, VPC de pedidos com sub-redes pública e privada.
+      truncated: false
+    - page_id: '1703'
+      title: Datacenter de São Paulo
+      url: http://confluence.local/wiki/spaces/ARQ/pages/1703
+      text: O ERP e o backup ficam no datacenter.
+      truncated: false
+  labels:
+  - mandate_id: DIA-001
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O C4 nível 1 mostra pessoas, o sistema e os sistemas externos com as relações.
+  - mandate_id: DIA-002
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: Cada contêiner do C4 nível 2 diz a tecnologia.
+  - mandate_id: DIA-003
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: A infra na nuvem mostra a região e a VPC.
+  - mandate_id: DIA-004
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O título da infra on-premises diz o ambiente.
+- id: dia-03
+  tags:
+  - sem-ambiente
+  status: accepted
+  created_by: seed
+  created_at: '2026-11-27T00:00:00Z'
+  snapshot:
+    issue_key: PSR-703
+    project: PSR
+    issue_type: Story
+    fetched_at: '2026-11-27T00:00:00Z'
+    fields:
+      summary: Racks do datacenter de pedidos
+      description: Desenhar os racks e a DMZ do datacenter de pedidos.
+  generation:
+    options:
+      diagram_kinds:
+      - infra_onprem
+    pages: []
+  labels:
+  - mandate_id: DIA-001
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+  - mandate_id: DIA-002
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+  - mandate_id: DIA-003
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+  - mandate_id: DIA-004
+    mandate_version: 1
+    verdict: fail
+    author: seed
+    rationale: Nada na infra on-premises diz o ambiente (produção, homologação...).
+- id: dia-04
+  tags:
+  - nuvem
+  status: accepted
+  created_by: seed
+  created_at: '2026-11-27T00:00:00Z'
+  snapshot:
+    issue_key: PSR-704
+    project: PSR
+    issue_type: Story
+    fetched_at: '2026-11-27T00:00:00Z'
+    fields:
+      summary: Pedidos na AWS
+      description: Desenhar a infraestrutura de pedidos na AWS e o fluxo do pedido.
+  generation:
+    options:
+      diagram_kinds:
+      - workflow
+      - infra_cloud
+    pages:
+    - page_id: '1704'
+      title: Rede de pedidos
+      url: http://confluence.local/wiki/spaces/ARQ/pages/1704
+      text: VPC 10.0.0.0/16 em sa-east-1.
+      truncated: false
+  labels:
+  - mandate_id: DIA-001
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+  - mandate_id: DIA-002
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+  - mandate_id: DIA-003
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: A infra na nuvem mostra a região e a VPC.
+  - mandate_id: DIA-004
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+- id: dia-05
+  tags:
+  - sem-regra-aplicavel
+  status: accepted
+  created_by: seed
+  created_at: '2026-11-27T00:00:00Z'
+  snapshot:
+    issue_key: PSR-705
+    project: PSR
+    issue_type: Story
+    fetched_at: '2026-11-27T00:00:00Z'
+    fields:
+      summary: Fluxo de checkout
+      description: Desenhar o fluxo e a sequência do checkout.
+  generation:
+    options:
+      diagram_kinds:
+      - sequence
+      - workflow
+    pages: []
+  labels:
+  - mandate_id: DIA-001
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+  - mandate_id: DIA-002
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+  - mandate_id: DIA-003
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+  - mandate_id: DIA-004
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+- id: dia-06
+  tags:
+  - ambiente-no-titulo
+  status: accepted
+  created_by: seed
+  created_at: '2026-11-27T00:00:00Z'
+  snapshot:
+    issue_key: PSR-706
+    project: PSR
+    issue_type: Story
+    fetched_at: '2026-11-27T00:00:00Z'
+    fields:
+      summary: Ambiente de homologação de pedidos
+      description: Desenhar a homologação de pedidos no datacenter e o contexto do sistema.
+  generation:
+    options:
+      diagram_kinds:
+      - c4_context
+      - infra_onprem
+    pages: []
+  labels:
+  - mandate_id: DIA-001
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O C4 nível 1 mostra pessoas, o sistema e os sistemas externos com as relações.
+  - mandate_id: DIA-002
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+  - mandate_id: DIA-003
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+  - mandate_id: DIA-004
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: O título da infra on-premises diz o ambiente.
+- id: dia-07
+  tags:
+  - c4-nivel-2
+  status: accepted
+  created_by: seed
+  created_at: '2026-11-27T00:00:00Z'
+  snapshot:
+    issue_key: PSR-707
+    project: PSR
+    issue_type: Story
+    fetched_at: '2026-11-27T00:00:00Z'
+    fields:
+      summary: Contêineres do sistema de pedidos
+      description: Mostrar os contêineres do sistema de pedidos e as tecnologias.
+  generation:
+    options:
+      diagram_kinds:
+      - c4_container
+    pages:
+    - page_id: '1705'
+      title: Stack de pedidos
+      url: http://confluence.local/wiki/spaces/ARQ/pages/1705
+      text: React na loja, FastAPI na API, RabbitMQ e PostgreSQL.
+      truncated: false
+  labels:
+  - mandate_id: DIA-001
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+  - mandate_id: DIA-002
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: Cada contêiner do C4 nível 2 diz a tecnologia.
+  - mandate_id: DIA-003
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+  - mandate_id: DIA-004
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+- id: dia-08
+  tags:
+  - hibrido
+  - sem-ambiente
+  status: accepted
+  created_by: seed
+  created_at: '2026-11-27T00:00:00Z'
+  snapshot:
+    issue_key: PSR-708
+    project: PSR
+    issue_type: Story
+    fetched_at: '2026-11-27T00:00:00Z'
+    fields:
+      summary: 'Pedidos híbrido: nuvem e datacenter'
+      description: Desenhar a parte de pedidos na AWS e a parte no datacenter.
+  generation:
+    options:
+      diagram_kinds:
+      - infra_onprem
+      - infra_cloud
+    pages: []
+  labels:
+  - mandate_id: DIA-001
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+  - mandate_id: DIA-002
+    mandate_version: 1
+    verdict: inconclusive
+    author: seed
+    rationale: 'O artefato não tem esta seção (tipo não pedido): a regra não se aplica.'
+  - mandate_id: DIA-003
+    mandate_version: 1
+    verdict: pass
+    author: seed
+    rationale: A infra na nuvem mostra a região e a VPC.
+  - mandate_id: DIA-004
+    mandate_version: 1
+    verdict: fail
+    author: seed
+    rationale: Nada na infra on-premises diz o ambiente (produção, homologação...).

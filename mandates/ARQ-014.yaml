@@ -1,0 +1,15 @@
+id: ARQ-014
+version: 3
+title: Descrição explica contexto e motivação
+text: A descrição informa contexto e motivação.
+severity: mandatory
+scope:
+  projects: [PSR]
+  issue_types: [Story]
+fields: [description]
+status: approved
+valid_from: 2026-01-01
+valid_to: null
+source: plataforma-de-agentes-documentacao.pdf, seções 3 e 19 (caso PSR-431)
+owner: arquitetura
+example: true

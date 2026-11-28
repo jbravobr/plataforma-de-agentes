@@ -1,0 +1,67 @@
+[models]
+evaluation = "avaliacao-padrao"
+effort = "medium"
+max_tokens = 16000
+
+[models.direct]
+avaliacao-padrao = "claude-opus-5-5"
+
+[approvals]
+ttl_hours = 24
+
+# Agentes geradores: quanto texto do Confluence entra no contexto (por página e no total) e
+# onde cada agente publica, por espaço e página-pai (parent_id ou parent_title). O título da
+# página é determinístico: [<ISSUE>] <tipo do artefato> — <título da issue>.
+[generation]
+max_page_chars = 20000
+max_context_chars = 60000
+
+[generation.destinations.architecture_diagrams]
+space_key = "ARQ"
+parent_id = "426096"
+
+[generation.destinations.adr_writer]
+space_key = "ARQ"
+parent_id = "426096"
+
+[generation.destinations.dr_planner]
+space_key = "ARQ"
+parent_id = "426096"
+
+# Builder: o repositório onde ele abre o PR (ou a issue de Skill que falta) e o branch base dos
+# PRs. O token vem de GITHUB_TOKEN no ambiente da API e do worker, nunca deste arquivo.
+[builder]
+repo = "jbravobr/plataforma-de-agentes"
+base_branch = "fase-5_6/workflows"
+
+[retention]
+audit_days = 365      # achados e propostas na auditoria
+payload_days = 90     # snapshot e avaliação guardados no run, eventos e checkpoints
+
+# Orçamento de custo: teto de gasto por dia (UTC), em USD, por agente e pelo assistente do
+# Builder (chave "builder"). O pedido novo soma ao gasto do dia a reserva (reserve_usd) de cada
+# run pendente da chave, contando ele; passando do teto, recebe 429 budget_exceeded. Com
+# PLATAFORMA_EVALUATOR=fake a reserva é zero. Valores provisórios até a fase 1B medir o custo
+# real com o modelo.
+[budget]
+provisional = true
+daily_usd = { solution_architect = 20.0, definition_of_ready = 10.0, architecture_diagrams = 10.0, adr_writer = 10.0, dr_planner = 10.0, builder = 5.0 }
+reserve_usd = { solution_architect = 0.5, definition_of_ready = 0.5, architecture_diagrams = 1.0, adr_writer = 1.0, dr_planner = 1.0, builder = 0.25 }
+
+# Gabarito: cada caso aceito gasta modelo num eval. Limita quantos casos propostos ou
+# aceitos uma suite guarda (e quantos aceitos um eval roda) e quanto texto, somado nos
+# campos, o snapshot de um caso tem. O pedido de eval reserva reserve_usd por caso aceito.
+[gabarito]
+max_cases = 200
+max_snapshot_chars = 100000
+
+# USD por milhão de tokens, por alias de modelo. Provisórios: os oficiais entram na fase 1B.
+[prices]
+avaliacao-padrao = { input = 5.0, output = 25.0 }
+
+[paths]
+mandates_dir = "mandates"
+agents_dir = "agents"
+workflows_dir = "workflows"
+jira_fields = "config/jira_fields.toml"
+database = "var/plataforma.db"

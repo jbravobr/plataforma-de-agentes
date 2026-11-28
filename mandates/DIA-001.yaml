@@ -1,0 +1,17 @@
+id: DIA-001
+version: 1
+title: Contexto mostra quem usa e com quem o sistema conversa
+text: >-
+  O diagrama de contexto (C4 nível 1) mostra o sistema da issue, as pessoas que
+  o usam e os sistemas externos com que ele troca dados, cada relação com o que
+  passa por ela.
+severity: mandatory
+scope: {}
+fields: [c4_context]
+agents: [architecture_diagrams]
+status: approved
+valid_from: 2026-01-01
+valid_to: null
+source: Exemplo da G3 da fase 5.5 (docs/desenho/fase-5_5.md); o time ainda não validou
+owner: arquitetura
+example: true

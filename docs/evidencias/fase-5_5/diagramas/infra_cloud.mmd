@@ -1,0 +1,35 @@
+---
+title: "Pedidos na AWS — produção"
+---
+flowchart LR
+  subgraph conta["Conta AWS de produção"]
+    subgraph regiao["sa-east-1 (São Paulo)"]
+      subgraph vpc["VPC pedidos 10.0.0.0/16"]
+        subgraph publica["Sub-rede pública"]
+          alb["Balanceador<br/>Application Load Balancer"]
+        end
+        subgraph privada["Sub-rede privada"]
+          api["API de pedidos<br/>ECS Fargate"]
+          banco[("Banco de pedidos<br/>RDS PostgreSQL")]
+          cache[("Cache de sessão<br/>ElastiCache Redis")]
+        end
+      end
+      fila>"Fila de pedidos<br/>SQS"]
+      cobranca("Cobrança<br/>Lambda")
+      notas[("Notas fiscais<br/>S3")]
+      metricas["Métricas e alarmes<br/>CloudWatch"]
+    end
+    dns["DNS<br/>Route 53"]
+    cdn["CDN<br/>CloudFront"]
+  end
+  clientes(["Clientes"])
+  clientes -->|"Resolve o nome (DNS)"| dns
+  clientes -->|"Acessa a loja (HTTPS)"| cdn
+  cdn -->|"HTTPS"| alb
+  alb -->|"HTTP"| api
+  api -->|"Lê e grava (SQL)"| banco
+  api -->|"Sessão (Redis)"| cache
+  api -->|"Publica pedido"| fila
+  fila -->|"Dispara cobrança"| cobranca
+  cobranca -->|"Grava a nota (HTTPS)"| notas
+  api -->|"Métricas"| metricas

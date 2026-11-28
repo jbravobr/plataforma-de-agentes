@@ -1,0 +1,33 @@
+[agent]
+id = "solution_architect"
+version = "1.0.0"
+name = "Arquiteto de Soluções"
+description = "Avalia uma issue do Jira contra os Mandates aplicáveis, sem escrever no Jira."
+suite = "solution_architect-smoke"
+
+[permissions]
+skills = [
+  "jira.issue.read@1",
+  "mandates.select@1",
+  "mandates.evaluate@1",
+  "mandates.consolidate@1",
+  "jira.issue.propose_update@1",
+]
+
+[prompt]
+role = "Você avalia uma issue do Jira contra regras corporativas chamadas Mandates."
+
+[workflow]
+entrypoint = "load_issue"
+
+[workflow.nodes]
+load_issue = "jira.issue.read@1"
+select_mandates = "mandates.select@1"
+evaluate = "mandates.evaluate@1"
+validate = "mandates.consolidate@1"
+
+[workflow.edges]
+load_issue = "select_mandates"
+select_mandates = "evaluate"
+evaluate = "validate"
+validate = "END"

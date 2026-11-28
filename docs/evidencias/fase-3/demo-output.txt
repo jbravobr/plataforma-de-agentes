@@ -1,0 +1,77 @@
+1. ana avalia PSR-431
+  execução /execucoes/2829bcac-393d-4c71-9c99-27fb4d25f65c: ARQ-014=fail, ARQ-021=fail
+shot 01-avaliacao-concluida
+2. propor correção do achado ARQ-014
+  execução da proposta /execucoes/340c9017-599f-4fab-aead-5a1817cbd211: Proposta de correção · pedida em 27/11/2026, 09:42:35
+shot 02-execucao-da-proposta
+3. ver o diff
+  proposta /propostas/78a0a052-9a46-4cf2-8419-f10038c708f6: pending, campo description, hash 5fe0c78cf267
+  0 linhas removidas e 2 linhas adicionadas.
+shot 03-proposta-diff
+4. recarregar a avaliação de origem
+  ARQ-014 aponta para /propostas/78a0a052-9a46-4cf2-8419-f10038c708f6; botões Propor correção: 0
+  ARQ-021 ainda oferece Propor correção: 1
+shot 04-achado-aponta-para-a-proposta
+5. bia aprova a proposta de ARQ-014
+  status: Aplicada no Jira
+  overlay C:\Users\jbrav\AppData\Local\Temp\claude\37244a1d7229797a\17470479-7c90-4ded-8f87-39f2a03da67d\scratchpad\demo-fase3\jira-local/PSR-431.yaml:
+    description: 'Precisamos migrar o banco.
+    
+    
+    
+    
+    
+      Ajuste para ARQ-014 (Descrição explica contexto e motivação): objetivo e motivação
+    
+      a detalhar.'
+    
+    
+shot 05-proposta-aplicada
+  ana vê a decisão: bia
+shot 06-proposta-aplicada-vista-por-ana
+6. reavaliar PSR-431
+  execução /execucoes/c9048f02-31aa-47ae-910a-49c3e70e1108: ARQ-014=pass, ARQ-021=fail
+  descrição no snapshot: "Precisamos migrar o banco.\n\nAjuste para ARQ-014 (Descrição explica contexto e motivação): objetivo e motivação a detalhar."
+shot 07-reavaliacao-campo-novo
+7. propor ARQ-021 e mudar o valor-base à mão no overlay
+  execução da proposta /execucoes/6a3543e3-0fbe-4e65-a697-67460011254c: Proposta de correção · pedida em 27/11/2026, 09:42:42
+  proposta /propostas/757d0209-16b9-49d7-85cd-5bf181d43e61: pending, campo acceptance_criteria, hash 2a66ad414f6f
+  0 linhas removidas e 1 linha adicionada. O campo estava vazio quando a proposta foi aberta.
+  overlay depois da edição à mão:
+    description: 'Precisamos migrar o banco.
+    
+    
+    
+    
+    
+      Ajuste para ARQ-014 (Descrição explica contexto e motivação): objetivo e motivação
+    
+      a detalhar.'
+    
+    acceptance_criteria: '- escrito à mão no overlay'
+    
+  status: Desatualizada
+  overlay depois da escrita:
+    description: 'Precisamos migrar o banco.
+    
+    
+    
+    
+    
+      Ajuste para ARQ-014 (Descrição explica contexto e motivação): objetivo e motivação
+    
+      a detalhar.'
+    
+    acceptance_criteria: '- escrito à mão no overlay'
+    
+shot 08-segunda-proposta-desatualizada
+8. listas
+  execução: PSR-431 Proposta de correção · regra ARQ-021 Concluída — 27/11/2026, 09:42:42
+  execução: PSR-431 Avaliação Concluída Não atende 27/11/2026, 09:42:41
+  execução: PSR-431 Proposta de correção · regra ARQ-014 Concluída — 27/11/2026, 09:42:35
+  execução: PSR-431 Avaliação Concluída Não atende 27/11/2026, 09:42:33
+shot 09-lista-de-execucoes
+  proposta: PSR-431 ARQ-021 acceptance_criteria Desatualizada 28/11/2026, 09:42:42
+  proposta: PSR-431 ARQ-014 description Aplicada no Jira 28/11/2026, 09:42:35
+shot 10-lista-de-propostas
+erros de console: 0

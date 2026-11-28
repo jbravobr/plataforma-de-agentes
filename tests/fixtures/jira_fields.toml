@@ -1,0 +1,14 @@
+# Mapeamento de campo lógico -> campo do Jira, pelo NOME visível do campo.
+# O nome é resolvido para o ID no boot; nome inexistente ou ambíguo é erro de config.
+# Para fixar o ID, use { id = "customfield_NNNNN" }.
+# Precedência: projects.<P>.issue_types.<T> > projects.<P> > defaults.
+
+[defaults]
+summary = "Summary"
+description = "Description"
+
+[projects.PSR]
+acceptance_criteria = "Critérios de aceite"
+
+[projects.PSR.issue_types.Epic]
+acceptance_criteria = { id = "customfield_10042" }

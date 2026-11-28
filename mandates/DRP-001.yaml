@@ -1,0 +1,16 @@
+id: DRP-001
+version: 1
+title: Escopo do DR diz o sistema e o ambiente
+text: >-
+  O escopo do plano de DR diz qual sistema e qual ambiente (produção, região ou
+  datacenter) o plano cobre.
+severity: mandatory
+scope: {}
+fields: [escopo]
+agents: [dr_planner]
+status: approved
+valid_from: 2026-01-01
+valid_to: null
+source: Exemplo da G3 da fase 5.5 (docs/desenho/fase-5_5.md); o time ainda não validou
+owner: arquitetura
+example: true
