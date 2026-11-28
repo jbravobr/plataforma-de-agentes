@@ -416,21 +416,25 @@ export class FakeApi {
     return this.mandateVersions.filter((record) => record.id === id).sort((a, b) => a.version - b.version);
   }
 
-  /** Grava a versão, nova ou alterada, e o evento quando o status mudou. */
-  private saveVersion(record: S["MandateRecord"], actor: string, note: string | null = null, statusChanged = true): void {
+  /** Grava a versão, nova ou alterada, e o evento: o status dela, ou `edited` na edição do
+   * rascunho, como o repositório da API. */
+  private saveVersion(
+    record: S["MandateRecord"],
+    actor: string,
+    note: string | null = null,
+    kind: S["MandateEvent"]["kind"] = record.status,
+  ): void {
     const others = this.mandateVersions.filter((item) => !(item.id === record.id && item.version === record.version));
     this.mandateVersions = [...others, record].sort((a, b) => a.id.localeCompare(b.id) || a.version - b.version);
-    if (statusChanged) {
-      this.mandateEvents.push({
-        id: this.mandateEvents.length + 1,
-        mandate_id: record.id,
-        version: record.version,
-        at: this.now(),
-        kind: record.status,
-        actor,
-        note,
-      });
-    }
+    this.mandateEvents.push({
+      id: this.mandateEvents.length + 1,
+      mandate_id: record.id,
+      version: record.version,
+      at: this.now(),
+      kind,
+      actor,
+      note,
+    });
   }
 
   private newVersion(
@@ -874,7 +878,7 @@ export class FakeApi {
           edited_by: ctx.user,
           updated_at: this.now(),
         };
-        this.saveVersion(edited, ctx.user, null, false);
+        this.saveVersion(edited, ctx.user, null, "edited");
         return HttpResponse.json(edited);
       }),
       route("post", "/mandates/:mandateId/versions/:version/:action", (ctx) => {

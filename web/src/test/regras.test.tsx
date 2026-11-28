@@ -185,6 +185,22 @@ describe("estruturar e enviar o rascunho", () => {
     expect(api.requestsTo("PATCH", "/api/v1/mandates/ROVO-1/versions/1")[0].body).not.toHaveProperty("owners");
     expect(await screen.findByRole("heading", { level: 3, name: "Observabilidade em serviços novos (revisado)" })).toBeInTheDocument();
   });
+
+  it("salvar o rascunho entra no histórico como Rascunho editado, com quem editou", async () => {
+    const api = apiWith(rovo());
+    const { events } = renderApp("/regras/ROVO-1", { user: "bia", api });
+
+    await events.click(await screen.findByRole("button", { name: "Editar rascunho" }));
+    const form = within(screen.getByRole("form", { name: "Rascunho v1" }));
+    await events.type(form.getByLabelText("Título"), " (revisado)");
+    await events.click(form.getByRole("button", { name: "Salvar rascunho" }));
+    await waitFor(() => expect(screen.queryByRole("form", { name: "Rascunho v1" })).not.toBeInTheDocument());
+
+    await events.click(screen.getByRole("link", { name: "Histórico" }));
+    const history = (await screen.findByRole("heading", { name: "Histórico", level: 2 })).closest("section")!;
+    const lines = within(history).getAllByRole("listitem").map((item) => item.textContent);
+    expect(lines.at(-1)).toMatch(/v1 · Rascunho editado por bia$/);
+  });
 });
 
 describe("aprovar a regra", () => {
