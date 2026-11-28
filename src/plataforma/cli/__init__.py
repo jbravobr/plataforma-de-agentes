@@ -20,6 +20,7 @@ app = typer.Typer(
 def main() -> None:
     """Plataforma de agentes."""
     sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
 
 
 app.command()(evaluate)

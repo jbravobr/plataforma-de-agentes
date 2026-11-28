@@ -63,6 +63,20 @@ def test_api_refuses_to_start_in_dev_mode_outside_local(monkeypatch):
     assert "PLATAFORMA_AUTH_MODE=dev só é aceito com PLATAFORMA_ENV=local" in result.output
 
 
+def test_errors_reach_stderr_in_utf8_even_on_a_windows_console(monkeypatch):
+    monkeypatch.setattr("uvicorn.run", lambda *a, **k: pytest.fail("a API não deveria subir"))
+    env = {
+        "PLATAFORMA_AUTH_MODE": "dev",
+        "DATABASE_URL": "postgresql://u@h/db",
+        "PLATAFORMA_ENV": "production",
+    }
+
+    result = CliRunner(charset="cp1252").invoke(app, ["api"], env=env)
+
+    assert result.exit_code == 2
+    assert "dev só é aceito com" in result.stderr_bytes.decode("utf-8")
+
+
 def test_api_starts_in_dev_mode_when_local(monkeypatch):
     started = {}
     monkeypatch.setattr("uvicorn.run", lambda app, **kwargs: started.update(kwargs))
