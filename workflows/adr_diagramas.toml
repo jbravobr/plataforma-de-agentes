@@ -1,0 +1,17 @@
+[workflow]
+id = "adr_diagramas"
+version = "1.0.0"
+name = "ADR e diagramas"
+description = "Só ADR e diagramas: cada artefato vem do passo anterior e só chega ao Confluence com aprovação."
+
+[input]
+kind = "issue"
+
+[[steps]]
+id = "adr"
+agent = "adr_writer"
+
+[[steps]]
+id = "diagramas"
+agent = "architecture_diagrams"
+inputs = ["adr"]
