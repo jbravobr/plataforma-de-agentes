@@ -1,14 +1,16 @@
 """O Builder de ponta a ponta pela API e pelo worker, com o GitHub de httpx.MockTransport: o
 pedido da demo até o PR aberto, só depois da aprovação presa ao hash; a Skill que falta até a
 issue; o branch base que anda antes da branch existir (stale); a retomada depois de worker morto
-sem branch nem PR duplicado; o estado do PR acompanhado; e nunca um merge."""
+sem branch nem PR duplicado; o erro passageiro do GitHub, que espera e tenta de novo sem duplicar
+nada, e o definitivo, que falha na hora; o estado do PR acompanhado; e nunca um merge."""
 
 import time
 from contextlib import contextmanager
 
+import httpx
 import pytest
 from builders import as_user
-from fake_github import BASE, REPO, TOKEN, FakeGitHub, WorkerDied
+from fake_github import BASE, REPO, TOKEN, FakeGitHub, Glitch, WorkerDied
 from fastapi.testclient import TestClient
 from test_builder_drafting import DEMO, LOCAL, SLACK
 from workers import ROOT, worker_settings
@@ -29,7 +31,15 @@ class Lab:
         self.github = github
         self.settings = worker_settings(db_url, github_token=token)
         self.config = config
+        self.waits: list[float] = []
+        """Cada espera do worker antes de repetir o GitHub, em segundos; ninguém dorme."""
+        self.dies_waiting = False
         self._app = create_app(self.settings, config=config, github_transport=github.transport())
+
+    def wait(self, seconds: float) -> None:
+        self.waits.append(seconds)
+        if self.dies_waiting:
+            raise WorkerDied(f"esperando {seconds} s para repetir")
 
     @contextmanager
     def api(self):
@@ -38,7 +48,9 @@ class Lab:
 
     def drain(self) -> None:
         transport = self.github.transport()
-        with open_worker(self.settings, self.config, {}, github_transport=transport) as worker:
+        with open_worker(
+            self.settings, self.config, {}, github_transport=transport, github_sleep=self.wait
+        ) as worker:
             while worker.run_once():
                 pass
 
@@ -201,6 +213,214 @@ def test_a_worker_that_died_while_opening_does_not_duplicate_the_branch_or_the_p
     created_refs = github.posts("/git/refs")
     assert created_refs == (2 if (when, route) == ("crash", "/git/refs") else 1)
     assert github.posts("/pulls") == (2 if (when, route) == ("crash", "/pulls") else 1)
+
+
+def opened_after(lab, api, message=DEMO):
+    """O pedido aprovado, depois que o worker esvazia a fila."""
+    request = start(api, message)
+    assert approve(api, request).status_code == 200
+    lab.drain()
+    return request, detail(api, request)
+
+
+@pytest.mark.parametrize(
+    "glitch",
+    [
+        Glitch(f"GET /git/ref/heads/{BASE}", error=httpx.ConnectError),
+        Glitch("POST /git/blobs", error=httpx.ReadTimeout),
+        Glitch("POST /git/commits", status=502),
+        Glitch("POST /git/refs", status=503),
+        Glitch("GET /pulls", status=504),
+        Glitch("POST /pulls", status=502),
+    ],
+    ids=lambda glitch: f"{glitch.route}-{glitch.error.__name__ if glitch.error else glitch.status}",
+)
+def test_a_transient_github_error_is_retried_and_the_pull_request_opens(lab, github, glitch):
+    with lab.api() as api:
+        request = start(api)
+        assert approve(api, request).status_code == 200
+        github.glitches.append(glitch)
+        lab.drain()
+        opened = detail(api, request)
+
+    assert (opened["status"], opened["error_code"]) == ("opened", None)
+    assert lab.waits == [2.0]
+    assert builder_branches(github) == [f"builder/{request['id']}"]
+    [pull] = github.pulls
+    assert opened["link"]["number"] == pull["number"]
+
+
+@pytest.mark.parametrize(
+    ("glitch", "waited"),
+    [
+        (Glitch("POST /pulls", status=429, headers={"Retry-After": "7"}), 7.0),
+        (Glitch("POST /pulls", status=403, message="You have exceeded a secondary rate limit"), 60),
+        (Glitch("POST /git/refs", status=403, headers={"Retry-After": "3600"}), 60.0),
+    ],
+    ids=["429-retry-after", "403-secondary", "403-retry-after-above-the-ceiling"],
+)
+def test_a_rate_limit_waits_what_github_asked_for_up_to_the_ceiling(lab, github, glitch, waited):
+    github.glitches.append(glitch)
+    with lab.api() as api:
+        _, opened = opened_after(lab, api)
+
+    assert opened["status"] == "opened"
+    assert lab.waits == [waited]
+    assert len(github.pulls) == 1
+
+
+@pytest.mark.parametrize("route", ["/git/refs", "/pulls"])
+def test_a_transient_error_after_github_created_the_branch_or_the_pr_does_not_duplicate_it(
+    lab, github, route
+):
+    """A resposta se perde depois de o GitHub criar: a nova tentativa acha o que existe."""
+    github.glitches.append(Glitch(f"POST {route}", status=502, after=True))
+    with lab.api() as api:
+        request, opened = opened_after(lab, api)
+
+    assert opened["status"] == "opened"
+    assert lab.waits == [2.0]
+    assert builder_branches(github) == [f"builder/{request['id']}"]
+    [pull] = github.pulls
+    assert opened["link"]["number"] == pull["number"]
+    assert (github.posts("/git/refs"), github.posts("/pulls")) == (1, 1)
+
+
+def test_a_transient_error_after_the_pull_request_was_created_does_not_open_a_second_one(
+    lab, github
+):
+    github.glitches.append(Glitch("POST /pulls", error=httpx.ReadTimeout, after=True))
+    with lab.api() as api:
+        _, opened = opened_after(lab, api)
+
+    [pull] = github.pulls
+    assert opened["status"] == "opened"
+    assert opened["link"]["url"] == f"https://github.com/{REPO}/pull/{pull['number']}"
+    assert github.posts("/pulls") == 1
+
+
+def test_a_transient_error_after_the_issue_was_created_does_not_open_a_second_one(lab, github):
+    github.glitches.append(Glitch("POST /issues", error=httpx.ReadTimeout, after=True))
+    with lab.api() as api:
+        request, opened = opened_after(lab, api, SLACK)
+
+    [issue] = github.issues
+    assert opened["status"] == "opened"
+    assert (opened["link"]["kind"], opened["link"]["number"]) == ("issue", issue["number"])
+    assert f"plataforma-builder:{request['id']}" in issue["body"]
+    assert github.posts("/issues") == 1
+    assert lab.waits == [2.0]
+
+
+def test_a_worker_that_died_while_waiting_to_retry_resumes_without_a_second_pull_request(
+    lab, github
+):
+    with lab.api() as api:
+        request = start(api)
+        assert approve(api, request).status_code == 200
+        github.glitches.append(Glitch("POST /pulls", status=503, after=True))
+        lab.dies_waiting = True
+        with pytest.raises(WorkerDied):
+            lab.drain()
+        assert detail(api, request)["status"] == "opening"
+
+        lab.dies_waiting = False
+        time.sleep(lab.settings.run_lease_seconds + 0.2)
+        lab.drain()
+        opened = detail(api, request)
+
+    assert opened["status"] == "opened"
+    assert len(github.pulls) == 1 and github.posts("/pulls") == 1
+    assert builder_branches(github) == [f"builder/{request['id']}"]
+
+
+@pytest.mark.parametrize("when", ["crash", "crash_after"])
+def test_a_worker_that_died_while_opening_the_issue_does_not_open_a_second_one(lab, github, when):
+    with lab.api() as api:
+        request = start(api, SLACK)
+        assert approve(api, request).status_code == 200
+        setattr(github, when, lambda r: r.method == "POST" and r.url.path.endswith("/issues"))
+        with pytest.raises(WorkerDied):
+            lab.drain()
+        setattr(github, when, lambda _r: False)
+
+        time.sleep(lab.settings.run_lease_seconds + 0.2)
+        lab.drain()
+        opened = detail(api, request)
+
+    assert opened["status"] == "opened"
+    assert len(github.issues) == 1
+    assert github.posts("/issues") == (2 if when == "crash" else 1)
+
+
+@pytest.mark.parametrize(
+    ("glitch", "code", "waited"),
+    [
+        (Glitch("POST /git/blobs", status=503), "github_transient", [2.0, 4.0, 8.0]),
+        (
+            Glitch("POST /git/blobs", status=429, headers={"Retry-After": "1"}),
+            "github_rate_limited",
+            [1.0, 1.0, 1.0],
+        ),
+    ],
+    ids=["503", "429"],
+)
+def test_a_github_error_that_does_not_pass_fails_the_request_after_the_last_attempt(
+    lab, github, glitch, code, waited
+):
+    github.glitches.extend([glitch] * 10)
+    with lab.api() as api:
+        _, failed = opened_after(lab, api)
+
+    assert (failed["status"], failed["error_code"]) == ("failed", code)
+    assert lab.waits == waited
+    assert github.posts("/git/blobs") == 4
+    assert github.pulls == [] and builder_branches(github) == []
+
+
+def test_the_attempt_ceiling_comes_from_the_builder_config(db_url, github):
+    retry = {"attempts": 2, "first_wait_seconds": 5, "max_wait_seconds": 30}
+    builder = BuilderConfig(repo=REPO, base_branch=BASE, retry=retry)
+    lab = Lab(db_url, github, config=CONFIG.model_copy(update={"builder": builder}))
+    github.glitches.extend([Glitch("POST /git/blobs", status=502)] * 10)
+    with lab.api() as api:
+        _, failed = opened_after(lab, api)
+
+    assert (failed["status"], failed["error_code"]) == ("failed", "github_transient")
+    assert lab.waits == [5.0]
+    assert github.posts("/git/blobs") == 2
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (401, "github_forbidden"),
+        (403, "github_forbidden"),
+        (422, "github_error"),
+        (500, "github_error"),
+    ],
+)
+def test_a_definitive_github_error_fails_the_request_at_once(lab, github, status, code):
+    github.fail["POST /pulls"] = status
+    with lab.api() as api:
+        _, failed = opened_after(lab, api)
+
+    assert (failed["status"], failed["error_code"]) == ("failed", code)
+    assert lab.waits == []
+    assert github.posts("/pulls") == 1 and github.pulls == []
+
+
+def test_a_repository_github_no_longer_shows_fails_the_request_instead_of_going_stale(lab, github):
+    with lab.api() as api:
+        request = start(api)
+        assert approve(api, request).status_code == 200
+        github.gone = True
+        lab.drain()
+        failed = detail(api, request)
+
+    assert (failed["status"], failed["error_code"]) == ("failed", "github_error")
+    assert lab.waits == []
+    assert [w for w in writes(github) if "/git/" in w] == []
 
 
 def test_the_pull_request_state_is_followed_until_merged_or_closed(lab, github):
