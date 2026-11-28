@@ -1,0 +1,109 @@
+Demo da W4 (fase 5.6) no navegador: banco Postgres próprio w4demo_1795827790, plataforma db upgrade, mandates load-yaml, plataforma api + plataforma worker + vite dev, JIRA_ACCESS=snapshot com Confluence e Jira locais, avaliador e geradores fake (conteúdo de exemplo).
+issues no snapshot: PSR-980, PSR-981 (PSR-980 pronta, PSR-981 não)
+$ plataforma db upgrade  -> rc=0
+banco no schema atual
+$ plataforma mandates load-yaml --author arquitetura  -> rc=0
+ADR-001 v1: gravado
+ADR-002 v1: gravado
+ADR-003 v1: gravado
+ADR-004 v1: gravado
+ARQ-014 v3: gravado
+ARQ-021 v2: gravado
+DIA-001 v1: gravado
+DIA-002 v1: gravado
+DIA-003 v1: gravado
+DIA-004 v1: gravado
+DOR-001 v1: gravado
+DOR-002 v1: gravado
+DOR-003 v1: gravado
+DOR-004 v1: gravado
+DRP-001 v1: gravado
+DRP-002 v1: gravado
+DRP-003 v1: gravado
+DRP-004 v1: gravado
+$ plataforma workflows check  -> rc=0
+issue_completa: ok (dor -> arquitetura -> adr -> diagramas -> dr)
+API em :8000 e web em :5173 no ar
+1. ana abre o catálogo
+  19 Skills; as que não são só leitura:
+    confluence.page.propose_publish@1 | Proposta | Não exige
+    confluence.page.publish@1 | Escrita | Exige aprovação
+    jira.issue.propose_update@1 | Proposta | Não exige
+    jira.issue.update@1 | Escrita | Exige aprovação
+  agentes: Redator de ADR, Diagramas de arquitetura, Definition of Ready, Planejador de DR, Arquiteto de Soluções
+  nós do Redator de ADR: load_context · início | confluence.context.read@1 | Leitura; draft | artifact.generate.adr@1 | Leitura; check_artifact | artifact.check@1 | Leitura; review_rules | mandates.review_artifact@1 | Leitura; open_proposal | confluence.page.propose_publish@1 | Proposta; await_approval | core.approval@1 | Leitura; publish | confluence.page.publish@1 | Escrita
+  passos de Issue completa (passo | agente | roda quando | se não der certo | contexto de | opções):
+    dor | Definition of Ready | Sempre | Para o workflow | — | Padrão do agente
+    arquitetura | Arquiteto de Soluções | step.dor.overall in [pass] | Para o workflow | — | Padrão do agente
+    adr | Redator de ADR | Sempre | Para o workflow | — | Padrão do agente
+    diagramas | Diagramas de arquitetura | Sempre | Segue para o próximo passo | adr | Tipos de diagrama: C4 nível 1 (contexto), C4 nível 2 (contêineres)
+    dr | Planejador de DR | Sempre | Para o workflow | adr, diagramas | Padrão do agente
+  tela 01-catalogo-skills.png
+  tela 02-catalogo-agente-adr.png
+  tela 03-catalogo-workflows.png
+2. ana executa Issue completa; primeiro com uma chave que a API recusa
+  erro no campo: A API recusou a chave: use o formato PROJETO-número, como PSR-431. Detalhe: String should match pattern '^[A-Z][A-Z0-9_]*-[1-9][0-9]*$'
+  aria-invalid: true
+  tela 04-disparo-422-no-campo.png
+  tela 05-disparo-com-opcao.png
+  corpo do pedido válido: {"issue_key":"PSR-980","options_by_step":{"diagramas":{"diagram_kinds":["c4_context","c4_container","workflow"]}}}
+  execução /execucoes/b01b1e3e-02fc-46d2-89b7-b98cbdd7dd49
+3. status Aguardando decisão; passos:
+    1. Passo dor · Definition of Ready = Concluído / Atende
+    2. Passo arquitetura · Arquiteto de Soluções = Concluído / Atende
+    3. Passo adr · Redator de ADR = Aguardando decisão [destaque]
+    4. Passo diagramas · Diagramas de arquitetura = Ainda não começou
+    5. Passo dr · Planejador de DR = Ainda não começou
+  aviso: O passo adr abriu uma proposta de publicação no Confluence. O workflow segue depois da decisão. | Decidir a proposta
+  tela 06-workflow-espera-adr.png
+4. o run do passo dor e a volta para o workflow
+  Avaliação · pedida em 27/11/2026, 22:03:27 · agente Definition of Ready | Passo dor da execução do workflow.
+  tela 07-passo-dor-com-volta.png
+  voltou para /execucoes/b01b1e3e-02fc-46d2-89b7-b98cbdd7dd49
+5. a lista de execuções
+    PSR-980 | Redator de ADR | Geração de artefato · passo adr do workflow | Aguardando decisão | — | 27/11/2026, 22:03:27
+    PSR-980 | Arquiteto de Soluções | Avaliação · passo arquitetura do workflow | Concluída | Atende | 27/11/2026, 22:03:27
+    PSR-980 | Definition of Ready | Avaliação · passo dor do workflow | Concluída | Atende | 27/11/2026, 22:03:27
+    PSR-980 | — | Workflow de agentes · Issue completa | Aguardando decisão | — | 27/11/2026, 22:03:27
+  tela 08-lista-pai-e-passos.png
+6. bia aprova cada publicação; ana acompanha o workflow
+  passo adr espera a proposta /propostas/97a52239-1400-4727-b771-f5624d37b462
+  bia aprovou "[PSR-980] ADR — Migrar banco de pedidos" com o hash f77ebae208e6…; status Publicada no Confluence
+  tela 09-proposta-adr-publicada.png
+  tela 10-workflow-espera-diagramas.png
+  passo diagramas espera a proposta /propostas/e7b46398-313c-4245-aebe-145a79c346f7
+  bia aprovou "[PSR-980] Diagramas de arquitetura — Migrar banco de pedidos" com o hash e1991cbf58b5…; status Publicada no Confluence
+  tela 11-workflow-espera-dr.png
+  passo dr espera a proposta /propostas/8511740e-82c4-48b4-9ceb-48c03b5360c0
+  bia aprovou "[PSR-980] Plano de DR — Migrar banco de pedidos" com o hash 2aac2c7399e0…; status Publicada no Confluence
+7. status Concluída; passos:
+    1. Passo dor · Definition of Ready = Concluído / Atende
+    2. Passo arquitetura · Arquiteto de Soluções = Concluído / Atende
+    3. Passo adr · Redator de ADR = Concluído / Aplicada
+    4. Passo diagramas · Diagramas de arquitetura = Concluído / Aplicada
+    5. Passo dr · Planejador de DR = Concluído / Aplicada
+  tela 12-workflow-concluido.png
+8. páginas publicadas no Confluence local e comentários na issue
+  [PSR-980] ADR — Migrar banco de pedidos: página 100001 v1, 0 anexo(s), propriedades plataforma.artifact, plataforma.payload_hash
+  tela 13-pagina-local-adr.png
+  [PSR-980] Diagramas de arquitetura — Migrar banco de pedidos: página 100002 v1, 9 anexo(s), propriedades plataforma.artifact, plataforma.payload_hash
+  tela 14-pagina-local-diagramas.png
+  [PSR-980] Plano de DR — Migrar banco de pedidos: página 100003 v1, 3 anexo(s), propriedades plataforma.artifact, plataforma.payload_hash
+  tela 15-pagina-local-dr.png
+  comentários na PSR-980: 3
+    #1: Página publicada no Confluence depois de aprovação: [PSR-980] ADR — Migrar banco de pedidos | http://confluence.local/wiki/spaces/ARQ/pages/100001 | plataforma:adr_writer:PSR-980:adr
+    #2: Página publicada no Confluence depois de aprovação: [PSR-980] Diagramas de arquitetura — Migrar banco de pedidos | http://confluence.local/wiki/spaces/ARQ/pages/100002 | plataforma:architecture_diagrams:PSR-980:diagramas
+    #3: Página publicada no Confluence depois de aprovação: [PSR-980] Plano de DR — Migrar banco de pedidos | http://confluence.local/wiki/spaces/ARQ/pages/100003 | plataforma:dr_planner:PSR-980:plano_dr
+9. ana executa Issue completa na PSR-981, que não passa no DoR
+  status Concluída; passos:
+    1. Passo dor · Definition of Ready = Concluído / Não atende
+    2. Passo arquitetura · Arquiteto de Soluções = Pulado (Motivo: step.dor.overall in [pass]: overall de dor é fail)
+    3. Passo adr · Redator de ADR = Não rodou (Motivo: o workflow parou no passo arquitetura)
+    4. Passo diagramas · Diagramas de arquitetura = Não rodou (Motivo: o workflow parou no passo arquitetura)
+    5. Passo dr · Planejador de DR = Não rodou (Motivo: o workflow parou no passo arquitetura)
+  tela 16-passo-pulado-com-motivo.png
+422 esperado (passo 2) ainda não visto no console: 0
+erros no console, na página ou diálogos: 0
+processos encerrados; portas 8000 e 5173 ainda ouvindo: 0
+worker.log: 0 linha(s) de erro
+banco w4demo_1795827790 apagado (sobrou 0)
