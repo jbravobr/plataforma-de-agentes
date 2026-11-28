@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
@@ -93,9 +94,21 @@ class PagePayload(Frozen):
     base_version: int | None
     sources: list[SourcePage] = Field(default_factory=list)
     cloud_id: str | None = None
+    orphan_attachments: list[str] = Field(
+        default_factory=list,
+        description="Anexos que publicações anteriores da plataforma deixaram na página e que "
+        "esta versão não sobe nem mostra. Ficam na página: apagar anexo pede o escopo "
+        "delete:attachment:confluence, que a plataforma não pede.",
+    )
 
     def payload_hash(self) -> str:
         return canonical_hash(self.model_dump(mode="json", exclude_defaults=True))
+
+    def orphans_after(self, names: Collection[str]) -> list[str]:
+        """O que esta publicação subiu ou já deixava na página e uma versão com os anexos
+        `names` não sobe."""
+        left = [attachment.name for attachment in self.attachments] + self.orphan_attachments
+        return [name for name in dict.fromkeys(left) if name not in names]
 
 
 class ProposalBase(Frozen):

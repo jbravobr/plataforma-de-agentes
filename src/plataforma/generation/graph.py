@@ -169,6 +169,12 @@ def open_proposal(context: RunContext) -> Node:
         page = confluence.find_artifact(parent, logical_id, title)
         svgs = ports.render(artifact.figures())
         attachments = artifact.attachments(svgs)
+        published = (
+            ports.proposals.published_page(logical_id, page.payload_hash)
+            if page and page.payload_hash
+            else None
+        )
+        orphans = published.orphans_after({a.name for a in attachments}) if published else []
         payload = PagePayload(
             issue_key=issue.issue_key,
             artifact_id=logical_id,
@@ -180,6 +186,7 @@ def open_proposal(context: RunContext) -> Node:
             base_version=page.version if page else None,
             sources=loaded.sources,
             cloud_id=ports.site(run.requested_by),
+            orphan_attachments=orphans,
         )
         rationale = (
             f"{agent.name}: {artifact.LABEL} gerado a partir da issue e de "
