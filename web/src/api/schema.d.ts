@@ -103,7 +103,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Run */
+        /**
+         * Get Run
+         * @description Run de workflow: `steps` mostra cada passo; o run de cada passo é visível pelo próprio
+         *     id, como qualquer avaliação ou geração.
+         */
         get: operations["get_run_api_v1_runs__run_id__get"];
         put?: never;
         post?: never;
@@ -158,6 +162,44 @@ export interface paths {
         put?: never;
         /** Give Feedback */
         post: operations["give_feedback_api_v1_runs__run_id__findings__mandate_id__feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Workflows */
+        get: operations["list_workflows_api_v1_workflows_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/{workflow_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Workflow Run
+         * @description Enfileira o workflow para a issue. O run para em `waiting` a cada proposta de
+         *     publicação de um passo; `GET /runs/{id}` mostra os passos.
+         */
+        post: operations["create_workflow_run_api_v1_workflows__workflow_id__runs_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -919,7 +961,7 @@ export interface components {
              */
             skills: string[];
             /** @description Os nós (cada um uma Skill) e as arestas. */
-            workflow: components["schemas"]["WorkflowView"];
+            workflow: components["schemas"]["plataforma__api__routes__skills__WorkflowView"];
         };
         /** Agreed */
         Agreed: {
@@ -1124,6 +1166,12 @@ export interface components {
          */
         CreateRun: {
             input: components["schemas"]["IssueWithOptionsInput"];
+            /** Idempotency Key */
+            idempotency_key: string;
+        };
+        /** CreateWorkflowRun */
+        CreateWorkflowRun: {
+            input: components["schemas"]["WorkflowRunRequest"];
             /** Idempotency Key */
             idempotency_key: string;
         };
@@ -2388,7 +2436,7 @@ export interface components {
             id: string;
             /**
              * Kind
-             * @description agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito.
+             * @description agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito; generation: geração de artefato; workflow: workflow de agentes.
              * @enum {string}
              */
             kind: "agent_run" | "suite_eval" | "proposal" | "generation" | "workflow";
@@ -2402,8 +2450,26 @@ export interface components {
              * @description Proposta: o Mandate do achado.
              */
             mandate_id: string | null;
-            /** Agent Id */
-            agent_id: string;
+            /**
+             * Agent Id
+             * @description Vazio só no run de workflow.
+             */
+            agent_id: string | null;
+            /**
+             * Workflow Id
+             * @description Run de workflow: o workflow.
+             */
+            workflow_id: string | null;
+            /**
+             * Parent Run Id
+             * @description Passo de workflow: o run do workflow.
+             */
+            parent_run_id: string | null;
+            /**
+             * Step Id
+             * @description Passo de workflow: o id do passo.
+             */
+            step_id: string | null;
             /** Issue Key */
             issue_key: string;
             /**
@@ -2441,6 +2507,11 @@ export interface components {
              * @description Pedidos de proposta feitos a partir dos achados desta execução, do mais antigo ao mais novo. Um achado tem no máximo um com o run ainda não terminado.
              */
             proposals: components["schemas"]["FindingProposal"][];
+            /**
+             * Steps
+             * @description Run de workflow: cada passo na ordem do TOML, com o run filho, a proposta e o motivo de não ter rodado. null nos outros runs.
+             */
+            steps: components["schemas"]["StepProgress"][] | null;
         };
         /** RunError */
         RunError: {
@@ -2487,7 +2558,7 @@ export interface components {
             id: string;
             /**
              * Kind
-             * @description agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito.
+             * @description agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito; generation: geração de artefato; workflow: workflow de agentes.
              * @enum {string}
              */
             kind: "agent_run" | "suite_eval" | "proposal" | "generation" | "workflow";
@@ -2501,8 +2572,26 @@ export interface components {
              * @description Proposta: o Mandate do achado.
              */
             mandate_id: string | null;
-            /** Agent Id */
-            agent_id: string;
+            /**
+             * Agent Id
+             * @description Vazio só no run de workflow.
+             */
+            agent_id: string | null;
+            /**
+             * Workflow Id
+             * @description Run de workflow: o workflow.
+             */
+            workflow_id: string | null;
+            /**
+             * Parent Run Id
+             * @description Passo de workflow: o run do workflow.
+             */
+            parent_run_id: string | null;
+            /**
+             * Step Id
+             * @description Passo de workflow: o id do passo.
+             */
+            step_id: string | null;
             /** Issue Key */
             issue_key: string;
             /**
@@ -2569,6 +2658,33 @@ export interface components {
             kind: "stale";
             /** Versions */
             versions: number[];
+        };
+        /**
+         * StepProgress
+         * @description Um passo do workflow num run: o run filho, a proposta e o motivo de não ter rodado.
+         */
+        StepProgress: {
+            /** Id */
+            id: string;
+            /** Agent Id */
+            agent_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running" | "waiting" | "succeeded" | "failed" | "not_applied" | "skipped" | "not_run";
+            /** Run Id */
+            run_id?: string | null;
+            /** Overall */
+            overall?: ("pass" | "fail" | "inconclusive") | null;
+            /** Proposal Id */
+            proposal_id?: string | null;
+            /** Proposal Status */
+            proposal_status?: ("pending" | "approved" | "writing" | "applied" | "rejected" | "expired" | "stale" | "failed") | null;
+            /** Error Code */
+            error_code?: ("worker_lost" | "issue_not_found" | "jira_not_connected" | "jira_reconnect_required" | "jira_error" | "confluence_error" | "llm_error" | "llm_refusal" | "invalid_llm_output" | "config_error" | "domain_rule" | "internal_error") | null;
+            /** Reason */
+            reason?: string | null;
         };
         /** Suite */
         Suite: {
@@ -2732,14 +2848,77 @@ export interface components {
             /** Skill */
             skill: string;
         };
+        /** WorkflowRunRequest */
+        WorkflowRunRequest: {
+            /** Issue Key */
+            issue_key: string;
+            /**
+             * Options By Step
+             * @description Por id do passo, opções que trocam as do TOML; o agente do passo tem de aceitá-las.
+             */
+            options_by_step?: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["JsonValue"];
+                };
+            };
+        };
+        /** WorkflowStepView */
+        WorkflowStepView: {
+            /** Id */
+            id: string;
+            /** Agent Id */
+            agent_id: string;
+            /**
+             * Options
+             * @description As do TOML; o pedido pode trocá-las.
+             */
+            options: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * When
+             * @description `always` ou `step.<id>.<campo> in [valor, ...]`.
+             */
+            when: string;
+            /**
+             * On Fail
+             * @description O que fazer quando o passo não roda pela condição, falha, ou a proposta dele não é aplicada.
+             * @enum {string}
+             */
+            on_fail: "stop" | "continue";
+            /**
+             * Inputs
+             * @description Passos geradores anteriores cujo artefato entra no contexto do agente.
+             */
+            inputs: string[];
+        };
         /** WorkflowView */
-        WorkflowView: {
+        plataforma__api__routes__skills__WorkflowView: {
             /** Entrypoint */
             entrypoint: string;
             /** Nodes */
             nodes: components["schemas"]["WorkflowNode"][];
             /** Edges */
             edges: components["schemas"]["WorkflowEdge"][];
+        };
+        /** WorkflowView */
+        plataforma__api__routes__workflows__WorkflowView: {
+            /** Id */
+            id: string;
+            /** Version */
+            version: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /**
+             * Input
+             * @description O input inicial: nesta fase, a issue_key e opções por passo.
+             * @constant
+             */
+            input: "issue";
+            /** Steps */
+            steps: components["schemas"]["WorkflowStepView"][];
         };
     };
     responses: never;
@@ -3048,6 +3227,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FindingFeedback"];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_workflows_api_v1_workflows_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["plataforma__api__routes__workflows__WorkflowView"][];
+                };
+            };
+            /** @description Default Response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    create_workflow_run_api_v1_workflows__workflow_id__runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkflowRun"];
+            };
+        };
+        responses: {
+            /** @description Pedido repetido: a mesma execução */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunAccepted"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunAccepted"];
+                };
+            };
+            /** @description not_found: workflow inexistente */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description idempotency_conflict, ou Jira sem conexão utilizável: jira_not_connected ou jira_reconnect_required */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description validation_error: passo que o workflow não tem, ou opção que o agente do passo não aceita */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description Default Response */

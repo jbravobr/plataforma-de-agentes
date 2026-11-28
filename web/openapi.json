@@ -298,6 +298,7 @@
           "execuções"
         ],
         "summary": "Get Run",
+        "description": "Run de workflow: `steps` mostra cada passo; o run de cada passo é visível pelo próprio\nid, como qualquer avaliação ou geração.",
         "operationId": "get_run_api_v1_runs__run_id__get",
         "security": [
           {
@@ -503,6 +504,144 @@
               }
             },
             "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/workflows": {
+      "get": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "List Workflows",
+        "operationId": "list_workflows_api_v1_workflows_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/plataforma__api__routes__workflows__WorkflowView"
+                  },
+                  "type": "array",
+                  "title": "Response List Workflows Api V1 Workflows Get"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workflows/{workflow_id}/runs": {
+      "post": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Create Workflow Run",
+        "description": "Enfileira o workflow para a issue. O run para em `waiting` a cada proposta de\npublicação de um passo; `GET /runs/{id}` mostra os passos.",
+        "operationId": "create_workflow_run_api_v1_workflows__workflow_id__runs_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWorkflowRun"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunAccepted"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "200": {
+            "description": "Pedido repetido: a mesma execução",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunAccepted"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: workflow inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "idempotency_conflict, ou Jira sem conexão utilizável: jira_not_connected ou jira_reconnect_required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_error: passo que o workflow não tem, ou opção que o agente do passo não aceita",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -3291,7 +3430,7 @@
             "description": "As Skills que as permissões do agente liberam."
           },
           "workflow": {
-            "$ref": "#/components/schemas/WorkflowView",
+            "$ref": "#/components/schemas/plataforma__api__routes__skills__WorkflowView",
             "description": "Os nós (cada um uma Skill) e as arestas."
           }
         },
@@ -3853,6 +3992,26 @@
         ],
         "title": "CreateRun",
         "description": "`input.options` só para agente cujo `input_schema` as aceita."
+      },
+      "CreateWorkflowRun": {
+        "properties": {
+          "input": {
+            "$ref": "#/components/schemas/WorkflowRunRequest"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Idempotency Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "input",
+          "idempotency_key"
+        ],
+        "title": "CreateWorkflowRun"
       },
       "Critique": {
         "properties": {
@@ -7458,7 +7617,7 @@
               "workflow"
             ],
             "title": "Kind",
-            "description": "agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito."
+            "description": "agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito; generation: geração de artefato; workflow: workflow de agentes."
           },
           "source_run_id": {
             "anyOf": [
@@ -7486,8 +7645,53 @@
             "description": "Proposta: o Mandate do achado."
           },
           "agent_id": {
-            "type": "string",
-            "title": "Agent Id"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id",
+            "description": "Vazio só no run de workflow."
+          },
+          "workflow_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Id",
+            "description": "Run de workflow: o workflow."
+          },
+          "parent_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run Id",
+            "description": "Passo de workflow: o run do workflow."
+          },
+          "step_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Id",
+            "description": "Passo de workflow: o id do passo."
           },
           "issue_key": {
             "type": "string",
@@ -7642,6 +7846,21 @@
             "type": "array",
             "title": "Proposals",
             "description": "Pedidos de proposta feitos a partir dos achados desta execução, do mais antigo ao mais novo. Um achado tem no máximo um com o run ainda não terminado."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/StepProgress"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "Run de workflow: cada passo na ordem do TOML, com o run filho, a proposta e o motivo de não ter rodado. null nos outros runs."
           }
         },
         "type": "object",
@@ -7651,6 +7870,9 @@
           "source_run_id",
           "mandate_id",
           "agent_id",
+          "workflow_id",
+          "parent_run_id",
+          "step_id",
           "issue_key",
           "status",
           "overall",
@@ -7666,7 +7888,8 @@
           "started_at",
           "feedback",
           "proposal_id",
-          "proposals"
+          "proposals",
+          "steps"
         ],
         "title": "RunDetail"
       },
@@ -7793,7 +8016,7 @@
               "workflow"
             ],
             "title": "Kind",
-            "description": "agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito."
+            "description": "agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito; generation: geração de artefato; workflow: workflow de agentes."
           },
           "source_run_id": {
             "anyOf": [
@@ -7821,8 +8044,53 @@
             "description": "Proposta: o Mandate do achado."
           },
           "agent_id": {
-            "type": "string",
-            "title": "Agent Id"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id",
+            "description": "Vazio só no run de workflow."
+          },
+          "workflow_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Id",
+            "description": "Run de workflow: o workflow."
+          },
+          "parent_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run Id",
+            "description": "Passo de workflow: o run do workflow."
+          },
+          "step_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Id",
+            "description": "Passo de workflow: o id do passo."
           },
           "issue_key": {
             "type": "string",
@@ -7891,6 +8159,9 @@
           "source_run_id",
           "mandate_id",
           "agent_id",
+          "workflow_id",
+          "parent_run_id",
+          "step_id",
           "issue_key",
           "status",
           "overall",
@@ -8012,6 +8283,138 @@
         ],
         "title": "Stale",
         "description": "Os rótulos vigentes são de outras versões do Mandate: o caso pede rotular de novo."
+      },
+      "StepProgress": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "agent_id": {
+            "type": "string",
+            "title": "Agent Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "waiting",
+              "succeeded",
+              "failed",
+              "not_applied",
+              "skipped",
+              "not_run"
+            ],
+            "title": "Status"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "overall": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pass",
+                  "fail",
+                  "inconclusive"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overall"
+          },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id"
+          },
+          "proposal_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "approved",
+                  "writing",
+                  "applied",
+                  "rejected",
+                  "expired",
+                  "stale",
+                  "failed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Status"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "worker_lost",
+                  "issue_not_found",
+                  "jira_not_connected",
+                  "jira_reconnect_required",
+                  "jira_error",
+                  "confluence_error",
+                  "llm_error",
+                  "llm_refusal",
+                  "invalid_llm_output",
+                  "config_error",
+                  "domain_rule",
+                  "internal_error"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "agent_id",
+          "status"
+        ],
+        "title": "StepProgress",
+        "description": "Um passo do workflow num run: o run filho, a proposta e o motivo de não ter rodado."
       },
       "Suite": {
         "properties": {
@@ -8494,7 +8897,86 @@
         ],
         "title": "WorkflowNode"
       },
-      "WorkflowView": {
+      "WorkflowRunRequest": {
+        "properties": {
+          "issue_key": {
+            "type": "string",
+            "maxLength": 50,
+            "pattern": "^[A-Z][A-Z0-9_]*-[1-9][0-9]*$",
+            "title": "Issue Key"
+          },
+          "options_by_step": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Options By Step",
+            "description": "Por id do passo, opções que trocam as do TOML; o agente do passo tem de aceitá-las."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "issue_key"
+        ],
+        "title": "WorkflowRunRequest"
+      },
+      "WorkflowStepView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "agent_id": {
+            "type": "string",
+            "title": "Agent Id"
+          },
+          "options": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Options",
+            "description": "As do TOML; o pedido pode trocá-las."
+          },
+          "when": {
+            "type": "string",
+            "title": "When",
+            "description": "`always` ou `step.<id>.<campo> in [valor, ...]`."
+          },
+          "on_fail": {
+            "type": "string",
+            "enum": [
+              "stop",
+              "continue"
+            ],
+            "title": "On Fail",
+            "description": "O que fazer quando o passo não roda pela condição, falha, ou a proposta dele não é aplicada."
+          },
+          "inputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Inputs",
+            "description": "Passos geradores anteriores cujo artefato entra no contexto do agente."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "agent_id",
+          "options",
+          "when",
+          "on_fail",
+          "inputs"
+        ],
+        "title": "WorkflowStepView"
+      },
+      "plataforma__api__routes__skills__WorkflowView": {
         "properties": {
           "entrypoint": {
             "type": "string",
@@ -8520,6 +9002,49 @@
           "entrypoint",
           "nodes",
           "edges"
+        ],
+        "title": "WorkflowView"
+      },
+      "plataforma__api__routes__workflows__WorkflowView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "input": {
+            "type": "string",
+            "const": "issue",
+            "title": "Input",
+            "description": "O input inicial: nesta fase, a issue_key e opções por passo."
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowStepView"
+            },
+            "type": "array",
+            "title": "Steps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "name",
+          "description",
+          "input",
+          "steps"
         ],
         "title": "WorkflowView"
       }

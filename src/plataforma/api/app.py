@@ -14,6 +14,7 @@ from plataforma.api.routes import (
     proposals,
     runs,
     skills,
+    workflows,
 )
 from plataforma.auth import OidcVerifier
 from plataforma.config import PlatformConfig, load_platform_config
@@ -49,7 +50,7 @@ def create_app(
 ) -> FastAPI:
     config = config or load_platform_config()
     agents = agent_registry(config)
-    workflows = workflow_registry(config, agents)
+    workflows_ = workflow_registry(config, agents)
     engine = make_engine(settings.database_url)
     catalog_ = DbCatalog(engine)
     gabarito_ = GabaritoService(Store(engine), catalog_)
@@ -69,7 +70,7 @@ def create_app(
         engine=engine,
         authenticate=authenticator(settings, verifier),
         agents=agents,
-        workflows=workflows,
+        workflows=workflows_,
         mandates=Mandates(
             engine,
             clock=clock,
@@ -87,7 +88,8 @@ def create_app(
         clock=clock,
     )
     api = APIRouter(prefix=API_PREFIX, responses={"default": {"model": ErrorBody}})
-    for module in (identity, runs, skills, proposals, gabarito, mandates, jira, health):
+    modules = (identity, runs, workflows, skills, proposals, gabarito, mandates, jira, health)
+    for module in modules:
         api.include_router(module.router)
     app.include_router(api)
     install_error_handlers(app)

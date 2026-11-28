@@ -22,7 +22,7 @@ from plataforma.runs.types import (
 )
 
 Position = tuple[datetime, UUID]
-PRIVATE_KINDS = ("agent_run", "proposal", "generation")
+PRIVATE_KINDS = ("agent_run", "proposal", "generation", "workflow")
 """Jobs que só quem pediu vê: leram o Jira com o acesso dessa pessoa."""
 
 
@@ -101,13 +101,22 @@ class RunService:
 
     def cancel(self, user: User, run_id: UUID) -> Run:
         """Só run na fila. Depois que a proposta existe (em waiting ou aprovada e de volta à fila),
-        o run termina pela decisão da proposta, nunca por cancelamento."""
-        if self.visible(user, run_id).proposal_id is not None:
+        o run termina pela decisão da proposta, nunca por cancelamento. Workflow que já começou
+        termina pelos passos."""
+        run = self.visible(user, run_id)
+        if run.proposal_id is not None:
             raise DomainError(
                 "a execução pertence a uma proposta aberta; rejeite a proposta enquanto ela "
                 "aguarda decisão, e depois da aprovação a escrita não pode ser cancelada"
             )
+        if run.job.kind == "workflow" and run.attempts > 0:
+            raise DomainError("o workflow já começou e termina pelos passos")
         return self._queue.cancel(run_id)
+
+    def steps_of(self, run: Run) -> tuple[dict, dict[str, Run]]:
+        """Como cada passo do workflow `run`, que a pessoa já vê, terminou, e o run filho de
+        cada passo que começou."""
+        return self._queue.steps_of(run.id)
 
     # -- feedback ----------------------------------------------------------
 

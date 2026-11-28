@@ -27,6 +27,7 @@ from plataforma.proposals.repository import PayloadMismatchError, ProposalExpire
 from plataforma.proposals.service import PublishScopeMissingError, WriteScopeMissingError
 from plataforma.runs.queue import IdempotencyConflictError
 from plataforma.runs.service import FeedbackExistsError
+from plataforma.workflows.definition import UnknownStepError, WorkflowNotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +56,8 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     PermissionDeniedError: (403, "permission_denied"),
     NotFoundError: (404, "not_found"),
     AgentNotFoundError: (404, "not_found"),
+    WorkflowNotFoundError: (404, "not_found"),
+    UnknownStepError: (422, "validation_error"),
     IdempotencyConflictError: (409, "idempotency_conflict"),
     FeedbackExistsError: (409, "feedback_exists"),
     JiraNotConnectedError: (409, "jira_not_connected"),

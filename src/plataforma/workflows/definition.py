@@ -26,6 +26,7 @@ from plataforma.evaluation.types import FindingStatus
 from plataforma.generation.graph import GIVEN_PAGES
 from plataforma.generators.catalog import agent_options
 from plataforma.proposals.lifecycle import FINAL
+from plataforma.runs.types import WorkflowRunInput
 from plataforma.skills import SKILLS
 from plataforma.workflow import fields_of
 
@@ -132,6 +133,10 @@ class WorkflowNotFoundError(DomainError):
     pass
 
 
+class UnknownStepError(DomainError):
+    """O pedido traz opções para um passo que o workflow não tem."""
+
+
 def reads_given_pages(agent: AgentDefinition) -> bool:
     """Se o workflow do agente tem um nó que recebe páginas prontas no contexto."""
     return any(GIVEN_PAGES in fields_of(SKILLS[s].input) for s in agent.workflow.nodes.values())
@@ -195,6 +200,28 @@ def check_definition(workflow: WorkflowDefinition, agents: AgentRegistry) -> lis
 
 def _field(loc: tuple) -> str:
     return ".".join(str(part) for part in loc) or "(raiz)"
+
+
+def workflow_job(
+    workflow: WorkflowDefinition,
+    agents: AgentRegistry,
+    issue_key: str,
+    options_by_step: Mapping[str, Mapping[str, JsonValue]],
+) -> WorkflowRunInput:
+    """O job do pedido. As opções de cada passo trocam as do TOML; o resultado tem de ser
+    aceito pelo agente do passo (ValidationError se não)."""
+    steps = {step.id: step for step in workflow.steps}
+    unknown = sorted(set(options_by_step) - set(steps))
+    if unknown:
+        raise UnknownStepError(f"o workflow {workflow.id} não tem o passo {', '.join(unknown)}")
+    for step_id, given in options_by_step.items():
+        step = steps[step_id]
+        agent_options(agents.get(step.agent), {**step.options, **given})
+    return WorkflowRunInput(
+        workflow_id=workflow.id,
+        issue_key=issue_key,
+        options={step_id: dict(given) for step_id, given in options_by_step.items()},
+    )
 
 
 def check_workflows(

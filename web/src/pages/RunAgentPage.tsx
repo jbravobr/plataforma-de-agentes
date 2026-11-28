@@ -9,10 +9,11 @@ import { PageHeader, usePageTitle } from "../ui/layout";
 import { ErrorNotice, Loading } from "../ui/status";
 
 /** O nome de cada agente, como o registry o dá; um id fora do registry aparece como está. */
-export function AgentNames({ ids }: { ids: readonly string[] }) {
+/** Os nomes dos agentes; id vazio (run de workflow) fica de fora. */
+export function AgentNames({ ids }: { ids: readonly (string | null)[] }) {
   const agents = useAgents();
   const name = (id: string) => agents.data?.find((agent) => agent.id === id)?.name ?? id;
-  return <>{ids.map(name).join(", ")}</>;
+  return <>{ids.filter((id) => id !== null).map(name).join(", ")}</>;
 }
 
 export function RunAgentPage() {

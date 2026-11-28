@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, Field, model_validator
 
 from plataforma.agents import JOBS, Flow, IssueWithOptionsInput
-from plataforma.api.deps import Context, CurrentUser
+from plataforma.api.deps import AppContext, Context, CurrentUser
 from plataforma.api.errors import ErrorBody
 from plataforma.api.pagination import Page, decode_cursor, encode_cursor
 from plataforma.api.routes.skills import WorkflowView, workflow_view
@@ -15,6 +15,7 @@ from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.types import Evaluation, FindingStatus, IssueSnapshot
 from plataforma.generators.catalog import generator_sections, input_model
 from plataforma.proposals.types import FindingProposal
+from plataforma.runs.lifecycle import FINAL
 from plataforma.runs.types import (
     ErrorCode,
     FindingFeedback,
@@ -23,7 +24,9 @@ from plataforma.runs.types import (
     Run,
     RunEvent,
     RunStatus,
+    WorkflowRunInput,
 )
+from plataforma.workflows.run import StepProgress, StepRecord, progress
 
 router = APIRouter(tags=["execuções"])
 
@@ -94,11 +97,15 @@ class RunSummary(BaseModel):
     id: UUID
     kind: JobKind = Field(
         description="agent_run: avaliação da issue; proposal: proposta de correção de um achado "
-        "fail de outra avaliação; suite_eval: eval de gabarito."
+        "fail de outra avaliação; suite_eval: eval de gabarito; generation: geração de "
+        "artefato; workflow: workflow de agentes."
     )
     source_run_id: UUID | None = Field(description="Proposta: a avaliação que achou o fail.")
     mandate_id: str | None = Field(description="Proposta: o Mandate do achado.")
-    agent_id: str
+    agent_id: str | None = Field(description="Vazio só no run de workflow.")
+    workflow_id: str | None = Field(description="Run de workflow: o workflow.")
+    parent_run_id: UUID | None = Field(description="Passo de workflow: o run do workflow.")
+    step_id: str | None = Field(description="Passo de workflow: o id do passo.")
     issue_key: str
     status: RunStatus
     overall: FindingStatus | None
@@ -121,16 +128,24 @@ class RunDetail(RunSummary):
         description="Pedidos de proposta feitos a partir dos achados desta execução, do mais "
         "antigo ao mais novo. Um achado tem no máximo um com o run ainda não terminado."
     )
+    steps: list[StepProgress] | None = Field(
+        description="Run de workflow: cada passo na ordem do TOML, com o run filho, a proposta "
+        "e o motivo de não ter rodado. null nos outros runs."
+    )
 
 
 def _summary(run: Run) -> dict:
     proposal = run.job if isinstance(run.job, ProposalInput) else None
+    workflow = run.job if isinstance(run.job, WorkflowRunInput) else None
     return {
         "id": run.id,
         "kind": run.job.kind,
         "source_run_id": proposal and proposal.source_run_id,
         "mandate_id": proposal and proposal.mandate_id,
-        "agent_id": run.job.agent_id,
+        "agent_id": None if workflow else run.job.agent_id,
+        "workflow_id": workflow and workflow.workflow_id,
+        "parent_run_id": run.parent_run_id,
+        "step_id": run.step_id,
         "issue_key": run.job.issue_key,
         "status": run.status,
         "overall": run.evaluation.overall if run.evaluation else None,
@@ -228,8 +243,22 @@ def list_runs(
     )
 
 
+def _steps(run: Run, ctx: AppContext) -> list[StepProgress] | None:
+    if not isinstance(run.job, WorkflowRunInput):
+        return None
+    records, children = ctx.runs.steps_of(run)
+    return progress(
+        ctx.workflows.get(run.job.workflow_id),
+        run.status in FINAL,
+        {step_id: StepRecord.model_validate(record) for step_id, record in records.items()},
+        children,
+    )
+
+
 @router.get("/runs/{run_id}")
 def get_run(run_id: UUID, user: CurrentUser, ctx: Context) -> RunDetail:
+    """Run de workflow: `steps` mostra cada passo; o run de cada passo é visível pelo próprio
+    id, como qualquer avaliação ou geração."""
     run = ctx.runs.visible(user, run_id)
     return RunDetail(
         **_summary(run),
@@ -243,6 +272,7 @@ def get_run(run_id: UUID, user: CurrentUser, ctx: Context) -> RunDetail:
         feedback=ctx.runs.feedback_of(user, run.id),
         proposal_id=run.proposal_id,
         proposals=ctx.proposals.of_source(run),
+        steps=_steps(run, ctx),
     )
 
 

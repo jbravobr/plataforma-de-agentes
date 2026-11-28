@@ -66,6 +66,65 @@ class StepRecord(Frozen):
 
 
 WORKFLOW_STATE_TYPES = (StepRecord,)
+ProgressStatus = Literal[
+    "pending", "running", "waiting", "succeeded", "failed", "not_applied", "skipped", "not_run"
+]
+"""Onde o passo está: além de como terminou (StepStatus), ainda não começou (pending), roda
+ou espera a decisão da proposta, ou não vai rodar porque o workflow terminou antes (not_run)."""
+
+
+class StepProgress(Frozen):
+    """Um passo do workflow num run: o run filho, a proposta e o motivo de não ter rodado."""
+
+    id: str
+    agent_id: str
+    status: ProgressStatus
+    run_id: UUID | None = None
+    overall: FindingStatus | None = None
+    proposal_id: UUID | None = None
+    proposal_status: ProposalStatus | None = None
+    error_code: ErrorCode | None = None
+    reason: str | None = None
+
+
+def progress(
+    workflow: WorkflowDefinition,
+    finished: bool,
+    records: Mapping[str, StepRecord],
+    children: Mapping[str, Run],
+) -> list[StepProgress]:
+    """Cada passo do workflow na ordem do TOML. Passo que terminou: como terminou; com run
+    filho ainda vivo: rodando ou esperando; sem nenhum dos dois: pending, ou not_run se o
+    run do workflow já terminou (com o passo que o parou no motivo)."""
+    stopped = next(
+        (
+            step.id
+            for step in workflow.steps
+            if step.id in records
+            and records[step.id].status != "succeeded"
+            and step.on_fail == "stop"
+        ),
+        None,
+    )
+    found: list[StepProgress] = []
+    for step in workflow.steps:
+        base = {"id": step.id, "agent_id": step.agent}
+        record, child = records.get(step.id), children.get(step.id)
+        if record is not None:
+            found.append(StepProgress(**base, **record.model_dump()))
+        elif child is not None:
+            status = "waiting" if child.status == "waiting" else "running"
+            found.append(
+                StepProgress(**base, status=status, run_id=child.id, proposal_id=child.proposal_id)
+            )
+        elif finished:
+            reason = f"o workflow parou no passo {stopped}" if stopped else None
+            found.append(StepProgress(**base, status="not_run", reason=reason))
+        else:
+            found.append(StepProgress(**base, status="pending"))
+    return found
+
+
 """Tipos do estado do grafo pai que voltam do checkpoint, além dos dos agentes."""
 
 
