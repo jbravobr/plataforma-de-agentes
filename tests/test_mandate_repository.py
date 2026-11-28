@@ -222,7 +222,7 @@ class TestDrafts:
     def test_draft_accepts_missing_fields_and_submit_refuses_them(self, repo):
         repo.create("ana", "T-1", MandateDraft(title="Só o título", text="texto"))
 
-        with pytest.raises(IncompleteMandateError, match="severity"):
+        with pytest.raises(IncompleteMandateError, match="falta a severidade"):
             repo.transition("ana", "T-1", 1, "submit")
         assert repo.version("T-1", 1).status == "draft"
 

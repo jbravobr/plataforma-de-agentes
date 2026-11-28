@@ -171,6 +171,21 @@ def test_submit_refuses_incomplete_unknown_field_or_agent(api, body, expected):
     assert code(call(api, "POST", "/ARQ-030/versions/1/submit", json={})) == (409, expected)
 
 
+def test_incomplete_submit_says_in_portuguese_what_each_field_lacks(api):
+    created = call(api, "POST", "", json={"id": "ARQ-030", "title": "Só título", "text": "texto"})
+    assert created.status_code == 201, created.text
+
+    refused = call(api, "POST", "/ARQ-030/versions/1/submit", json={})
+
+    assert code(refused) == (409, "incomplete_mandate")
+    assert refused.json()["message"] == (
+        "ARQ-030 v1 incompleto: falta a severidade (Obrigatória ou Orientação); falta o escopo; "
+        "falta marcar ao menos um campo lógico; falta marcar ao menos um agente; "
+        "falta a data de início da vigência (Válida desde); falta a fonte; "
+        "falta a área responsável"
+    )
+
+
 @pytest.mark.parametrize(
     ("agents", "fields", "expected"),
     [

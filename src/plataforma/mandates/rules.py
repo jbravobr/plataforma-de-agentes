@@ -10,6 +10,18 @@ from plataforma.jira.fields import FieldLayer
 from plataforma.mandates.types import FieldChange, KnownField, MandateDraft, MandateRecord
 
 _ROVO_ID = re.compile(r"ROVO-(\d+)")
+MISSING = {
+    "severity": "falta a severidade (Obrigatória ou Orientação)",
+    "scope": "falta o escopo",
+    "fields": "falta marcar ao menos um campo lógico",
+    "agents": "falta marcar ao menos um agente",
+    "valid_from": "falta a data de início da vigência (Válida desde)",
+    "source": "falta a fonte",
+    "owner": "falta a área responsável",
+}
+"""O que o submit exige além do rascunho, com os nomes da tela da regra. O rascunho já
+valida o tipo de cada campo, então, no submit, o erro de um destes é ele faltar ou vir
+vazio."""
 
 
 class IncompleteMandateError(DomainError):
@@ -85,10 +97,8 @@ def complete(
     try:
         mandate = as_mandate(record)
     except ValidationError as exc:
-        problems = ", ".join(
-            f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
-            for error in exc.errors()
-        )
+        fields = dict.fromkeys(str(error["loc"][0]) for error in exc.errors())
+        problems = "; ".join(MISSING.get(field, f"{field}: valor inválido") for field in fields)
         message = f"{record.id} v{record.version} incompleto: {problems}"
         raise IncompleteMandateError(message) from exc
     unknown = unknown_fields(mandate, layers, sections)

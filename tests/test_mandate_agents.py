@@ -142,9 +142,9 @@ class TestRepository:
         repo.create("ana", "T-2", self.draft(agents=[]))
         repo.create("ana", "T-3", self.draft(agents=[SA, "nada"]))
 
-        with pytest.raises(IncompleteMandateError, match="agents"):
+        with pytest.raises(IncompleteMandateError, match="falta marcar ao menos um agente"):
             repo.transition("ana", "T-1", 1, "submit")
-        with pytest.raises(IncompleteMandateError, match="agents"):
+        with pytest.raises(IncompleteMandateError, match="falta marcar ao menos um agente"):
             repo.transition("ana", "T-2", 1, "submit")
         with pytest.raises(UnknownAgentError, match="nada"):
             repo.transition("ana", "T-3", 1, "submit")
