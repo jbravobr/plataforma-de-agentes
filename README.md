@@ -201,6 +201,7 @@ A configuração tem duas fontes. Endereços e segredos vêm do ambiente. O comp
 | `PLATAFORMA_RUN_LEASE_SECONDS` | Tempo, em segundos, que um run fica reservado para um worker sem renovar a reserva. Padrão: 60. |
 | `PLATAFORMA_WORKER_POLL_SECONDS` | Espera do worker entre buscas na fila, em segundos. Padrão: 1. |
 | `PLATAFORMA_USER` | Autor dos comandos da CLI que recebem `--author`, quando você não passa a opção. |
+| `PLATAFORMA_MAX_BODY_BYTES` | Teto do corpo de uma requisição, em bytes. Acima dele, a API responde 413 `payload_too_large`. Padrão: 1 MiB. O import de Mandates tem teto próprio, maior. |
 | `ANTHROPIC_API_KEY`, `LITELLM_MASTER_KEY` | Usadas só pelo LiteLLM local de `infra/`. |
 
 Gere a chave Fernet com este comando:
@@ -379,11 +380,10 @@ O código das fases 1 a 6 está em `main`. O [plano](docs/plano.md) dá o estado
 | 4 | Gestão de Mandates e migração dos prompts Rovo | 4A e 4B concluídas. 4C bloqueada. |
 | 5 | Segundo agente: Definition of Ready | Concluída, com pendências |
 | 5.5 | Agentes geradores: diagramas, ADR e plano de DR | Concluída, com pendências |
-| 5.6 | Workflows de agentes, Skills e Builder | W1 a W4 aceitas |
+| 5.6 | Workflows de agentes, Skills e Builder | Concluída, com pendências |
 | 6 | Endurecimento | Concluída, com pendências |
+| 6D | Pendências menores | Concluída, fora do `main` |
 | 7 | Itens por demanda | Planejada |
-
-A tabela de `docs/plano.md` ainda marca a fase 5.6 como planejada. As linhas da fase 5.6 em `decisions.tsv` registram o aceite das unidades W1 a W4, e as evidências estão em `docs/evidencias/fase-5_6/`.
 
 Estas são as principais pendências:
 
@@ -391,7 +391,7 @@ Estas são as principais pendências:
 - **Regras de exemplo.** Os 18 Mandates de `mandates/` são de exemplo e levam `example: true`. A unidade 4C espera os prompts Rovo reais do time. Para contar de novo, rode `grep -l "example: true" mandates/*.yaml | wc -l`.
 - **Identidade.** A autenticação OIDC nunca validou um token de um provedor real.
 - **Atlassian.** O OAuth, a leitura e a escrita no Jira e a publicação no Confluence rodaram num site de teste com uma conta só. Falta a aprovação por uma segunda pessoa.
-- **Infraestrutura.** `infra/docker-compose.yml` nunca subiu. A imagem do LiteLLM e as Actions da CI usam tags móveis.
+- **Infraestrutura.** `infra/docker-compose.yml` nunca subiu. A imagem do LiteLLM está fixada por digest e as Actions da CI por SHA. A imagem `postgres:17` da CI ainda usa tag.
 
 A fase 7 reúne os itens que entram só quando alguém pedir: perfis de modelo, busca vetorial na seleção de Mandates, preferências pessoais e um backend de tracing de LLM.
 
