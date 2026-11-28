@@ -440,6 +440,7 @@ def open_worker(
                     builder,
                     builder_github(settings, config, github_transport),
                     clock,
+                    retry=config.builder and config.builder.retry,
                     sleep=github_sleep,
                 ),
             }

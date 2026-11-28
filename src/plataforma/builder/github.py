@@ -1,14 +1,15 @@
 """O GitHub pela API REST, com o token de GITHUB_TOKEN no ambiente: ler o commit-base e os TOML
 de agents/ e workflows/ nele, e criar blob, tree, commit, branch, PR e issue. Toda escrita tem
-uma leitura que a acha de novo depois de um worker morto: a branch pelo nome, o PR pela branch,
-a issue pela marca no corpo."""
+uma leitura que a acha de novo depois de um worker morto ou de uma resposta perdida: a branch
+pelo nome, o PR pela branch, a issue pela marca no corpo. Aqui o erro vira passageiro
+(GitHubTransientError) ou definitivo (o resto de GitHubError)."""
 
 import base64
-from typing import Any
+from typing import Any, ClassVar
 
 import httpx
 
-from plataforma.builder.types import BaseTree, LinkState
+from plataforma.builder.types import BaseTree, BuilderErrorCode, LinkState
 from plataforma.domain import Frozen
 
 API = "https://api.github.com"
@@ -16,18 +17,59 @@ WRITABLE = ("agents/", "workflows/")
 """Os diretórios cujos TOML o Builder lê do commit-base e pode mudar."""
 RECENT_ISSUES = 50
 """Quantas issues recentes a reconciliação lê para achar a marca do pedido."""
+UNAVAILABLE = frozenset({502, 503, 504})
+RATE_LIMIT_WAIT = 60.0
+"""Limite de taxa sem Retry-After: o GitHub pede ao menos um minuto antes de repetir."""
 
 
 class GitHubError(Exception):
-    """O GitHub respondeu com erro, ou não respondeu."""
+    """O GitHub respondeu com erro, ou não respondeu. `code`: o motivo gravado no pedido."""
+
+    code: ClassVar[BuilderErrorCode] = "github_error"
 
 
 class GitHubForbiddenError(GitHubError):
-    """Token ausente, inválido ou sem permissão no repositório (401 ou 403)."""
+    """Token ausente, inválido ou sem permissão no repositório (401, ou 403 sem limite de
+    taxa)."""
+
+    code = "github_forbidden"
 
 
 class GitHubRejectedError(GitHubError):
     """O GitHub recusou a escrita (422): a branch já existe, o PR já existe."""
+
+
+class GitHubTransientError(GitHubError):
+    """Erro que passa sozinho: rede, timeout, 502, 503 ou 504. `retry_after`: os segundos que o
+    GitHub pediu antes de repetir, quando pediu."""
+
+    code = "github_transient"
+
+    def __init__(self, message: str, retry_after: float | None = None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+class GitHubRateLimitedError(GitHubTransientError):
+    """Limite de taxa: 429, ou 403 com Retry-After, x-ratelimit-remaining 0 ou a mensagem de
+    limite. Sempre diz quanto esperar."""
+
+    code = "github_rate_limited"
+
+
+def rate_limit_wait(response: httpx.Response) -> float | None:
+    """Os segundos a esperar se a resposta é um limite de taxa; None se não é."""
+    if response.status_code not in (403, 429):
+        return None
+    asked = response.headers.get("Retry-After", "")
+    if asked.isdigit():
+        return float(asked)
+    limited = (
+        response.status_code == 429
+        or response.headers.get("x-ratelimit-remaining") == "0"
+        or "rate limit" in response.text.lower()
+    )
+    return RATE_LIMIT_WAIT if limited else None
 
 
 class Opened(Frozen):
@@ -83,12 +125,24 @@ class GitHub:
         """O corpo JSON da resposta. `missing`: 404 devolve None em vez de erro."""
         try:
             response = self._client.request(method, path, json=json, params=params)
+        except httpx.TransportError as exc:
+            raise GitHubTransientError(
+                f"GitHub sem resposta em {method} {path}: {type(exc).__name__}"
+            ) from None
         except httpx.HTTPError as exc:
             raise GitHubError(
                 f"GitHub sem resposta em {method} {path}: {type(exc).__name__}"
             ) from None
         if response.status_code == 404 and missing:
             return None
+        if (wait := rate_limit_wait(response)) is not None:
+            raise GitHubRateLimitedError(
+                f"GitHub limitou a taxa em {method} {path} ({response.status_code})", wait
+            )
+        if response.status_code in UNAVAILABLE:
+            raise GitHubTransientError(
+                f"GitHub respondeu {response.status_code} em {method} {path}"
+            )
         if response.status_code in (401, 403):
             raise GitHubForbiddenError(f"GitHub recusou o token em {method} {path}")
         if response.status_code == 422:
@@ -104,6 +158,14 @@ class GitHub:
         found = self._send("GET", f"/git/ref/heads/{branch}", missing=True)
         return None if found is None else found["object"]["sha"]
 
+    def base(self, branch: str) -> str:
+        """O SHA da ponta do branch base. Ele não existir é erro definitivo: o GitHub responde
+        o mesmo 404 quando o repositório sumiu ou o token deixou de vê-lo."""
+        sha = self.head(branch)
+        if sha is None:
+            raise GitHubError(f"o branch base {branch} não existe em {self.repo}")
+        return sha
+
     def tree_of(self, commit_sha: str) -> str:
         return self._send("GET", f"/git/commits/{commit_sha}")["tree"]["sha"]
 
@@ -113,9 +175,7 @@ class GitHub:
 
     def snapshot(self, branch: str) -> BaseTree:
         """O commit-base (a ponta de `branch` agora) e os TOML de agents/ e workflows/ nele."""
-        sha = self.head(branch)
-        if sha is None:
-            raise GitHubError(f"o branch base {branch} não existe em {self.repo}")
+        sha = self.base(branch)
         tree = self._send(
             "GET", f"/git/trees/{self.tree_of(sha)}", params={"recursive": "1"}
         )

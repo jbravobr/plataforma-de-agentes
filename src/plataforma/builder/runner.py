@@ -5,15 +5,20 @@ de escrever qualquer coisa; daqui em diante a retomada (lease vencido, worker mo
 antes de criar: a branch pelo nome `builder/<id>`, o PR pela branch, a issue pela marca no
 corpo. Blob e árvore são endereçados pelo conteúdo, então refazê-los dá o mesmo SHA. A branch
 só nasce se o branch base ainda aponta para o commit-base aprovado; se andou, o pedido fica
-`stale` sem nada escrito."""
+`stale` sem nada escrito.
 
+Erro passageiro do GitHub (rede, 5xx, limite de taxa) não falha o pedido: o worker espera e
+recomeça do primeiro passo, que procura antes de criar, até o teto de [builder.retry]. Erro
+definitivo falha na hora."""
+
+import logging
 import time
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from typing import Any, ClassVar
 from uuid import UUID
 
-from plataforma.builder.github import GitHub, GitHubError, GitHubForbiddenError, Opened
+from plataforma.builder.github import GitHub, GitHubError, GitHubTransientError, Opened
 from plataforma.builder.repository import BuilderRequests
 from plataforma.builder.types import (
     BuilderErrorCode,
@@ -22,11 +27,16 @@ from plataforma.builder.types import (
     IssuePayload,
     PullRequestPayload,
 )
+from plataforma.config import OpenRetry
 from plataforma.runs.types import BuilderInput, Claim, Outcome, Succeeded
+
+logger = logging.getLogger(__name__)
 
 
 class BranchConflictError(Exception):
     """A branch do pedido existe com outra árvore que não a aprovada."""
+
+    code: ClassVar[BuilderErrorCode] = "branch_conflict"
 
 
 def marker(request_id: UUID) -> str:
@@ -46,7 +56,7 @@ def open_pull_request(
     """O PR do pedido, achado ou criado; None se o branch base andou antes de a branch do
     pedido existir."""
     branch = github.head(payload.branch)
-    if branch is None and github.head(payload.base_branch) != payload.base_sha:
+    if branch is None and github.base(payload.base_branch) != payload.base_sha:
         return None
     tree = github.tree_with(payload.base_sha, {file.path: file.content for file in payload.files})
     if branch is None:
@@ -74,12 +84,11 @@ OPENERS: dict[str, Callable[[GitHub, Any, BuilderRequest], Opened | None]] = {
 }
 
 
-def error_of(exc: Exception) -> BuilderErrorCode:
-    if isinstance(exc, BranchConflictError):
-        return "branch_conflict"
-    if isinstance(exc, GitHubForbiddenError):
-        return "github_forbidden"
-    return "github_error"
+def wait_before(retry: OpenRetry, attempt: int, asked: float | None) -> float:
+    """A espera depois da tentativa `attempt` (de 1): a que o GitHub pediu ou, sem pedido, a
+    primeira dobrada a cada tentativa; nunca acima do teto."""
+    backoff = retry.first_wait_seconds * 2 ** (attempt - 1)
+    return min(retry.max_wait_seconds, backoff if asked is None else asked)
 
 
 class BuilderRunner:
@@ -88,12 +97,29 @@ class BuilderRunner:
         requests: BuilderRequests,
         github: GitHub | None,
         clock: Callable[[], datetime],
+        retry: OpenRetry | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ):
         self._requests = requests
         self._github = github
         self._clock = clock
+        self._retry = retry or OpenRetry()
         self._sleep = sleep
+
+    def _open(self, github: GitHub, payload: Any, request: BuilderRequest) -> Opened | None:
+        """Cada tentativa recomeça do primeiro passo; a última deixa o erro subir."""
+        opener = OPENERS[payload.kind]
+        for attempt in range(1, self._retry.attempts):
+            try:
+                return opener(github, payload, request)
+            except GitHubTransientError as exc:
+                wait = wait_before(self._retry, attempt, exc.retry_after)
+                logger.warning(
+                    f"GitHub com erro passageiro; tentativa {attempt + 1} em {wait:g} s",
+                    extra={"error_code": exc.code, "error": str(exc)},
+                )
+                self._sleep(wait)
+        return opener(github, payload, request)
 
     def __call__(self, claim: Claim) -> Outcome:
         job = claim.run.job
@@ -106,9 +132,9 @@ class BuilderRunner:
             return Succeeded()
         payload = request.draft.payload
         try:
-            opened = OPENERS[payload.kind](self._github, payload, request)
+            opened = self._open(self._github, payload, request)
         except (GitHubError, BranchConflictError) as exc:
-            self._requests.finish(request.id, "fail", error_code=error_of(exc))
+            self._requests.finish(request.id, "fail", error_code=exc.code)
             return Succeeded()
         if opened is None:
             self._requests.finish(request.id, "stale")
