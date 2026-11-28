@@ -128,6 +128,25 @@ def test_in_force_lists_the_approved_version_even_with_a_draft_open(api):
     ]
 
 
+@pytest.mark.xfail(strict=True, reason="approve não confere o updated_at que a tela mostrou")
+def test_approve_is_bound_to_the_version_the_screen_showed(api):
+    rule = {"id": "ARQ-030", "title": "Riscos", "text": "x", "source": "s", **STRUCTURE}
+    assert call(api, "POST", "", json={**rule, "owners": ["bia"]}).status_code == 201
+    shown = call(api, "POST", "/ARQ-030/versions/1/submit", json={}).json()["updated_at"]
+    asked = {"note": "explique"}
+    assert call(api, "POST", "/ARQ-030/versions/1/request-changes", "bia", json=asked).is_success
+    assert call(api, "PATCH", "/ARQ-030/versions/1", json={"text": "outro"}).is_success
+    assert call(api, "POST", "/ARQ-030/versions/1/submit", json={}).is_success
+
+    stale = call(api, "POST", "/ARQ-030/versions/1/approve", "bia", json={"updated_at": shown})
+    missing = call(api, "POST", "/ARQ-030/versions/1/approve", "bia", json={})
+    current = call(api, "GET", "/ARQ-030/versions/1").json()["updated_at"]
+    approved = call(api, "POST", "/ARQ-030/versions/1/approve", "bia", json={"updated_at": current})
+
+    assert code(stale) == code(missing) == (409, "mandate_changed")
+    assert (approved.status_code, approved.json()["body"]["text"]) == (200, "outro")
+
+
 def test_logical_fields_come_from_the_toml_with_the_projects_that_map_them(api):
     response = api.get("/api/v1/jira/fields", headers=as_user("ana"))
 

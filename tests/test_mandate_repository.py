@@ -179,6 +179,72 @@ class TestApproval:
         )
 
 
+TWO_PEOPLE_GAP = pytest.mark.xfail(
+    strict=True,
+    reason="aprovar não confere a versão exibida, a regra das duas pessoas só olha o último "
+    "editor, e qualquer pessoa edita e descarta o rascunho",
+)
+
+
+class TestTwoPeople:
+    @TWO_PEOPLE_GAP
+    def test_approval_is_bound_to_the_version_the_approver_saw(self, repo):
+        from plataforma.mandates.lifecycle import MandateChangedError
+
+        repo.create("ana", "T-1", body(), owners=["bia"])
+        shown = repo.transition("ana", "T-1", 1, "submit")
+        repo.transition("bia", "T-1", 1, "request_changes", "explique o risco")
+        repo.edit("ana", "T-1", 1, {"text": "Outra redação, que a bia não leu."})
+        repo.transition("ana", "T-1", 1, "submit")
+
+        with pytest.raises(MandateChangedError):
+            repo.transition("bia", "T-1", 1, "approve", shown_updated_at=shown.updated_at)
+        with pytest.raises(MandateChangedError):
+            repo.transition("bia", "T-1", 1, "approve")
+        current = repo.version("T-1", 1)
+        approved = repo.transition(
+            "bia", "T-1", 1, "approve", shown_updated_at=current.updated_at
+        )
+        assert (approved.status, approved.body.text) == (
+            "approved",
+            "Outra redação, que a bia não leu.",
+        )
+
+    @TWO_PEOPLE_GAP
+    def test_whoever_wrote_any_part_of_the_version_does_not_approve(self, repo):
+        repo.create("ana", "T-1", body(), owners=["bia", "caio"])
+        repo.edit("ana", "T-1", 1, {"text": "Texto da ana."})
+        repo.edit("bia", "T-1", 1, {"title": "Título da bia"})
+        shown = repo.transition("bia", "T-1", 1, "submit")
+
+        for author in ("ana", "bia"):
+            with pytest.raises(SameEditorError):
+                repo.transition(author, "T-1", 1, "approve", shown_updated_at=shown.updated_at)
+        approved = repo.transition("caio", "T-1", 1, "approve", shown_updated_at=shown.updated_at)
+        assert approved.approved_by == "caio"
+
+    @TWO_PEOPLE_GAP
+    def test_the_creator_who_never_edited_does_not_approve_either(self, repo):
+        repo.create("ana", "T-1", body(), owners=["bia", "caio"])
+        repo.edit("bia", "T-1", 1, {"title": "Título da bia"})
+        shown = repo.transition("bia", "T-1", 1, "submit")
+
+        with pytest.raises(SameEditorError):
+            repo.transition("ana", "T-1", 1, "approve", shown_updated_at=shown.updated_at)
+
+    @TWO_PEOPLE_GAP
+    def test_only_owners_and_the_creator_edit_or_discard_the_draft(self, repo):
+        repo.create("ana", "T-1", body(), owners=["bia"])
+
+        with pytest.raises(NotOwnerError):
+            repo.edit("caio", "T-1", 1, {"text": "Texto do caio."})
+        with pytest.raises(NotOwnerError):
+            repo.transition("caio", "T-1", 1, "discard")
+        assert repo.edit("bia", "T-1", 1, {"text": "Texto da bia."}).edited_by == "bia"
+        assert repo.transition("ana", "T-1", 1, "discard").status == "discarded"
+        assert repo.version("T-1", 1).body.text == "Texto da bia."
+
+
 class TestDrafts:
     def test_approved_version_is_immutable(self, repo):
         approve(repo, "T-1")
