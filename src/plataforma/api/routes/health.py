@@ -2,11 +2,12 @@ from collections.abc import Mapping
 from typing import Literal
 
 from fastapi import APIRouter, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from plataforma.api.deps import Context
+from plataforma.config import PlatformConfig
 from plataforma.jira.access import ApiTokenAccess
 from plataforma.settings import EvaluatorMode, JiraAccessMode, Settings
 
@@ -22,9 +23,15 @@ class Integrations(BaseModel):
     llm: Configured
     jira_access: JiraAccessMode
     jira: Configured
+    budget: Literal["provisional", "measured"] = Field(
+        description="provisional enquanto os tetos e os preços de [budget] e [prices] não vêm "
+        "da medição da fase 1B."
+    )
 
 
-def integrations(settings: Settings, env: Mapping[str, str]) -> Integrations:
+def integrations(
+    settings: Settings, env: Mapping[str, str], config: PlatformConfig
+) -> Integrations:
     def present(*names: str) -> Configured:
         filled = all(env.get(name, "").strip() for name in names)
         return "configured" if filled else "not_configured"
@@ -39,6 +46,7 @@ def integrations(settings: Settings, env: Mapping[str, str]) -> Integrations:
         llm=present("LLM_API_KEY"),
         jira_access=settings.jira_access,
         jira=jira[settings.jira_access],
+        budget="provisional" if config.budget.provisional else "measured",
     )
 
 

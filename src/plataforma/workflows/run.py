@@ -341,6 +341,22 @@ class WorkflowRunner:
 
         return step_run
 
+    def _waiting(self, graph, config: dict, workflow: WorkflowDefinition, proposal_id: UUID):
+        """O passo que espera a decisão grava o modelo e o uso de tokens do subgrafo até a
+        proposta: o gasto do gerador entra no orçamento mesmo se a proposta for recusada. O
+        subgrafo roda dentro do nó do passo, então o estado dele só está no checkpoint do
+        namespace do passo (`<passo>:<task>`), no thread do pai."""
+        task = next(task for task in graph.get_state(config).tasks if task.interrupts)
+        step = next(step for step in workflow.steps if step.id == task.name)
+        namespace = {**config["configurable"], "checkpoint_ns": f"{task.name}:{task.id}"}
+        saved = self._checkpointer.get_tuple({"configurable": namespace})
+        values = saved.checkpoint["channel_values"] if saved is not None else {}
+        model = run_result(self._agents.get(step.agent), self._ports, values)
+        return Waiting(
+            proposal_id=proposal_id,
+            **{key: value for key, value in model.items() if key in Waiting.model_fields},
+        )
+
     def __call__(self, claim: Claim) -> Outcome:
         run = claim.run
         assert isinstance(run.job, WorkflowRunInput)
@@ -357,9 +373,9 @@ class WorkflowRunner:
             if state.interrupts:
                 proposal_id = UUID(state.interrupts[0].value["proposal_id"])
                 if self._ports.proposals.get(proposal_id).status == "pending":
-                    waiting = Waiting(proposal_id=proposal_id)
-                    self._queue.finish_step(step_run(state.next[0]), waiting)
-                    return waiting
+                    step = self._waiting(graph, config, pinned.workflow, proposal_id)
+                    self._queue.finish_step(step_run(state.next[0]), step)
+                    return Waiting(proposal_id=proposal_id)
                 payload: Any = Command(resume=str(proposal_id))
             elif state.next or not state.values:
                 payload = None if state.next else {"issue_key": run.job.issue_key}

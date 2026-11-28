@@ -8,7 +8,9 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from plataforma.audit import finding_audit
+from plataforma.budget import spent_since, usage_row
 from plataforma.domain import DomainError
+from plataforma.evaluation.ports import Usage
 from plataforma.runs.lifecycle import (
     EVENT_OF,
     FINAL,
@@ -371,9 +373,15 @@ class RunQueue:
 
     def _record(self, session: Session, row: RunRow, outcome: Outcome) -> None:
         """Os achados de uma avaliação entram na auditoria na mesma transação do sucesso, no
-        run da fila e no passo de workflow."""
+        run da fila e no passo de workflow. O uso de tokens novo desde o último resultado entra
+        no orçamento do agente do run; o run de workflow não gasta, os passos dele gastam."""
+        before = None if row.usage is None else Usage.model_validate(row.usage)
         for column, value in outcome.model_dump(mode="json", exclude={"kind"}).items():
             setattr(row, column, value)
+        spent = spent_since(before, getattr(outcome, "usage", None))
+        if spent is not None and row.agent_id is not None:
+            at = self._clock()
+            session.add(usage_row(row.agent_id, row.model_alias, spent, at, run_id=row.id))
         detail = {"error_code": row.error_code} if row.error_code else {}
         self._apply(session, row, FINISH_OF[outcome.kind], **detail)
         if isinstance(outcome, Succeeded) and outcome.evaluation is not None:

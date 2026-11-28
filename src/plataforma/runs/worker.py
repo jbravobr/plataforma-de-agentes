@@ -126,7 +126,9 @@ class AgentRunner:
 
 class SuiteEvalRunner:
     """Roda o gabarito com o workflow do agente da suite, o avaliador dele e, se ele gera, o
-    gerador dele; o EvalRun gravado tem o id do run da fila."""
+    gerador dele; o EvalRun gravado tem o id do run da fila. O run grava o uso de tokens dos
+    casos, que conta no orçamento do agente, com o alias que gastou (o EvalRun guarda os dois
+    aliases do agente gerador)."""
 
     def __init__(self, service: GabaritoService, agents: AgentRegistry, ports: Ports):
         self._service = service
@@ -144,7 +146,11 @@ class SuiteEvalRunner:
             claim.run,
         )
         run = self._service.run_suite(job.suite_id, measure, None, str(claim.run.id))
-        return Succeeded(model_alias=run.model_alias, prompt_version=run.prompt_version)
+        return Succeeded(
+            model_alias=measure.billed_alias,
+            prompt_version=run.prompt_version,
+            usage=measure.usage(),
+        )
 
 
 @contextmanager

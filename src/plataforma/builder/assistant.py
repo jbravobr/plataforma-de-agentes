@@ -12,6 +12,7 @@ from plataforma.builder.types import BuilderReply, FileChange, Message, MissingS
 from plataforma.config import ConfigError, PlatformConfig
 from plataforma.domain import DomainError, Frozen
 from plataforma.evaluation.llm import JsonQuestion, Refused, anthropic_client, resolve_model
+from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.prompt import OutputError, data_block, parse_json
 from plataforma.skills import ROUTERS, SKILLS
 from plataforma.workflow import fields_of, type_name
@@ -73,9 +74,13 @@ class AssistantOutputError(DomainError):
 
 
 class Assistant(Protocol):
+    """`reply` devolve a resposta e o uso de tokens da chamada (None no fake)."""
+
     model_alias: str | None
 
-    def reply(self, messages: list[Message], catalog: Catalog) -> BuilderReply: ...
+    def reply(
+        self, messages: list[Message], catalog: Catalog
+    ) -> tuple[BuilderReply, Usage | None]: ...
 
 
 # -- fake --------------------------------------------------------------------
@@ -179,12 +184,13 @@ class FakeAssistant:
 
     model_alias: str | None = None
 
-    def reply(self, messages: list[Message], catalog: Catalog) -> BuilderReply:
+    def reply(self, messages: list[Message], catalog: Catalog) -> tuple[BuilderReply, None]:
         asked = (_plain(m.text) for m in reversed(messages) if m.role == "person")
-        return next(
+        found = next(
             (reply for text in asked if (reply := self._read(text, catalog)) is not CLARIFY),
             CLARIFY,
         )
+        return found, None
 
     def _read(self, asked: str, catalog: Catalog) -> BuilderReply:
         for words, skill in MISSING:
@@ -280,7 +286,7 @@ class LlmAssistant:
         self._question = question
         self.model_alias = model_alias
 
-    def reply(self, messages: list[Message], catalog: Catalog) -> BuilderReply:
+    def reply(self, messages: list[Message], catalog: Catalog) -> tuple[BuilderReply, Usage]:
         conversation = [{"role": m.role, "text": m.text} for m in messages]
         content = "\n\n".join(
             [
@@ -289,13 +295,13 @@ class LlmAssistant:
                 data_block("conversa", conversation),
             ]
         )
-        result, _usage = self._question.ask(content, _reply)
+        result, usage = self._question.ask(content, _reply)
         match result:
             case Refused():
                 raise AssistantRefusedError("o modelo recusou responder ao pedido")
             case OutputError():
                 raise AssistantOutputError(f"o modelo não devolveu a resposta pedida: {result}")
-        return result
+        return result, usage
 
 
 def build_assistant(config: PlatformConfig, fake: bool, env: Mapping[str, str]) -> Any:

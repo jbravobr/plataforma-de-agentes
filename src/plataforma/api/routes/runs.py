@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from plataforma.agents import JOBS, Flow, IssueWithOptionsInput
 from plataforma.api.deps import AppContext, Context, CurrentUser
-from plataforma.api.errors import ErrorBody
+from plataforma.api.errors import BUDGET_EXCEEDED, ErrorBody
 from plataforma.api.pagination import Page, decode_cursor, encode_cursor
 from plataforma.api.routes.skills import AgentWorkflowView, workflow_view
 from plataforma.domain import Frozen
@@ -214,6 +214,7 @@ def list_agents(_user: CurrentUser, ctx: Context) -> list[AgentView]:
             "jira_not_connected ou jira_reconnect_required",
         },
         422: {"model": ErrorBody, "description": "validation_error: opção que o agente não aceita"},
+        **BUDGET_EXCEEDED,
     },
 )
 def create_run(

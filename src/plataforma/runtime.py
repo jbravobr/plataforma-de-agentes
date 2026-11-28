@@ -3,13 +3,14 @@
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
-from typing import TypeVar
+from typing import Any, TypeVar
 from uuid import UUID
 
 import httpx
 from sqlalchemy import Engine
 
 from plataforma.agents import AgentDefinition, AgentRegistry
+from plataforma.budget import Budget
 from plataforma.builder.assistant import build_assistant
 from plataforma.builder.github import GitHub
 from plataforma.builder.repository import BuilderRequests
@@ -55,6 +56,7 @@ from plataforma.proposals.writing import WriterFactory
 from plataforma.retention import Retention
 from plataforma.runs.checkpoint import checkpointer, setup_checkpointer
 from plataforma.runs.queue import RunQueue
+from plataforma.runs.types import JobInput, JobKind
 from plataforma.runs.worker import AgentRunner, SourceFactory, SuiteEvalRunner, Worker
 from plataforma.settings import JiraAccessMode, Settings
 from plataforma.workflows.definition import WorkflowRegistry
@@ -250,6 +252,30 @@ def issue_gate(settings: Settings, env: Env, jira: JiraConnections) -> IssueGate
     return GATES[settings.jira_access](settings, env, jira)
 
 
+KeysOfJob = Callable[[Any, WorkflowRegistry], set[str]]
+BUDGET_KEYS: dict[JobKind, KeysOfJob] = {
+    "agent_run": lambda job, _workflows: {job.agent_id},
+    "suite_eval": lambda job, _workflows: {job.agent_id},
+    "proposal": lambda job, _workflows: {job.agent_id},
+    "generation": lambda job, _workflows: {job.agent_id},
+    "workflow": lambda job, workflows: {
+        step.agent for step in workflows.get(job.workflow_id).steps
+    },
+    "builder": lambda _job, _workflows: set(),
+}
+"""Que orçamentos um pedido de run gasta: o do agente do job. O run de workflow não gasta; os
+passos dele gastam, cada um no orçamento do próprio agente, e o pedido é recusado se um deles
+já está no teto. O run do Builder só fala com o GitHub; quem gasta é a conversa (`builder`)."""
+
+
+def budget(config: PlatformConfig, engine: Engine) -> Budget:
+    return Budget(engine, config.budget, config.prices, clock)
+
+
+def budget_keys(workflows: WorkflowRegistry) -> Callable[[JobInput], set[str]]:
+    return lambda job: BUDGET_KEYS[job.kind](job, workflows)
+
+
 def run_queue(settings: Settings, engine) -> RunQueue:
     return RunQueue(
         engine,
@@ -286,7 +312,7 @@ def builder_service(
     github = builder_github(settings, config, transport)
     assistant = build_assistant(config, fake, env) if github is not None else None
     requests = BuilderRequests(engine, queue, clock=clock)
-    return BuilderService(requests, assistant, github, config, clock)
+    return BuilderService(requests, assistant, github, config, clock, budget(config, engine))
 
 
 @contextmanager

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from plataforma.api.deps import Context, CurrentUser
-from plataforma.api.errors import ErrorBody
+from plataforma.api.errors import BUDGET_EXCEEDED, ErrorBody
 from plataforma.api.pagination import Page, decode_cursor, encode_cursor
 from plataforma.api.routes.runs import RunAccepted
 from plataforma.confluence.storage import storage_to_text
@@ -179,6 +179,7 @@ def _detail(ctx: Context, user: CurrentUser, proposal_id: UUID) -> ProposalDetai
             "description": "domain_rule (execução não concluída ou achado que não é fail), "
             "idempotency_conflict, jira_not_connected ou jira_reconnect_required",
         },
+        **BUDGET_EXCEEDED,
     },
 )
 def request_proposal(

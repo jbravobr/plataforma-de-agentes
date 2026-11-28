@@ -4,7 +4,7 @@ from fastapi import APIRouter, Response
 from pydantic import BaseModel, Field, JsonValue
 
 from plataforma.api.deps import Context, CurrentUser
-from plataforma.api.errors import ErrorBody
+from plataforma.api.errors import BUDGET_EXCEEDED, ErrorBody
 from plataforma.api.routes.runs import RunAccepted
 from plataforma.domain import Frozen
 from plataforma.runs.types import IssueKey
@@ -94,6 +94,7 @@ def list_workflows(_user: CurrentUser, ctx: Context) -> list[WorkflowView]:
             "description": "validation_error: passo que o workflow não tem, ou opção que o "
             "agente do passo não aceita",
         },
+        **BUDGET_EXCEEDED,
     },
 )
 def create_workflow_run(

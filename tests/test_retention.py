@@ -13,8 +13,10 @@ from test_run_queue import LEASE, Clock
 from test_workflow_run import Lab, step, workflow
 
 from plataforma.audit import FindingAuditRow, ProposalAuditRow
+from plataforma.budget import LlmUsageRow, usage_row
 from plataforma.config import RetentionConfig
 from plataforma.db import make_engine, sqlalchemy_url
+from plataforma.evaluation.ports import Usage
 from plataforma.proposals.repository import Proposals
 from plataforma.retention import SWEEP_LOCK, Retention
 from plataforma.runs.queue import RunQueue
@@ -94,21 +96,23 @@ def test_run_payload_stays_on_day_90_and_goes_on_day_91_while_the_audit_stays(ev
     assert {record["status"] for record in records.values()} == {"succeeded"}
 
 
-def test_audit_rows_stay_on_day_364_and_go_on_day_366(evaluated):
+def test_audit_and_usage_rows_stay_on_day_364_and_go_on_day_366(evaluated):
     lab, _ = evaluated
     engine = lab.engine
-    with Session(engine) as session:
+    with Session(engine) as session, session.begin():
         created = session.scalar(select(func.max(FindingAuditRow.created_at)))
+        usage = Usage(input_tokens=10, output_tokens=5)
+        session.add(usage_row("solution_architect", "avaliacao-padrao", usage, created))
     audited = count(engine, FindingAuditRow)
     retention = Retention(engine, CONFIG, lambda: created)
 
     kept = retention.sweep(created + 364 * DAY)
-    assert kept.deleted == {"finding_audit": 0, "proposal_audit": 0}
-    assert count(engine, FindingAuditRow) == audited
+    assert kept.deleted == {"finding_audit": 0, "proposal_audit": 0, "llm_usage": 0}
+    assert (count(engine, FindingAuditRow), count(engine, LlmUsageRow)) == (audited, 1)
 
     gone = retention.sweep(created + 366 * DAY)
-    assert gone.deleted == {"finding_audit": audited, "proposal_audit": 0}
-    assert count(engine, FindingAuditRow) == 0
+    assert gone.deleted == {"finding_audit": audited, "proposal_audit": 0, "llm_usage": 1}
+    assert (count(engine, FindingAuditRow), count(engine, LlmUsageRow)) == (0, 0)
 
 
 def test_a_final_proposal_loses_attachments_and_base_text_but_keeps_the_payload(db_url):

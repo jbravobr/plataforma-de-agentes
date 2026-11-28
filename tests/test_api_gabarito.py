@@ -260,6 +260,7 @@ def test_health_needs_no_login_and_reports_integrations(api):
             "llm": "not_configured",
             "jira_access": "snapshot",
             "jira": "configured",
+            "budget": "provisional",
         },
     }
 

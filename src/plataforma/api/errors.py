@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException
 
 from plataforma.agents import AgentNotFoundError
 from plataforma.auth import AuthError, AuthUnavailableError
+from plataforma.budget import BudgetExceededError
 from plataforma.builder.assistant import AssistantOutputError, AssistantRefusedError
 from plataforma.builder.github import GitHubError, GitHubForbiddenError
 from plataforma.builder.types import (
@@ -70,6 +71,7 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     WorkflowNotFoundError: (404, "not_found"),
     UnknownStepError: (422, "validation_error"),
     IdempotencyConflictError: (409, "idempotency_conflict"),
+    BudgetExceededError: (429, "budget_exceeded"),
     FeedbackExistsError: (409, "feedback_exists"),
     JiraNotConnectedError: (409, "jira_not_connected"),
     JiraReconnectRequiredError: (409, "jira_reconnect_required"),
@@ -100,6 +102,13 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     ValidationError: (422, "validation_error"),
 }
 HTTP_CODES = {400: "bad_request", 404: "not_found", 405: "method_not_allowed"}
+BUDGET_EXCEEDED = {
+    429: {
+        "model": ErrorBody,
+        "description": "budget_exceeded: o gasto do dia (UTC) de um orçamento que o pedido usa "
+        "já chegou ao teto; a mensagem traz a chave, o gasto e o limite",
+    }
+}
 
 
 def error_response(request: Request, status: int, code: str, message: str) -> JSONResponse:

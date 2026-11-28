@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Engine, select, tuple_
 from sqlalchemy.orm import Session
 
+from plataforma.budget import Budget
 from plataforma.domain import DomainError
 from plataforma.evaluation.types import FindingStatus
 from plataforma.gabarito.service import GabaritoService, NotFoundError
@@ -23,6 +24,8 @@ from plataforma.runs.types import (
 )
 
 Position = tuple[datetime, UUID]
+BudgetKeys = Callable[[JobInput], set[str]]
+"""As chaves de orçamento que um pedido de run gasta."""
 PRIVATE_KINDS = ("agent_run", "proposal", "generation", "workflow")
 """Jobs que só quem pediu vê: leram o Jira com o acesso dessa pessoa."""
 
@@ -44,12 +47,16 @@ class RunService:
         queue: RunQueue,
         gabarito: GabaritoService,
         clock: Callable[[], datetime],
+        budget: Budget,
+        budget_keys: BudgetKeys,
         new_id: Callable[[], UUID] = uuid4,
     ):
         self._engine = engine
         self._queue = queue
         self._gabarito = gabarito
         self._clock = clock
+        self._budget = budget
+        self._budget_keys = budget_keys
         self._new_id = new_id
 
     # -- execuções de agente ----------------------------------------------
@@ -61,12 +68,14 @@ class RunService:
         idempotency_key: str,
         before_create: Callable[[], None] = lambda: None,
     ) -> tuple[Run, bool]:
-        """Pedido repetido devolve o run existente. `before_create` só vale para run novo: um
-        pedido repetido depois que a condição mudou (Jira desconectado) ainda acha o run."""
+        """Pedido repetido devolve o run existente. `before_create` e o orçamento só valem para
+        run novo: um pedido repetido depois que a condição mudou (Jira desconectado, gasto do
+        dia no teto) ainda acha o run."""
         existing = self._queue.find(user.id, job, idempotency_key)
         if existing is not None:
             return existing, False
         before_create()
+        self._budget.check(self._budget_keys(job))
         return self._queue.enqueue(user.id, job, idempotency_key)
 
     def visible(self, user: User, run_id: UUID, kinds=PRIVATE_KINDS) -> Run:
@@ -184,6 +193,11 @@ class RunService:
         if suite.status != "active":
             raise DomainError(f"suite {suite_id} está {suite.status}; só active roda")
         job = SuiteEvalInput(agent_id=suite.agent_id, suite_id=suite_id)
+        if idempotency_key is not None:
+            existing = self._queue.find(user.id, job, idempotency_key)
+            if existing is not None:
+                return existing, False
+        self._budget.check(self._budget_keys(job))
         return self._queue.enqueue(user.id, job, idempotency_key)
 
     def _report(self, run: Run) -> EvalRun | None:

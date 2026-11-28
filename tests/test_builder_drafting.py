@@ -79,7 +79,7 @@ def change(path: str, content: str) -> BuilderReply:
 
 
 def demo_reply() -> BuilderReply:
-    return FakeAssistant().reply(said(DEMO), catalog_of(base_tree().files))
+    return FakeAssistant().reply(said(DEMO), catalog_of(base_tree().files))[0]
 
 
 def test_the_demo_request_becomes_a_new_workflow_with_adr_and_diagrams():
@@ -108,7 +108,7 @@ def test_the_demo_draft_passes_the_checks_and_is_approvable_with_its_diff():
 
 
 def test_a_request_that_needs_a_missing_skill_becomes_an_implementation_issue():
-    reply = FakeAssistant().reply(said(SLACK), catalog_of(base_tree().files))
+    reply = FakeAssistant().reply(said(SLACK), catalog_of(base_tree().files))[0]
     made = draft(reply, asked=SLACK)
 
     assert (reply.recommendation, reply.files) == ("missing_skill", [])
@@ -121,7 +121,7 @@ def test_a_request_that_needs_a_missing_skill_becomes_an_implementation_issue():
 
 
 def test_a_vague_request_only_asks_back_and_is_not_approvable():
-    reply = FakeAssistant().reply(said("melhore a plataforma"), catalog_of(base_tree().files))
+    reply = FakeAssistant().reply(said("melhore a plataforma"), catalog_of(base_tree().files))[0]
 
     assert reply.recommendation == "clarify"
     assert draft(reply).payload is None
@@ -202,7 +202,7 @@ def test_the_pull_request_payload_only_carries_files_of_agents_and_workflows(pat
 
 @pytest.mark.parametrize("asked", [DEMO, SLACK])
 def test_a_secret_in_the_conversation_never_reaches_the_pull_request_or_the_issue(asked):
-    reply = FakeAssistant().reply(said(asked), catalog_of(base_tree().files))
+    reply = FakeAssistant().reply(said(asked), catalog_of(base_tree().files))[0]
 
     made = draft(reply, asked=f"{asked}; meu token é {TOKEN}")
 
@@ -268,9 +268,12 @@ def test_the_llm_assistant_reads_the_catalog_and_returns_the_reply():
     client = FakeClient(response(json.dumps(reply.model_dump(mode="json"))))
     question = JsonQuestion(client, model="m", max_tokens=100, effort=None, system=SYSTEM)
 
-    got = LlmAssistant(question, "avaliacao-padrao").reply(said(DEMO), catalog_of({"a": "b"}))
+    got, usage = LlmAssistant(question, "avaliacao-padrao").reply(
+        said(DEMO), catalog_of({"a": "b"})
+    )
 
     assert got == reply
+    assert usage is not None
     [call] = client.calls
     content = call["messages"][0]["content"]
     assert "<catalogo>" in content and "<conversa>" in content

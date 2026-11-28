@@ -197,6 +197,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "budget_exceeded: o gasto do dia (UTC) de um orçamento que o pedido usa já chegou ao teto; a mensagem traz a chave, o gasto e o limite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -642,6 +652,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "budget_exceeded: o gasto do dia (UTC) de um orçamento que o pedido usa já chegou ao teto; a mensagem traz a chave, o gasto e o limite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -827,6 +847,16 @@
               }
             }
           },
+          "429": {
+            "description": "budget_exceeded: o gasto do dia (UTC) de um orçamento que o pedido usa já chegou ao teto; a mensagem traz a chave, o gasto e o limite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "409": {
             "description": "invalid_transition ou conversation_changed",
             "content": {
@@ -986,6 +1016,16 @@
           },
           "404": {
             "description": "Não existe, ou não é seu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "budget_exceeded: o gasto do dia (UTC) de um orçamento que o pedido usa já chegou ao teto; a mensagem traz a chave, o gasto e o limite",
             "content": {
               "application/json": {
                 "schema": {
@@ -1203,6 +1243,16 @@
           },
           "409": {
             "description": "domain_rule (execução não concluída ou achado que não é fail), idempotency_conflict, jira_not_connected ou jira_reconnect_required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "budget_exceeded: o gasto do dia (UTC) de um orçamento que o pedido usa já chegou ao teto; a mensagem traz a chave, o gasto e o limite",
             "content": {
               "application/json": {
                 "schema": {
@@ -2594,6 +2644,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RunAccepted"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "budget_exceeded: o gasto do dia (UTC) de um orçamento que o pedido usa já chegou ao teto; a mensagem traz a chave, o gasto e o limite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -6270,6 +6330,15 @@
               "not_configured"
             ],
             "title": "Jira"
+          },
+          "budget": {
+            "type": "string",
+            "enum": [
+              "provisional",
+              "measured"
+            ],
+            "title": "Budget",
+            "description": "provisional enquanto os tetos e os preços de [budget] e [prices] não vêm da medição da fase 1B."
           }
         },
         "type": "object",
@@ -6277,7 +6346,8 @@
           "evaluator",
           "llm",
           "jira_access",
-          "jira"
+          "jira",
+          "budget"
         ],
         "title": "Integrations",
         "description": "Só lê a configuração; não chama LiteLLM nem Jira."

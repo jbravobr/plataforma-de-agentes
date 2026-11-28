@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from plataforma.api.deps import Context, CurrentUser
-from plataforma.api.errors import ErrorBody
+from plataforma.api.errors import BUDGET_EXCEEDED, ErrorBody
 from plataforma.builder.service import BuilderInfo
 from plataforma.builder.types import (
     BuilderErrorCode,
@@ -32,6 +32,7 @@ Limit = Annotated[int, Query(ge=1, le=100)]
 Text = Annotated[str, Field(min_length=1, max_length=4_000, pattern=r"\S")]
 NOT_VISIBLE = {404: {"model": ErrorBody, "description": "Não existe, ou não é seu"}}
 CONVERSE = {
+    **BUDGET_EXCEEDED,
     409: {"model": ErrorBody, "description": "invalid_transition ou conversation_changed"},
     422: {
         "model": ErrorBody,

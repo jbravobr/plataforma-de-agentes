@@ -29,6 +29,8 @@ from plataforma.proposals.service import ProposalService
 from plataforma.runs.service import RunService
 from plataforma.runtime import (
     agent_registry,
+    budget,
+    budget_keys,
     builder_service,
     clock,
     issue_gate,
@@ -58,7 +60,9 @@ def create_app(
     catalog_ = DbCatalog(engine)
     gabarito_ = GabaritoService(Store(engine), catalog_)
     queue = run_queue(settings, engine)
-    runs_ = RunService(engine, queue, gabarito_, clock)
+    runs_ = RunService(
+        engine, queue, gabarito_, clock, budget(config, engine), budget_keys(workflows_)
+    )
     jira_ = jira_connections(settings, engine, atlassian_transport)
     gate = issue_gate(settings, env or {}, jira_)
     app = FastAPI(
@@ -88,7 +92,7 @@ def create_app(
         ),
         jira=jira_,
         builder=builder_service(settings, config, env or {}, engine, queue, github_transport),
-        integrations=health.integrations(settings, env or {}),
+        integrations=health.integrations(settings, env or {}, config),
         clock=clock,
     )
     api = APIRouter(prefix=API_PREFIX, responses={"default": {"model": ErrorBody}})

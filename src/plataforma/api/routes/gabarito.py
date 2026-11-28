@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, Field
 
 from plataforma.api.deps import Context, CurrentUser
+from plataforma.api.errors import BUDGET_EXCEEDED
 from plataforma.api.pagination import Page, decode_cursor, encode_cursor
 from plataforma.api.routes.runs import RunAccepted, RunError, run_error
 from plataforma.domain import Frozen
@@ -315,7 +316,10 @@ def suite_agreement(suite_id: str, _user: CurrentUser, ctx: Context) -> Agreemen
 @router.post(
     "/suites/{suite_id}/eval-runs",
     status_code=202,
-    responses={200: {"model": RunAccepted, "description": "Pedido repetido: a mesma execução"}},
+    responses={
+        200: {"model": RunAccepted, "description": "Pedido repetido: a mesma execução"},
+        **BUDGET_EXCEEDED,
+    },
 )
 def request_eval(
     suite_id: str, body: EvalRunRequest, user: CurrentUser, ctx: Context, response: Response

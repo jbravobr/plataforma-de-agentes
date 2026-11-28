@@ -1912,6 +1912,12 @@ export interface components {
              * @enum {string}
              */
             jira: "configured" | "not_configured";
+            /**
+             * Budget
+             * @description provisional enquanto os tetos e os preços de [budget] e [prices] não vêm da medição da fase 1B.
+             * @enum {string}
+             */
+            budget: "provisional" | "measured";
         };
         /**
          * IssueSnapshot
@@ -3389,6 +3395,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description budget_exceeded: o gasto do dia (UTC) de um orçamento que o pedido usa já chegou ao teto; a mensagem traz a chave, o gasto e o limite */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Default Response */
             default: {
                 headers: {
@@ -3651,6 +3666,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description budget_exceeded: o gasto do dia (UTC) de um orçamento que o pedido usa já chegou ao teto; a mensagem traz a chave, o gasto e o limite */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Default Response */
             default: {
                 headers: {
@@ -3800,6 +3824,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description budget_exceeded: o gasto do dia (UTC) de um orçamento que o pedido usa já chegou ao teto; a mensagem traz a chave, o gasto e o limite */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description github_error, github_forbidden, llm_error, llm_refusal ou invalid_llm_output: o GitHub ou o modelo falharam; nada foi gravado */
             502: {
                 headers: {
@@ -3913,6 +3946,15 @@ export interface operations {
             };
             /** @description secret_in_message: a mensagem parece trazer um segredo; nada é gravado */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description budget_exceeded: o gasto do dia (UTC) de um orçamento que o pedido usa já chegou ao teto; a mensagem traz a chave, o gasto e o limite */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4047,6 +4089,15 @@ export interface operations {
             };
             /** @description domain_rule (execução não concluída ou achado que não é fail), idempotency_conflict, jira_not_connected ou jira_reconnect_required */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description budget_exceeded: o gasto do dia (UTC) de um orçamento que o pedido usa já chegou ao teto; a mensagem traz a chave, o gasto e o limite */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4889,6 +4940,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunAccepted"];
+                };
+            };
+            /** @description budget_exceeded: o gasto do dia (UTC) de um orçamento que o pedido usa já chegou ao teto; a mensagem traz a chave, o gasto e o limite */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description Default Response */

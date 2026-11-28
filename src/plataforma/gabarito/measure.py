@@ -6,7 +6,7 @@ montado pela factory, roda até o primeiro nó cuja Skill age fora da plataforma
 proposta ou escrever), e o gate mede os achados que o workflow produziu até ali."""
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
 from typing import Any
 
@@ -16,7 +16,7 @@ from plataforma.agents import AgentDefinition, Flow
 from plataforma.config import GenerationConfig
 from plataforma.domain import DomainError
 from plataforma.evaluation.graph import graph_serde
-from plataforma.evaluation.ports import Evaluator, SnapshotIssueSource
+from plataforma.evaluation.ports import Evaluator, SnapshotIssueSource, Usage
 from plataforma.evaluation.types import Finding, Mandate
 from plataforma.factory import agent_input, build_agent_graph
 from plataforma.gabarito.types import Case, GenerationCase
@@ -34,6 +34,12 @@ MEASURED: dict[Flow, Callable[[State], list[Finding]]] = {
 }
 """Os achados que o gate compara com os rótulos: os da avaliação da issue, ou os das regras
 sobre o artefato gerado."""
+SPENT: dict[Flow, Callable[[State], Usage | None]] = {
+    "evaluation": lambda state: getattr(state.get("result"), "usage", None),
+    "generation": lambda state: state.get("usage"),
+}
+"""O uso de tokens que o estado do caso guarda: o do avaliador, ou o do gerador. O uso da
+revisão das regras sobre o artefato não fica no estado (pendência da 6A)."""
 
 
 class SuiteCatalog:
@@ -70,12 +76,23 @@ class AgentMeasure:
     generator: Generator | None = None
     limits: GenerationConfig = GenerationConfig()
     run: Run | None = None
+    spent: list[Usage] = field(default_factory=list)
+    """O uso de tokens de cada caso medido, para o orçamento do agente."""
 
     @property
     def model_alias(self) -> str:
         if self.generator is None:
             return self.evaluator.model_alias
         return f"{self.generator.model_alias}+{self.evaluator.model_alias}"
+
+    @property
+    def billed_alias(self) -> str:
+        """O alias cujo uso SPENT soma: o do gerador, se o agente gera; senão, o do avaliador."""
+        return (self.generator or self.evaluator).model_alias
+
+    def usage(self) -> Usage | None:
+        found = [usage for usage in self.spent if usage is not None]
+        return sum(found[1:], found[0]) if found else None
 
     @property
     def prompt_version(self) -> str:
@@ -111,6 +128,7 @@ class AgentMeasure:
         state = graph.invoke(
             start, {"configurable": {"thread_id": case.id}}, interrupt_before=outside
         )
+        self.spent.append(SPENT[self.agent.flow](state))
         try:
             return MEASURED[self.agent.flow](state)
         except KeyError as exc:

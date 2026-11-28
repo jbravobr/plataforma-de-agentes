@@ -7,7 +7,7 @@ Sai o conteúdo, fica o registro:
   checkpoints dos subgrafos dos passos vivem no thread do pai e saem com ele.
 - Proposta final, depois de `payload_days`: saem os anexos e o texto-base (a cópia do campo ou
   da página quando a proposta abriu). Ficam o payload aprovado e os hashes.
-- Linhas de auditoria, depois de `audit_days`.
+- Linhas de auditoria e de uso de tokens, depois de `audit_days`.
 - O gabarito e os pedidos ao Builder ficam fora: são curadoria e pedido de mudança de
   definição, sem texto de issue.
 """
@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from plataforma.audit import FindingAuditRow, ProposalAuditRow
+from plataforma.budget import LlmUsageRow
 from plataforma.config import RetentionConfig
 from plataforma.db import Base, UtcDateTime
 from plataforma.domain import Frozen
@@ -33,7 +34,7 @@ SWEEP_LOCK = 0x706C_6174_7265_7465
 CHECK_EVERY = timedelta(minutes=10)
 """De quanto em quanto o worker pergunta ao banco se a varredura do dia já rodou."""
 CHECKPOINT_TABLES = ("checkpoint_writes", "checkpoint_blobs", "checkpoints")
-AUDITED = (FindingAuditRow, ProposalAuditRow)
+AUDITED = (FindingAuditRow, ProposalAuditRow, LlmUsageRow)
 """As tabelas que só guardam o registro e saem depois de `audit_days`, por `created_at`."""
 
 

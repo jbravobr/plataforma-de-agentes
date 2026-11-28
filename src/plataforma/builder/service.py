@@ -7,6 +7,7 @@ from collections.abc import Callable
 from datetime import datetime
 from uuid import UUID, uuid4
 
+from plataforma.budget import BUILDER, Budget
 from plataforma.builder.assistant import Assistant, catalog_of
 from plataforma.builder.drafting import draft_of, secrets
 from plataforma.builder.github import GitHub, GitHubError, Opened
@@ -49,6 +50,7 @@ class BuilderService:
         github: GitHub | None,
         config: PlatformConfig,
         clock: Callable[[], datetime],
+        budget: Budget,
         new_id: Callable[[], UUID] = uuid4,
     ):
         self._requests = requests
@@ -56,6 +58,7 @@ class BuilderService:
         self._github = github
         self._config = config
         self._clock = clock
+        self._budget = budget
         self._new_id = new_id
 
     def info(self) -> BuilderInfo:
@@ -90,9 +93,14 @@ class BuilderService:
         return Message(role="person", text=text, at=self._clock())
 
     def _answer(self, request_id: UUID, messages: list[Message]) -> tuple[Draft, Message]:
+        """Cada resposta do assistente conta no orçamento `builder`; com o gasto do dia no
+        teto, o assistente nem é chamado."""
         github, builder = self._require()
+        self._budget.check({BUILDER})
         base = github.snapshot(builder.base_branch)
-        reply = self._assistant.reply(messages, catalog_of(base.files))
+        reply, usage = self._assistant.reply(messages, catalog_of(base.files))
+        if usage is not None:
+            self._budget.record(BUILDER, self._assistant.model_alias, usage, request_id)
         draft = draft_of(
             reply,
             base,

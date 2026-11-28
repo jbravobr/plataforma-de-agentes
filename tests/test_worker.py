@@ -98,13 +98,9 @@ def test_failures_end_the_run_with_a_stable_code(db_url, queue, ana, overrides, 
     [
         ("solution_architect", 12, ("fake-heuristica", "heuristica-v1")),
         ("definition_of_ready", 12, ("fake-heuristica", "heuristica-v1")),
-        (
-            "architecture_diagrams",
-            8,
-            ("fake-gerador+fake-heuristica", "architecture_diagrams@diagramas-v1-fake"),
-        ),
-        ("adr_writer", 8, ("fake-gerador+fake-heuristica", "adr_writer@adr-v1-fake")),
-        ("dr_planner", 8, ("fake-gerador+fake-heuristica", "dr_planner@plano-dr-v1-fake")),
+        ("architecture_diagrams", 8, ("fake-gerador", "architecture_diagrams@diagramas-v1-fake")),
+        ("adr_writer", 8, ("fake-gerador", "adr_writer@adr-v1-fake")),
+        ("dr_planner", 8, ("fake-gerador", "dr_planner@plano-dr-v1-fake")),
     ],
 )
 def test_suite_eval_job_records_the_eval_run_with_the_run_id(
@@ -125,6 +121,8 @@ def test_suite_eval_job_records_the_eval_run_with_the_run_id(
     assert report.metrics.cases_scored == cases
     assert report.metrics.gate.passed
     assert (done.model_alias, done.prompt_version) == models
+    generates = models[0] == "fake-gerador"
+    assert report.model_alias == ("fake-gerador+fake-heuristica" if generates else models[0])
 
 
 def test_an_approval_after_the_worker_started_enters_the_next_evaluation(

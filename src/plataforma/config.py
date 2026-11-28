@@ -2,7 +2,7 @@ import tomllib
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, ValidationError, model_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 
 from plataforma.domain import Frozen
 
@@ -75,6 +75,30 @@ class RetentionConfig(Frozen):
     payload_days: int = Field(default=90, gt=0)
 
 
+class Price(Frozen):
+    """USD por milhão de tokens de um alias de modelo."""
+
+    input: float = Field(ge=0)
+    output: float = Field(ge=0)
+
+
+class BudgetConfig(Frozen):
+    """Teto de gasto por dia (UTC), em USD, por chave: o id do agente, ou `builder` para o
+    assistente do Builder. Chave sem teto não é limitada. `provisional`: os valores ainda não
+    vêm da medição da fase 1B; aparece no /metrics e no health."""
+
+    provisional: bool = True
+    daily_usd: dict[str, float] = Field(default_factory=dict)
+
+    @field_validator("daily_usd")
+    @classmethod
+    def _positive(cls, limits: dict[str, float]) -> dict[str, float]:
+        negative = sorted(key for key, value in limits.items() if value < 0)
+        if negative:
+            raise ValueError(f"teto negativo em daily_usd: {', '.join(negative)}")
+        return limits
+
+
 class PlatformConfig(Frozen):
     models: ModelsConfig
     paths: PathsConfig
@@ -84,6 +108,8 @@ class PlatformConfig(Frozen):
 
 
     retention: RetentionConfig = RetentionConfig()
+    budget: BudgetConfig = BudgetConfig()
+    prices: dict[str, Price] = Field(default_factory=dict)
 
 
 def read_toml(path: Path) -> dict:
