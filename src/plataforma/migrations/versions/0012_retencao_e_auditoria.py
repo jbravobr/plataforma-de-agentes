@@ -1,8 +1,9 @@
-"""retenção e auditoria: finding_audit, proposal_audit, retention_sweeps e runs.payload_purged_at
+"""retenção e auditoria: finding_audit, proposal_audit, retention_sweeps e payload_purged_at
 
 As tabelas de auditoria não têm chave estrangeira: valem por mais tempo que o payload dos
 runs e não dependem do que a retenção apaga antes. `retention_sweeps` tem uma linha por dia
-(UTC), o que limita a varredura a uma por dia entre todos os workers.
+(UTC), o que limita a varredura a uma por dia entre todos os workers. `payload_purged_at`, em
+`runs` e `proposals`, diz quando a retenção apagou o conteúdo.
 
 Revision ID: 0012
 Revises: 0011w3
@@ -18,6 +19,9 @@ revision: str = "0012"
 down_revision: str | None = "0011w3"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
+
+PURGED = ("runs", "proposals")
+"""As tabelas cujo conteúdo a retenção apaga, deixando o registro e a data em que apagou."""
 
 
 def upgrade() -> None:
@@ -66,18 +70,20 @@ def upgrade() -> None:
         "retention_sweeps",
         sa.Column("day", sa.Date(), nullable=False),
         sa.Column("ran_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("purged_runs", sa.Integer(), nullable=False),
-        sa.Column("deleted_findings", sa.Integer(), nullable=False),
-        sa.Column("deleted_proposals", sa.Integer(), nullable=False),
+        sa.Column("report", sa.JSON(), nullable=False),
         sa.PrimaryKeyConstraint("day"),
     )
-    with op.batch_alter_table("runs") as batch:
-        batch.add_column(sa.Column("payload_purged_at", sa.DateTime(timezone=True), nullable=True))
+    for table in PURGED:
+        with op.batch_alter_table(table) as batch:
+            batch.add_column(
+                sa.Column("payload_purged_at", sa.DateTime(timezone=True), nullable=True)
+            )
 
 
 def downgrade() -> None:
-    with op.batch_alter_table("runs") as batch:
-        batch.drop_column("payload_purged_at")
+    for table in PURGED:
+        with op.batch_alter_table(table) as batch:
+            batch.drop_column("payload_purged_at")
     op.drop_table("retention_sweeps")
     op.drop_index(op.f("ix_proposal_audit_created_at"), table_name="proposal_audit")
     op.drop_table("proposal_audit")

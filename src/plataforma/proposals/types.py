@@ -89,7 +89,8 @@ class PagePayload(Frozen):
 
 class ProposalBase(Frozen):
     """O que toda proposta tem: o ciclo de vida, a decisão e a aprovação presa ao hash.
-    `base_text` é o texto do destino quando a proposta foi aberta (campo ou página)."""
+    `base_text` é o texto do destino quando a proposta foi aberta (campo ou página).
+    `payload_purged_at`: quando a retenção apagou o texto-base e, na página, os anexos."""
 
     id: UUID
     run_id: UUID
@@ -106,6 +107,7 @@ class ProposalBase(Frozen):
     created_at: datetime
     expires_at: datetime
     applied_at: datetime | None
+    payload_purged_at: datetime | None = None
 
 
 class FieldProposal(ProposalBase):

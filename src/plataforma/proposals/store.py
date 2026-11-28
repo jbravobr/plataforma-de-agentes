@@ -50,6 +50,8 @@ class ProposalRow(Base):
     created_at: Mapped[datetime] = mapped_column(UtcDateTime())
     expires_at: Mapped[datetime] = mapped_column(UtcDateTime())
     applied_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    payload_purged_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    """Quando a retenção apagou os anexos e o texto-base; o payload aprovado fica."""
 
 
 class ProposalEventRow(Base):

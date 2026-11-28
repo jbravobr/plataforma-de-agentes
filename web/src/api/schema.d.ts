@@ -1715,6 +1715,8 @@ export interface components {
             expires_at: string;
             /** Applied At */
             applied_at: string | null;
+            /** Payload Purged At */
+            payload_purged_at?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -2460,6 +2462,8 @@ export interface components {
             expires_at: string;
             /** Applied At */
             applied_at: string | null;
+            /** Payload Purged At */
+            payload_purged_at?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -2792,6 +2796,11 @@ export interface components {
             created_at: string;
             /** Finished At */
             finished_at: string | null;
+            /**
+             * Payload Purged At
+             * @description Quando a retenção apagou o snapshot, a avaliação e os eventos do run; o veredito some junto. null enquanto o conteúdo existe.
+             */
+            payload_purged_at: string | null;
             /** Attempts */
             attempts: number;
             evaluation: components["schemas"]["Evaluation"] | null;
@@ -2914,6 +2923,11 @@ export interface components {
             created_at: string;
             /** Finished At */
             finished_at: string | null;
+            /**
+             * Payload Purged At
+             * @description Quando a retenção apagou o snapshot, a avaliação e os eventos do run; o veredito some junto. null enquanto o conteúdo existe.
+             */
+            payload_purged_at: string | null;
         };
         /** SayToBuilder */
         SayToBuilder: {

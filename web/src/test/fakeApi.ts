@@ -201,6 +201,7 @@ export class FakeApi {
         error: null,
         created_at: this.now(),
         finished_at: null,
+        payload_purged_at: null,
         attempts: 0,
         evaluation: null,
         snapshot: null,
@@ -617,6 +618,7 @@ export class FakeApi {
       error: run.error,
       created_at: run.created_at,
       finished_at: run.finished_at,
+      payload_purged_at: run.payload_purged_at,
     });
     const caseSummary = (item: S["Case"]): S["CaseSummary"] => ({
       id: item.id,

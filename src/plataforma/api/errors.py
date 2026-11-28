@@ -37,6 +37,7 @@ from plataforma.proposals.repository import PayloadMismatchError, ProposalExpire
 from plataforma.proposals.service import PublishScopeMissingError, WriteScopeMissingError
 from plataforma.runs.queue import IdempotencyConflictError
 from plataforma.runs.service import FeedbackExistsError
+from plataforma.runs.types import PayloadExpiredError
 from plataforma.workflows.definition import UnknownStepError, WorkflowNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -89,6 +90,7 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     NotApprovableError: (409, "not_approvable"),
     DiffMismatchError: (409, "diff_mismatch"),
     ConversationChangedError: (409, "conversation_changed"),
+    PayloadExpiredError: (409, "payload_expired"),
     AssistantRefusedError: (502, "llm_refusal"),
     AssistantOutputError: (502, "invalid_llm_output"),
     GitHubForbiddenError: (502, "github_forbidden"),

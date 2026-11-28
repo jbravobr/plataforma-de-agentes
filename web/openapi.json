@@ -5764,6 +5764,18 @@
             ],
             "title": "Applied At"
           },
+          "payload_purged_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload Purged At"
+          },
           "kind": {
             "type": "string",
             "const": "field_update",
@@ -7844,6 +7856,18 @@
             ],
             "title": "Applied At"
           },
+          "payload_purged_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload Purged At"
+          },
           "kind": {
             "type": "string",
             "const": "page_publish",
@@ -8752,6 +8776,19 @@
             ],
             "title": "Finished At"
           },
+          "payload_purged_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload Purged At",
+            "description": "Quando a retenção apagou o snapshot, a avaliação e os eventos do run; o veredito some junto. null enquanto o conteúdo existe."
+          },
           "attempts": {
             "type": "integer",
             "title": "Attempts"
@@ -8879,6 +8916,7 @@
           "error",
           "created_at",
           "finished_at",
+          "payload_purged_at",
           "attempts",
           "evaluation",
           "snapshot",
@@ -9152,6 +9190,19 @@
               }
             ],
             "title": "Finished At"
+          },
+          "payload_purged_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload Purged At",
+            "description": "Quando a retenção apagou o snapshot, a avaliação e os eventos do run; o veredito some junto. null enquanto o conteúdo existe."
           }
         },
         "type": "object",
@@ -9169,7 +9220,8 @@
           "overall",
           "error",
           "created_at",
-          "finished_at"
+          "finished_at",
+          "payload_purged_at"
         ],
         "title": "RunSummary"
       },

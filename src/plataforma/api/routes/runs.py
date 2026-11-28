@@ -116,6 +116,10 @@ class RunSummary(BaseModel):
     error: RunError | None
     created_at: datetime
     finished_at: datetime | None
+    payload_purged_at: datetime | None = Field(
+        description="Quando a retenção apagou o snapshot, a avaliação e os eventos do run; "
+        "o veredito some junto. null enquanto o conteúdo existe."
+    )
 
 
 class RunDetail(RunSummary):
@@ -156,6 +160,7 @@ def _summary(run: Run) -> dict:
         "error": run_error(run),
         "created_at": run.created_at,
         "finished_at": run.finished_at,
+        "payload_purged_at": run.payload_purged_at,
     }
 
 
