@@ -14,3 +14,18 @@ Primeira chamada com o cache do npx frio (download da versão fixada): 25.2s, me
 Cada chamada sobe um node e um Chrome; o tempo acima é quase todo isso.
 Cada SVG embute a fonte "Recursive Variable" em base64 (cerca de 160 KB no workflow), por isso 200 a 400 KB por arquivo.
 drawio-viewer/*.png: os .drawio desta pasta abertos no viewer oficial (viewer.diagrams.net) em Chrome headless.
+
+Nova medição, 2026-11-28, no commit ed328db
+Mesma máquina e mesmo mermaid-cli. Os .svg desta pasta continuam os de 2026-11-27, de antes da fonte de sistema.
+Método: render_svg(to_mermaid(EXAMPLES[tipo]), local=True) para cada tipo, com o MERMAID_CONFIG de src/plataforma/diagrams/svg.py, e contagem de "@font-face", "base64" e "data:" nos bytes do SVG.
+O MERMAID_CONFIG passa fontFamily "arial, sans-serif" desde o commit 9260c82 (71708bf antes da reescrita).
+
+infra_cloud: 75899 bytes, @font-face 0, base64 0, data: 0
+infra_onprem: 116723 bytes, @font-face 0, base64 0, data: 0
+c4_context: 33847 bytes, @font-face 0, base64 0, data: 0
+c4_container: 39921 bytes, @font-face 0, base64 0, data: 0
+workflow: 151760 bytes, @font-face 0, base64 0, data: 0
+sequence: 35942 bytes, @font-face 0, base64 0, data: 0
+
+Nenhum SVG embute fonte. O C4 ainda cita "Open Sans",sans-serif só no CSS de c4-component, c4-component_db e c4-component_queue, tipos que a plataforma não desenha. É só o nome da fonte, sem arquivo embutido.
+No workflow, o bloco <style> tem 4458 bytes. O resto dos 151760 bytes é o desenho.
