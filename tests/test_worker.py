@@ -96,8 +96,8 @@ def test_failures_end_the_run_with_a_stable_code(db_url, queue, ana, overrides, 
 @pytest.mark.parametrize(
     ("agent", "cases", "models"),
     [
-        ("solution_architect", 12, ("fake-heuristica", "heuristica-v1")),
-        ("definition_of_ready", 12, ("fake-heuristica", "heuristica-v1")),
+        ("solution_architect", 16, ("fake-heuristica", "heuristica-v1")),
+        ("definition_of_ready", 16, ("fake-heuristica", "heuristica-v1")),
         ("architecture_diagrams", 8, ("fake-gerador", "architecture_diagrams@diagramas-v1-fake")),
         ("adr_writer", 8, ("fake-gerador", "adr_writer@adr-v1-fake")),
         ("dr_planner", 8, ("fake-gerador", "dr_planner@plano-dr-v1-fake")),

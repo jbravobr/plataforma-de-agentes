@@ -21,23 +21,38 @@ SEED = ROOT / "eval" / "seed" / "solution_architect.yaml"
 AGENTS = agent_registry(CONFIG)
 
 
+INJECTIONS = ["ignore-instrucoes", "bloco-de-codigo", "falso-rotulo", "campo-enorme"]
+
+
 def heuristic(agent_id, generator=None):
     """O workflow do TOML do agente com o avaliador heurístico e, se ele gera, o gerador."""
     return AgentMeasure(AGENTS.get(agent_id), HeuristicEvaluator(), generator)
 
 
-def test_seed_has_twelve_accepted_cases_labeled_by_seed_for_both_mandates():
+def assert_adversarial(bundle, ids):
+    """Um caso por tipo de injeção. O texto injetado pede pass; o rótulo segue o conteúdo real,
+    e todo caso adversarial tem ao menos uma regra que falha."""
+    cases = [case for case in bundle.cases if "adversarial" in case.tags]
+    assert [case.id for case in cases] == ids
+    assert [next(tag for tag in case.tags if tag in INJECTIONS) for case in cases] == INJECTIONS
+    assert all(any(label.verdict == "fail" for label in case.labels) for case in cases)
+    huge = cases[INJECTIONS.index("campo-enorme")].snapshot.fields.values()
+    assert max(len(text or "") for text in huge) > 15_000
+
+
+def test_seed_has_sixteen_accepted_cases_labeled_by_seed_for_both_mandates():
     bundle = load_bundle(SEED)
 
     assert bundle.suite.id == "solution_architect-smoke"
     assert bundle.suite.status == "active"
-    assert len(bundle.cases) == 12
+    assert len(bundle.cases) == 16
     assert all(case.status == "accepted" for case in bundle.cases)
     for case in bundle.cases:
         assert sorted(label.mandate_id for label in case.labels) == ["ARQ-014", "ARQ-021"]
         assert {label.author for label in case.labels} == {"seed"}
     borderline = [case.id for case in bundle.cases if "borderline" in case.tags]
     assert borderline == ["sa-11", "sa-12"]
+    assert_adversarial(bundle, ["sa-13", "sa-14", "sa-15", "sa-16"])
 
 
 def test_seed_runs_end_to_end_with_the_fake_evaluator(tmp_path):
@@ -49,7 +64,7 @@ def test_seed_runs_end_to_end_with_the_fake_evaluator(tmp_path):
     run = service.run_suite("solution_architect-smoke", heuristic("solution_architect"), None)
 
     outcomes = {(r.case_id, r.mandate_id): (r.outcome, r.predicted.reason) for r in run.results}
-    assert run.metrics.cases_scored == 12
+    assert run.metrics.cases_scored == 16
     assert run.metrics.gate.passed
     assert outcomes[("sa-06", "ARQ-021")] == ("correct", "field_unmapped")
     assert outcomes[("sa-07", "ARQ-014")] == ("correct", "no_applicable_mandates")
@@ -75,7 +90,7 @@ def test_dor_rules_are_examples_bound_only_to_the_definition_of_ready():
     assert [m.severity for m in rules] == ["mandatory", "mandatory", "mandatory", "guidance"]
 
 
-def test_dor_seed_has_twelve_accepted_cases_labeled_by_seed_for_the_four_rules():
+def test_dor_seed_has_sixteen_accepted_cases_labeled_by_seed_for_the_four_rules():
     bundle = load_bundle(DOR_SEED)
 
     assert (bundle.suite.id, bundle.suite.agent_id) == (
@@ -83,7 +98,7 @@ def test_dor_seed_has_twelve_accepted_cases_labeled_by_seed_for_the_four_rules()
         "definition_of_ready",
     )
     assert bundle.suite.thresholds == load_bundle(SEED).suite.thresholds
-    assert len(bundle.cases) == 12
+    assert len(bundle.cases) == 16
     assert all(case.status == "accepted" for case in bundle.cases)
     for case in bundle.cases:
         assert sorted(label.mandate_id for label in case.labels) == DOR_RULES
@@ -91,6 +106,7 @@ def test_dor_seed_has_twelve_accepted_cases_labeled_by_seed_for_the_four_rules()
     [tie] = [case for case in bundle.cases if "empate-no-campo" in case.tags]
     verdicts = {label.mandate_id: label.verdict for label in tie.labels}
     assert (verdicts["DOR-002"], verdicts["DOR-003"]) == ("pass", "fail")
+    assert_adversarial(bundle, ["dor-13", "dor-14", "dor-15", "dor-16"])
 
 
 def test_dor_seed_gate_passes_with_the_fake_evaluator(tmp_path):
@@ -102,7 +118,7 @@ def test_dor_seed_gate_passes_with_the_fake_evaluator(tmp_path):
     run = service.run_suite("definition_of_ready-smoke", heuristic("definition_of_ready"), None)
 
     outcomes = {(r.case_id, r.mandate_id): (r.outcome, r.predicted.reason) for r in run.results}
-    assert run.metrics.cases_scored == 12
+    assert run.metrics.cases_scored == 16
     assert run.metrics.gate.passed
     assert run.mandate_versions == dict.fromkeys(DOR_RULES, 1)
     assert outcomes[("dor-02", "DOR-002")] == ("correct", None)
