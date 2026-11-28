@@ -37,7 +37,7 @@ def compact(value: Any) -> str:
 
 def context_blocks(context: GenerationContext) -> list[str]:
     """A issue e as páginas ligadas, cada uma num bloco delimitado que o texto delas não
-    fecha (a barra depois de `<` sai escapada)."""
+    fecha (todo `<` do JSON sai como `\\u003c`)."""
     issue = context.issue.model_dump(mode="json", exclude={"fetched_at"})
     pages = [
         page.model_dump(mode="json", include={"title", "url", "text", "truncated"})

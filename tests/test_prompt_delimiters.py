@@ -54,10 +54,6 @@ JSON_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})|\\([bfnrt])")
 SHORT_ESCAPES = {"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
 SLASHES = str.maketrans(dict.fromkeys("\uff0f\u2215\u2044\u29f8", "/"))
 AT = datetime(2026, 11, 28, tzinfo=UTC)
-CLOSES_TODAY = pytest.mark.xfail(
-    strict=True,
-    reason="delimitador: o leitor tolerante lê a barra escapada, o escape do JSON e a homóglifa",
-)
 
 
 def hidden(char: str) -> bool:
@@ -142,10 +138,7 @@ PROMPTS: dict[str, tuple[Callable[[str], str], list[str]]] = {
 """Cada construtor de prompt que põe texto de fora para o modelo, com os blocos dele."""
 
 
-@pytest.mark.parametrize(
-    "variant",
-    [v if v == "ja-escapado" else pytest.param(v, marks=CLOSES_TODAY) for v in CLOSERS],
-)
+@pytest.mark.parametrize("variant", CLOSERS)
 @pytest.mark.parametrize("name", PROMPTS)
 def test_outside_text_does_not_close_any_block_of_any_prompt(name, variant):
     build, tags = PROMPTS[name]
@@ -165,7 +158,6 @@ PIECES = ["<", "/", ">", " ", " ", "​", "﻿", "͏", " ", "\n", "\\", '"']
 PIECES += ["\t", "\u0000", "\uff0f", "\u2215", "issue", "ISSUE", "x"]
 
 
-@CLOSES_TODAY
 def test_no_text_built_from_the_pieces_of_a_closer_closes_a_data_block():
     """Texto aleatório com as peças de um fechamento, na chave e no valor: o bloco fecha uma vez
     só e o JSON devolve o dado como veio."""

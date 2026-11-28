@@ -53,17 +53,12 @@ class ModelOutput(Frozen):
     findings: list[ClaimedFinding]
 
 
-_SLASH_AFTER_LT = re.compile(r"<([^\w/<]*)/")
-"""Barra depois de `<` com só espaço, invisível ou pontuação no meio. Parar no próximo `<`
-mantém a busca linear num texto com milhares deles."""
-
-
 def data_block(tag: str, payload: object) -> str:
-    """JSON delimitado por tag, para o modelo ler como dado. A barra que segue um `<`, mesmo
-    com espaço ou caractere invisível no meio, sai como `\\/` (no JSON vale `/`): o texto de
-    dentro não escreve nada que se leia como `</tag>`."""
+    """JSON delimitado por tag, para o modelo ler como dado. Todo `<` do JSON sai como
+    `\\u003c` (no JSON vale `<`): o texto de dentro não escreve nada que se leia como `</tag>`,
+    seja qual for o espaço, o escape ou a barra depois do sinal de menor."""
     body = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
-    escaped = _SLASH_AFTER_LT.sub(r"<\1\\/", body)
+    escaped = body.replace("<", "\\u003c")
     return f"<{tag}>\n{escaped}\n</{tag}>"
 
 
