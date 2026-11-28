@@ -40,6 +40,7 @@ from plataforma.evaluation.heuristic import HeuristicEvaluator
 from plataforma.evaluation.ports import Usage
 from plataforma.generation.ports import Generated
 from plataforma.generators.catalog import build_generator
+from plataforma.identity import User
 from plataforma.runs.queue import RunQueue
 from plataforma.runs.service import RunService
 from plataforma.runs.store import RunRow
@@ -50,7 +51,7 @@ from plataforma.runs.types import (
     Succeeded,
     Waiting,
 )
-from plataforma.runtime import agent_registry, open_worker
+from plataforma.runtime import agent_registry, builder_service, open_worker, run_queue
 
 ALIAS = "avaliacao-padrao"
 PRICES = {ALIAS: Price(input=5.0, output=25.0)}
@@ -491,6 +492,30 @@ def test_the_builder_assistant_spends_in_the_builder_budget(db_url, monkeypatch)
     assert (refused.status_code, refused.json()["code"]) == (429, "budget_exceeded")
     assert (said.status_code, said.json()["code"]) == (429, "budget_exceeded")
     assert calls == []
+
+
+@pytest.mark.postgres
+@pytest.mark.xfail(
+    strict=True, reason="Builder: o snapshot do GitHub roda antes de conferir o orçamento"
+)
+def test_a_builder_request_over_the_limit_never_calls_github(db_url):
+    github = FakeGitHub.seeded(ROOT)
+    settings = worker_settings(db_url, github_token=TOKEN)
+    config = priced(BUILDER_CONFIG, builder=1.0)
+    engine = make_engine(db_url)
+    service = builder_service(
+        settings, config, {}, engine, run_queue(settings, engine), github.transport()
+    )
+    ana = User(
+        id=uuid4(), subject="ana", display_name="Ana", email=None, created_at=datetime.now(UTC)
+    )
+    spend(db_url, BUILDER)
+
+    with pytest.raises(BudgetExceededError, match=BUILDER):
+        service.start(ana, "um agente que resume a issue", "k1")
+    engine.dispose()
+
+    assert github.requests == []
 
 
 @pytest.mark.postgres
