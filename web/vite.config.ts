@@ -13,6 +13,6 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     restoreMocks: true,
     // O Node 25+ define um localStorage global vazio que esconde o do jsdom.
-    poolOptions: { forks: { execArgv: ["--no-experimental-webstorage"] } },
+    execArgv: ["--no-experimental-webstorage"],
   },
 });
