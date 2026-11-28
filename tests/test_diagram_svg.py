@@ -17,7 +17,7 @@ from plataforma.diagrams.svg import (
     render_svg,
 )
 
-AVAILABLE = mermaid_cli() is not None and find_browser() is not None
+AVAILABLE = mermaid_cli(local=True) is not None and find_browser() is not None
 needs_mmdc = pytest.mark.skipif(
     not AVAILABLE, reason="mermaid-cli (mmdc ou npx) ou navegador Chrome/Chromium indisponível"
 )
@@ -59,7 +59,7 @@ def spawned(monkeypatch):
 @needs_mmdc
 @pytest.mark.parametrize("kind", list(EXAMPLES))
 def test_mermaid_of_each_example_renders_to_svg(kind):
-    svg = render_svg(to_mermaid(EXAMPLES[kind]), timeout=120)
+    svg = render_svg(to_mermaid(EXAMPLES[kind]), local=True, timeout=120)
 
     assert svg is not None
     assert b"<svg" in svg[:2000]
@@ -69,18 +69,21 @@ def test_mermaid_of_each_example_renders_to_svg(kind):
 @needs_mmdc
 def test_broken_mermaid_returns_none_and_logs(caplog):
     with caplog.at_level(logging.WARNING):
-        assert render_svg("flowchart LR\n  a -->", timeout=120) is None
+        assert render_svg("flowchart LR\n  a -->", local=True, timeout=120) is None
 
     assert "SVG não gerado" in caplog.text
 
 
-def test_missing_cli_returns_none_and_logs(caplog, monkeypatch):
+@pytest.mark.parametrize(
+    ("local", "missing"), [(True, "sem mmdc nem npx"), (False, "instale o mmdc")]
+)
+def test_missing_cli_returns_none_and_logs(caplog, monkeypatch, local, missing):
     monkeypatch.setattr("plataforma.diagrams.svg.shutil.which", lambda name: None)
 
     with caplog.at_level(logging.WARNING):
-        assert render_svg("flowchart LR\n  a --> b") is None
+        assert render_svg("flowchart LR\n  a --> b", local=local) is None
 
-    assert "sem mmdc nem npx" in caplog.text
+    assert missing in caplog.text
 
 
 def test_command_that_cannot_start_returns_none(caplog, tmp_path):
@@ -100,14 +103,14 @@ def test_command_that_cannot_start_returns_none(caplog, tmp_path):
 def test_svg_uses_a_system_font_and_renders_the_same_every_time(kind):
     mermaid = to_mermaid(EXAMPLES[kind])
 
-    first, second = render_svg(mermaid, timeout=120), render_svg(mermaid, timeout=120)
+    first = render_svg(mermaid, local=True, timeout=120)
+    second = render_svg(mermaid, local=True, timeout=120)
 
     assert first is not None and first == second
     assert b"@font-face" not in first
     assert len(first) < 200_000
 
 
-@pytest.mark.xfail(strict=True, reason="M-d: o mermaid-cli recebe o ambiente inteiro do processo")
 def test_the_mermaid_cli_gets_no_secret_from_the_environment(monkeypatch, spawned):
     for name, value in SECRETS.items():
         monkeypatch.setenv(name, value)
@@ -124,7 +127,6 @@ def test_the_mermaid_cli_gets_no_secret_from_the_environment(monkeypatch, spawne
     assert call["env"]["PUPPETEER_SKIP_DOWNLOAD"] == "true"
 
 
-@pytest.mark.xfail(strict=True, reason="M-d: fora do local o mermaid-cli cai no npx -y")
 def test_outside_local_only_an_installed_mmdc_renders(monkeypatch, spawned, caplog):
     installed = {"npx": "/usr/bin/npx"}
     monkeypatch.setattr("plataforma.diagrams.svg.shutil.which", installed.get)
@@ -139,7 +141,6 @@ def test_outside_local_only_an_installed_mmdc_renders(monkeypatch, spawned, capl
     assert call["args"][0] == "/usr/bin/mmdc"
 
 
-@pytest.mark.xfail(strict=True, reason="M-d: render_svg ainda não recebe o flag local")
 def test_in_local_npx_runs_the_pinned_mermaid_cli_when_there_is_no_mmdc(monkeypatch, spawned):
     monkeypatch.setattr("plataforma.diagrams.svg.shutil.which", {"npx": "/usr/bin/npx"}.get)
 
@@ -149,7 +150,6 @@ def test_in_local_npx_runs_the_pinned_mermaid_cli_when_there_is_no_mmdc(monkeypa
     assert call["args"][:3] == ["/usr/bin/npx", "-y", MERMAID_CLI]
 
 
-@pytest.mark.xfail(strict=True, reason="M-d: o Chrome do mermaid-cli acessa a rede")
 def test_the_puppeteer_config_blocks_the_network(spawned):
     render_svg(FLOW, command=["mmdc"], browser="chrome")
 
@@ -184,7 +184,6 @@ def listening():
 
 
 @needs_mmdc
-@pytest.mark.xfail(strict=True, reason="M-d: o Chrome do mermaid-cli acessa a rede")
 @pytest.mark.parametrize("host", ["localhost", "127.0.0.1"])
 def test_the_css_of_the_svg_reaches_no_server(monkeypatch, listening, host):
     url, seen = listening
@@ -192,7 +191,7 @@ def test_the_css_of_the_svg_reaches_no_server(monkeypatch, listening, host):
     config = {**MERMAID_CONFIG, "themeCSS": f".node rect {{ fill: url({url}/fill.png); }}"}
     monkeypatch.setattr("plataforma.diagrams.svg.MERMAID_CONFIG", config)
 
-    rendered = render_svg(FLOW, timeout=120)
+    rendered = render_svg(FLOW, local=True, timeout=120)
 
     assert rendered is not None and b"/fill.png" in rendered
     assert seen == []

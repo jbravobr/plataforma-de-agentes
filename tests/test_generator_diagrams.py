@@ -163,8 +163,10 @@ def test_the_same_request_gives_the_same_body_and_attachments():
 
 def test_render_keeps_only_the_svgs_that_rendered_within_the_size_limit(monkeypatch):
     sizes = {"a": 10, "b": MAX_SVG_BYTES + 1}
+    locals_seen = set()
 
-    def render(mermaid):
+    def render(mermaid, *, local):
+        locals_seen.add(local)
         name = "a" if "Fluxo" in mermaid else "b" if "Checkout" in mermaid else None
         return None if name is None else b"<svg>" + b"x" * (sizes[name] - 5)
 
@@ -176,6 +178,7 @@ def test_render_keeps_only_the_svgs_that_rendered_within_the_size_limit(monkeypa
 
     assert list(svgs) == ["wf"]
     assert len(svgs["wf"]) == 10
+    assert locals_seen == {False}
 
 
 # -- gerador por LLM ------------------------------------------------------------------------

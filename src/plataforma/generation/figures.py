@@ -50,12 +50,12 @@ def figure_body(name: str, model: DiagramModel, svg: str | None) -> str:
     )
 
 
-def render_figures(figures: Mapping[str, DiagramModel]) -> dict[str, str]:
+def render_figures(figures: Mapping[str, DiagramModel], *, local: bool = False) -> dict[str, str]:
     """Renderiza cada figura com o mermaid-cli, uma por vez (cada chamada sobe um Chrome).
     A que falha ou passa de MAX_SVG_BYTES fica fora e a página mostra o código dela."""
     svgs: dict[str, str] = {}
     for name, model in figures.items():
-        svg = render_svg(to_mermaid(model))
+        svg = render_svg(to_mermaid(model), local=local)
         if svg is None:
             continue
         if len(svg) > MAX_SVG_BYTES:

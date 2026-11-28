@@ -414,7 +414,9 @@ def open_worker(
         runs=queue.get,
         config=config.generation,
         clock=clock,
-        render=render,
+        render=render
+        if render is not render_figures
+        else lambda figures: render_figures(figures, local=settings.local),
         site=SITES[settings.jira_access](jira),
     )
     try:
