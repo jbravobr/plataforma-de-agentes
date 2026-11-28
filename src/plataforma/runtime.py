@@ -323,8 +323,12 @@ def budget(
         except WorkflowNotFoundError:
             return []
 
+    def cases(suite_id: str) -> int:
+        with Store(engine).transaction() as repo:
+            return repo.count_cases(suite_id, ("accepted",))
+
     reserve = {} if settings.evaluator == "fake" else None
-    return Budget(engine, config.budget, config.prices, clock, steps, reserve)
+    return Budget(engine, config.budget, config.prices, clock, steps, reserve, cases)
 
 
 def run_queue(settings: Settings, engine) -> RunQueue:
@@ -419,7 +423,10 @@ def open_worker(
             handlers = {
                 "agent_run": AgentRunner(**running),
                 "suite_eval": SuiteEvalRunner(
-                    GabaritoService(Store(engine), catalog), agents, ports
+                    GabaritoService(Store(engine), catalog, limits=config.gabarito),
+                    agents,
+                    ports,
+                    budget(settings, config, engine, workflows),
                 ),
                 "proposal": ProposalRunner(**running),
                 "generation": GenerationRunner(**running),

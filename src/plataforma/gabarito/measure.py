@@ -78,6 +78,9 @@ class AgentMeasure:
     run: Run | None = None
     spent: list[Usage] = field(default_factory=list)
     """O uso de tokens de cada caso medido, para o orçamento do agente."""
+    guard: Callable[[Usage | None], None] | None = None
+    """Antes de cada caso depois do primeiro, recebe o uso até ali e levanta para parar o eval
+    (o orçamento do agente no teto)."""
 
     @property
     def model_alias(self) -> str:
@@ -118,6 +121,8 @@ class AgentMeasure:
         )
 
     def findings(self, case: Case, mandates: list[Mandate], today: date) -> list[Finding]:
+        if self.guard is not None and self.spent:
+            self.guard(self.usage())
         context = RunContext(self.agent, self.run, self._ports(case, mandates, today), today)
         saver = MemorySaver(serde=graph_serde(*GENERATION_STATE_TYPES))
         graph = build_agent_graph(self.agent, context, saver)

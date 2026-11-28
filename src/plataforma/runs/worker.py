@@ -10,6 +10,7 @@ import anthropic
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from plataforma.agents import AgentRegistry
+from plataforma.budget import Budget, BudgetExceededError
 from plataforma.config import ConfigError
 from plataforma.confluence.ports import ConfluenceError
 from plataforma.domain import DomainError
@@ -128,24 +129,38 @@ class SuiteEvalRunner:
     """Roda o gabarito com o workflow do agente da suite, o avaliador dele e, se ele gera, o
     gerador dele; o EvalRun gravado tem o id do run da fila. O run grava o uso de tokens dos
     casos, que conta no orçamento do agente, com o alias que gastou (o EvalRun guarda os dois
-    aliases do agente gerador)."""
+    aliases do agente gerador). Entre um caso e o seguinte confere o teto do agente: chegou,
+    o eval para com budget_exceeded e grava o que os casos medidos gastaram."""
 
-    def __init__(self, service: GabaritoService, agents: AgentRegistry, ports: Ports):
+    def __init__(
+        self, service: GabaritoService, agents: AgentRegistry, ports: Ports, budget: Budget
+    ):
         self._service = service
         self._agents = agents
         self._ports = ports
+        self._budget = budget
 
     def __call__(self, claim: Claim) -> Outcome:
         job = claim.run.job
         agent = self._agents.get(job.agent_id)
-        measure = AgentMeasure(
-            agent,
+        evaluator, generator = (
             self._ports.evaluators[agent.id],
             self._ports.generators.get(agent.id),
+        )
+        billed = (generator or evaluator).model_alias
+        measure = AgentMeasure(
+            agent,
+            evaluator,
+            generator,
             self._ports.config,
             claim.run,
+            guard=lambda used: self._budget.check_room(agent.id, billed, used),
         )
-        run = self._service.run_suite(job.suite_id, measure, None, str(claim.run.id))
+        try:
+            run = self._service.run_suite(job.suite_id, measure, None, str(claim.run.id))
+        except BudgetExceededError as exc:
+            logger.warning("eval parado pelo orçamento", extra={"error": str(exc)})
+            return Failed(error_code="budget_exceeded", model_alias=billed, usage=measure.usage())
         return Succeeded(
             model_alias=measure.billed_alias,
             prompt_version=run.prompt_version,

@@ -38,10 +38,10 @@ DEMO = "quero um workflow que gere só ADR e diagramas para Epics"
 SLACK = "quero um agente que poste no Slack o resumo de cada Epic avaliada"
 REQUEST_ID = UUID("00000000-0000-4000-8000-0000000000b3")
 BASE_SHA = "a" * 40
-LOCAL = CONFIG.model_copy(
-    update={"generation": load_platform_config(ROOT / "config" / "platform.toml").generation}
-)
-"""Os agentes de agents/ com os destinos reais de publicação: os geradores passam no check."""
+PLATFORM = load_platform_config(ROOT / "config" / "platform.toml")
+LOCAL = CONFIG.model_copy(update={"generation": PLATFORM.generation, "budget": PLATFORM.budget})
+"""Os agentes de agents/ com os destinos reais de publicação e os tetos reais de gasto: os
+agentes do repositório passam no check."""
 
 
 def base_tree(sha: str = BASE_SHA) -> BaseTree:
@@ -240,11 +240,11 @@ def test_a_generator_agent_without_a_publish_destination_fails_like_agents_check
 
     assert made.problems == [
         "adr_novo: workflow.nodes: confluence.page.propose_publish@1 sem destino em "
-        "[generation.destinations.adr_novo] do platform.toml"
+        "[generation.destinations.adr_novo] do platform.toml",
+        "adr_novo: sem teto de gasto em [budget] daily_usd do platform.toml",
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="agente sem teto de gasto passa no check")
 def test_an_agent_without_a_daily_budget_fails_like_agents_check():
     base = base_tree()
     agent = base.files["agents/solution_architect.toml"].replace(

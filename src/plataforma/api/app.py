@@ -58,7 +58,7 @@ def create_app(
     workflows_ = workflow_registry(config, agents)
     engine = make_engine(settings.database_url)
     catalog_ = DbCatalog(engine)
-    gabarito_ = GabaritoService(Store(engine), catalog_)
+    gabarito_ = GabaritoService(Store(engine), catalog_, limits=config.gabarito)
     queue = run_queue(settings, engine)
     spend = budget(settings, config, engine, workflows_)
     runs_ = RunService(engine, queue, gabarito_, clock, spend)

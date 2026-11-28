@@ -363,12 +363,6 @@ def test_the_suite_eval_spends_in_the_budget_of_its_agent(db_url, seeded):  # no
     assert spent_out == spent_in // 10
 
 
-SUITE_GAP = pytest.mark.xfail(
-    strict=True, reason="o gabarito reserva um run só e o worker não confere o gasto entre casos"
-)
-
-
-@SUITE_GAP
 @pytest.mark.postgres
 def test_a_suite_eval_reserves_once_per_accepted_case(db_url, seeded):  # noqa: F811
     with TestClient(reserving_app(db_url)) as api:
@@ -378,7 +372,6 @@ def test_a_suite_eval_reserves_once_per_accepted_case(db_url, seeded):  # noqa: 
     assert "US$ 4.8000 reservados" in refused.json()["message"], "16 casos × US$ 0,30"
 
 
-@SUITE_GAP
 @pytest.mark.postgres
 def test_the_suite_eval_stops_between_cases_when_the_agent_reaches_its_limit(db_url, seeded):  # noqa: F811
     config = priced(CONFIG, solution_architect=0.02)

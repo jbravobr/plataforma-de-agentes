@@ -173,6 +173,7 @@ export const RUN_ERROR: Record<RunErrorCode, string> = {
   config_error: "Configuração incompleta",
   domain_rule: "Regra do domínio",
   definition_changed: "A definição mudou depois do início",
+  budget_exceeded: "O orçamento diário do agente acabou no meio da execução",
   internal_error: "Erro interno",
 };
 

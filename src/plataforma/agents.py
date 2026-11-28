@@ -225,6 +225,16 @@ def unpublished(agents: Iterable[AgentDefinition], destinations: Container[str])
     ]
 
 
+def unbudgeted(agents: Iterable[AgentDefinition], limits: Container[str]) -> list[str]:
+    """Agente sem teto de gasto em [budget] daily_usd do platform.toml: o orçamento só barra
+    chave que tem teto, então ele gastaria sem limite."""
+    return [
+        f"{agent.id}: sem teto de gasto em [budget] daily_usd do platform.toml"
+        for agent in agents
+        if agent.id not in limits
+    ]
+
+
 class AgentRegistry:
     """Os agentes que a API lista e o worker executa, lidos uma vez no boot."""
 

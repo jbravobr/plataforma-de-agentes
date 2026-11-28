@@ -101,12 +101,21 @@ def test_check_refuses_invalid_toml_naming_file_and_field(tmp_path, files, messa
 
 
 def test_check_only_warns_about_a_suite_missing_from_the_seed(tmp_path):
-    write(tmp_path, "a", extra='suite = "a-smoke"')
+    write(tmp_path, "solution_architect", extra='suite = "a-smoke"')
 
     result = check(str(tmp_path), "--seed-dir", str(ROOT / "eval" / "seed"))
 
     assert result.exit_code == 0, result.output
-    assert "aviso: a: suite: 'a-smoke' não está em" in result.output
+    assert "aviso: solution_architect: suite: 'a-smoke' não está em" in result.output
+
+
+def test_check_refuses_an_agent_without_a_daily_budget(tmp_path):
+    write(tmp_path, "a")
+
+    result = check(str(tmp_path))
+
+    assert result.exit_code == 2
+    assert "erro: a: sem teto de gasto em [budget] daily_usd do platform.toml" in result.output
 
 
 def test_check_refuses_an_empty_directory(tmp_path):

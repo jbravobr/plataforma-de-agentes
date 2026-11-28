@@ -11,6 +11,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    func,
     select,
 )
 from sqlalchemy.orm import Mapped, Session, mapped_column
@@ -147,6 +148,12 @@ class Repository:
     def list_suites(self) -> list[Suite]:
         rows = self._session.scalars(select(SuiteRow).order_by(SuiteRow.id))
         return [_model(Suite, row) for row in rows]
+
+    def count_cases(self, suite_id: str, statuses: tuple[CaseStatus, ...]) -> int:
+        query = select(func.count()).where(
+            CaseRow.suite_id == suite_id, CaseRow.status.in_(statuses)
+        )
+        return self._session.scalar(query)
 
     def list_cases(self, suite_id: str, status: CaseStatus | None = None) -> list[Case]:
         query = select(CaseRow).where(CaseRow.suite_id == suite_id).order_by(CaseRow.id)

@@ -9087,6 +9087,7 @@
               "config_error",
               "domain_rule",
               "definition_changed",
+              "budget_exceeded",
               "internal_error"
             ],
             "title": "Code"
@@ -9645,6 +9646,7 @@
                   "config_error",
                   "domain_rule",
                   "definition_changed",
+                  "budget_exceeded",
                   "internal_error"
                 ]
               },

@@ -171,7 +171,10 @@ def test_a_conditional_workflow_with_registered_skills_and_router_passes(tmp_pat
 
     result = checked(tmp_path, agent_toml(EVALUATE, routed))
 
-    assert result.exit_code == 0, result.output
+    errors = [line for line in result.output.splitlines() if line.startswith("erro:")]
+    assert errors == ["erro: a: sem teto de gasto em [budget] daily_usd do platform.toml"], (
+        "o workflow passa; só o agente de teste não tem teto"
+    )
     assert AgentRegistry.load(tmp_path, MODELS).get("a").flow == "evaluation"
 
 

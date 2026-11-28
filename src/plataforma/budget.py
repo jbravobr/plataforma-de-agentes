@@ -45,6 +45,8 @@ LOCK_SPACE = 0x6F72_6361
 chave."""
 StepsOf = Callable[[str], list[str]]
 """Os agentes dos passos de um workflow, na ordem, pelo id dele."""
+CasesOf = Callable[[str], int]
+"""Os casos aceitos de uma suite, pelo id dela: quantos runs do agente um eval faz."""
 
 
 class LlmUsageRow(Base):
@@ -111,17 +113,18 @@ def cost_usd(prices: Mapping[str, Price], model_alias: str, usage: Usage) -> flo
     ) / TOKENS_PER_PRICE
 
 
-DEMAND: dict[JobKind, Callable[[Any, StepsOf], Counter[str]]] = {
-    "agent_run": lambda job, _steps: Counter({job.agent_id: 1}),
-    "suite_eval": lambda job, _steps: Counter({job.agent_id: 1}),
-    "proposal": lambda job, _steps: Counter({job.agent_id: 1}),
-    "generation": lambda job, _steps: Counter({job.agent_id: 1}),
-    "workflow": lambda job, steps: Counter(steps(job.workflow_id)),
-    "builder": lambda _job, _steps: Counter(),
+DEMAND: dict[JobKind, Callable[[Any, StepsOf, CasesOf], Counter[str]]] = {
+    "agent_run": lambda job, _steps, _cases: Counter({job.agent_id: 1}),
+    "suite_eval": lambda job, _steps, cases: Counter({job.agent_id: cases(job.suite_id)}),
+    "proposal": lambda job, _steps, _cases: Counter({job.agent_id: 1}),
+    "generation": lambda job, _steps, _cases: Counter({job.agent_id: 1}),
+    "workflow": lambda job, steps, _cases: Counter(steps(job.workflow_id)),
+    "builder": lambda _job, _steps, _cases: Counter(),
 }
-"""Quantos runs de cada chave um pedido põe para gastar: um do agente do job; no workflow, um
-por passo, no orçamento do agente do passo (o pai não gasta). O run do Builder só fala com o
-GitHub; quem gasta é a conversa, na chave `builder`."""
+"""Quantos runs de cada chave um pedido põe para gastar: um do agente do job; no gabarito, um
+por caso aceito da suite; no workflow, um por passo, no orçamento do agente do passo (o pai
+não gasta). O run do Builder só fala com o GitHub; quem gasta é a conversa, na chave
+`builder`."""
 
 
 class BudgetExceededError(DomainError):
@@ -157,12 +160,14 @@ class Budget:
         clock: Callable[[], datetime],
         steps: StepsOf = lambda _workflow_id: [],
         reserve: Mapping[str, float] | None = None,
+        cases: CasesOf = lambda _suite_id: 1,
     ):
         self._engine = engine
         self._config = config
         self._prices = prices
         self._clock = clock
         self._steps = steps
+        self._cases = cases
         self._reserve = config.reserve_usd if reserve is None else reserve
 
     @property
@@ -178,7 +183,7 @@ class Budget:
         return self._prices
 
     def demand(self, job: JobInput) -> Counter[str]:
-        return DEMAND[job.kind](job, self._steps)
+        return DEMAND[job.kind](job, self._steps, self._cases)
 
     # -- leitura -----------------------------------------------------------
 
@@ -218,18 +223,26 @@ class Budget:
 
     def _pending(self, session: Session) -> Counter[str]:
         """Os runs que ainda vão gastar, por chave. Run de agente pendente fora de workflow
-        conta um; pai de workflow pendente conta um por passo, menos os passos que já
-        terminaram (o gasto deles já está em `llm_usage`)."""
+        conta um; o de gabarito, um por caso aceito da suite; pai de workflow pendente conta um
+        por passo, menos os passos que já terminaram (o gasto deles já está em `llm_usage`)."""
         alone = session.execute(
             select(RunRow.agent_id, func.count())
             .where(
                 RunRow.status.in_(PENDING),
                 RunRow.parent_run_id.is_(None),
                 RunRow.agent_id.is_not(None),
+                RunRow.kind != "suite_eval",
             )
             .group_by(RunRow.agent_id)
         )
         pending: Counter[str] = Counter({agent_id: total for agent_id, total in alone})
+        suites = session.execute(
+            select(RunRow.agent_id, RunRow.suite_id).where(
+                RunRow.status.in_(PENDING), RunRow.kind == "suite_eval"
+            )
+        )
+        for agent_id, suite_id in suites:
+            pending[agent_id] += self._cases(suite_id)
         parents = dict(
             session.execute(
                 select(RunRow.id, RunRow.workflow_id).where(
@@ -273,6 +286,19 @@ class Budget:
         if keys:
             self._lock(session, keys)
             self._refuse_over(session, keys, Counter())
+
+    def check_room(self, budget_key: str, model_alias: str, spent: Usage | None) -> None:
+        """No meio de um run que gasta em partes (o gabarito, caso a caso): BudgetExceededError
+        se o gasto do dia da chave, mais o que o run já gastou e ainda não gravou, chegou ao
+        teto. Chave sem teto não para."""
+        if budget_key not in self.limits:
+            return
+        used = cost_usd(self._prices, model_alias, spent) if spent is not None else 0.0
+        today = self.spent_today().get(budget_key, 0.0) + used
+        if today >= self.limits[budget_key]:
+            raise BudgetExceededError(
+                budget_key, today, 0.0, self.limits[budget_key], self._config.provisional
+            )
 
     @contextmanager
     def spending(

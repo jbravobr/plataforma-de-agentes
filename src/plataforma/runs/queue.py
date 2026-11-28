@@ -22,6 +22,7 @@ from plataforma.runs.store import RunEventRow, RunRow
 from plataforma.runs.types import (
     Claim,
     ErrorCode,
+    Failed,
     JobInput,
     Outcome,
     ProposalInput,
@@ -374,9 +375,12 @@ class RunQueue:
     def _record(self, session: Session, row: RunRow, outcome: Outcome) -> None:
         """Os achados de uma avaliação entram na auditoria na mesma transação do sucesso, no
         run da fila e no passo de workflow. O uso de tokens novo desde o último resultado entra
-        no orçamento do agente do run; o run de workflow não gasta, os passos dele gastam."""
+        no orçamento do agente do run; o run de workflow não gasta, os passos dele gastam. A
+        falha não apaga o modelo e o uso que o run já tinha gravado."""
         before = None if row.usage is None else Usage.model_validate(row.usage)
-        for column, value in outcome.model_dump(mode="json", exclude={"kind"}).items():
+        failed = isinstance(outcome, Failed)
+        values = outcome.model_dump(mode="json", exclude={"kind"}, exclude_none=failed)
+        for column, value in values.items():
             setattr(row, column, value)
         spent = spent_since(before, getattr(outcome, "usage", None))
         if spent is not None and row.agent_id is not None:

@@ -48,7 +48,7 @@ Verdict = Annotated[FindingStatus, typer.Option()]
 def _service() -> tuple[GabaritoService, PlatformConfig]:
     config = load_platform_config()
     engine = open_database(database_url(config, os.environ))
-    return GabaritoService(Store(engine), DbCatalog(engine)), config
+    return GabaritoService(Store(engine), DbCatalog(engine), limits=config.gabarito), config
 
 
 def _git_sha() -> str | None:

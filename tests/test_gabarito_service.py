@@ -4,6 +4,7 @@ from itertools import count
 import pytest
 from builders import evaluation_agent, mandate, snapshot, sqlite_engine
 
+from plataforma.config import GabaritoConfig
 from plataforma.db import make_engine
 from plataforma.domain import DomainError
 from plataforma.evaluation.mandates import StaticCatalog
@@ -68,15 +69,8 @@ def measure(evaluator):
     return AgentMeasure(evaluation_agent(SUITE.agent_id), evaluator)
 
 
-LIMITS_GAP = pytest.mark.xfail(
-    strict=True, reason="a suite aceita casos sem limite de número e tamanho"
-)
-
-
 def limited(tmp_path):
     """Suite ativa num serviço que aceita 2 casos de até 50 caracteres."""
-    from plataforma.config import GabaritoConfig
-
     service = GabaritoService(
         Store(sqlite_engine(tmp_path / "var" / "db.sqlite")),
         StaticCatalog(CATALOG),
@@ -88,7 +82,6 @@ def limited(tmp_path):
     return service
 
 
-@LIMITS_GAP
 def test_a_suite_takes_up_to_max_cases_and_a_snapshot_up_to_max_snapshot_chars(tmp_path):
     service = limited(tmp_path)
     small = snapshot("PSR-1", description="Migrar.", acceptance_criteria="p95 < 200 ms")
@@ -102,7 +95,6 @@ def test_a_suite_takes_up_to_max_cases_and_a_snapshot_up_to_max_snapshot_chars(t
         service.add_case("bia", SUITE.id, small, [])
 
 
-@LIMITS_GAP
 def test_an_import_over_the_limits_is_refused_whole(tmp_path):
     service = limited(tmp_path)
     many = [raw_case(f"c{n}") for n in range(3)]

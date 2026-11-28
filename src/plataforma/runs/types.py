@@ -25,6 +25,7 @@ ErrorCode = Literal[
     "config_error",
     "domain_rule",
     "definition_changed",
+    "budget_exceeded",
     "internal_error",
 ]
 IssueKey = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]*-[1-9][0-9]*$", max_length=50)]
@@ -166,8 +167,13 @@ class Succeeded(Frozen):
 
 
 class Failed(Frozen):
+    """`model_alias` e `usage`: o que o run gastou antes de parar, quando parou no meio (o
+    gabarito que chegou ao teto do orçamento entre dois casos)."""
+
     kind: Literal["failed"] = "failed"
     error_code: ErrorCode
+    model_alias: str | None = None
+    usage: Usage | None = None
 
 
 class Waiting(Frozen):

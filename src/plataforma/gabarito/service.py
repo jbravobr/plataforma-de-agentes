@@ -3,6 +3,7 @@ from datetime import UTC, date, datetime
 from typing import Any, Protocol
 from uuid import uuid4
 
+from plataforma.config import GabaritoConfig
 from plataforma.domain import DomainError, Frozen
 from plataforma.evaluation.mandates import MandateCatalog
 from plataforma.evaluation.types import Finding, FindingStatus, IssueSnapshot, Mandate
@@ -68,6 +69,16 @@ class ImportSummary(Frozen):
     skipped: int
 
 
+DEFAULT_LIMITS = GabaritoConfig()
+LIVE: tuple[CaseStatus, ...] = ("proposed", "accepted")
+"""Os casos que contam no limite da suite: os que rodam no eval ou podem vir a rodar."""
+
+
+def snapshot_chars(snapshot: IssueSnapshot) -> int:
+    """O texto do snapshot, somado nos campos: o que o modelo lê do caso."""
+    return sum(len(value) for value in snapshot.fields.values() if value)
+
+
 def _new_id() -> str:
     return uuid4().hex[:12]
 
@@ -102,11 +113,13 @@ class GabaritoService:
         catalog: MandateCatalog,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         new_id: Callable[[], str] = _new_id,
+        limits: GabaritoConfig = DEFAULT_LIMITS,
     ):
         self._store = store
         self._catalog = catalog
         self._clock = clock
         self._new_id = new_id
+        self._limits = limits
 
     # -- apoio -------------------------------------------------------------
 
@@ -123,6 +136,22 @@ class GabaritoService:
         if actor not in suite.owners:
             raise PermissionDeniedError(
                 f"{actor} não é owner da suite {suite.id} (owners: {', '.join(suite.owners)})"
+            )
+
+    def _check_snapshot(self, snapshot: IssueSnapshot) -> None:
+        size, limit = snapshot_chars(snapshot), self._limits.max_snapshot_chars
+        if size > limit:
+            raise DomainError(
+                f"o snapshot de {snapshot.issue_key} tem {size} caracteres nos campos; o limite "
+                f"é {limit} caracteres"
+            )
+
+    def _check_room(self, repo: Repository, suite_id: str) -> None:
+        live, limit = repo.count_cases(suite_id, LIVE), self._limits.max_cases
+        if live > limit:
+            raise DomainError(
+                f"a suite {suite_id} aceita no máximo {limit} casos propostos ou aceitos; "
+                f"ficaria com {live}. Retire ou rejeite casos antes"
             )
 
     def _active(self, suite: Suite, today: date | None = None) -> dict[str, Mandate]:
@@ -200,6 +229,7 @@ class GabaritoService:
         suite = self._suite(repo, suite_id)
         if suite.status == "archived":
             raise DomainError(f"suite {suite_id} está arquivada")
+        self._check_snapshot(snapshot)
         case = Case(
             id=self._new_id(),
             suite_id=suite_id,
@@ -211,6 +241,7 @@ class GabaritoService:
             created_at=self._clock(),
         )
         repo.save(case)
+        self._check_room(repo, suite_id)
         return case
 
     def add_case(
@@ -452,6 +483,11 @@ class GabaritoService:
                 raise DomainError(f"suite {suite_id} está {suite.status}; só active roda")
             cases, labels_by_case = self._accepted_with_labels(repo, suite_id)
             previous = repo.last_run(suite_id)
+        if len(cases) > self._limits.max_cases:
+            raise DomainError(
+                f"a suite {suite_id} tem {len(cases)} casos aceitos; o eval roda no máximo "
+                f"{self._limits.max_cases}"
+            )
         started = self._clock()
         active = self._check_mandates(suite, suite.mandate_ids, started.date())
         catalog = [active[mandate_id] for mandate_id in suite.mandate_ids]
@@ -621,12 +657,15 @@ class GabaritoService:
                 self._require_owner(suite, actor)
             self._check_mandates(suite, suite.mandate_ids)
             self._check_import_scope(repo, suite, cases, labels, bundle.critiques)
+            for case in cases:
+                self._check_snapshot(case.snapshot)
             if stored_suite is None:
                 repo.save(suite)
             if actor in suite.owners:
                 counts = self._restore(repo, cases, labels, bundle.critiques)
             else:
                 counts = self._replay(repo, actor, cases, labels, bundle.critiques)
+            self._check_room(repo, suite.id)
         return ImportSummary(suite_created=stored_suite is None, **counts)
 
     def export_bundle(self, suite_id: str) -> Bundle:

@@ -4,7 +4,7 @@ from typing import Annotated
 import typer
 import yaml
 
-from plataforma.agents import check_agents, unpublished
+from plataforma.agents import check_agents, unbudgeted, unpublished
 from plataforma.cli.common import EXIT_ERROR, boundary
 from plataforma.config import load_platform_config
 
@@ -32,14 +32,16 @@ def check(
     ] = SEED_DIR,
 ) -> None:
     """Valida todos os TOML de agente sem executar nada: schema, ids, alias do modelo, as
-    Skills e o workflow (registro, permissões, topologia, aprovação antes de escrita e tipos) e,
-    para quem propõe publicar no Confluence, o destino no platform.toml. Sai com 2 se algum é
-    inválido. Suite que não está nos gabaritos versionados só gera aviso."""
+    Skills e o workflow (registro, permissões, topologia, aprovação antes de escrita e tipos),
+    o teto de gasto de cada um e, para quem propõe publicar no Confluence, o destino no
+    platform.toml. Sai com 2 se algum é inválido. Suite que não está nos gabaritos versionados
+    só gera aviso."""
     with boundary():
         config = load_platform_config()
         agents, problems = check_agents(directory or config.paths.agents_dir, config.models)
         suites = seed_suites(seed_dir) if seed_dir.is_dir() else set()
     problems += unpublished(agents, config.generation.destinations)
+    problems += unbudgeted(agents, config.budget.daily_usd)
     for problem in problems:
         typer.echo(f"erro: {problem}", err=True)
     for agent in agents:

@@ -46,6 +46,8 @@ ERROR_MESSAGES: dict[ErrorCode, str] = {
     "domain_rule": "a execução foi recusada por uma regra do domínio",
     "definition_changed": "a definição do agente ou do workflow mudou desde que a execução "
     "começou; peça uma execução nova",
+    "budget_exceeded": "o orçamento diário do agente acabou no meio da execução; o que ela "
+    "gastou até ali conta no dia",
     "internal_error": "erro interno",
 }
 Limit = Annotated[int, Query(ge=1, le=100)]

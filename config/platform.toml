@@ -48,6 +48,13 @@ provisional = true
 daily_usd = { solution_architect = 20.0, definition_of_ready = 10.0, architecture_diagrams = 10.0, adr_writer = 10.0, dr_planner = 10.0, builder = 5.0 }
 reserve_usd = { solution_architect = 0.5, definition_of_ready = 0.5, architecture_diagrams = 1.0, adr_writer = 1.0, dr_planner = 1.0, builder = 0.25 }
 
+# Gabarito: cada caso aceito gasta modelo num eval. Limita quantos casos propostos ou
+# aceitos uma suite guarda (e quantos aceitos um eval roda) e quanto texto, somado nos
+# campos, o snapshot de um caso tem. O pedido de eval reserva reserve_usd por caso aceito.
+[gabarito]
+max_cases = 200
+max_snapshot_chars = 100000
+
 # USD por milhão de tokens, por alias de modelo. Provisórios: os oficiais entram na fase 1B.
 [prices]
 avaliacao-padrao = { input = 5.0, output = 25.0 }

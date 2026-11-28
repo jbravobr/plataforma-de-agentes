@@ -75,6 +75,15 @@ class RetentionConfig(Frozen):
     payload_days: int = Field(default=90, gt=0)
 
 
+class GabaritoConfig(Frozen):
+    """Limites do gabarito, que gasta modelo a cada caso: quantos casos propostos ou aceitos
+    uma suite guarda (e quantos aceitos um eval roda) e quanto texto, somado nos campos, o
+    snapshot de um caso tem."""
+
+    max_cases: int = Field(default=200, gt=0)
+    max_snapshot_chars: int = Field(default=100_000, gt=0)
+
+
 class Price(Frozen):
     """USD por milhão de tokens de um alias de modelo."""
 
@@ -112,6 +121,7 @@ class PlatformConfig(Frozen):
 
     retention: RetentionConfig = RetentionConfig()
     budget: BudgetConfig = BudgetConfig()
+    gabarito: GabaritoConfig = GabaritoConfig()
     prices: dict[str, Price] = Field(default_factory=dict)
 
 

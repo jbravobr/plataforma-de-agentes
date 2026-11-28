@@ -16,7 +16,13 @@ from tempfile import TemporaryDirectory
 
 from pydantic import BaseModel, ValidationError
 
-from plataforma.agents import AgentDefinition, AgentRegistry, check_agents, unpublished
+from plataforma.agents import (
+    AgentDefinition,
+    AgentRegistry,
+    check_agents,
+    unbudgeted,
+    unpublished,
+)
 from plataforma.builder.types import (
     OUTSIDE,
     WRITABLE,
@@ -115,9 +121,11 @@ def _relative(problem: str, root: Path) -> str:
 
 def check_tree(root: Path, config: PlatformConfig) -> list[str]:
     """`agents check` e `workflows check` sobre `root`/agents e `root`/workflows, com o
-    destino de publicação de cada gerador vindo do platform.toml."""
+    destino de publicação de cada gerador e o teto de gasto de cada agente vindos do
+    platform.toml."""
     agents, problems = check_agents(root / "agents", config.models)
     problems += unpublished(agents, config.generation.destinations)
+    problems += unbudgeted(agents, config.budget.daily_usd)
     _, found = check_workflows(root / "workflows", AgentRegistry(agents))
     return [_relative(problem, root) for problem in problems + found]
 
