@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import mermaid from "mermaid";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { components } from "../api/schema";
@@ -144,6 +144,22 @@ describe("proposta de publicação no Confluence", () => {
       "PSR-2-sequence.drawio",
     ]);
     expect(render).toHaveBeenCalledTimes(2);
+  });
+
+  it("lista os anexos antigos que ficam na página, e some quando não há nenhum", async () => {
+    const proposal = fx.pageProposal({ id: "prop-1" });
+    const orphans = ["PSR-950-c4_context.mmd", "PSR-950-c4_context.drawio", "PSR-950-c4_context.svg"];
+    open(withPage({ payload: { ...proposal.payload, orphan_attachments: orphans } }));
+
+    const heading = await screen.findByRole("heading", { level: 2, name: "Anexos antigos que ficam na página" });
+    const orphanSection = heading.closest("section")!;
+    expect(orphanSection).toHaveTextContent("a plataforma não apaga anexos");
+    expect(within(orphanSection).getAllByRole("listitem").map((item) => item.textContent)).toEqual(orphans);
+    cleanup();
+
+    open(withPage({ payload: { ...proposal.payload, orphan_attachments: [] } }));
+    await screen.findByRole("heading", { level: 2, name: "Diagramas e anexos" });
+    expect(screen.queryByRole("heading", { name: "Anexos antigos que ficam na página" })).not.toBeInTheDocument();
   });
 
   it("uma diretiva no texto do diagrama não troca o tema, o CSS nem as fontes da tela", async () => {

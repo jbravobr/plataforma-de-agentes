@@ -150,8 +150,16 @@ class Message(Frozen):
 BuilderStatus = Literal["draft", "approved", "opening", "opened", "stale", "failed"]
 BuilderTransition = Literal["revise", "approve", "open", "opened", "stale", "fail"]
 BuilderErrorCode = Literal[
-    "github_unavailable", "github_forbidden", "github_error", "branch_conflict", "run_ended"
+    "github_unavailable",
+    "github_forbidden",
+    "github_error",
+    "github_transient",
+    "github_rate_limited",
+    "branch_conflict",
+    "run_ended",
 ]
+"""`github_transient` e `github_rate_limited`: o erro passageiro (rede, 5xx, limite de taxa)
+durou todas as tentativas de [builder.retry]."""
 TRANSITIONS: dict[tuple[BuilderStatus, BuilderTransition], BuilderStatus] = {
     ("draft", "revise"): "draft",
     ("stale", "revise"): "draft",

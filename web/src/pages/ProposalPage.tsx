@@ -270,6 +270,22 @@ function PageContent({ proposal }: { proposal: PageProposalDetail }) {
         </details>
       </section>
       <Figures attachments={proposal.attachments} />
+      {!!proposal.payload.orphan_attachments?.length && (
+        <section aria-labelledby="anexos-antigos" className="section">
+          <h2 id="anexos-antigos">Anexos antigos que ficam na página</h2>
+          <p className="muted">
+            A plataforma subiu estes anexos numa publicação anterior. Esta versão não os usa, e a plataforma não apaga
+            anexos: quem quiser, apaga no Confluence.
+          </p>
+          <ul>
+            {proposal.payload.orphan_attachments.map((name) => (
+              <li key={name}>
+                <code>{name}</code>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <RuleFindings proposal={proposal} />
     </>
   );

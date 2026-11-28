@@ -2,3 +2,4 @@ decisions.tsv text eol=lf merge=union
 .audit/*.tsv text eol=lf merge=union
 *.pdf binary
 *.png binary
+tests/fixtures/**/*.yaml text eol=lf

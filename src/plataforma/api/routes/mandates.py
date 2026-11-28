@@ -13,6 +13,7 @@ from plataforma.mandates.rules import diff
 from plataforma.mandates.types import (
     MAX_TEXT,
     MAX_TITLE,
+    MAX_URL,
     FieldChange,
     Loaded,
     MandateDraft,
@@ -36,6 +37,13 @@ ACTIONS: dict[MandateAction, MandateTransition] = {
 NOT_FOUND = {404: {"model": ErrorBody, "description": "Mandate ou versão não encontrado"}}
 MAX_IMPORT = 200
 """Prompts Rovo por importação."""
+UTF8_MAX_BYTES_PER_CHAR = 4
+PROMPT_JSON_OVERHEAD_CHARS = 1_000
+IMPORT_MAX_BYTES = (
+    MAX_IMPORT
+    * UTF8_MAX_BYTES_PER_CHAR
+    * (MAX_URL + MAX_TITLE + MAX_TEXT + PROMPT_JSON_OVERHEAD_CHARS)
+)
 
 
 def _conflict(codes: str) -> dict:

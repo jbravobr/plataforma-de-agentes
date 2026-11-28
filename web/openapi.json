@@ -4344,6 +4344,8 @@
                   "github_unavailable",
                   "github_forbidden",
                   "github_error",
+                  "github_transient",
+                  "github_rate_limited",
                   "branch_conflict",
                   "run_ended"
                 ]
@@ -7837,6 +7839,14 @@
               }
             ],
             "title": "Cloud Id"
+          },
+          "orphan_attachments": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Orphan Attachments",
+            "description": "Anexos que publicações anteriores da plataforma deixaram na página e que esta versão não sobe nem mostra. Ficam na página: apagar anexo pede o escopo delete:attachment:confluence, que a plataforma não pede."
           }
         },
         "additionalProperties": false,

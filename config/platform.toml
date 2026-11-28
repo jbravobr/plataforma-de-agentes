@@ -29,7 +29,9 @@ space_key = "ARQ"
 parent_id = "426096"
 
 # Builder: o repositório onde ele abre o PR (ou a issue de Skill que falta) e o branch base dos
-# PRs. O token vem de GITHUB_TOKEN no ambiente da API e do worker, nunca deste arquivo.
+# PRs. O token vem de GITHUB_TOKEN no ambiente da API e do worker, nunca deste arquivo. Erro
+# passageiro do GitHub na abertura (rede, 5xx, limite de taxa) é repetido com espera crescente;
+# o teto fica em [builder.retry]: attempts, first_wait_seconds e max_wait_seconds (OpenRetry).
 [builder]
 repo = "jbravobr/plataforma-de-agentes"
 base_branch = "fase-5_6/workflows"

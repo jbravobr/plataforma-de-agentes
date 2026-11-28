@@ -44,7 +44,7 @@ export const qk = {
   runList: (status: RunStatus | null) => ["runs", "list", status],
   recentRuns: ["runs", "recent"],
   run: (id: string) => ["run", id],
-  runEvents: (id: string, phase: Phase | undefined) => ["run", id, "events", phase],
+  runEvents: (id: string, phase: Phase | undefined, attempts: number | undefined) => ["run", id, "events", phase, attempts],
   suites: ["suites"],
   suite: (id: string) => ["suite", id],
   cases: (suiteId: string, status: CaseStatus | null, tag: string | null) => [
@@ -158,18 +158,23 @@ export function useRun(id: string) {
   return useQuery({
     queryKey: qk.run(id),
     queryFn: () => unwrap(api.GET("/api/v1/runs/{run_id}", { params: { path: { run_id: id } } })),
-    refetchInterval: (query) =>
-      active(query.state.data?.status) ? backoff(polling, query.state.dataUpdateCount) : false,
+    refetchInterval: (query) => {
+      const run = query.state.data;
+      if (active(run?.status)) return backoff(polling, query.state.dataUpdateCount);
+      return run?.kind === "workflow" && run.status === "waiting" ? polling.waitingMs : false;
+    },
   });
 }
 
 /** Eventos acompanham o polling da execução; quando ela para (espera uma decisão ou termina),
  * a chave muda e a linha do tempo é lida uma última vez. */
-export function useRunEvents(id: string, status: RunStatus | undefined) {
+/** `attempts` entra na chave: o workflow que sai de uma espera e cai em outra entre duas consultas
+ * fica na mesma fase, e só a tentativa nova diz que a linha do tempo andou. */
+export function useRunEvents(id: string, status: RunStatus | undefined, attempts?: number) {
   const api = useApi();
   const polling = usePolling();
   return useQuery({
-    queryKey: qk.runEvents(id, phase(status)),
+    queryKey: qk.runEvents(id, phase(status), attempts),
     queryFn: () => unwrap(api.GET("/api/v1/runs/{run_id}/events", { params: { path: { run_id: id } } })),
     enabled: status !== undefined,
     placeholderData: keepPreviousData,

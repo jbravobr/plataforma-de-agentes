@@ -24,7 +24,7 @@ import type {
 import { readContext } from "../domain/generation";
 import { highlight } from "../domain/highlight";
 import { useIdempotencyKey } from "../domain/idempotency";
-import { cancellable } from "../domain/workflows";
+import { cancellable, runEventLabel } from "../domain/workflows";
 import {
   ERROR_ACTION,
   fieldLabel,
@@ -32,7 +32,6 @@ import {
   NODE,
   REASON,
   RUN_ERROR,
-  RUN_EVENT,
   RUN_PURGED,
   RUN_STATUS,
   SEVERITY,
@@ -52,7 +51,7 @@ import { WorkflowName, WorkflowSteps } from "./WorkflowRun";
 export function RunPage() {
   const { runId = "" } = useParams();
   const run = useRun(runId);
-  const events = useRunEvents(runId, run.data?.status);
+  const events = useRunEvents(runId, run.data?.status, run.data?.attempts);
   const mandates = useMandatesInForce();
   const agents = useAgents();
   usePageTitle(run.data ? `Execução ${run.data.issue_key}` : "Execução");
@@ -64,6 +63,7 @@ export function RunPage() {
   const errorAction = data.error ? ERROR_ACTION[data.error.code] : undefined;
   const proposes = agents.data?.find((agent) => agent.id === data.agent_id)?.proposals ?? false;
   const waitingStep = data.steps?.find((step) => step.status === "waiting");
+  const proposalNotice = data.proposal_id && (data.kind !== "workflow" || data.status === "waiting");
 
   return (
     <>
@@ -105,7 +105,7 @@ export function RunPage() {
           </span>
         )}
       </p>
-      {data.proposal_id && (
+      {proposalNotice && (
         <Notice tone={data.status === "waiting" ? "warn" : "info"}>
           {data.status === "waiting" && (
             <p>
@@ -118,7 +118,7 @@ export function RunPage() {
           )}
           <p>
             <Link to={`/propostas/${data.proposal_id}`}>
-              {data.kind === "workflow" && data.status === "waiting" ? "Decidir a proposta" : "Ver a proposta"}
+              {data.kind === "workflow" ? "Decidir a proposta" : "Ver a proposta"}
             </Link>
           </p>
         </Notice>
@@ -140,6 +140,20 @@ export function RunPage() {
 
       {data.payload_purged_at && <PurgedNotice at={data.payload_purged_at}>{RUN_PURGED[data.kind]}</PurgedNotice>}
 
+      {data.payload_purged_at && data.proposals.length > 0 && (
+        <section aria-labelledby="propostas-pedidas" className="section">
+          <h2 id="propostas-pedidas">Propostas pedidas</h2>
+          <ul className="list">
+            {data.proposals.map((request) => (
+              <li key={request.run_id}>
+                <Link to={`/regras/${request.mandate_id}`}>Regra {request.mandate_id}</Link>
+                <FindingProposalLink request={request} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {data.kind === "generation" && !data.payload_purged_at && events.data && <ContextRead events={events.data} />}
 
       {data.steps && (
@@ -153,7 +167,7 @@ export function RunPage() {
         <section aria-labelledby="linha-do-tempo" className="section">
           <h2 id="linha-do-tempo">Linha do tempo</h2>
           {events.isError && <ErrorNotice error={events.error} />}
-          {events.data && <Timeline events={events.data} />}
+          {events.data && <Timeline events={events.data} steps={data.steps} />}
         </section>
       )}
 
@@ -272,13 +286,13 @@ function ContextRead({ events }: { events: RunEvent[] }) {
   );
 }
 
-function Timeline({ events }: { events: RunEvent[] }) {
+function Timeline({ events, steps }: { events: RunEvent[]; steps: RunDetail["steps"] }) {
   if (!events.length) return <p className="muted">Nenhum evento ainda.</p>;
   return (
     <ol className="timeline">
       {events.map((event) => (
         <li key={event.id}>
-          <Time value={event.at} /> · <strong>{RUN_EVENT[event.kind]}</strong>
+          <Time value={event.at} /> · <strong>{runEventLabel(event, steps)}</strong>
           {event.node && <> · {NODE[event.node] ?? event.node}</>}
           {Object.entries(event.detail).map(([key, value]) => (
             <span key={key} className="muted small">

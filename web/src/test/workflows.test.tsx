@@ -243,6 +243,82 @@ describe("execução de workflow", () => {
     expect(await screen.findByRole("button", { name: "Aprovar" })).toBeInTheDocument();
   });
 
+  it("workflow em espera segue consultando: decidida a proposta em outra aba, a tela anda sozinha", async () => {
+    const api = withWorkflow();
+    waitingOnAdr(api);
+    renderApp("/execucoes/wf-1", { user: "ana", api });
+
+    expect(await screen.findByText("Aguardando decisão", { selector: ".run-status .badge" })).toBeInTheDocument();
+    const run = api.runs.get("wf-1")!;
+    run.detail = {
+      ...run.detail,
+      status: "succeeded",
+      finished_at: fx.T0,
+      steps: run.detail.steps!.map((step) =>
+        step.id === "adr" ? { ...step, status: "succeeded", proposal_status: "applied" } : step,
+      ),
+    };
+
+    expect(await screen.findByText("Concluída", { selector: ".run-status .badge" })).toBeInTheDocument();
+    expect(screen.getByRole("listitem", { name: "3. Passo adr · Redator de ADR" })).toHaveTextContent(
+      "Concluído · proposta Aplicada",
+    );
+  });
+
+  it("workflow que sai de uma espera e cai em outra entre duas consultas atualiza a linha do tempo", async () => {
+    const api = withWorkflow();
+    waitingOnAdr(api);
+    renderApp("/execucoes/wf-1", { user: "ana", api });
+
+    const timeline = (await screen.findByRole("heading", { name: "Linha do tempo" })).parentElement!;
+    const before = (await within(timeline).findAllByRole("listitem")).length;
+    const run = api.runs.get("wf-1")!;
+    run.events.push({ id: run.events.length + 1, run_id: "wf-1", at: fx.T0, kind: "node_finished", node: "adr", detail: {} });
+    run.detail = { ...run.detail, attempts: 2 };
+
+    await waitFor(() => expect(within(timeline).getAllByRole("listitem")).toHaveLength(before + 1));
+  });
+
+  it("execução de proposta em espera não volta a consultar sozinha", async () => {
+    const api = withWorkflow();
+    api.addFinishedRun("run-src", "ana");
+    api.addProposalRun("run-p", "ana", { sourceRunId: "run-src", mandateId: "ARQ-014" }, "pending");
+    renderApp("/execucoes/run-p", { user: "ana", api });
+
+    expect(await screen.findByText("Aguardando decisão", { selector: ".run-status .badge" })).toBeInTheDocument();
+    api.runs.get("run-p")!.detail.status = "succeeded";
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    expect(screen.getByText("Aguardando decisão", { selector: ".run-status .badge" })).toBeInTheDocument();
+    expect(api.requestsTo("GET", "/api/v1/runs/run-p")).toHaveLength(1);
+  });
+
+  it.each(["succeeded", "failed", "cancelled"] as const)(
+    "workflow terminado (%s) não repete o aviso da proposta; ela fica no passo",
+    async (status) => {
+      const api = withWorkflow();
+      api.addWorkflowRun(
+        "wf-1",
+        "ana",
+        [
+          { status: "succeeded", run_id: "run-dor", overall: "pass" },
+          { status: "succeeded", run_id: "run-arq", overall: "pass" },
+          { status: "succeeded", run_id: "run-adr", proposal_id: "prop-adr", proposal_status: "applied" },
+        ],
+        { status, proposal_id: "prop-adr", attempts: 2, finished_at: fx.T0 },
+      );
+      renderApp("/execucoes/wf-1", { user: "ana", api });
+
+      const adr = await screen.findByRole("listitem", { name: "3. Passo adr · Redator de ADR" });
+      expect(within(adr).getByRole("link", { name: "Ver a proposta do passo adr" })).toHaveAttribute(
+        "href",
+        "/propostas/prop-adr",
+      );
+      expect(screen.queryByRole("link", { name: "Ver a proposta" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Decidir a proposta" })).not.toBeInTheDocument();
+    },
+  );
+
   it("o passo pulado mostra o motivo, e os que não rodaram dizem onde o workflow parou", async () => {
     const api = withWorkflow();
     api.addWorkflowRun(
@@ -261,7 +337,7 @@ describe("execução de workflow", () => {
 
     const skipped = await screen.findByRole("listitem", { name: "2. Passo arquitetura · Arquiteto de Soluções" });
     expect(skipped).toHaveTextContent("Pulado");
-    expect(skipped).toHaveTextContent("Motivo: step.dor.overall in [pass]: overall de dor é fail");
+    expect(skipped).toHaveTextContent("Motivo: só roda quando o veredito do passo dor é Atende, mas foi Não atende");
     expect(within(skipped).queryByRole("link")).not.toBeInTheDocument();
     expect(screen.getByRole("listitem", { name: "1. Passo dor · Definition of Ready" })).toHaveTextContent(
       "Concluído · veredito Não atende",
@@ -269,6 +345,44 @@ describe("execução de workflow", () => {
     expect(screen.getByRole("listitem", { name: "5. Passo dr · Planejador de DR" })).toHaveTextContent(
       "Não rodouMotivo: o workflow parou no passo arquitetura",
     );
+  });
+
+  it("na linha do tempo, o passo pulado tem rótulo próprio, e o que rodou segue como etapa concluída", async () => {
+    const api = withWorkflow();
+    api.addWorkflowRun(
+      "wf-1",
+      "ana",
+      [
+        { status: "succeeded", run_id: "run-dor", overall: "fail" },
+        { status: "skipped", reason: "step.dor.overall in [pass]: overall de dor é fail" },
+      ],
+      { status: "succeeded", attempts: 1, finished_at: fx.T0 },
+    );
+    const event = (id: number, kind: S["RunEvent"]["kind"], node: string | null = null): S["RunEvent"] => ({
+      id,
+      run_id: "wf-1",
+      at: fx.T0,
+      kind,
+      node,
+      detail: {},
+    });
+    api.runs.get("wf-1")!.events.push(
+      event(2, "started"),
+      event(3, "node_finished", "dor"),
+      event(4, "node_finished", "arquitetura"),
+      event(5, "succeeded"),
+    );
+    renderApp("/execucoes/wf-1", { user: "ana", api });
+
+    const timeline = (await screen.findByRole("heading", { name: "Linha do tempo" })).closest("section")!;
+    const items = await within(timeline).findAllByRole("listitem");
+    expect(items.map((item) => item.textContent!.split(" · ").slice(1).join(" · "))).toEqual([
+      "Entrou na fila",
+      "Começou",
+      "Etapa concluída · dor",
+      "Passo pulado · arquitetura",
+      "Concluída",
+    ]);
   });
 
   it("o passo que falhou diz o erro, e o publicado leva à proposta aplicada", async () => {

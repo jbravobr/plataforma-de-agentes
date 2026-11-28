@@ -4,7 +4,8 @@ Cobre o que o Builder usa da API REST: ref, commit, tree recursiva e blob para l
 commit-base; blob, tree, commit e ref para criar a branch; PR e issue para abrir, listar e ler.
 Como no GitHub, blob, tree e commit são endereçados pelo conteúdo (SHA de 40 hex), criar uma
 ref que existe ou um segundo PR para a mesma branch responde 422, e o token errado responde
-401. Guarda cada requisição; `fail` força uma resposta por método e caminho; `crash` e
+401. Guarda cada requisição; `fail` força uma resposta por método e caminho; `glitches` são
+falhas passageiras de uma vez só (Glitch); `gone` faz o repositório sumir; `crash` e
 `crash_after` matam o worker (WorkerDied) antes ou depois de o GitHub atender a requisição que
 casa."""
 
@@ -13,6 +14,7 @@ import hashlib
 import json
 import re
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import httpx
@@ -31,6 +33,25 @@ class WorkerDied(BaseException):
     """O processo do worker morreu: nada do worker trata, como um kill."""
 
 
+@dataclass(frozen=True)
+class Glitch:
+    """Uma falha passageira na próxima requisição a `route` ("POST /pulls"), uma vez só: a
+    resposta `status` com `headers` e `message`, ou a exceção de rede `error`. `after`: o GitHub
+    atende a requisição e só a resposta se perde."""
+
+    route: str
+    status: int = 502
+    error: type[httpx.TransportError] | None = None
+    headers: dict[str, str] = field(default_factory=dict)
+    message: str = "erro passageiro"
+    after: bool = False
+
+    def respond(self, request: httpx.Request) -> httpx.Response:
+        if self.error is not None:
+            raise self.error(f"{self.error.__name__} em {self.route}", request=request)
+        return httpx.Response(self.status, headers=self.headers, json={"message": self.message})
+
+
 class FakeGitHub:
     def __init__(self, files: dict[str, str] | None = None, token: str = TOKEN):
         self.blobs: dict[str, str] = {}
@@ -41,6 +62,9 @@ class FakeGitHub:
         self.issues: list[dict] = []
         self.requests: list[httpx.Request] = []
         self.fail: dict[str, int] = {}
+        self.glitches: list[Glitch] = []
+        self.gone = False
+        """O repositório sumiu, ou o token deixou de vê-lo: tudo responde 404, como no GitHub."""
         self.crash: Callable[[httpx.Request], bool] = lambda _request: False
         self.crash_after: Callable[[httpx.Request], bool] = lambda _request: False
         self._token = token
@@ -102,13 +126,23 @@ class FakeGitHub:
             return httpx.Response(401, json={"message": "Bad credentials"})
         if self.crash(request):
             raise WorkerDied(f"antes de {request.method} {request.url.path}")
-        answered = self._answer(request)
+        glitch = self._glitch(request)
+        answered = self._answer(request) if glitch is None or glitch.after else None
         if self.crash_after(request):
             raise WorkerDied(f"depois de {request.method} {request.url.path}")
-        return answered
+        return answered if glitch is None else glitch.respond(request)
+
+    def _glitch(self, request: httpx.Request) -> Glitch | None:
+        route = f"{request.method} {request.url.path.removeprefix(PREFIX)}"
+        found = next((glitch for glitch in self.glitches if glitch.route == route), None)
+        if found is not None:
+            self.glitches.remove(found)
+        return found
 
     def _answer(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path.removeprefix(PREFIX)
+        if self.gone:
+            return httpx.Response(404, json={"message": "Not Found"})
         forced = self.fail.get(f"{request.method} {path}")
         if forced:
             return httpx.Response(forced, json={"message": "forçado"})

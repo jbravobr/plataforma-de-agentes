@@ -1,6 +1,7 @@
 """Raiz de composição: monta avaliador, fontes de issue, fila e worker a partir da config."""
 
 import threading
+import time
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -381,10 +382,12 @@ def open_worker(
     generator: Generator | None = None,
     render: Callable[[Mapping[str, DiagramModel]], dict[str, str]] = render_figures,
     github_transport: httpx.BaseTransport | None = None,
+    github_sleep: Callable[[float], None] = time.sleep,
 ) -> Iterator[Worker]:
     """`evaluator` e `generator`, quando dados, substituem o avaliador de todos os agentes e
     o gerador de todos os geradores; `render`, o mermaid-cli que renderiza o SVG das figuras;
-    `github_transport`, o GitHub do Builder (testes)."""
+    `github_transport`, o GitHub do Builder, e `github_sleep`, a espera dele antes de repetir
+    uma chamada ao GitHub (testes)."""
     agents = agent_registry(config)
     workflows = workflow_registry(config, agents)
     engine = make_engine(settings.database_url)
@@ -434,7 +437,11 @@ def open_worker(
                 "generation": GenerationRunner(**running),
                 "workflow": WorkflowRunner(workflows=workflows, **running),
                 "builder": BuilderRunner(
-                    builder, builder_github(settings, config, github_transport), clock
+                    builder,
+                    builder_github(settings, config, github_transport),
+                    clock,
+                    retry=config.builder and config.builder.retry,
+                    sleep=github_sleep,
                 ),
             }
             yield Worker(

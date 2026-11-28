@@ -8,6 +8,9 @@ As fontes são estas:
 - o log de decisões, em `decisions.tsv`
 - os logs de verificação de cada execução, em `.audit/`
 - o histórico do Git, que `git log --oneline --all` mostra
+- o mapa da reescrita do histórico, em `docs/evidencias/mapa-sha-reescrita.tsv`
+
+Em 2026-11-28, a troca do e-mail de autor reescreveu 175 commits, e o SHA de cada um mudou. Quando `git show` não acha um SHA desta página, o SHA é de antes da reescrita. Procure o SHA na coluna `antigo` do mapa, e a coluna `novo` dá o SHA atual.
 
 Os desenhos detalhados das fases 1 e 2 estão em `docs/desenho/fase-1.md` e `docs/desenho/fase-2.md` desde o commit `ae97e90`. O desenho da fase 3 está em `docs/desenho/fase-3.md` desde o commit `b11b9f1`, e o da fase 4 está em `docs/desenho/fase-4.md` desde o commit `a2c5090`. O desenho da fase 5 está em `docs/desenho/fase-5.md` desde o commit `9cf10f6`. O da fase 5.5 está em `docs/desenho/fase-5_5.md` desde o commit `0cb2d98`, e o da fase 5.6 está em `docs/desenho/fase-5_6.md` desde o commit `bdfe1d8`. O desenho da fase 6 está em `docs/desenho/fase-6.md` desde o commit `fe6996e`. Esta página resume o que eles fixam. A fase 7 ainda não tem desenho no repositório, e as entregas e o gate dela mudam quando o desenho for escrito.
 
@@ -25,9 +28,12 @@ Atualize o estado de uma fase no mesmo commit que muda esse estado.
 | 4 | Gestão de Mandates e migração dos prompts Rovo | Em andamento: 4A e 4B concluídas; 4C bloqueada | `fase-4/mandates` |
 | 5 | Segundo agente | Concluída, com pendências | `fase-5/segundo-agente` |
 | 5.5 | Agentes geradores: diagramas, ADR e plano de DR | Concluída, com pendências | `fase-5_5/agentes-geradores` |
-| 5.6 | Workflows de agentes, Skills e Builder | Planejada | nenhuma |
+| 5.6 | Workflows de agentes, Skills e Builder | Concluída, com pendências | `fase-5_6/workflows` |
 | 6 | Endurecimento | Concluída, com pendências | `fase-6/endurecimento-v2` |
+| 6D | Pendências menores | Concluída, fora do `main` | `fase-6d/pendencias` |
 | 7 | Itens por demanda | Planejada, sem ordem entre os itens | nenhuma |
+
+Em 2026-11-28, o PR #3 levou ao `main` tudo o que as branches das fases 1 a 6 tinham, no merge commit `ed328db`. A 6D parte desse commit e ainda não entrou no `main`.
 
 ## Princípios de entrega
 
@@ -143,11 +149,11 @@ O LiteLLM sobe com `wslc run`, porque o `wslc` não suporta compose. O container
 | Volume | `./litellm.yaml:/app/litellm.yaml:ro` |
 | Variáveis | `ANTHROPIC_API_KEY` e `LITELLM_MASTER_KEY`, as duas obrigatórias |
 | Comando | `--config /app/litellm.yaml --port 4000` |
-| Imagem | `ghcr.io/berriai/litellm:main-stable`, uma tag móvel |
+| Imagem | `ghcr.io/berriai/litellm:main-stable`, fixada pelo digest `sha256:ce00096d…` desde o commit `e62417e` |
 
 A infraestrutura da fase tem estas entregas:
 
-- A imagem do LiteLLM fica fixada por tag de versão ou por digest.
+- O LiteLLM do digest fixado sobe e passa nas provas desta fase.
 - O equivalente `wslc` substitui `infra/docker-compose.yml`, ou fica documentado ao lado dele.
 
 A fase prova estes comportamentos contra o modelo real:
@@ -757,7 +763,7 @@ Antes da G4, a G3 rodou o ponta a ponta com processos reais e sem navegador. Os 
 
 ## Fase 5.6: workflows de agentes, Skills e Builder
 
-Estado: planejada. O desenho está em `docs/desenho/fase-5_6.md` desde o commit `bdfe1d8`.
+Estado: concluída, com pendências, na branch `fase-5_6/workflows`. A branch entrou no `main` pelo PR #3. O desenho está em `docs/desenho/fase-5_6.md` desde o commit `bdfe1d8`. As pendências que seguem abertas estão em [Pendências conhecidas](#pendências-conhecidas).
 
 Objetivo: as pessoas constroem, sem escrever código, workflows que encadeiam agentes a partir de um input inicial e agentes compostos por Skills aprovadas. Elas também pedem essas mudanças ao Builder, que prepara a mudança e abre um Pull Request. Nada entra em produção sem revisão humana e merge.
 
@@ -765,18 +771,18 @@ Dependências: a fase 5.5. O usuário decidiu que as definições vivem no Git e
 
 ### Unidades da fase 5.6
 
-| Unidade | Escopo | Estado |
-| --- | --- | --- |
-| W1 | As Skills, com registry e contratos, e o agente declarativo com `nodes` e `edges`. Os 5 agentes atuais são reescritos sem mudar o comportamento. | Planejada |
-| W2 | Os workflows de agentes: o TOML, `workflows check`, a execução com um run pai e runs filhos, a pausa na proposta, e a web para disparar e acompanhar. | Planejada |
-| W3 | O Builder: conversa, geração de TOML, diff, aprovação, branch e PR. | Bloqueada até existir um remoto GitHub e uma credencial |
-| W4 | A web do catálogo, com Skills, agentes, workflows e Builder, e a demo. | Planejada |
+| Unidade | Escopo | Estado | Log |
+| --- | --- | --- | --- |
+| W1 | As Skills, com registry e contratos, e o agente declarativo com `nodes` e `edges`. Os 5 agentes atuais são reescritos sem mudar o comportamento. | Concluída | `.audit/fase-5_6-w1.tsv` |
+| W2 | Os workflows de agentes: o TOML, `workflows check`, a execução com um run pai e runs filhos, a pausa na proposta, e a web para disparar e acompanhar. | Concluída | `.audit/fase-5_6-w2.tsv` |
+| W3 | O Builder: conversa, geração de TOML, diff, aprovação, branch e PR. | Concluída. O PR #1, que o Builder abriu, continua aberto e sem merge. | `.audit/fase-5_6-w3.tsv` |
+| W4 | A web do catálogo, com Skills, agentes, workflows e Builder, e a demo. | Concluída sem o Builder. A tela do Builder, `web/src/pages/BuilderPage.tsx`, entrou com a W3. | `.audit/fase-5_6-w4.tsv` |
 
 O gate de saída está em `docs/desenho/fase-5_6.md`.
 
 ## Fase 6: endurecimento
 
-Estado: concluída, com pendências, na branch `fase-6/endurecimento-v2`, sem push. A fase tem as unidades 6A, 6B e 6C do desenho em `docs/desenho/fase-6.md`. O último commit de código é `175c563`. Nesse commit, o backend passa 1390 testes contra o Postgres de `TEST_DATABASE_URL`, e a web passa 158 testes. Para contar de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida e `npm test` em `web/`.
+Estado: concluída, com pendências, na branch `fase-6/endurecimento-v2`. A branch entrou no `main` pelo PR #3, no merge commit `ed328db`. A fase tem as unidades 6A, 6B e 6C do desenho em `docs/desenho/fase-6.md`. O último commit de código é `175c563`. Nesse commit, o backend passa 1390 testes contra o Postgres de `TEST_DATABASE_URL`, e a web passa 158 testes. Para contar de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida e `npm test` em `web/`.
 
 A fase foi retomada sobre a fase 5.6. A migração `0012`, do commit `8304305`, sobe depois da `0011w3`, e a 6C acrescenta a `0013`.
 
@@ -811,6 +817,34 @@ Dois itens dependem da fase 1B:
 - Os valores do orçamento e dos preços são provisórios, com `[budget] provisional = true`.
 - As issues adversariais do gabarito ainda não foram medidas com o modelo real.
 
+## Fase 6D: pendências menores
+
+Estado: concluída, na branch `fase-6d/pendencias`, sem push. A branch parte do `main` em `ed328db`. No commit `18ad20d`, o backend passa os 1443 testes que `uv run pytest` coleta, contra o Postgres de `TEST_DATABASE_URL`, como registra a linha `2026-11-28T12:41:52Z` do `decisions.tsv`. A web passa 178 testes em 17 arquivos, e `npm audit` em `web/` dá 0 vulnerabilidades. Para listar os commits, rode `git log --oneline ed328db..fase-6d/pendencias`.
+
+Objetivo: fechar pendências pequenas das fases 5.5, 5.6 e 6 sem pedir escopo OAuth novo.
+
+Os logs de decisão são `.audit/fase-6d-telas.tsv`, `.audit/diagramas-pendencias.tsv` e `.audit/builder-retry.tsv`, além das linhas `fase-6d` do `decisions.tsv`.
+
+### O que a 6D fechou
+
+| Item | O que mudou | Evidência |
+| --- | --- | --- |
+| Aviso da proposta no workflow | O aviso da proposta só aparece com o workflow em `waiting`. O workflow terminado não mostra mais o aviso. | `40d7b6f` |
+| Passo pulado na linha do tempo | A linha do tempo diz "Passo pulado" para o passo que a condição pulou, e não "Etapa concluída". | `d74f3e5` |
+| Motivo do passo pulado | O motivo sai em frase, e não na sintaxe do `when`. Um `when` fora da gramática de `src/plataforma/workflows/definition.py` continua cru. | `5db340c` |
+| Workflow em espera | A tela consulta o workflow em `waiting` a cada 15 s. A execução de proposta e a de geração em `waiting` continuam sem consultar. | `a76a5b9` |
+| Linha do tempo de uma espera para outra | A linha do tempo anda quando o workflow passa de uma espera para outra entre duas consultas. A chave dos eventos inclui `attempts`. | `4af1af6` |
+| Avaliação expirada | A tela da avaliação apagada pela retenção lista as propostas na seção **Propostas pedidas**. | `db0343b` |
+| Fixtures YAML com CRLF | A regra `tests/fixtures/**/*.yaml text eol=lf`, no `.gitattributes`, faz o Git gravar esses arquivos com LF em qualquer checkout. Com CRLF, o teste de importar prompts Rovo, em `web/src/test/regras.test.tsx`, falhava no Windows. | `4c10b38` |
+| Fonte embutida no SVG | Só medição, sem mudar código. Os SVG dos seis tipos de diagrama têm de 33847 a 151760 bytes, sem `@font-face`, sem `base64` e sem `data:`. | `e604d8e` e `docs/evidencias/fase-5_5/diagramas/svg-render.txt` |
+| Anexos antigos na página de diagramas | A proposta lista em `payload.orphan_attachments` os anexos antigos que ficam na página, e a tela mostra a lista. A plataforma continua sem apagar anexo e sem pedir escopo novo. | `69d5d31`, `f8069fb`, `f04dd5d` e `aa0b2cb` |
+| Tamanho do corpo | A API recusa com 413 `payload_too_large` o corpo acima do teto, antes do roteamento. O teto padrão é 1 MiB, e `PLATAFORMA_MAX_BODY_BYTES` o muda. `POST /api/v1/mandates/import` tem o teto próprio `IMPORT_MAX_BYTES`, de cerca de 18,6 MB. | `68d5d15` e `src/plataforma/api/body_limit.py` |
+| Imagem e Actions por tag | `infra/docker-compose.yml` fixa a imagem do LiteLLM pelo digest. Os 4 `uses:` de `.github/workflows/ci.yml` fixam as Actions pelo SHA, com a versão num comentário. | `e62417e` |
+| `npm audit` da web | O vitest foi de 3.2.7 para 5.1.0, e `npm audit` em `web/` dá 0 vulnerabilidades. O commit `fa7cd66` subiu para 5.1.2, e o `6f53dac` desceu para 5.1.0, porque a 5.1.2 tinha 3 dias. | `fa7cd66` e `6f53dac` |
+| Erro passageiro do GitHub no Builder | Na abertura do PR ou da issue, um erro de rede, um 502, 503 ou 504, ou um limite de taxa faz o Builder esperar e tentar o pedido de novo. Cada tentativa relê a branch, o PR e a issue antes de criar, e por isso não duplica. `[builder.retry]`, em `config/platform.toml`, define `attempts`, `first_wait_seconds` e `max_wait_seconds`. Uma branch base que responde 404 deixa o pedido `failed` com `github_error`, e não `stale`. | `ed4b346`, `cd9962d` e `17df1ff` |
+
+As pendências que a 6D deixou abertas estão em [Pendências conhecidas](#pendências-conhecidas).
+
 ## Fase 7: itens por demanda
 
 Estado: planejada, sem ordem entre os itens.
@@ -834,6 +868,13 @@ O Agent Builder até o PR e o catálogo de Skills na UI saíram desta lista e en
 
 - Cada item ganha desenho e gate próprios quando entra.
 
+## Antes de subir o ambiente real
+
+Faça estes passos antes de subir a API e o worker deste HEAD num ambiente real:
+
+1. Rode `uv run plataforma db upgrade`. O banco precisa chegar à migração `0014`, em `src/plataforma/migrations/versions/0014_comentario_da_proposta.py`.
+2. Se o teto de 1 MiB para o corpo das requisições não servir, defina `PLATAFORMA_MAX_BODY_BYTES` com o teto em bytes. A variável é opcional e está em `.env.example`.
+
 ## Pendências conhecidas
 
 Estes itens ficaram sem verificação ou sem correção:
@@ -844,7 +885,8 @@ Estes itens ficaram sem verificação ou sem correção:
 | Jira real | Resolvido em parte em 2026-11-27, no site de teste `jbravobr.atlassian.net`. `ApiTokenAccess`, `plataforma jira-fields scan` e `plataforma jira-fields check` rodaram contra o Jira real, e a resposta do createmeta foi lida por `fields_of_type`. Os 36 campos lidos de 12 issues batem com os snapshots do gabarito. Falta rodar o `check` no Jira da organização. | O site de teste não é o Jira da organização. A prova está em `docs/evidencias/atlassian-real/README.md`. | Primeiro acesso ao Jira da organização |
 | Escrita no Jira Cloud real | Resolvido em parte em 2026-11-27. As suposições de `tests/atlassian.py` valem no site de teste: o formato do editmeta, o ADF em `description` e nos textarea, o ADF idêntico entre leituras com e sem escrita no meio, e as respostas 204, 400 e 404 do PUT. Uma proposta chegou a `applied` e outra a `stale`. Faltam o 403 do PUT e a aprovação por uma segunda pessoa, porque o site tem uma conta só. | Testar o 403 e a segunda pessoa precisa de outro usuário no site, sem permissão de edição para o 403. A prova está em `docs/evidencias/atlassian-real/README.md`. | Segundo usuário no site de teste |
 | Compose | `infra/docker-compose.yml` nunca subiu. | A máquina não tem Docker, e o `wslc` não suporta compose. | Fase 1B |
-| Imagem do LiteLLM | A imagem usa `ghcr.io/berriai/litellm:main-stable`, uma tag móvel. Cada pull pode trazer outra versão. A revisão de segurança da 6C confirmou a tag e achou o mesmo nas Actions da CI: `actions/checkout@v4`, `astral-sh/setup-uv@v6` e `actions/setup-node@v4`. | O LiteLLM nunca subiu, então nenhuma versão foi testada para ser fixada. A imagem e as Actions só rodam no local e na CI. A fixação por digest e por SHA fica para a fase de deploy. | Fase 1B, para testar a versão, e a fase de deploy, para fixar o digest e os SHAs |
+| Imagem do LiteLLM | Resolvido em parte em 2026-11-28. `infra/docker-compose.yml` fixa `ghcr.io/berriai/litellm:main-stable` pelo digest, e `.github/workflows/ci.yml` fixa as Actions pelo SHA. Falta testar a versão do digest. | O LiteLLM nunca subiu. O commit `e62417e` fixou o digest e os SHAs. | Fase 1B |
+| `postgres:17` da CI por tag | O serviço de Postgres de `.github/workflows/ci.yml` usa `postgres:17`, uma tag que muda a cada versão menor. | O commit `e62417e` fixou só a imagem do LiteLLM e as Actions. | Sem fase definida |
 | Acento no stderr | Resolvido em 2026-11-28. A CLI reconfigura `sys.stderr` para UTF-8, junto do `sys.stdout`. | Antes, `src/plataforma/cli/__init__.py` reconfigurava só `sys.stdout`, e os erros saem por `sys.stderr`, em `src/plataforma/cli/common.py`. O commit `d37a00c` corrigiu. | Unidade 6A |
 | Rótulo de versão antiga de Mandate | Resolvido em 2026-11-27. Um rótulo agora só conta para a versão do Mandate que ele rotulou. Quando todos os rótulos vigentes de um caso são de outra versão, o caso vira a pendência "rotular de novo", com consenso `stale`, e fica fora da métrica. O teste é `tests/test_gabarito_metrics.py::test_label_for_an_old_version_is_not_expected_for_the_new_one`. | Antes, `case_results`, em `src/plataforma/gabarito/metrics.py`, filtrava os rótulos só por `mandate_id` e ignorava `mandate_version`. O commit `f6cb21c` corrigiu a métrica e a tela do caso. O commit `f7bd5a5` corrigiu a concordância entre autores. | Unidade 4A |
 | OIDC real | A autenticação OIDC nunca validou um token de um provedor real. Os testes assinam JWT próprios, e a demo usou o modo dev. | Não há provedor de identidade configurado. | Primeiro ambiente com provedor de identidade |
@@ -862,7 +904,7 @@ Estes itens ficaram sem verificação ou sem correção:
 | Aposentar com rascunho aberto | A tela não oferece aposentar a versão aprovada enquanto há um rascunho aberto depois dela. Só a API faz essa transição. | A aba **Conteúdo** age só sobre a última versão. | Sem fase definida |
 | Detalhe do 409 `incomplete_mandate` em inglês | Resolvido em 2026-11-28. O detalhe traz uma mensagem em português por campo que falta ou veio vazio, com os nomes que a tela da regra usa. Um campo fora da lista sai como `<campo>: valor inválido`. | Antes, `complete`, em `src/plataforma/mandates/rules.py`, montava o detalhe com as mensagens de erro do Pydantic, em inglês. O commit `4cf0f49` corrigiu. | Unidade 6A |
 | Busca de regras sem espera | Resolvido em 2026-11-28. A busca espera a pessoa parar de digitar por 300 ms e só então consulta a API, com o texto final. | Antes, `useMandateList`, em `web/src/api/queries.ts`, pedia a lista a cada mudança do texto da busca. O commit `9057fcc` corrigiu. | Unidade 6B |
-| CI no GitHub | `.github/workflows/ci.yml` nunca rodou. O workflow só foi validado como YAML e por `tests/test_agents.py::test_ci_runs_the_agents_check_before_lint_and_tests`, que confere os passos dele. | O repositório não tem remoto. | Primeiro remoto do repositório |
+| CI no GitHub | Resolvido em 2026-11-28. A primeira execução de `.github/workflows/ci.yml` no GitHub, o run 46136906219 sobre `ed328db`, passou nos jobs `backend` e `web`. | Antes, o repositório não tinha remoto. O remoto `jbravobr/plataforma-de-agentes` existe desde a reescrita do histórico. | Merge da fase 6 no `main` |
 | Regras e gabarito do Definition of Ready | As regras DOR-001 a DOR-004 são de exemplo, escritas à mão, e levam `example: true`. A suite `definition_of_ready-smoke` também foi escrita à mão: são 12 casos com rótulos do autor `seed`. O time ainda não validou as regras nem os rótulos. | O desenho da fase 5 criou as regras e a semente para provar o encanamento do segundo agente. O cabeçalho de `eval/seed/definition_of_ready.yaml` diz que a semente não mede qualidade real. | Validação pelo time, sem fase definida |
 | Campo `example` fora da web | A lista de regras e a aba **Conteúdo** não mostram o campo `example`. As regras de exemplo, ARQ-014, ARQ-021 e DOR-001 a DOR-004, aparecem como as outras. O campo só aparece no diff da aba **Versões**, quando muda entre duas versões. | As telas de regras da unidade 4B não mostram o campo, e a unidade 5B não mudou isso. | Sem fase definida |
 | Stories do Definition of Ready no Jira de teste | Os snapshots PSR-601 a PSR-612 não viraram issues no site `jbravobr.atlassian.net`. A demo da fase 5 usou snapshot. | O desenho da fase 5 só pede as issues se o ambiente OAuth estiver disponível. | Sem fase definida |
@@ -870,12 +912,22 @@ Estes itens ficaram sem verificação ou sem correção:
 | SVG pelo mermaid-cli no worker | Resolvido em parte em 2026-11-28. Fora de `PLATAFORMA_ENV=local`, `render_svg`, em `src/plataforma/diagrams/svg.py`, usa só o `mmdc` instalado, e o `npx` roda só no local. O mermaid-cli não recebe segredo do ambiente, e o Chrome sobe sem rede. Continua a dependência do Chrome. No Windows, o timeout mata o `npx.cmd`, mas pode deixar vivo o Chrome filho. | O commit `6ecf600` corrigiu o achado M-d de `docs/evidencias/fase-6/seguranca.md`. O resto só foi medido na máquina de desenvolvimento, e o worker de produção não foi testado. A linha da pendência está em `.audit/fase-5_5-g2.tsv`. | Sem fase definida |
 | C4 nível 2 no Mermaid | O C4 do Mermaid arruma as formas em linhas pela ordem de declaração e cruza relações no nível 2. O draw.io do mesmo modelo sai sem cruzar nós. | Limitação do renderizador C4 do mermaid 12.4.0. O código gerado renderiza sem erro. Compare `docs/evidencias/fase-5_5/diagramas/c4_container.svg` com `docs/evidencias/fase-5_5/diagramas/drawio-viewer/c4_container.png`. | Sem fase definida |
 | Rótulos de aresta no draw.io | No draw.io, um rótulo de aresta pode ficar sobre um nó ou sobre outra aresta. | Defeito visual pequeno, aceito na G2. A linha `2026-11-27T19:51:03Z` do `decisions.tsv` registra a pendência. | Sem fase definida |
-| Anexos antigos na página de diagramas | Atualizar a página de diagramas com menos tipos deixa na página os anexos dos tipos antigos. O corpo novo já não mostra esses tipos. | A publicação só cria ou versiona anexo e nunca apaga, em `_write`, de `src/plataforma/generation/publishing.py`. Apagar anexo pede um endpoint e um escopo que a G1 não mapeou. | Sem fase definida |
+| Anexos antigos na página de diagramas | Resolvido em parte em 2026-11-28. A plataforma continua sem apagar anexo. Republicar a página com menos tipos deixa na página os anexos dos tipos antigos, e o corpo novo não os cita. A proposta agora lista esses anexos em `payload.orphan_attachments`, e a tela da proposta mostra a lista na seção **Anexos antigos que ficam na página**. A lista só tem anexos que a plataforma subiu. O grafo lê a propriedade `plataforma.payload_hash` da página e busca no banco o payload publicado com esse hash, por `Proposals.published_page`, em `src/plataforma/proposals/repository.py`. A lista junta os anexos desse payload e os órfãos que ele já listava, menos os anexos que a versão nova sobe. Um anexo que uma pessoa subiu à mão nunca entra na lista. | A publicação só cria ou versiona anexo, em `_write`, de `src/plataforma/generation/publishing.py`. Apagar pede `DELETE /wiki/api/v2/attachments/{id}`, com o escopo granular `delete:attachment:confluence`, que está como Current na [spec oficial da API v2 do Confluence](https://dac-static.atlassian.com/cloud/confluence/openapi-v2.v3.json). Sem `purge`, o anexo vai para a lixeira. Com `purge=true` sobre um anexo já na lixeira, o anexo sai de vez. O DELETE pede o id do anexo. Listar os anexos pela v2, em `GET /wiki/api/v2/pages/{id}/attachments`, pede outro escopo novo, `read:attachment:confluence`. A resposta do PUT v1 em `/wiki/rest/api/content/{id}/child/attachment`, que a plataforma já usa, traz os anexos em `results`, cada um com `id`. Se a plataforma gravar esse id na subida, ela não precisa do escopo de leitura. Cada escopo novo entra em `PUBLISH_SCOPES`, em `src/plataforma/jira/oauth.py`, e obriga cada pessoa a reconectar. O commit `69d5d31` trouxe o teste `tests/test_generators_local.py::test_a_version_with_fewer_kinds_lists_the_old_attachments_it_leaves_and_deletes_none`, e o commit `f8069fb` trouxe a correção. A linha da pendência está em `.audit/fase-5_5-g3.tsv`. | Decisão de pedir `delete:attachment:confluence`, sem fase definida |
 | Versões do Mermaid | A web usa `mermaid` 12.3.0. O `mmdc` 12.2.0, que gera o SVG da página, resolve `mermaid` 12.4.0. O desenho na tela da proposta pode sair diferente do SVG da página. | A 12.4.0 saiu no npm no mesmo dia da G4, e a web fixou a 12.3.0 para não pôr no bundle uma versão de horas. A página não muda, porque o SVG vem sempre do `mmdc`. | Sem fase definida |
-| `npm audit` da web | `npm audit` aponta 2 vulnerabilidades críticas e 1 moderada em dependências de desenvolvimento do Vitest: `tinypool` e `@vitest/mocker`. Em 2026-11-28, a revisão de segurança da 6C mediu de novo e achou o mesmo resultado. `npm audit --omit=dev` dá 0. | Elas já existiam antes da G4. A correção pede o vitest 5, uma versão major, e só afeta os testes e a CI. | Sem fase definida |
+| `npm audit` da web | Resolvido em 2026-11-28. A web usa o vitest 5.1.0, e `npm audit` em `web/` dá 0 vulnerabilidades. | Antes, `npm audit` apontava 2 vulnerabilidades críticas e 1 moderada em dependências de desenvolvimento do vitest 3: `tinypool` e `@vitest/mocker`. Os commits `fa7cd66` e `6f53dac` trocaram o vitest. | Fase 6D |
 | Bundle principal da web | O bundle principal tem 613 kB e passa do limite de aviso de 500 kB do Vite. Com a primeira tarefa da G4, ainda sem o Mermaid, ele já tinha 601,84 kB e o aviso já aparecia; a base `133e318` não foi medida. O Mermaid fica num chunk próprio de 672 kB, que só carrega na tela da proposta. | A G4 separou o Mermaid num chunk próprio, mas não dividiu o bundle principal. | Sem fase definida |
 | Migração da fase 6 | Resolvido em 2026-11-28. A fase 6 foi retomada sobre a fase 5.6 com a migração `0012`, que sobe depois da `0011w3`. A 6C acrescenta a `0013`. | Antes, a fase 6 tinha parado com a migração `0007` escrita sobre a `0006`, e a fase 5.5 criou as próprias migrações sobre a `0006`. O commit `8304305` trouxe a migração da fase 6 como `0012`. | Unidade 6A |
 | Comentário com a marca de outro autor | Resolvido em 2026-11-28. A proposta grava o id do comentário que a plataforma criou, e a republicação edita só esse comentário. O marcador leva um nonce aleatório, e quem comenta na issue não consegue plantar o marcador antes da publicação. O comentário com o marcador antigo, de antes da migração `0014`, nunca é editado, e a primeira republicação cria um comentário novo. | Os commits `b85d289` e `86c14b5` corrigiram o achado L3 de `docs/evidencias/fase-6/seguranca.md`, sem escopo OAuth novo. A migração `0014` cria `proposals.comment_nonce` e `proposals.comment_id`. A branch `fase-6c/w1-comentario-autor`, que pedia o escopo `read:jira-user`, ficou fora da `fase-6/endurecimento-v2`. | Unidade 6C |
+| Resíduo do L3 | A primeira republicação de um artefato publicado antes da migração `0014` cria um comentário novo, e o comentário antigo fica na issue. A republicação aprovada por outra pessoa edita o comentário que a primeira publicação criou. Sem a permissão do Jira para editar comentário alheio, o PUT leva 403, e a proposta termina em `jira_forbidden`. A página fica publicada. | Saber o autor do comentário pede o escopo `read:jira-user`, e a correção do L3 não pediu escopo novo. Os dois resíduos estão em `docs/evidencias/fase-6/seguranca.md`. | Sem fase definida |
 | `pass` sem evidência | `check_evidence`, em `src/plataforma/evaluation/rules.py`, aceita um achado `pass` sem evidência. | Mudar a regra afeta os gates do gabarito, e a medição real com o modelo é da fase 1B. | Fase 1B |
 | Resíduos das correções da 6C | A escrita no worker não confere o site do Jira de novo. O sinal de menor homóglifo, U+FF1C e U+FE64, passa cru no bloco de dados do prompt. O bloqueio de rede do mermaid-cli não foi testado com IPv6. | A revisão de segurança da 6C deixou os três de fora. A lista inteira dos resíduos está em `docs/evidencias/fase-6/seguranca.md`. | Sem fase definida |
-| Pendências abertas da 6A e da 6B | O uso da revisão das regras sobre o artefato do gerador não entra no orçamento. Um run que falha não grava uso, exceto o gabarito parado pelo teto. Um alias sem preço em `[prices]` custa zero, com aviso no log. A carga não rodou com o workflow `issue_completa`. Os links de proposta somem na avaliação expirada pela retenção. O teste do 429 da API confere um valor em dólar na mensagem, e não o gasto e o limite em separado. Com o avaliador LLM e os valores provisórios, uma rajada de 200 pedidos de `solution_architect` receberia 429 a partir do 41º pendente. | As linhas `open` de `.audit/fase-6a.tsv` e de `.audit/fase-6b.tsv` registram cada item com o motivo. A maioria depende da medição da 1B ou ficou fora do pedido das unidades. | Fase 1B, para o orçamento e a carga com LLM. Sem fase definida, para o resto |
+| Pendências abertas da 6A e da 6B | O uso da revisão das regras sobre o artefato do gerador não entra no orçamento. Um run que falha não grava uso, exceto o gabarito parado pelo teto. Um alias sem preço em `[prices]` custa zero, com aviso no log. O teste do 429 da API confere um valor em dólar na mensagem, e não o gasto e o limite em separado. Com o avaliador LLM e os valores provisórios, uma rajada de 200 pedidos de `solution_architect` receberia 429 a partir do 41º pendente. | As linhas `open` de `.audit/fase-6a.tsv` e de `.audit/fase-6b.tsv` registram cada item com o motivo. A maioria depende da medição da 1B ou ficou fora do pedido das unidades. | Fase 1B, para o orçamento e a carga com LLM. Sem fase definida, para o resto |
+| Carga com o workflow `issue_completa` | O teste de carga da 6B rodou 200 runs `agent_run` do agente `solution_architect`. Nenhuma rodada usou o workflow `issue_completa`. | A rodada pede um critério de duplicado por `node_finished` e a aprovação de 3 propostas por run. Ela era opcional na 6B. Os motivos estão na seção **O que ficou fora** de `docs/evidencias/fase-6/carga.md`. | Sem fase definida |
+| Conversa do Builder na requisição HTTP | A conversa com o Builder chama o modelo dentro da requisição HTTP, em `_answer`, de `src/plataforma/builder/service.py`. O assistente LLM do Builder só falou com o cliente falso dos testes. | Sem `ANTHROPIC_API_KEY`, a W3 usou o fake. Com o modelo real, a requisição pode levar dezenas de segundos. | Fase 1B, para medir. Sem fase definida, para levar a conversa ao worker |
+| Status do PR do Builder | A plataforma só lê o status do PR quando alguém abre o pedido na web. Nada acompanha o PR em segundo plano. | A W3 evitou varrer o GitHub a cada ciclo do worker. O item está em `.audit/fase-5_6-w3.tsv`. | Sem fase definida |
+| Worker do Builder parado na espera | Entre duas tentativas de abrir o PR ou a issue, o worker espera parado, com o lease renovado. Com os valores padrão de `[builder.retry]`, a espera chega a cerca de 180 s, ou seja, 3 esperas de até 60 s. | Esperar no worker evitou migração e agendamento na fila. O trade-off está em `.audit/builder-retry.tsv`. | Sem fase definida |
+| 422 "already exists" no Builder | Se a resposta do `POST /pulls` se perde e a lista de PR do GitHub atrasa, a nova tentativa tenta criar o PR de novo. O GitHub responde 422 "already exists", e o pedido termina `failed` com `github_error`. O PR não duplica. | Tratar o 422 com uma nova leitura seria um ramo para um cenário que ninguém observou. O item está em `.audit/builder-retry.tsv`. | Sem fase definida |
+| Anexo apagado à mão na lista de órfãos | Um anexo que alguém apagou à mão na página continua em `payload.orphan_attachments` nas versões seguintes. | A plataforma monta a lista a partir dos payloads publicados e não lista os anexos da página. Listar pede o escopo `read:attachment:confluence`. | Decisão de pedir `delete:attachment:confluence`, sem fase definida |
+| `python -m plataforma.diagrams` sem `mmdc` | Sem o `mmdc` instalado, `uv run python -m plataforma.diagrams <pasta>` grava o `.mmd` e o `.drawio`, mas não gera o SVG. | O comando chama `render_svg` sem `local=True`, e só o modo local cai no `npx`. Veja `src/plataforma/diagrams/__main__.py` e `mermaid_cli`, em `src/plataforma/diagrams/svg.py`. | Sem fase definida |
+| `when` cru no catálogo e no formulário | O catálogo, em `web/src/pages/CatalogPage.tsx`, e o formulário de disparo do workflow, em `web/src/pages/RunWorkflowPage.tsx`, mostram o `when` do passo na sintaxe do TOML. | O commit `5db340c` traduziu o `when` só no motivo do passo pulado. | Sem fase definida |
+| Arquivos fora do `ruff format` | `uv run ruff format --check` acha 23 arquivos que o formatador mudaria: 22 em `src/` e `tests/`, e 1 em `docs/evidencias/`. A CI roda `ruff check`, mas não `ruff format --check`. | A base `ed328db` já tinha os mesmos arquivos fora do formato. | Sem fase definida |

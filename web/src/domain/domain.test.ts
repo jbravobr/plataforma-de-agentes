@@ -4,6 +4,7 @@ import { highlight } from "./highlight";
 import { labelTrails } from "./labels";
 import { eventLabel, safeHttpUrl } from "./mandates";
 import { backoff } from "./polling";
+import { skipReason } from "./workflows";
 
 describe("highlight", () => {
   it("marca a citação ignorando caixa e espaços repetidos, sem alterar o texto", () => {
@@ -53,10 +54,44 @@ describe("labelTrails", () => {
 
 describe("backoff", () => {
   it("dobra a espera a cada resposta até o teto", () => {
-    const polling = { baseMs: 1000, maxMs: 10_000 };
+    const polling = { baseMs: 1000, maxMs: 10_000, waitingMs: 15_000 };
     expect([1, 2, 3, 4, 5, 6].map((responses) => backoff(polling, responses))).toEqual([
       1000, 2000, 4000, 8000, 10_000, 10_000,
     ]);
+  });
+});
+
+describe("skipReason", () => {
+  it.each([
+    [
+      "step.dor.overall in [pass]: overall de dor é fail",
+      "só roda quando o veredito do passo dor é Atende, mas foi Não atende",
+    ],
+    [
+      "step.dor.overall in [pass, inconclusive]: o passo dor não produziu overall",
+      "só roda quando o veredito do passo dor é Atende ou Inconclusivo, mas o passo dor não deu veredito",
+    ],
+    [
+      "step.adr.status in [applied]: status de adr é rejected",
+      "só roda quando a proposta do passo adr fica Aplicada, mas ficou Rejeitada",
+    ],
+    [
+      "step.adr.status in [applied, stale]: o passo adr não produziu status",
+      "só roda quando a proposta do passo adr fica Aplicada ou Desatualizada, mas o passo adr não abriu proposta",
+    ],
+  ])("traduz o when que pulou o passo: %s", (reason, readable) => {
+    expect(skipReason(reason)).toBe(readable);
+  });
+
+  it.each([
+    "o workflow parou no passo arquitetura",
+    "always",
+    "step.dor.overall in [pass]",
+    "step.dor.overall in [pass]: outra explicação",
+    "step.adr.status == applied: status de adr é rejected",
+    "step.dor.veredito in [pass]: veredito de dor é fail",
+  ])("fora da gramática, devolve o texto como veio: %s", (reason) => {
+    expect(skipReason(reason)).toBe(reason);
   });
 });
 

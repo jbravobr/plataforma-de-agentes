@@ -16,6 +16,7 @@ from plataforma.confluence.ports import ARTIFACT_PROPERTY, PAYLOAD_PROPERTY
 from plataforma.confluence.storage import paragraphs
 from plataforma.generation.comments import LocalComments
 from plataforma.generation.figures import render_figures
+from plataforma.generation.types import Attachment
 from plataforma.generators.diagrams import KINDS
 from plataforma.runtime import open_worker
 
@@ -74,11 +75,13 @@ class Local:
             while worker.run_once():
                 pass
 
-    def generate(self, api, agent: str, options: dict | None = None) -> tuple[dict, dict]:
+    def generate(
+        self, api, agent: str, options: dict | None = None, key: str = "1"
+    ) -> tuple[dict, dict]:
         given = {"issue_key": ISSUE, **({"options": options} if options is not None else {})}
         response = api.post(
             f"/api/v1/agents/{agent}/runs",
-            json={"input": given, "idempotency_key": f"{agent}-1"},
+            json={"input": given, "idempotency_key": f"{agent}-{key}"},
             headers=ANA,
         )
         assert response.status_code == 202, response.text
@@ -230,3 +233,21 @@ def test_one_run_draws_the_six_diagram_kinds_on_one_page(six):
     page = lab.confluence.find_artifact(PARENT, f"architecture_diagrams:{ISSUE}:diagramas", "")
     assert done["status"] == "applied"
     assert all(lab.confluence.attachment(page.id, name) for name in attachments)
+
+
+def test_a_version_with_fewer_kinds_lists_the_old_attachments_it_leaves_and_deletes_none(local):
+    lab, api = local
+    agent = "architecture_diagrams"
+    _, first = lab.generate(api, agent, {"diagram_kinds": ["workflow", "c4_context"]})
+    lab.approve_and_publish(api, first)
+    page = lab.confluence.find_artifact(PARENT, first["payload"]["artifact_id"], "")
+    manual = Attachment(name="quadro.png", media_type="image/png", content="x")
+    lab.confluence.attach(page.id, manual)
+
+    _, second = lab.generate(api, agent, {"diagram_kinds": ["workflow"]}, key="2")
+
+    old = [f"{ISSUE}-c4_context.{ext}" for ext in ("mmd", "drawio", "svg")]
+    assert second["payload"]["orphan_attachments"] == old
+    assert f"{ISSUE}-c4_context" not in second["payload"]["body"]
+    assert lab.approve_and_publish(api, second)["status"] == "applied"
+    assert all(lab.confluence.attachment(page.id, name) for name in [*old, "quadro.png"])

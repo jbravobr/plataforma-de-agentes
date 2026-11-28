@@ -1218,7 +1218,7 @@ export interface components {
             /** @description O PR ou a issue, com o estado lido do GitHub ao abrir esta página. */
             link: components["schemas"]["GitHubLink"] | null;
             /** Error Code */
-            error_code: ("github_unavailable" | "github_forbidden" | "github_error" | "branch_conflict" | "run_ended") | null;
+            error_code: ("github_unavailable" | "github_forbidden" | "github_error" | "github_transient" | "github_rate_limited" | "branch_conflict" | "run_ended") | null;
             /**
              * Created At
              * Format: date-time
@@ -2441,6 +2441,11 @@ export interface components {
             sources?: components["schemas"]["SourcePage"][];
             /** Cloud Id */
             cloud_id?: string | null;
+            /**
+             * Orphan Attachments
+             * @description Anexos que publicações anteriores da plataforma deixaram na página e que esta versão não sobe nem mostra. Ficam na página: apagar anexo pede o escopo delete:attachment:confluence, que a plataforma não pede.
+             */
+            orphan_attachments?: string[];
         };
         /**
          * PageProposalDetail
