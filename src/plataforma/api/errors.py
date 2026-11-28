@@ -45,7 +45,7 @@ from plataforma.workflows.definition import UnknownStepError, WorkflowNotFoundEr
 logger = logging.getLogger(__name__)
 
 REQUEST_ID_HEADER = "X-Request-ID"
-_CLIENT_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_CLIENT_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
 class ErrorBody(BaseModel):
@@ -168,13 +168,17 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(Exception, _unexpected)
 
 
+def request_id_of(incoming: str) -> str:
+    """O request id que o cliente mandou, se o valor inteiro tem o formato; senão, um novo."""
+    return incoming if _CLIENT_REQUEST_ID.fullmatch(incoming) else uuid4().hex
+
+
 def install_request_context(app: FastAPI) -> None:
     """request_id em toda resposta e em todo log da requisição, mais uma linha por requisição."""
 
     @app.middleware("http")
     async def request_context(request: Request, call_next):
-        incoming = request.headers.get(REQUEST_ID_HEADER, "")
-        value = incoming if _CLIENT_REQUEST_ID.match(incoming) else uuid4().hex
+        value = request_id_of(request.headers.get(REQUEST_ID_HEADER, ""))
         request.state.request_id = value
         started = time.perf_counter()
         with bound(request_id=value):

@@ -146,7 +146,7 @@ describe("proposta de publicação no Confluence", () => {
     expect(render).toHaveBeenCalledTimes(2);
   });
 
-  it.fails("uma diretiva no texto do diagrama não troca o tema, o CSS nem as fontes da tela", async () => {
+  it("uma diretiva no texto do diagrama não troca o tema, o CSS nem as fontes da tela", async () => {
     const initialize = vi.spyOn(mermaid, "initialize");
     open(withPage());
 

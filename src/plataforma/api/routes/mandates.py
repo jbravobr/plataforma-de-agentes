@@ -11,6 +11,8 @@ from plataforma.evaluation.mandates import FIRST_AGENT
 from plataforma.evaluation.types import LogicalField, MandateScope, MandateStatus, Severity
 from plataforma.mandates.rules import diff
 from plataforma.mandates.types import (
+    MAX_TEXT,
+    MAX_TITLE,
     FieldChange,
     Loaded,
     MandateDraft,
@@ -32,6 +34,8 @@ ACTIONS: dict[MandateAction, MandateTransition] = {
     "discard": "discard",
 }
 NOT_FOUND = {404: {"model": ErrorBody, "description": "Mandate ou versão não encontrado"}}
+MAX_IMPORT = 200
+"""Prompts Rovo por importação."""
 
 
 def _conflict(codes: str) -> dict:
@@ -49,8 +53,8 @@ class MandatePatch(Frozen):
     """Só rascunho. Campo ausente não muda; null limpa um campo opcional. Trocar `owners`
     exige ser owner."""
 
-    title: str | None = Field(default=None, min_length=1)
-    text: str | None = Field(default=None, min_length=1)
+    title: str | None = Field(default=None, min_length=1, max_length=MAX_TITLE)
+    text: str | None = Field(default=None, min_length=1, max_length=MAX_TEXT)
     severity: Severity | None = None
     scope: MandateScope | None = None
     fields: list[LogicalField] | None = None
@@ -110,7 +114,7 @@ def create_mandate(body: MandateCreate, user: CurrentUser, ctx: Context) -> Mand
     },
 )
 def import_rovo(
-    body: list[RovoPrompt],
+    body: Annotated[list[RovoPrompt], Field(max_length=MAX_IMPORT)],
     user: CurrentUser,
     ctx: Context,
     agent: str = FIRST_AGENT,

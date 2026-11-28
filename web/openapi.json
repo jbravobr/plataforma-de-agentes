@@ -2964,6 +2964,7 @@
                 "items": {
                   "$ref": "#/components/schemas/RovoPrompt"
                 },
+                "maxItems": 200,
                 "title": "Body"
               }
             }
@@ -6925,11 +6926,13 @@
         "properties": {
           "title": {
             "type": "string",
+            "maxLength": 255,
             "minLength": 1,
             "title": "Title"
           },
           "text": {
             "type": "string",
+            "maxLength": 20000,
             "minLength": 1,
             "title": "Text"
           },
@@ -7096,11 +7099,13 @@
         "properties": {
           "title": {
             "type": "string",
+            "maxLength": 255,
             "minLength": 1,
             "title": "Title"
           },
           "text": {
             "type": "string",
+            "maxLength": 20000,
             "minLength": 1,
             "title": "Text"
           },
@@ -7284,6 +7289,7 @@
             "anyOf": [
               {
                 "type": "string",
+                "maxLength": 255,
                 "minLength": 1
               },
               {
@@ -7296,6 +7302,7 @@
             "anyOf": [
               {
                 "type": "string",
+                "maxLength": 20000,
                 "minLength": 1
               },
               {
@@ -8692,16 +8699,19 @@
         "properties": {
           "confluence_url": {
             "type": "string",
+            "maxLength": 2000,
             "minLength": 1,
             "title": "Confluence Url"
           },
           "page_title": {
             "type": "string",
+            "maxLength": 255,
             "minLength": 1,
             "title": "Page Title"
           },
           "prompt": {
             "type": "string",
+            "maxLength": 20000,
             "minLength": 1,
             "title": "Prompt"
           },

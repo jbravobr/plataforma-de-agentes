@@ -13,7 +13,6 @@ pytestmark = pytest.mark.postgres
 DOCS = ("/docs", "/redoc", "/openapi.json")
 
 
-@pytest.mark.xfail(strict=True, reason="/docs, /redoc e /openapi.json abertos em produção")
 def test_the_interactive_docs_exist_only_in_local(db_url):
     oidc = OidcSettings(issuer="https://idp.example/", audience="a", jwks_url="https://idp/jwks")
     production = Settings(oidc=oidc, database_url=db_url, jira_cloud_id="cloud-1", **OAUTH)
@@ -28,7 +27,6 @@ def test_the_interactive_docs_exist_only_in_local(db_url):
     assert "/api/v1/runs/{run_id}" in spec["paths"], "plataforma openapi continua gerando"
 
 
-@pytest.mark.xfail(strict=True, reason="regra e importação Rovo sem limite de tamanho")
 def test_a_rule_text_and_an_import_have_a_size_limit(api):
     rule = {"id": "ARQ-099", "title": "Grande", "text": "x" * 20_001}
     prompt = {

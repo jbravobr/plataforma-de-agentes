@@ -64,9 +64,13 @@ def create_app(
     runs_ = RunService(engine, queue, gabarito_, clock, spend)
     jira_ = jira_connections(settings, engine, atlassian_transport)
     gate = issue_gate(settings, env or {}, jira_)
+    docs = settings.local
     app = FastAPI(
         title="Plataforma de agentes",
         version="4",
+        docs_url="/docs" if docs else None,
+        redoc_url="/redoc" if docs else None,
+        openapi_url="/openapi.json" if docs else None,
         description="Avaliação de issues Jira, curadoria de gabaritos e propostas de correção "
         "que só chegam ao Jira com aprovação.",
         separate_input_output_schemas=False,

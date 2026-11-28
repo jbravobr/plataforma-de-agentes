@@ -7,6 +7,9 @@ from plataforma.domain import Frozen
 from plataforma.evaluation.types import LogicalField, MandateScope, MandateStatus, Severity
 
 MandateTransition = Literal["submit", "request_changes", "approve", "retire", "discard"]
+MAX_TITLE = 255
+MAX_TEXT = 20_000
+"""Uma regra entra inteira em todo prompt de avaliação do agente: o texto tem teto."""
 MandateEventKind = Literal[MandateStatus, "edited"]
 ProvenanceKind = Literal["rovo", "yaml", "manual"]
 
@@ -29,8 +32,8 @@ class MandateDraft(Frozen):
     """O conteúdo editável de uma versão. O rascunho aceita campos faltando; o submit exige o
     Mandate completo."""
 
-    title: str = Field(min_length=1)
-    text: str = Field(min_length=1)
+    title: str = Field(min_length=1, max_length=MAX_TITLE)
+    text: str = Field(min_length=1, max_length=MAX_TEXT)
     severity: Severity | None = None
     scope: MandateScope | None = None
     fields: list[LogicalField] | None = None
@@ -81,9 +84,9 @@ MandateId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$", max_len
 class RovoPrompt(Frozen):
     """Um prompt Rovo como foi capturado da página do Confluence."""
 
-    confluence_url: str = Field(min_length=1)
-    page_title: str = Field(min_length=1)
-    prompt: str = Field(min_length=1)
+    confluence_url: str = Field(min_length=1, max_length=2_000)
+    page_title: str = Field(min_length=1, max_length=MAX_TITLE)
+    prompt: str = Field(min_length=1, max_length=MAX_TEXT)
     captured_at: datetime
     id: MandateId | None = None
 

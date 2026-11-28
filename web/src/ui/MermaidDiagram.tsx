@@ -3,9 +3,25 @@ import type { MermaidConfig } from "mermaid";
 import { Loading } from "./status";
 
 /** O texto do diagrama vem do modelo, então é dado não confiável: `strict` faz o Mermaid
- * escapar o HTML dos rótulos e desligar cliques. Além disso, a tela mostra o SVG como imagem,
- * onde script não roda e nada externo carrega. */
-export const MERMAID_CONFIG: MermaidConfig = { startOnLoad: false, securityLevel: "strict" };
+ * escapar o HTML dos rótulos e desligar cliques, e `secure` impede que uma diretiva
+ * `%%{init}%%` do texto troque o tema, o CSS ou as fontes. Além disso, a tela mostra o SVG como
+ * imagem, onde script não roda e nada externo carrega. */
+export const MERMAID_CONFIG: MermaidConfig = {
+  startOnLoad: false,
+  securityLevel: "strict",
+  secure: [
+    "secure",
+    "securityLevel",
+    "startOnLoad",
+    "maxTextSize",
+    "suppressErrorRendering",
+    "maxEdges",
+    "themeCSS",
+    "themeVariables",
+    "fontFamily",
+    "altFontFamily",
+  ],
+};
 
 /** SVG do diagrama. A lib carrega aqui, na primeira figura, fora do bundle principal. Texto
  * inválido rejeita com a mensagem do parser, sem desenhar nada. */
