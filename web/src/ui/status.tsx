@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { ApiError } from "../api/errors";
 import type { Verdict } from "../api/types";
 import { ERROR_ACTION, ERROR_TERM, VERDICT, type Tone } from "../domain/vocab";
+import { Time } from "./layout";
 
 export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
   return <span className={`badge badge-${tone}`}>{children}</span>;
@@ -52,5 +53,17 @@ export function Notice({ tone = "info", children }: { tone?: Tone; children: Rea
     <div role="note" className={`notice notice-${tone}`}>
       {children}
     </div>
+  );
+}
+
+/** Conteúdo que a retenção apagou: a data e, de quem chama, o que saiu e o que ficou. */
+export function PurgedNotice({ at, children }: { at: string; children: ReactNode }) {
+  return (
+    <Notice>
+      <p className="notice-title">
+        Conteúdo expirado pela retenção em <Time value={at} />
+      </p>
+      <p>{children}</p>
+    </Notice>
   );
 }

@@ -33,6 +33,7 @@ import {
   REASON,
   RUN_ERROR,
   RUN_EVENT,
+  RUN_PURGED,
   RUN_STATUS,
   SEVERITY,
   SKIP_REASON,
@@ -42,7 +43,7 @@ import {
 import { Dialog } from "../ui/Dialog";
 import { RadioGroup, SelectField, TextArea } from "../ui/fields";
 import { PageHeader, Time, usePageTitle } from "../ui/layout";
-import { ErrorNotice, Loading, Notice, VerdictBadge } from "../ui/status";
+import { ErrorNotice, Loading, Notice, PurgedNotice, VerdictBadge } from "../ui/status";
 import { ProposalStatusBadge } from "./ProposalPage";
 import { AgentNames } from "./RunAgentPage";
 import { RunStatusBadge } from "./RunsPage";
@@ -137,7 +138,9 @@ export function RunPage() {
         </div>
       )}
 
-      {data.kind === "generation" && events.data && <ContextRead events={events.data} />}
+      {data.payload_purged_at && <PurgedNotice at={data.payload_purged_at}>{RUN_PURGED[data.kind]}</PurgedNotice>}
+
+      {data.kind === "generation" && !data.payload_purged_at && events.data && <ContextRead events={events.data} />}
 
       {data.steps && (
         <section aria-labelledby="passos" className="section">
@@ -146,11 +149,13 @@ export function RunPage() {
         </section>
       )}
 
-      <section aria-labelledby="linha-do-tempo" className="section">
-        <h2 id="linha-do-tempo">Linha do tempo</h2>
-        {events.isError && <ErrorNotice error={events.error} />}
-        {events.data && <Timeline events={events.data} />}
-      </section>
+      {!data.payload_purged_at && (
+        <section aria-labelledby="linha-do-tempo" className="section">
+          <h2 id="linha-do-tempo">Linha do tempo</h2>
+          {events.isError && <ErrorNotice error={events.error} />}
+          {events.data && <Timeline events={events.data} />}
+        </section>
+      )}
 
       {data.evaluation && (
         <section aria-labelledby="achados" className="section">

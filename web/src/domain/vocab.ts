@@ -49,6 +49,17 @@ export const JOB_KIND: Record<JobKind, string> = {
   builder: "PR ou issue do Builder",
 };
 
+/** O que a retenção apagou de cada tipo de execução e o que ficou no registro. */
+export const RUN_PURGED: Record<JobKind, string> = {
+  agent_run: "Saíram a cópia da issue lida do Jira, os achados e a linha do tempo. Ficam o status, o modelo e o uso de tokens.",
+  proposal: "Saiu a linha do tempo. Ficam o status, o link da proposta, o modelo e o uso de tokens.",
+  suite_eval: "Saiu a linha do tempo. Ficam o status e o relatório do gabarito.",
+  generation:
+    "Saiu a linha do tempo, com o contexto lido do Confluence. Ficam o status, o link da proposta, o modelo e o uso de tokens.",
+  workflow: "Saiu a linha do tempo. Ficam o status e os passos, cada um com a própria execução.",
+  builder: "Saiu a linha do tempo. Ficam o status e o pedido ao Builder.",
+};
+
 /** Em que pé está algo que a tela acompanha: `active` muda sozinho (a tela consulta de novo),
  * `waiting` só muda quando uma pessoa decide, `final` não muda mais. */
 export type Phase = "active" | "waiting" | "final";
@@ -179,6 +190,7 @@ export const ERROR_TERM: Partial<Record<string, { title: string; explain?: strin
     title: "Orçamento diário esgotado",
     explain: "O teto de gasto vale por dia em UTC e zera à 0h UTC. O que já está na fila continua.",
   },
+  payload_expired: { title: "Conteúdo expirado pela retenção" },
 };
 
 /** Por que a API recusou o pedido de execução, no título do aviso. */
@@ -231,6 +243,8 @@ type KindTerms = {
   /** Por que a conexão de quem vê não aprova, e com que permissão reconectar. */
   missingScope: string;
   reconnectFor: string;
+  /** O que a retenção apagou da proposta e o que ficou. */
+  purged: string;
 };
 
 /** O que cada tipo de proposta diz: onde escreve, o que cada status quer dizer ali e o que
@@ -256,6 +270,8 @@ export const PROPOSAL_KIND: Record<ProposalKind, KindTerms> = {
       "A plataforma escreve no Jira com o seu acesso e só se o campo ainda estiver como estava na proposta.",
     missingScope: "A sua conexão com o Jira só permite leitura, então você não pode aprovar.",
     reconnectFor: "com permissão de escrita",
+    purged:
+      "Saiu o texto que o campo tinha quando a proposta foi aberta, por isso não há mais diff. Ficam o valor proposto, o hash do conteúdo e a decisão.",
   },
   page_publish: {
     label: "Publicação no Confluence",
@@ -288,6 +304,8 @@ export const PROPOSAL_KIND: Record<ProposalKind, KindTerms> = {
       "A plataforma publica a página no Confluence e comenta o link na issue com o seu acesso, e só se a página ainda estiver como estava na proposta.",
     missingScope: "A sua conexão com a Atlassian não permite publicar no Confluence, então você não pode aprovar.",
     reconnectFor: "com permissão de publicar no Confluence",
+    purged:
+      "Saíram o texto que a página tinha quando a proposta foi aberta e os anexos. Ficam o texto proposto, os achados das regras, o hash do conteúdo e a decisão.",
   },
 };
 

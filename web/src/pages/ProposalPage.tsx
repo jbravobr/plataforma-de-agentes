@@ -21,7 +21,7 @@ import { DiffLines, diffCounts } from "../ui/DiffLines";
 import { MermaidDiagram } from "../ui/MermaidDiagram";
 import { TextArea } from "../ui/fields";
 import { PageHeader, Time, usePageTitle } from "../ui/layout";
-import { Badge, ErrorNotice, Loading, Notice, VerdictBadge } from "../ui/status";
+import { Badge, ErrorNotice, Loading, Notice, PurgedNotice, VerdictBadge } from "../ui/status";
 import { AgentNames } from "./RunAgentPage";
 
 const SHORT_HASH = 12;
@@ -66,6 +66,10 @@ export function ProposalPage() {
           </p>
         )}
       </Notice>
+
+      {data.payload_purged_at && (
+        <PurgedNotice at={data.payload_purged_at}>{PROPOSAL_KIND[data.kind].purged}</PurgedNotice>
+      )}
 
       {decisionError && (
         <ErrorNotice
@@ -210,6 +214,14 @@ function PageFacts({ proposal }: { proposal: PageProposalDetail }) {
 }
 
 function FieldContent({ proposal }: { proposal: FieldProposalDetail }) {
+  if (proposal.payload_purged_at) {
+    return (
+      <section aria-labelledby="valor-proposto" className="section">
+        <h2 id="valor-proposto">Valor proposto para o campo {proposal.field_name}</h2>
+        <pre className="page-text prewrap">{proposal.payload.value}</pre>
+      </section>
+    );
+  }
   return (
     <section aria-labelledby="diferencas" className="section">
       <h2 id="diferencas">O que muda no campo {proposal.field_name}</h2>

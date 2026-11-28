@@ -295,6 +295,30 @@ export class FakeApi {
     );
   }
 
+  /** A varredura da retenção, como src/plataforma/retention.py: o run perde a cópia da issue, a
+   * avaliação e os eventos; ficam o status, os passos, o modelo e o uso. */
+  expireRun(id: string): void {
+    const run = this.runs.get(id)!;
+    run.events = [];
+    run.detail = { ...run.detail, snapshot: null, evaluation: null, overall: null, payload_purged_at: this.now() };
+  }
+
+  /** A proposta perde o texto-base e, na de página, os anexos; ficam o payload e os hashes. */
+  expireProposal(id: string): void {
+    const proposal = this.proposals.get(id)!;
+    const purged = { base_text: null, payload_purged_at: this.now() };
+    this.proposals.set(
+      id,
+      proposal.kind === "page_publish" ? { ...proposal, ...purged, attachments: [] } : { ...proposal, ...purged },
+    );
+  }
+
+  private expired(run: FakeRun): Response | null {
+    const at = run.detail.payload_purged_at;
+    if (!at) return null;
+    return this.error(409, "payload_expired", `o conteúdo da execução ${run.detail.id} expirou pela retenção em ${at.slice(0, 10)}`);
+  }
+
   /** Os pedidos de proposta feitos a partir dos achados de `sourceRunId`, como o RunDetail lista. */
   private proposalsOf(sourceRunId: string): S["FindingProposal"][] {
     return [...this.runs.values()].flatMap(({ detail }) =>
@@ -943,6 +967,8 @@ export class FakeApi {
         if (!this.agents.find((agent) => agent.id === source.detail.agent_id)?.proposals) {
           return this.error(409, "domain_rule", `o agente ${source.detail.agent_id} não propõe correção`);
         }
+        const expired = this.expired(source);
+        if (expired) return expired;
         const mandateId = p(ctx, "mandateId");
         const finding = source.detail.evaluation?.findings.find((item) => item.mandate_id === mandateId);
         if (!finding) return this.error(404, "not_found", `achado ${mandateId} não encontrado`);
@@ -996,6 +1022,8 @@ export class FakeApi {
       route("post", "/runs/:runId/findings/:mandateId/feedback", (ctx) => {
         const run = this.runs.get(p(ctx, "runId"));
         if (!run) return this.error(404, "not_found", "execução não encontrada");
+        const expired = this.expired(run);
+        if (expired) return expired;
         const mandateId = p(ctx, "mandateId");
         const body = ctx.body as S["FeedbackRequest"];
         if (run.detail.feedback.some((item) => item.mandate_id === mandateId)) {

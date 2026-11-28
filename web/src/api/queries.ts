@@ -535,7 +535,10 @@ export function useRequestProposal(runId: string) {
           body: { idempotency_key: idempotencyKey },
         }),
       ),
-    onSuccess: () => client.invalidateQueries({ queryKey: qk.runs }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: qk.runs });
+      void client.invalidateQueries({ queryKey: qk.run(runId) });
+    },
   });
 }
 

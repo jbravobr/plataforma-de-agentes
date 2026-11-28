@@ -14,6 +14,13 @@ export function RunStatusBadge({ status }: { status: RunStatus }) {
   return <Badge tone={term.tone}>{term.label}</Badge>;
 }
 
+function RunVerdict({ run }: { run: RunSummary }) {
+  const evaluation = run.kind === "agent_run";
+  if (run.overall) return <VerdictBadge verdict={run.overall} />;
+  if (evaluation && run.payload_purged_at) return <span className="muted">expirado pela retenção</span>;
+  return <>—</>;
+}
+
 export function RunTable({ runs }: { runs: RunSummary[] }) {
   return (
     <div className="table-wrap">
@@ -57,7 +64,9 @@ export function RunTable({ runs }: { runs: RunSummary[] }) {
               <td>
                 <RunStatusBadge status={run.status} />
               </td>
-              <td>{run.overall ? <VerdictBadge verdict={run.overall} /> : "—"}</td>
+              <td>
+                <RunVerdict run={run} />
+              </td>
               <td>
                 <Time value={run.created_at} />
               </td>
