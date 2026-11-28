@@ -64,6 +64,7 @@ export function RunPage() {
   const errorAction = data.error ? ERROR_ACTION[data.error.code] : undefined;
   const proposes = agents.data?.find((agent) => agent.id === data.agent_id)?.proposals ?? false;
   const waitingStep = data.steps?.find((step) => step.status === "waiting");
+  const proposalNotice = data.proposal_id && (data.kind !== "workflow" || data.status === "waiting");
 
   return (
     <>
@@ -105,7 +106,7 @@ export function RunPage() {
           </span>
         )}
       </p>
-      {data.proposal_id && (
+      {proposalNotice && (
         <Notice tone={data.status === "waiting" ? "warn" : "info"}>
           {data.status === "waiting" && (
             <p>
@@ -118,7 +119,7 @@ export function RunPage() {
           )}
           <p>
             <Link to={`/propostas/${data.proposal_id}`}>
-              {data.kind === "workflow" && data.status === "waiting" ? "Decidir a proposta" : "Ver a proposta"}
+              {data.kind === "workflow" ? "Decidir a proposta" : "Ver a proposta"}
             </Link>
           </p>
         </Notice>

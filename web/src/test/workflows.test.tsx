@@ -243,6 +243,32 @@ describe("execução de workflow", () => {
     expect(await screen.findByRole("button", { name: "Aprovar" })).toBeInTheDocument();
   });
 
+  it.each(["succeeded", "failed", "cancelled"] as const)(
+    "workflow terminado (%s) não repete o aviso da proposta; ela fica no passo",
+    async (status) => {
+      const api = withWorkflow();
+      api.addWorkflowRun(
+        "wf-1",
+        "ana",
+        [
+          { status: "succeeded", run_id: "run-dor", overall: "pass" },
+          { status: "succeeded", run_id: "run-arq", overall: "pass" },
+          { status: "succeeded", run_id: "run-adr", proposal_id: "prop-adr", proposal_status: "applied" },
+        ],
+        { status, proposal_id: "prop-adr", attempts: 2, finished_at: fx.T0 },
+      );
+      renderApp("/execucoes/wf-1", { user: "ana", api });
+
+      const adr = await screen.findByRole("listitem", { name: "3. Passo adr · Redator de ADR" });
+      expect(within(adr).getByRole("link", { name: "Ver a proposta do passo adr" })).toHaveAttribute(
+        "href",
+        "/propostas/prop-adr",
+      );
+      expect(screen.queryByRole("link", { name: "Ver a proposta" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Decidir a proposta" })).not.toBeInTheDocument();
+    },
+  );
+
   it("o passo pulado mostra o motivo, e os que não rodaram dizem onde o workflow parou", async () => {
     const api = withWorkflow();
     api.addWorkflowRun(
