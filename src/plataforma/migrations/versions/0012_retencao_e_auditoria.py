@@ -82,6 +82,7 @@ def upgrade() -> None:
         sa.Column("model_alias", sa.String(length=100), nullable=False),
         sa.Column("input_tokens", sa.Integer(), nullable=False),
         sa.Column("output_tokens", sa.Integer(), nullable=False),
+        sa.Column("reserved_usd", sa.Float(), server_default=sa.text("0"), nullable=False),
         sa.Column("run_id", sa.Uuid(), nullable=True),
         sa.Column("builder_request_id", sa.Uuid(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),

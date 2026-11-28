@@ -84,19 +84,22 @@ class Price(Frozen):
 
 class BudgetConfig(Frozen):
     """Teto de gasto por dia (UTC), em USD, por chave: o id do agente, ou `builder` para o
-    assistente do Builder. Chave sem teto não é limitada. `provisional`: os valores ainda não
-    vêm da medição da fase 1B; aparece no /metrics e no health."""
+    assistente do Builder. Chave sem teto não é limitada. `reserve_usd`: o custo estimado de um
+    run pendente (ou de uma resposta do Builder em andamento) por chave, que o pedido novo
+    soma ao gasto; sem entrada, zero. `provisional`: os valores ainda não vêm da medição da
+    fase 1B; aparece no /metrics e no health."""
 
     provisional: bool = True
     daily_usd: dict[str, float] = Field(default_factory=dict)
+    reserve_usd: dict[str, float] = Field(default_factory=dict)
 
-    @field_validator("daily_usd")
+    @field_validator("daily_usd", "reserve_usd")
     @classmethod
-    def _positive(cls, limits: dict[str, float]) -> dict[str, float]:
-        negative = sorted(key for key, value in limits.items() if value < 0)
+    def _positive(cls, values: dict[str, float]) -> dict[str, float]:
+        negative = sorted(key for key, value in values.items() if value < 0)
         if negative:
-            raise ValueError(f"teto negativo em daily_usd: {', '.join(negative)}")
-        return limits
+            raise ValueError(f"valor negativo para {', '.join(negative)}")
+        return values
 
 
 class PlatformConfig(Frozen):

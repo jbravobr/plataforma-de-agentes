@@ -30,7 +30,6 @@ from plataforma.runs.service import RunService
 from plataforma.runtime import (
     agent_registry,
     budget,
-    budget_keys,
     builder_service,
     clock,
     issue_gate,
@@ -60,9 +59,8 @@ def create_app(
     catalog_ = DbCatalog(engine)
     gabarito_ = GabaritoService(Store(engine), catalog_)
     queue = run_queue(settings, engine)
-    runs_ = RunService(
-        engine, queue, gabarito_, clock, budget(config, engine), budget_keys(workflows_)
-    )
+    spend = budget(settings, config, engine, workflows_)
+    runs_ = RunService(engine, queue, gabarito_, clock, spend)
     jira_ = jira_connections(settings, engine, atlassian_transport)
     gate = issue_gate(settings, env or {}, jira_)
     app = FastAPI(

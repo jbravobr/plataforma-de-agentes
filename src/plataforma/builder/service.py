@@ -93,14 +93,13 @@ class BuilderService:
         return Message(role="person", text=text, at=self._clock())
 
     def _answer(self, request_id: UUID, messages: list[Message]) -> tuple[Draft, Message]:
-        """Cada resposta do assistente conta no orçamento `builder`; com o gasto do dia no
-        teto, o assistente nem é chamado."""
+        """Cada resposta do assistente conta no orçamento `builder`; com o gasto do dia e as
+        respostas em andamento no teto, o assistente nem é chamado."""
         github, builder = self._require()
-        self._budget.check({BUILDER})
         base = github.snapshot(builder.base_branch)
-        reply, usage = self._assistant.reply(messages, catalog_of(base.files))
-        if usage is not None:
-            self._budget.record(BUILDER, self._assistant.model_alias, usage, request_id)
+        with self._budget.spending(BUILDER, request_id) as spent:
+            reply, usage = self._assistant.reply(messages, catalog_of(base.files))
+            spent(self._assistant.model_alias, usage)
         draft = draft_of(
             reply,
             base,

@@ -24,8 +24,6 @@ from plataforma.runs.types import (
 )
 
 Position = tuple[datetime, UUID]
-BudgetKeys = Callable[[JobInput], set[str]]
-"""As chaves de orçamento que um pedido de run gasta."""
 PRIVATE_KINDS = ("agent_run", "proposal", "generation", "workflow")
 """Jobs que só quem pediu vê: leram o Jira com o acesso dessa pessoa."""
 
@@ -48,7 +46,6 @@ class RunService:
         gabarito: GabaritoService,
         clock: Callable[[], datetime],
         budget: Budget,
-        budget_keys: BudgetKeys,
         new_id: Callable[[], UUID] = uuid4,
     ):
         self._engine = engine
@@ -56,7 +53,6 @@ class RunService:
         self._gabarito = gabarito
         self._clock = clock
         self._budget = budget
-        self._budget_keys = budget_keys
         self._new_id = new_id
 
     # -- execuções de agente ----------------------------------------------
@@ -75,8 +71,16 @@ class RunService:
         if existing is not None:
             return existing, False
         before_create()
-        self._budget.check(self._budget_keys(job))
-        return self._queue.enqueue(user.id, job, idempotency_key)
+        return self._enqueue(user, job, idempotency_key)
+
+    def _enqueue(self, user: User, job: JobInput, idempotency_key: str | None) -> tuple[Run, bool]:
+        """O run novo entra na fila e o orçamento o admite na mesma transação: recusado, o
+        insert é desfeito."""
+        with Session(self._engine) as session, session.begin():
+            run, created = self._queue.enqueue_in(session, user.id, job, idempotency_key)
+            if created:
+                self._budget.admit(session, job)
+            return run, created
 
     def visible(self, user: User, run_id: UUID, kinds=PRIVATE_KINDS) -> Run:
         run = self._queue.get(run_id)
@@ -193,12 +197,7 @@ class RunService:
         if suite.status != "active":
             raise DomainError(f"suite {suite_id} está {suite.status}; só active roda")
         job = SuiteEvalInput(agent_id=suite.agent_id, suite_id=suite_id)
-        if idempotency_key is not None:
-            existing = self._queue.find(user.id, job, idempotency_key)
-            if existing is not None:
-                return existing, False
-        self._budget.check(self._budget_keys(job))
-        return self._queue.enqueue(user.id, job, idempotency_key)
+        return self._enqueue(user, job, idempotency_key)
 
     def _report(self, run: Run) -> EvalRun | None:
         if run.status != "succeeded":

@@ -3,13 +3,17 @@ o custo do dia (UTC) sai dos tokens × `[prices]`, e o pedido com o gasto do dia
 429 `budget_exceeded`. Vale para os dois avaliadores, os três geradores, o gabarito, os passos
 de workflow e o assistente do Builder (chave `builder`). O fake não informa uso e custa zero."""
 
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from builders import as_user, user_id
 from fake_github import TOKEN, FakeGitHub
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from test_api_runs import SUITE, seeded  # noqa: F401
 from test_builder import CONFIG as BUILDER_CONFIG
@@ -37,6 +41,8 @@ from plataforma.evaluation.ports import Usage
 from plataforma.generation.ports import Generated
 from plataforma.generators.catalog import build_generator
 from plataforma.runs.queue import RunQueue
+from plataforma.runs.service import RunService
+from plataforma.runs.store import RunRow
 from plataforma.runs.types import (
     AgentRunInput,
     Failed,
@@ -50,6 +56,9 @@ ALIAS = "avaliacao-padrao"
 PRICES = {ALIAS: Price(input=5.0, output=25.0)}
 EVALUATED = Usage(input_tokens=1_000, output_tokens=100)
 GENERATED = Usage(input_tokens=2_000, output_tokens=500)
+MILLION_IN = Usage(input_tokens=1_000_000, output_tokens=0)
+"""Um milhão de tokens de entrada: US$ 5 pelo preço de teste."""
+MINUTE = timedelta(minutes=1)
 
 
 def priced(config, **limits):
@@ -103,41 +112,158 @@ def test_only_new_tokens_since_the_last_result_are_spent():
     assert spent_since(EVALUATED, None) is None
 
 
+def admit(budget, engine, job=None) -> None:
+    """A checagem do orçamento numa transação própria, sem pôr run na fila."""
+    job = job or AgentRunInput(agent_id="solution_architect", issue_key="PSR-1")
+    with Session(engine) as session, session.begin():
+        budget.admit(session, job)
+
+
 @pytest.mark.postgres
-def test_the_day_is_utc_and_the_check_refuses_only_at_the_limit(db_url):
+def test_the_day_is_utc_and_spending_at_the_limit_is_refused(db_url):
     engine = make_engine(db_url)
     clock = Clock()
     midnight = datetime(2026, 11, 27, tzinfo=UTC)
     clock.now = midnight + timedelta(hours=10)
     budget = Budget(engine, BudgetConfig(daily_usd={"solution_architect": 0.01}), PRICES, clock)
-    million = Usage(input_tokens=1_000_000, output_tokens=0)
+    thousand = Usage(input_tokens=1_000, output_tokens=0)
     with Session(engine) as session, session.begin():
-        session.add(
-            usage_row("solution_architect", ALIAS, million, midnight - timedelta(minutes=1))
-        )
-        session.add(
-            usage_row(
-                "solution_architect", ALIAS, Usage(input_tokens=1_000, output_tokens=0), midnight
-            )
-        )
+        session.add(usage_row("solution_architect", ALIAS, MILLION_IN, midnight - MINUTE))
+        session.add(usage_row("solution_architect", ALIAS, thousand, midnight))
 
     assert budget.spent_today() == {"solution_architect": pytest.approx(0.005)}
-    budget.check({"solution_architect", "definition_of_ready"})
+    admit(budget, engine)
 
     with Session(engine) as session, session.begin():
-        session.add(
-            usage_row(
-                "solution_architect", ALIAS, Usage(input_tokens=1_000, output_tokens=0), clock.now
-            )
-        )
+        session.add(usage_row("solution_architect", ALIAS, thousand, clock.now))
     with pytest.raises(
         BudgetExceededError, match=r"US\$ 0\.0100 .* US\$ 0\.0100 \(valores provisórios\)"
     ):
-        budget.check({"solution_architect"})
-    budget.check({"definition_of_ready"})
+        admit(budget, engine)
+    admit(budget, engine, AgentRunInput(agent_id="definition_of_ready", issue_key="PSR-1"))
     clock.advance(timedelta(hours=14))
-    budget.check({"solution_architect"})
+    admit(budget, engine)
     engine.dispose()
+
+
+RESERVING = BudgetConfig(
+    daily_usd={"solution_architect": 1.0, "adr_writer": 1.0, BUILDER: 1.0},
+    reserve_usd={"solution_architect": 0.3, "adr_writer": 0.6, BUILDER: 0.6},
+)
+"""Teto de US$ 1 com reserva de US$ 0,30 por run: o quarto pedido pendente passa do teto."""
+
+
+def reserving_app(db_url, evaluator: str = "llm"):
+    config = CONFIG.model_copy(update={"budget": RESERVING, "prices": PRICES})
+    return create_app(worker_settings(db_url, evaluator=evaluator), config=config)
+
+
+def burst(api, total: int) -> list[int]:
+    return [
+        api.post(
+            "/api/v1/agents/solution_architect/runs",
+            json={"input": {"issue_key": "PSR-431"}, "idempotency_key": f"rajada-{index}"},
+            headers=as_user("ana"),
+        ).status_code
+        for index in range(total)
+    ]
+
+
+@pytest.mark.postgres
+def test_pending_runs_reserve_so_a_burst_stops_at_the_limit(db_url):
+    with TestClient(reserving_app(db_url)) as api:
+        codes = burst(api, 5)
+        refused = api.post(
+            "/api/v1/agents/solution_architect/runs",
+            json={"input": {"issue_key": "PSR-431"}, "idempotency_key": "mais"},
+            headers=as_user("ana"),
+        ).json()
+
+    assert codes == [202, 202, 202, 429, 429]
+    assert "US$ 1.2000 reservados" in refused["message"]
+
+
+@pytest.mark.postgres
+def test_concurrent_requests_enter_one_at_a_time(db_url):
+    engine = make_engine(db_url)
+    ana = SimpleNamespace(id=user_id(engine, "ana"))
+    queue = RunQueue(engine, clock=lambda: datetime.now(UTC), lease=LEASE, max_attempts=3)
+    budget = Budget(engine, RESERVING, PRICES, lambda: datetime.now(UTC))
+    runs = RunService(engine, queue, None, lambda: datetime.now(UTC), budget)
+    total = 8
+    start = threading.Barrier(total)
+
+    def ask(index: int) -> str:
+        job = AgentRunInput(agent_id="solution_architect", issue_key=f"PSR-{index + 1}")
+        start.wait()
+        try:
+            runs.request(ana, job, f"k{index}")
+        except BudgetExceededError:
+            return "429"
+        return "202"
+
+    with ThreadPoolExecutor(total) as pool:
+        answers = list(pool.map(ask, range(total)))
+
+    assert sorted(answers) == ["202"] * 3 + ["429"] * (total - 3)
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(RunRow)) == 3
+    engine.dispose()
+
+
+@pytest.mark.postgres
+def test_a_pending_workflow_reserves_for_each_step_agent(db_url):
+    body = {"input": {"issue_key": "PSR-431"}, "idempotency_key": "wf-1"}
+    with TestClient(reserving_app(db_url)) as api:
+        first = api.post("/api/v1/workflows/issue_completa/runs", json=body, headers=as_user("ana"))
+        second = api.post(
+            "/api/v1/workflows/issue_completa/runs",
+            json={**body, "idempotency_key": "wf-2"},
+            headers=as_user("ana"),
+        )
+        alone = api.post(
+            "/api/v1/agents/adr_writer/runs",
+            json={"input": {"issue_key": "PSR-431"}, "idempotency_key": "adr"},
+            headers=as_user("ana"),
+        )
+
+    assert first.status_code == 202
+    assert (second.status_code, second.json()["code"]) == (429, "budget_exceeded")
+    assert "adr_writer" in second.json()["message"]
+    assert alone.status_code == 429
+
+
+@pytest.mark.postgres
+def test_a_builder_reply_in_flight_holds_its_reservation(db_url):
+    engine = make_engine(db_url)
+    budget = Budget(engine, RESERVING, PRICES, lambda: datetime.now(UTC))
+    first, second = uuid4(), uuid4()
+
+    with budget.spending(BUILDER, first) as spent:
+        with (
+            pytest.raises(BudgetExceededError, match="reservados"),
+            budget.spending(BUILDER, second),
+        ):
+            pass
+        spent(ALIAS, GENERATED)
+    with budget.spending(BUILDER, second) as spent:
+        spent(ALIAS, GENERATED)
+    with pytest.raises(RuntimeError), budget.spending(BUILDER, uuid4()):
+        raise RuntimeError("o modelo caiu")
+
+    assert usage_rows(engine) == [(BUILDER, 2_000, 500), (BUILDER, 2_000, 500), (BUILDER, 0, 0)]
+    assert budget.spent_today() == {BUILDER: pytest.approx(0.045)}
+    with Session(engine) as session:
+        assert session.scalar(select(func.sum(LlmUsageRow.reserved_usd))) == 0
+    engine.dispose()
+
+
+@pytest.mark.postgres
+def test_the_fake_reserves_nothing(db_url):
+    with TestClient(reserving_app(db_url, evaluator="fake")) as api:
+        codes = burst(api, 5)
+
+    assert codes == [202] * 5
 
 
 # -- runs --------------------------------------------------------------------
@@ -238,10 +364,6 @@ def test_the_suite_eval_spends_in_the_budget_of_its_agent(db_url, seeded):  # no
 
 
 # -- pedidos -----------------------------------------------------------------
-
-
-MILLION_IN = Usage(input_tokens=1_000_000, output_tokens=0)
-"""Um milhão de tokens de entrada: US$ 5 pelo preço de teste."""
 
 
 def spend(db_url, key: str, usage: Usage = MILLION_IN):
