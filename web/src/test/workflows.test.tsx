@@ -287,7 +287,7 @@ describe("execução de workflow", () => {
 
     const skipped = await screen.findByRole("listitem", { name: "2. Passo arquitetura · Arquiteto de Soluções" });
     expect(skipped).toHaveTextContent("Pulado");
-    expect(skipped).toHaveTextContent("Motivo: step.dor.overall in [pass]: overall de dor é fail");
+    expect(skipped).toHaveTextContent("Motivo: só roda quando o veredito do passo dor é Atende, mas foi Não atende");
     expect(within(skipped).queryByRole("link")).not.toBeInTheDocument();
     expect(screen.getByRole("listitem", { name: "1. Passo dor · Definition of Ready" })).toHaveTextContent(
       "Concluído · veredito Não atende",

@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { useWorkflows } from "../api/queries";
 import type { StepProgress } from "../api/types";
 import { PROPOSAL_STATUS, RUN_ERROR, STEP_STATUS } from "../domain/vocab";
+import { skipReason } from "../domain/workflows";
 import { Badge, VerdictBadge } from "../ui/status";
 import { AgentNames } from "./RunAgentPage";
 
@@ -48,7 +49,7 @@ function StepItem({ step, position }: { step: StepProgress; position: number }) 
           </>
         )}
       </p>
-      {step.reason && <p>Motivo: {step.reason}</p>}
+      {step.reason && <p>Motivo: {skipReason(step.reason)}</p>}
       {step.error_code && (
         <p>
           {RUN_ERROR[step.error_code]} <span className="small muted">(código <code>{step.error_code}</code>)</span>
