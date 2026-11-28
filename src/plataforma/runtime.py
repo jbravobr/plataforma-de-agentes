@@ -1,5 +1,6 @@
 """Raiz de composição: monta avaliador, fontes de issue, fila e worker a partir da config."""
 
+import threading
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -195,14 +196,33 @@ WORKSPACES: dict[JiraAccessMode, WorkspaceBuilder] = {
 }
 
 
+READ_PERMISSION_TTL = timedelta(seconds=60)
+
+
 class OAuthGate:
-    """JIRA_ACCESS=oauth: lê a issue com o token de cada pessoa e escreve só com o escopo."""
+    """JIRA_ACCESS=oauth: lê a issue com o token de cada pessoa e escreve só com o escopo. A
+    resposta do Jira a "esta pessoa lê esta issue?" vale 60 s no processo, porque a tela da
+    proposta repete a leitura enquanto a escrita não termina."""
 
     def __init__(self, connections: JiraConnections):
         self._connections = connections
+        self._readable: dict[tuple[UUID, str], tuple[datetime, bool]] = {}
+        self._lock = threading.Lock()
 
     def can_read(self, user_id: UUID, issue_key: str) -> bool:
-        return self._connections.access_for(user_id).can_read(issue_key)
+        key, now = (user_id, issue_key), self._connections.clock()
+        with self._lock:
+            self._readable = {
+                seen: answer
+                for seen, answer in self._readable.items()
+                if now - answer[0] < READ_PERMISSION_TTL
+            }
+            if key in self._readable:
+                return self._readable[key][1]
+        allowed = self._connections.access_for(user_id).can_read(issue_key)
+        with self._lock:
+            self._readable[key] = (now, allowed)
+        return allowed
 
     def can_write(self, user_id: UUID) -> bool:
         connection = self._connections.get(user_id)

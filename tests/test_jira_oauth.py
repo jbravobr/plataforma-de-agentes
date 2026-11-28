@@ -46,7 +46,7 @@ from plataforma.jira.oauth import (
 from plataforma.logs import JsonFormatter
 from plataforma.runs.queue import RunQueue
 from plataforma.runs.types import AgentRunInput
-from plataforma.runtime import clock, jira_connections, open_worker
+from plataforma.runtime import OAuthGate, clock, jira_connections, open_worker
 from plataforma.settings import AtlassianSettings
 
 NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
@@ -228,7 +228,7 @@ def ana(engine):
 
 def connect(connections: JiraConnections, atlassian: FakeAtlassian, subject: str = "ana"):
     state = state_of(connections.start(subject))
-    return connections.complete(subject, state, atlassian.authorize(), None)
+    return connections.complete(subject, state, atlassian.authorize(subject), None)
 
 
 def stored_refresh_token(engine, ana) -> str:
@@ -405,6 +405,36 @@ def test_can_read_respects_jira_403_and_404(connections, atlassian, ana, status,
     atlassian.api_status["/mypermissions"] = status
     assert access.can_read("PSR-431") is readable
     assert connections.get(ana).status == "connected"
+
+
+@postgres
+def test_the_gate_asks_jira_once_per_person_and_issue_every_60_seconds(engine, atlassian, ana):
+    now = [NOW]
+    oauth = AtlassianOAuth(APP, cloud_id=None, transport=atlassian.transport)
+    connections = JiraConnections(engine, lambda: now[0], oauth, KEYS)
+    bia = user_id(engine, "bia")
+    connect(connections, atlassian)
+    connect(connections, atlassian, "bia")
+    gate = OAuthGate(connections)
+
+    def asked() -> list[tuple[str, str]]:
+        return [
+            (atlassian.bearer_owner(r), r.url.params["issueKey"])
+            for r in atlassian.jira.requests
+            if r.url.path.endswith("/mypermissions")
+        ]
+
+    assert gate.can_read(ana, "PSR-431") is True
+    now[0] += timedelta(seconds=59)
+    assert gate.can_read(ana, "PSR-431") is True
+    assert gate.can_read(ana, "PSR-1") is False
+    assert gate.can_read(ana, "PSR-1") is False
+    assert gate.can_read(bia, "PSR-431") is True
+    assert asked() == [("ana", "PSR-431"), ("ana", "PSR-1"), ("bia", "PSR-431")]
+
+    now[0] += timedelta(seconds=1)
+    assert gate.can_read(ana, "PSR-431") is True
+    assert asked()[3:] == [("ana", "PSR-431")], "60 s depois da primeira, pergunta de novo"
 
 
 @postgres
