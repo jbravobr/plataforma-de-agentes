@@ -430,11 +430,38 @@ def test_the_gate_asks_jira_once_per_person_and_issue_every_60_seconds(engine, a
     assert gate.can_read(ana, "PSR-1") is False
     assert gate.can_read(ana, "PSR-1") is False
     assert gate.can_read(bia, "PSR-431") is True
-    assert asked() == [("ana", "PSR-431"), ("ana", "PSR-1"), ("bia", "PSR-431")]
+    assert asked() == [
+        ("ana", "PSR-431"),
+        ("ana", "PSR-1"),
+        ("ana", "PSR-1"),
+        ("bia", "PSR-431"),
+    ], "só o sim fica guardado"
 
     now[0] += timedelta(seconds=1)
     assert gate.can_read(ana, "PSR-431") is True
-    assert asked()[3:] == [("ana", "PSR-431")], "60 s depois da primeira, pergunta de novo"
+    assert asked()[4:] == [("ana", "PSR-431")], "60 s depois da primeira, pergunta de novo"
+
+
+@postgres
+@pytest.mark.parametrize(
+    ("cut_off", "refused"),
+    [
+        (JiraConnections.delete, JiraNotConnectedError),
+        (JiraConnections.mark_needs_reconnect, JiraReconnectRequiredError),
+    ],
+    ids=["desconectada", "needs_reconnect"],
+)
+def test_a_cached_yes_stops_counting_when_the_connection_stops_being_connected(
+    connections, atlassian, ana, cut_off, refused
+):
+    connect(connections, atlassian)
+    gate = OAuthGate(connections)
+    assert gate.can_read(ana, "PSR-431") is True
+
+    cut_off(connections, ana)
+
+    with pytest.raises(refused):
+        gate.can_read(ana, "PSR-431")
 
 
 @postgres
