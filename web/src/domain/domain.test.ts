@@ -54,7 +54,7 @@ describe("labelTrails", () => {
 
 describe("backoff", () => {
   it("dobra a espera a cada resposta até o teto", () => {
-    const polling = { baseMs: 1000, maxMs: 10_000 };
+    const polling = { baseMs: 1000, maxMs: 10_000, waitingMs: 15_000 };
     expect([1, 2, 3, 4, 5, 6].map((responses) => backoff(polling, responses))).toEqual([
       1000, 2000, 4000, 8000, 10_000, 10_000,
     ]);

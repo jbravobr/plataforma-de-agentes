@@ -243,6 +243,42 @@ describe("execução de workflow", () => {
     expect(await screen.findByRole("button", { name: "Aprovar" })).toBeInTheDocument();
   });
 
+  it("workflow em espera segue consultando: decidida a proposta em outra aba, a tela anda sozinha", async () => {
+    const api = withWorkflow();
+    waitingOnAdr(api);
+    renderApp("/execucoes/wf-1", { user: "ana", api });
+
+    expect(await screen.findByText("Aguardando decisão", { selector: ".run-status .badge" })).toBeInTheDocument();
+    const run = api.runs.get("wf-1")!;
+    run.detail = {
+      ...run.detail,
+      status: "succeeded",
+      finished_at: fx.T0,
+      steps: run.detail.steps!.map((step) =>
+        step.id === "adr" ? { ...step, status: "succeeded", proposal_status: "applied" } : step,
+      ),
+    };
+
+    expect(await screen.findByText("Concluída", { selector: ".run-status .badge" })).toBeInTheDocument();
+    expect(screen.getByRole("listitem", { name: "3. Passo adr · Redator de ADR" })).toHaveTextContent(
+      "Concluído · proposta Aplicada",
+    );
+  });
+
+  it("execução de proposta em espera não volta a consultar sozinha", async () => {
+    const api = withWorkflow();
+    api.addFinishedRun("run-src", "ana");
+    api.addProposalRun("run-p", "ana", { sourceRunId: "run-src", mandateId: "ARQ-014" }, "pending");
+    renderApp("/execucoes/run-p", { user: "ana", api });
+
+    expect(await screen.findByText("Aguardando decisão", { selector: ".run-status .badge" })).toBeInTheDocument();
+    api.runs.get("run-p")!.detail.status = "succeeded";
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    expect(screen.getByText("Aguardando decisão", { selector: ".run-status .badge" })).toBeInTheDocument();
+    expect(api.requestsTo("GET", "/api/v1/runs/run-p")).toHaveLength(1);
+  });
+
   it.each(["succeeded", "failed", "cancelled"] as const)(
     "workflow terminado (%s) não repete o aviso da proposta; ela fica no passo",
     async (status) => {

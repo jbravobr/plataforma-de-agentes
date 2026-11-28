@@ -158,8 +158,11 @@ export function useRun(id: string) {
   return useQuery({
     queryKey: qk.run(id),
     queryFn: () => unwrap(api.GET("/api/v1/runs/{run_id}", { params: { path: { run_id: id } } })),
-    refetchInterval: (query) =>
-      active(query.state.data?.status) ? backoff(polling, query.state.dataUpdateCount) : false,
+    refetchInterval: (query) => {
+      const run = query.state.data;
+      if (active(run?.status)) return backoff(polling, query.state.dataUpdateCount);
+      return run?.kind === "workflow" && run.status === "waiting" ? polling.waitingMs : false;
+    },
   });
 }
 

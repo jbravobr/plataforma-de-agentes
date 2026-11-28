@@ -21,7 +21,7 @@ export function renderApp(path: string, { user, api = new FakeApi() }: { user?: 
   if (user) window.sessionStorage.setItem("plataforma.devUser", user);
   const where: Where = { pathname: path, search: "" };
   render(
-    <AppProviders polling={{ baseMs: 5, maxMs: 20 }}>
+    <AppProviders polling={{ baseMs: 5, maxMs: 20, waitingMs: 20 }}>
       <MemoryRouter initialEntries={[path]}>
         <AppRoutes />
         <LocationProbe where={where} />
