@@ -14,7 +14,7 @@ from plataforma.config import ConfigError
 from plataforma.confluence.ports import ConfluenceError
 from plataforma.domain import DomainError
 from plataforma.evaluation.ports import IssueNotFoundError, IssueSource
-from plataforma.factory import build_agent_graph
+from plataforma.factory import agent_input, build_agent_graph, run_result
 from plataforma.gabarito.measure import AgentMeasure
 from plataforma.gabarito.service import GabaritoService
 from plataforma.generation.ports import GeneratorOutputError, GeneratorRefusedError
@@ -54,20 +54,32 @@ def error_code(exc: Exception) -> ErrorCode:
     return "internal_error"
 
 
-def run_graph(graph: Any, payload: Any, config: dict, queue: RunQueue, claim: Claim) -> None:
+def run_graph(
+    graph: Any,
+    payload: Any,
+    config: dict,
+    queue: RunQueue,
+    claim: Claim,
+    steps: Callable[[str], UUID] | None = None,
+) -> None:
     """Roda o grafo até o fim ou até um interrupt, gravando um evento por nó concluído. O nó
     que devolve `event_detail` no estado põe esse detalhe (ids e contagens, nunca texto da
-    issue) no evento dele."""
+    issue) no evento dele. Com `steps` (run de workflow), os nós do subgrafo de cada passo
+    também viram eventos, no run do passo: `steps` dá esse run pelo id do passo."""
     started = time.perf_counter()
-    updates = graph.stream(payload, config, stream_mode="updates", durability="sync")
-    for update in updates:
+    updates = graph.stream(
+        payload, config, stream_mode="updates", durability="sync", subgraphs=steps is not None
+    )
+    for item in updates:
+        namespace, update = item if steps is not None else ((), item)
+        target = steps(namespace[0].split(":")[0]) if namespace else None
         for node, values in update.items():
             if node.startswith("__"):
                 continue
             finished = time.perf_counter()
             duration_ms = round((finished - started) * 1000)
             detail = values.get("event_detail") if isinstance(values, dict) else None
-            queue.record_node(claim, node, duration_ms, **(detail or {}))
+            queue.record_node(claim, node, duration_ms, target=target, **(detail or {}))
             logger.info("nó concluído", extra={"node": node, "duration_ms": duration_ms})
             started = finished
 
@@ -97,23 +109,14 @@ class AgentRunner:
         assert isinstance(run.job, AgentRunInput)
         agent = self._agents.get(run.job.agent_id)
         context = RunContext(agent, run, self._ports, self._ports.clock().date())
-        evaluator = context.evaluator
         graph = build_agent_graph(agent, context, self._checkpointer)
         config = {"configurable": {"thread_id": str(run.thread_id)}}
         state = graph.get_state(config)
         if "evaluation" not in state.values:
-            payload = None if state.next else {"issue_key": run.job.issue_key}
+            payload = None if state.next else agent_input(agent, run.job.issue_key)
             run_graph(graph, payload, config, self._queue, claim)
             state = graph.get_state(config)
-        values = state.values
-        result = values.get("result")
-        return Succeeded(
-            evaluation=values["evaluation"],
-            snapshot=values["snapshot"],
-            model_alias=evaluator.model_alias,
-            prompt_version=evaluator.prompt_version,
-            usage=result.usage if result else None,
-        )
+        return Succeeded(**run_result(agent, self._ports, state.values))
 
 
 class SuiteEvalRunner:

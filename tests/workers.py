@@ -3,7 +3,9 @@
 O processo condenado avisa por arquivo que chegou ao ponto e fica parado até ser morto:
 - `evaluate`: no nó evaluate da avaliação;
 - `open`: depois de gravar a proposta, antes do checkpoint de open_proposal;
-- `write`: depois do PUT no overlay local, antes de gravar `applied`.
+- `write`: depois do PUT no overlay local, antes de gravar `applied`;
+- `architecture`: no nó evaluate do solution_architect (regras ARQ-*), com os workflows do
+  diretório dado; os outros agentes avaliam normalmente.
 """
 
 import sys
@@ -114,10 +116,29 @@ class HangingEvaluator(HeuristicEvaluator):
         hang(self._marker, "evaluate")
 
 
-def main(database_url: str, marker: str, stage: str = "evaluate", overlay: str = "") -> None:
+class HangingOnArchitecture(HeuristicEvaluator):
+    def __init__(self, marker: Path):
+        self._marker = marker
+
+    def evaluate(self, snapshot, mandates):
+        if any(mandate.id.startswith("ARQ-") for mandate in mandates):
+            hang(self._marker, "architecture")
+        return super().evaluate(snapshot, mandates)
+
+
+def with_workflows(config: PlatformConfig, directory: Path) -> PlatformConfig:
+    paths = config.paths.model_copy(update={"workflows_dir": directory})
+    return config.model_copy(update={"paths": paths})
+
+
+def main(
+    database_url: str, marker: str, stage: str = "evaluate", overlay: str = "", workflows: str = ""
+) -> None:
     signal = Path(marker)
     overrides = {"snapshot_write_dir": Path(overlay)} if overlay else {}
-    evaluator = HangingEvaluator(signal) if stage == "evaluate" else None
+    evaluators = {"evaluate": HangingEvaluator, "architecture": HangingOnArchitecture}
+    evaluator = evaluators[stage](signal) if stage in evaluators else None
+    config = with_workflows(CONFIG, Path(workflows)) if workflows else CONFIG
     if stage == "write":
         log = signal.parent / "puts.log"
         SnapshotFieldWriter.write = counting_write(log, after=lambda: hang(signal, stage))
@@ -130,7 +151,7 @@ def main(database_url: str, marker: str, stage: str = "evaluate", overlay: str =
 
         Proposals.open = open_then_hang
     settings = worker_settings(database_url, **overrides)
-    with open_worker(settings, CONFIG, {}, evaluator=evaluator) as worker:
+    with open_worker(settings, config, {}, evaluator=evaluator) as worker:
         worker.run_forever(threading.Event(), poll_seconds=0.1)
 
 

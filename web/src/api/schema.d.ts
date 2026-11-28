@@ -2391,7 +2391,7 @@ export interface components {
              * @description agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito.
              * @enum {string}
              */
-            kind: "agent_run" | "suite_eval" | "proposal" | "generation";
+            kind: "agent_run" | "suite_eval" | "proposal" | "generation" | "workflow";
             /**
              * Source Run Id
              * @description Proposta: a avaliação que achou o fail.
@@ -2490,7 +2490,7 @@ export interface components {
              * @description agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito.
              * @enum {string}
              */
-            kind: "agent_run" | "suite_eval" | "proposal" | "generation";
+            kind: "agent_run" | "suite_eval" | "proposal" | "generation" | "workflow";
             /**
              * Source Run Id
              * @description Proposta: a avaliação que achou o fail.

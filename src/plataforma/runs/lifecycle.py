@@ -4,7 +4,7 @@ from plataforma.domain import DomainError
 from plataforma.runs.types import RunEventKind, RunStatus
 
 RunTransition = Literal[
-    "claim", "succeed", "fail", "requeue", "give_up", "cancel", "wait", "resume"
+    "claim", "succeed", "fail", "requeue", "give_up", "cancel", "wait", "resume", "proceed"
 ]
 
 RUN_TRANSITIONS: dict[tuple[RunStatus, RunTransition], RunStatus] = {
@@ -17,7 +17,10 @@ RUN_TRANSITIONS: dict[tuple[RunStatus, RunTransition], RunStatus] = {
     ("running", "wait"): "waiting",
     ("waiting", "resume"): "queued",
     ("waiting", "cancel"): "cancelled",
+    ("waiting", "proceed"): "running",
 }
+"""`proceed`: passo de workflow com a proposta aprovada; ele segue dentro do run pai, que é
+quem volta à fila."""
 
 EVENT_OF: dict[RunTransition, RunEventKind] = {
     "claim": "started",
@@ -28,6 +31,7 @@ EVENT_OF: dict[RunTransition, RunEventKind] = {
     "cancel": "cancelled",
     "wait": "waiting",
     "resume": "queued",
+    "proceed": "started",
 }
 
 FINAL: set[RunStatus] = {"succeeded", "failed", "cancelled"}

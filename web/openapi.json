@@ -7454,7 +7454,8 @@
               "agent_run",
               "suite_eval",
               "proposal",
-              "generation"
+              "generation",
+              "workflow"
             ],
             "title": "Kind",
             "description": "agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito."
@@ -7788,7 +7789,8 @@
               "agent_run",
               "suite_eval",
               "proposal",
-              "generation"
+              "generation",
+              "workflow"
             ],
             "title": "Kind",
             "description": "agent_run: avaliação da issue; proposal: proposta de correção de um achado fail de outra avaliação; suite_eval: eval de gabarito."

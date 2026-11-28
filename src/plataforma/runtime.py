@@ -52,6 +52,7 @@ from plataforma.runs.queue import RunQueue
 from plataforma.runs.worker import AgentRunner, SourceFactory, SuiteEvalRunner, Worker
 from plataforma.settings import JiraAccessMode, Settings
 from plataforma.workflows.definition import WorkflowRegistry
+from plataforma.workflows.run import WorkflowRunner
 
 Env = Mapping[str, str]
 T = TypeVar("T")
@@ -270,7 +271,7 @@ def open_worker(
     o gerador de todos os geradores; `render`, o mermaid-cli que renderiza o SVG das figuras
     (testes)."""
     agents = agent_registry(config)
-    workflow_registry(config, agents)
+    workflows = workflow_registry(config, agents)
     engine = make_engine(settings.database_url)
     queue = run_queue(settings, engine)
     catalog = DbCatalog(engine)
@@ -309,6 +310,7 @@ def open_worker(
                 ),
                 "proposal": ProposalRunner(**running),
                 "generation": GenerationRunner(**running),
+                "workflow": WorkflowRunner(workflows=workflows, **running),
             }
             yield Worker(
                 queue,

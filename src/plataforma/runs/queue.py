@@ -31,6 +31,7 @@ from plataforma.runs.types import (
 JOB_COLUMNS = (
     "kind",
     "agent_id",
+    "workflow_id",
     "issue_key",
     "suite_id",
     "source_run_id",
@@ -44,6 +45,9 @@ FINISH_OF: dict[str, RunTransition] = {
     "waiting": "wait",
 }
 ERROR_OF: dict[RunTransition, ErrorCode] = {"give_up": "worker_lost"}
+STEP_DECISION: dict[RunTransition, RunTransition] = {"resume": "proceed", "cancel": "cancel"}
+"""Decisão sobre a proposta de um passo de workflow: aprovada, o passo segue dentro do run pai;
+recusada ou vencida, o passo é cancelado. Nos dois casos quem volta à fila é o pai."""
 
 
 class IdempotencyConflictError(DomainError):
@@ -94,9 +98,11 @@ class RunQueue:
         session.add(RunEventRow(run_id=run_id, at=at, kind=kind, node=node, detail=detail))
 
     def _apply(self, session: Session, row: RunRow, event: RunTransition, **detail: Any) -> None:
+        """Passo de workflow nunca tem lease: ele roda dentro do lease do run pai."""
         now = self._clock()
         row.status = transition_run(row.status, event)
-        row.lease_until = now + self._lease if row.status == "running" else None
+        leased = row.status == "running" and row.parent_run_id is None
+        row.lease_until = now + self._lease if leased else None
         if event == "resume":
             row.resumed_at_attempt = row.attempts
         if row.status in FINAL:
@@ -105,6 +111,23 @@ class RunQueue:
             row.error_code = error_code
             detail["error_code"] = error_code
         self._event(session, row.id, EVENT_OF[event], now, attempt=row.attempts, **detail)
+        if row.status in FINAL and row.parent_run_id is None:
+            self._end_steps(session, row)
+
+    def _end_steps(self, session: Session, parent: RunRow) -> None:
+        """Run de workflow que terminou não deixa passo vivo: o que esperava decisão é
+        cancelado e o que rodava falha com o erro do pai (worker_lost, ou o da exceção)."""
+        steps = session.scalars(
+            select(RunRow)
+            .where(RunRow.parent_run_id == parent.id, RunRow.status.not_in(FINAL))
+            .with_for_update()
+        ).all()
+        for step in steps:
+            if step.status == "waiting":
+                self._apply(session, step, "cancel")
+            else:
+                step.error_code = parent.error_code or "internal_error"
+                self._apply(session, step, "fail", error_code=step.error_code)
 
     @staticmethod
     def _locked(session: Session, run_id: UUID) -> RunRow | None:
@@ -201,12 +224,75 @@ class RunQueue:
 
     def settle_waiting(self, session: Session, run_id: UUID, event: RunTransition) -> bool:
         """Retoma (resume) ou cancela um run em waiting na transação de quem decide a proposta.
-        False, sem mudar nada, se o run ainda não chegou a waiting."""
+        False, sem mudar nada, se o run ainda não chegou a waiting. Passo de workflow: a
+        decisão retoma o run pai, que aplica `on_fail`, e o passo segue ou é cancelado
+        (STEP_DECISION). Trava o pai antes do passo, como `_end_steps`."""
+        parent_id = session.scalar(select(RunRow.parent_run_id).where(RunRow.id == run_id))
+        parent = None if parent_id is None else self._locked(session, parent_id)
         row = self._locked(session, run_id)
-        if row.status != "waiting":
+        if row.status != "waiting" or (parent is not None and parent.status != "waiting"):
             return False
+        if parent is not None:
+            self._apply(session, parent, "resume")
+            event = STEP_DECISION[event]
         self._apply(session, row, event)
         return True
+
+    # -- passos de workflow ------------------------------------------------
+
+    def start_step(self, parent: Run, step_id: str, job: JobInput) -> Run:
+        """O run filho do passo, já `running`: nunca entra na fila, quem o roda é o run pai.
+        Idempotente por (pai, passo): o passo que roda de novo depois de worker morto acha o
+        mesmo filho, no estado em que ficou."""
+        now = self._clock()
+        values = {
+            "id": self._new_id(),
+            "thread_id": self._new_id(),
+            "requested_by": parent.requested_by,
+            "request_hash": request_hash(job),
+            "status": "running",
+            "attempts": 0,
+            "created_at": now,
+            "started_at": now,
+            "parent_run_id": parent.id,
+            "step_id": step_id,
+            **job.model_dump(),
+        }
+        with Session(self._engine) as session, session.begin():
+            inserted = session.scalar(
+                insert(RunRow)
+                .values(**values)
+                .on_conflict_do_nothing(index_elements=["parent_run_id", "step_id"])
+                .returning(RunRow.id)
+            )
+            if inserted is not None:
+                self._event(session, inserted, "started", now, parent_run_id=str(parent.id))
+                return run_from_row(session.get(RunRow, inserted))
+            row = session.scalar(
+                select(RunRow).where(RunRow.parent_run_id == parent.id, RunRow.step_id == step_id)
+            )
+            return run_from_row(row)
+
+    def finish_step(self, run_id: UUID, outcome: Outcome) -> None:
+        """Grava o resultado do passo no run filho que roda; filho que já esperava ou já
+        terminou (o passo rodou de novo depois de worker morto) fica como está."""
+        with Session(self._engine) as session, session.begin():
+            row = self._locked(session, run_id)
+            if row.status == "running":
+                self._record(session, row, outcome)
+
+    def record_step(self, run_id: UUID, step_id: str, record: dict[str, Any]) -> None:
+        """Como o passo terminou, na coluna `steps` do run do workflow."""
+        with Session(self._engine) as session, session.begin():
+            row = self._locked(session, run_id)
+            row.steps = {**(row.steps or {}), step_id: record}
+
+    def steps_of(self, run_id: UUID) -> tuple[dict[str, dict[str, Any]], dict[str, Run]]:
+        """Como cada passo do workflow terminou e o run filho de cada passo que começou."""
+        with Session(self._engine) as session:
+            records = session.scalar(select(RunRow.steps).where(RunRow.id == run_id))
+            children = session.scalars(select(RunRow).where(RunRow.parent_run_id == run_id))
+            return records or {}, {row.step_id: run_from_row(row) for row in children}
 
     # -- worker ------------------------------------------------------------
 
@@ -240,13 +326,23 @@ class RunQueue:
             )
         return result.rowcount == 1
 
-    def record_node(self, claim: Claim, node: str, duration_ms: int, **detail: Any) -> bool:
+    def record_node(
+        self,
+        claim: Claim,
+        node: str,
+        duration_ms: int,
+        *,
+        target: UUID | None = None,
+        **detail: Any,
+    ) -> bool:
+        """Evento de nó concluído no run do claim, ou em `target`, o passo do workflow cujo
+        subgrafo rodou o nó; só grava quem ainda detém o claim."""
         with Session(self._engine) as session, session.begin():
             if not self._holds(self._locked(session, claim.run.id), claim):
                 return False
             self._event(
                 session,
-                claim.run.id,
+                target or claim.run.id,
                 "node_finished",
                 self._clock(),
                 node,
@@ -256,16 +352,19 @@ class RunQueue:
             )
             return True
 
+    def _record(self, session: Session, row: RunRow, outcome: Outcome) -> None:
+        for column, value in outcome.model_dump(mode="json", exclude={"kind"}).items():
+            setattr(row, column, value)
+        detail = {"error_code": row.error_code} if row.error_code else {}
+        self._apply(session, row, FINISH_OF[outcome.kind], **detail)
+
     def finish(self, claim: Claim, outcome: Outcome) -> bool:
         """Grava o resultado se o worker ainda detém o run; senão, descarta (cercado)."""
         with Session(self._engine) as session, session.begin():
             row = self._locked(session, claim.run.id)
             if not self._holds(row, claim):
                 return False
-            for column, value in outcome.model_dump(mode="json", exclude={"kind"}).items():
-                setattr(row, column, value)
-            detail = {"error_code": row.error_code} if row.error_code else {}
-            self._apply(session, row, FINISH_OF[outcome.kind], **detail)
+            self._record(session, row, outcome)
             return True
 
     def reap_expired(self) -> list[tuple[UUID, RunStatus]]:

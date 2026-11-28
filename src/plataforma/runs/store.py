@@ -26,19 +26,29 @@ class RunRow(Base):
     __tablename__ = "runs"
     __table_args__ = (
         UniqueConstraint("requested_by", "idempotency_key"),
+        UniqueConstraint("parent_run_id", "step_id", name="uq_runs_parent_run_id_step_id"),
         Index("ix_runs_status_created_at", "status", "created_at"),
         Index("ix_runs_requested_by_created_at", "requested_by", "created_at"),
     )
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
     kind: Mapped[str] = mapped_column(String(20))
     thread_id: Mapped[UUID] = mapped_column(Uuid, unique=True)
-    agent_id: Mapped[str] = mapped_column(String(100))
+    agent_id: Mapped[str | None] = mapped_column(String(100))
+    workflow_id: Mapped[str | None] = mapped_column(String(100))
     issue_key: Mapped[str | None] = mapped_column(String(50))
     suite_id: Mapped[str | None] = mapped_column(ForeignKey(SuiteRow.id))
     source_run_id: Mapped[UUID | None] = mapped_column(ForeignKey("runs.id"))
     mandate_id: Mapped[str | None] = mapped_column(String(50))
     options: Mapped[dict | None] = mapped_column(JSON)
-    """Run de geração: as opções que o agente aceita (ex.: os tipos de diagrama)."""
+    """Run de geração: as opções que o agente aceita (ex.: os tipos de diagrama). Run de
+    workflow: as opções de cada passo que o pedido troca, por id do passo."""
+    parent_run_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("runs.id", name="fk_runs_parent_run_id")
+    )
+    """Passo de workflow: o run do workflow que o roda."""
+    step_id: Mapped[str | None] = mapped_column(String(50))
+    steps: Mapped[dict | None] = mapped_column(JSON)
+    """Run de workflow: como cada passo terminou, por id do passo (StepRecord)."""
     requested_by: Mapped[UUID] = mapped_column(ForeignKey(UserRow.id))
     idempotency_key: Mapped[str | None] = mapped_column(String(200))
     request_hash: Mapped[str] = mapped_column(String(64))

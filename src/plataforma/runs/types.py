@@ -62,8 +62,18 @@ class GenerationInput(Frozen):
     options: dict[str, JsonValue] = Field(default_factory=dict)
 
 
-JobInput = AgentRunInput | SuiteEvalInput | ProposalInput | GenerationInput
-JobKind = Literal["agent_run", "suite_eval", "proposal", "generation"]
+class WorkflowRunInput(Frozen):
+    """Pede um workflow de agentes para uma issue. `options`: por id do passo, as opções que
+    trocam as do TOML; o pedido já as validou contra o agente do passo."""
+
+    kind: Literal["workflow"] = "workflow"
+    workflow_id: str
+    issue_key: IssueKey
+    options: dict[str, dict[str, JsonValue]] = Field(default_factory=dict)
+
+
+JobInput = AgentRunInput | SuiteEvalInput | ProposalInput | GenerationInput | WorkflowRunInput
+JobKind = Literal["agent_run", "suite_eval", "proposal", "generation", "workflow"]
 Job = Annotated[JobInput, Field(discriminator="kind")]
 
 
@@ -88,6 +98,8 @@ class Run(Frozen):
     prompt_version: str | None
     usage: Usage | None
     proposal_id: UUID | None
+    parent_run_id: UUID | None = None
+    step_id: str | None = None
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
@@ -111,11 +123,13 @@ class Claim(Frozen):
 
 
 class Succeeded(Frozen):
+    """`model_alias` e `prompt_version` vazios no run de workflow: os modelos são dos passos."""
+
     kind: Literal["succeeded"] = "succeeded"
     evaluation: Evaluation | None = None
     snapshot: IssueSnapshot | None = None
-    model_alias: str
-    prompt_version: str
+    model_alias: str | None = None
+    prompt_version: str | None = None
     usage: Usage | None = None
 
 
@@ -129,8 +143,8 @@ class Waiting(Frozen):
 
     kind: Literal["waiting"] = "waiting"
     proposal_id: UUID
-    model_alias: str
-    prompt_version: str
+    model_alias: str | None = None
+    prompt_version: str | None = None
     usage: Usage | None = None
 
 

@@ -18,10 +18,10 @@ from plataforma.domain import DomainError
 from plataforma.evaluation.graph import graph_serde
 from plataforma.evaluation.ports import Evaluator, SnapshotIssueSource
 from plataforma.evaluation.types import Finding, Mandate
-from plataforma.factory import build_agent_graph
+from plataforma.factory import agent_input, build_agent_graph
 from plataforma.gabarito.types import Case, GenerationCase
 from plataforma.generation.comments import NoRemoteLinks
-from plataforma.generation.graph import GENERATION_STATE_TYPES, GIVEN_PAGES
+from plataforma.generation.graph import GENERATION_STATE_TYPES
 from plataforma.generation.ports import Generator, Workspace
 from plataforma.ports import Ports, RunContext
 from plataforma.runs.types import Run
@@ -100,24 +100,16 @@ class AgentMeasure:
             render=_outside,
         )
 
-    def _start(self, case: Case) -> State:
-        if self.agent.flow == "evaluation":
-            return {"issue_key": case.snapshot.issue_key}
-        given = case.generation or GenerationCase()
-        return {
-            "issue_key": case.snapshot.issue_key,
-            "options": given.options,
-            GIVEN_PAGES: given.pages,
-        }
-
     def findings(self, case: Case, mandates: list[Mandate], today: date) -> list[Finding]:
         context = RunContext(self.agent, self.run, self._ports(case, mandates, today), today)
         saver = MemorySaver(serde=graph_serde(*GENERATION_STATE_TYPES))
         graph = build_agent_graph(self.agent, context, saver)
         nodes = self.agent.workflow.nodes
         outside = [name for name, skill in nodes.items() if SKILLS[skill].effect != "read"]
+        given = case.generation or GenerationCase()
+        start = agent_input(self.agent, case.snapshot.issue_key, given.options, given.pages)
         state = graph.invoke(
-            self._start(case), {"configurable": {"thread_id": case.id}}, interrupt_before=outside
+            start, {"configurable": {"thread_id": case.id}}, interrupt_before=outside
         )
         try:
             return MEASURED[self.agent.flow](state)

@@ -42,6 +42,7 @@ export const JOB_KIND: Record<JobKind, string> = {
   proposal: "Proposta de correção",
   suite_eval: "Eval de gabarito",
   generation: "Geração de artefato",
+  workflow: "Workflow de agentes",
 };
 
 /** Em que pé está algo que a tela acompanha: `active` muda sozinho (a tela consulta de novo),

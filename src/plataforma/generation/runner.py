@@ -3,7 +3,7 @@ from typing import Any
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from plataforma.agents import AgentRegistry
-from plataforma.factory import build_agent_graph
+from plataforma.factory import build_agent_graph, run_result
 from plataforma.ports import Ports, RunContext
 from plataforma.proposals.runner import drive_until_decision
 from plataforma.runs.queue import RunQueue
@@ -33,14 +33,9 @@ class GenerationRunner:
         agent = self._agents.get(run.job.agent_id)
         context = RunContext(agent, run, self._ports, self._ports.clock().date())
         graph = build_agent_graph(agent, context, self._checkpointer)
-        generator = self._ports.generators[agent.id]
 
         def model(values: dict[str, Any]) -> dict[str, Any]:
-            return {
-                "model_alias": generator.model_alias,
-                "prompt_version": generator.prompt_version,
-                "usage": values.get("usage"),
-            }
+            return run_result(agent, self._ports, values)
 
         config = {"configurable": {"thread_id": str(run.thread_id)}}
         start = {"issue_key": run.job.issue_key, "options": run.job.options}
