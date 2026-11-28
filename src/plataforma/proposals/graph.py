@@ -76,10 +76,10 @@ def check(_context: RunContext) -> Node:
 
 
 def open_proposal(context: RunContext) -> Node:
-    proposals, run = context.ports.proposals, context.run
+    proposals, run, site = context.ports.proposals, context.run, context.ports.site
 
     def node(state: State) -> State:
-        payload = state["payload"]
+        payload = state["payload"].model_copy(update={"cloud_id": site(run.requested_by)})
         base = state["base"][payload.logical_field]
         rationale = state["drafted"].rationale
         proposal_id = proposals.open(run, state["mandate"], payload, base, rationale)

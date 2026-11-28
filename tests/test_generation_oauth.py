@@ -159,6 +159,7 @@ def test_the_proposal_detail_has_what_the_diff_screen_needs(api, atlassian, drai
         "body": "…",
         "attachments": "…",
         "base_version": None,
+        "cloud_id": atlassian.sites[0]["id"],
         "sources": [
             {
                 "page_id": "1001",
@@ -247,7 +248,6 @@ def test_who_cannot_read_a_page_of_the_context_neither_sees_nor_decides(api, atl
     assert status_of(api, proposal) == ("pending", None)
 
 
-@pytest.mark.xfail(strict=True, reason="a proposta de página não guarda o site do Jira")
 def test_the_page_proposal_keeps_the_jira_site_of_the_requester(api, atlassian, drain):
     connect(api, atlassian, "ana", READ)
 

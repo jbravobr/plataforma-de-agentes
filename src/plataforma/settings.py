@@ -120,6 +120,11 @@ class Settings(Frozen):
             raise ValueError(f"JIRA_ACCESS=oauth exige {names}")
         if self.atlassian is not None and self.secret_key is None:
             raise ValueError("o OAuth da Atlassian exige PLATAFORMA_SECRET_KEY")
+        if self.jira_access == "oauth" and not self.local and self.jira_cloud_id is None:
+            raise ValueError(
+                "JIRA_ACCESS=oauth fora de PLATAFORMA_ENV=local exige JIRA_CLOUD_ID: o site "
+                "Jira da organização, o único que as conexões aceitam"
+            )
         return self
 
 

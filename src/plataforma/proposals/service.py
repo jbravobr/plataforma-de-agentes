@@ -36,6 +36,10 @@ class IssueGate(Protocol):
 
     def can_read_page(self, user_id: UUID, page_id: str) -> bool: ...
 
+    def site(self, user_id: UUID) -> str | None:
+        """O site do Jira da conexão da pessoa; None nos modos locais ou sem conexão."""
+        ...
+
     def can_write(self, user_id: UUID) -> bool: ...
 
     def can_publish(self, user_id: UUID) -> bool: ...
@@ -69,10 +73,10 @@ MANDATES_OF: dict[ProposalKind, Callable[[Any], list[tuple[str, int]]]] = {
 class ProposalService:
     """Propostas em nome de uma pessoa.
 
-    Pedir: só quem pediu a avaliação de origem. Ver e decidir: qualquer pessoa que lê a issue
-    no Jira e cada página do Confluence que entrou no conteúdo, com o próprio acesso; quem não
-    lê recebe 404. Aprovar exige também conexão com escopo de escrita, inclusive para o próprio
-    solicitante.
+    Pedir: só quem pediu a avaliação de origem. Ver e decidir: qualquer pessoa conectada ao
+    site do Jira da proposta que lê a issue e cada página do Confluence que entrou no conteúdo,
+    com o próprio acesso; as outras recebem 404. Aprovar exige também conexão com escopo de
+    escrita, inclusive para o próprio solicitante.
     """
 
     def __init__(
@@ -122,6 +126,7 @@ class ProposalService:
         proposal = self._proposals.get(proposal_id)
         if (
             proposal is None
+            or proposal.payload.cloud_id not in (None, self._gate.site(user.id))
             or not self._gate.can_read(user.id, proposal.payload.issue_key)
             or not all(
                 self._gate.can_read_page(user.id, page)

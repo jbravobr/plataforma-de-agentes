@@ -56,7 +56,7 @@ def dev_client(db_url):
 def oidc_client(db_url, monkeypatch):
     monkeypatch.setattr(jwt.PyJWKClient, "fetch_data", lambda self: jwks())
     oidc = OidcSettings(issuer=ISSUER, audience=AUDIENCE, jwks_url="https://idp.example/jwks")
-    settings = Settings(oidc=oidc, database_url=db_url, **OAUTH)
+    settings = Settings(oidc=oidc, database_url=db_url, jira_cloud_id="cloud-1", **OAUTH)
     with TestClient(create_app(settings, verifier=OidcVerifier.from_settings(oidc))) as client:
         yield client
 

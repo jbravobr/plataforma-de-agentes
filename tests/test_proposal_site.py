@@ -76,7 +76,6 @@ def user(user_id: UUID) -> User:
     return User(id=user_id, subject=str(user_id), display_name="x", email=None, created_at=NOW)
 
 
-@pytest.mark.xfail(strict=True, reason="a proposta não guarda o site nem o confere")
 def test_someone_connected_to_another_site_neither_sees_nor_decides_the_proposal():
     found = proposal("site-a")
     service = ProposalService(Book(found), None, Sites({ANA: "site-a", BIA: "site-b"}), None, None)

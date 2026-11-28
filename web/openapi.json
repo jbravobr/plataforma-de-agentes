@@ -7819,6 +7819,17 @@
             },
             "type": "array",
             "title": "Sources"
+          },
+          "cloud_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cloud Id"
           }
         },
         "additionalProperties": false,
@@ -7834,7 +7845,7 @@
           "base_version"
         ],
         "title": "PagePayload",
-        "description": "O que vai para o Confluence. A aprovação fica presa ao hash destes valores; cada anexo\nentra pelo sha256 do conteúdo. `base_version` é a versão da página quando a proposta foi\naberta, ou None se ela ainda não existia: a publicação só escreve se continua igual.\n`sources`: as páginas do Confluence que entraram no texto; quem vê e decide a proposta\nprecisa ler cada uma.\n\nCampo com default fica fora do hash enquanto vale o default: o hash de uma proposta aberta\nantes de o campo existir não muda."
+        "description": "O que vai para o Confluence. A aprovação fica presa ao hash destes valores; cada anexo\nentra pelo sha256 do conteúdo. `base_version` é a versão da página quando a proposta foi\naberta, ou None se ela ainda não existia: a publicação só escreve se continua igual.\n`sources`: as páginas do Confluence que entraram no texto; quem vê e decide a proposta\nprecisa ler cada uma. `cloud_id`: o site do Jira de quem pediu, como na proposta de campo.\n\nCampo com default fica fora do hash enquanto vale o default: o hash de uma proposta aberta\nantes de o campo existir não muda."
       },
       "PageProposalDetail": {
         "properties": {
@@ -8259,6 +8270,17 @@
           "value": {
             "type": "string",
             "title": "Value"
+          },
+          "cloud_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cloud Id"
           }
         },
         "additionalProperties": false,
@@ -8270,7 +8292,7 @@
           "value"
         ],
         "title": "ProposalPayload",
-        "description": "O que vai para o Jira. A aprovação fica presa ao hash destes quatro valores."
+        "description": "O que vai para o Jira. A aprovação fica presa ao hash destes valores. `cloud_id`: o site\ndo Jira de quem pediu (None nos modos locais); quem está conectado a outro site não vê nem\ndecide a proposta. Campo com default fica fora do hash enquanto vale o default: o hash de\numa proposta aberta antes de o campo existir não muda."
       },
       "ProposalSummary": {
         "properties": {

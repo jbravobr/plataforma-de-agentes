@@ -18,6 +18,7 @@ OIDC = {
     "OIDC_JWKS_URL": "https://idp.example/jwks",
     **ATLASSIAN,
 }
+SITE = {"JIRA_CLOUD_ID": "cloud-1"}
 
 
 @pytest.mark.parametrize("env", [{}, {"PLATAFORMA_ENV": "production"}, {"PLATAFORMA_ENV": "Local"}])
@@ -35,7 +36,7 @@ def test_dev_auth_is_accepted_in_local_without_oidc():
 
 
 def test_oidc_is_the_default_and_needs_every_variable():
-    settings = load_settings({**OIDC, "DATABASE_URL": PG})
+    settings = load_settings({**OIDC, **SITE, "DATABASE_URL": PG})
     assert settings.auth_mode == "oidc"
     assert settings.oidc.audience == "plataforma-api"
 
@@ -72,6 +73,7 @@ def test_worker_numbers_come_from_the_environment():
     settings = load_settings(
         {
             **OIDC,
+            **SITE,
             "DATABASE_URL": PG,
             "PLATAFORMA_RUN_MAX_ATTEMPTS": "5",
             "PLATAFORMA_RUN_LEASE_SECONDS": "2.5",
@@ -98,7 +100,6 @@ def test_oauth_is_the_default_jira_access_and_needs_the_atlassian_app():
         load_settings({**OIDC, "ATLASSIAN_REDIRECT_URI": "/callback", "DATABASE_URL": PG})
 
 
-@pytest.mark.xfail(strict=True, reason="JIRA_ACCESS=oauth sobe sem JIRA_CLOUD_ID fora do local")
 def test_oauth_outside_local_needs_the_jira_site_of_the_organization():
     with pytest.raises(ConfigError, match="fora de PLATAFORMA_ENV=local exige JIRA_CLOUD_ID"):
         load_settings({**OIDC, "DATABASE_URL": PG})

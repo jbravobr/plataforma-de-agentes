@@ -179,6 +179,7 @@ def open_proposal(context: RunContext) -> Node:
             attachments=[attachment.digest() for attachment in attachments],
             base_version=page.version if page else None,
             sources=loaded.sources,
+            cloud_id=ports.site(run.requested_by),
         )
         rationale = (
             f"{agent.name}: {artifact.LABEL} gerado a partir da issue e de "

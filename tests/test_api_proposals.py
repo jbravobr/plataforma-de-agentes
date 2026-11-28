@@ -77,6 +77,7 @@ def test_propose_see_the_diff_approve_and_find_the_new_field_in_the_snapshot(
         "field_id": "description",
         "logical_field": "description",
         "value": None,
+        "cloud_id": None,
     }
     assert proposal["base_text"] == "Precisamos migrar o banco."
     assert value.startswith("Precisamos migrar o banco.\n\nAjuste para ARQ-014")

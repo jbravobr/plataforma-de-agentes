@@ -196,6 +196,22 @@ WORKSPACES: dict[JiraAccessMode, WorkspaceBuilder] = {
 }
 
 
+def _site_of(connections: JiraConnections) -> Callable[[UUID | None], str | None]:
+    def site(user_id: UUID | None) -> str | None:
+        connection = connections.get(user_id) if user_id is not None else None
+        return connection.cloud_id if connection is not None else None
+
+    return site
+
+
+SITES: dict[JiraAccessMode, Callable[[JiraConnections], Callable[[UUID | None], str | None]]] = {
+    "snapshot": lambda _jira: _shared(None),
+    "api_token": lambda _jira: _shared(None),
+    "oauth": _site_of,
+}
+"""O site do Jira que a proposta grava: o da conexão OAuth de quem pediu; nenhum nos outros
+modos, que usam um acesso só."""
+
 READ_PERMISSION_TTL = timedelta(seconds=60)
 
 
@@ -239,6 +255,9 @@ class OAuthGate:
             (user_id, "page", page_id), lambda: confluence.page(page_id) is not None
         )
 
+    def site(self, user_id: UUID) -> str | None:
+        return _site_of(self._connections)(user_id)
+
     def can_write(self, user_id: UUID) -> bool:
         connection = self._connections.get(user_id)
         return connection is not None and connection.can_write
@@ -260,6 +279,9 @@ class SharedGate:
 
     def can_read_page(self, user_id: UUID, page_id: str) -> bool:
         return True
+
+    def site(self, user_id: UUID) -> str | None:
+        return None
 
     def can_write(self, user_id: UUID) -> bool:
         return True
@@ -389,6 +411,7 @@ def open_worker(
         config=config.generation,
         clock=clock,
         render=render,
+        site=SITES[settings.jira_access](jira),
     )
     try:
         with checkpointer(settings.database_url) as saver:

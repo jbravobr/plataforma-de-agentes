@@ -40,6 +40,8 @@ class Ports:
     config: GenerationConfig
     clock: Callable[[], datetime]
     render: Callable[[Mapping[str, DiagramModel]], dict[str, str]] = render_figures
+    site: Callable[[UUID | None], str | None] = lambda _user_id: None
+    """O site do Jira da conexão de cada pessoa; None nos modos locais."""
 
 
 @dataclass(frozen=True)

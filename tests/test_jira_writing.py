@@ -86,7 +86,6 @@ def status_of(api, proposal: dict) -> tuple[str, str | None]:
     return current["status"], current["error_code"]
 
 
-@pytest.mark.xfail(strict=True, reason="a proposta de campo não guarda o site do Jira")
 def test_the_field_proposal_keeps_the_jira_site_of_the_requester(api, atlassian, drain):
     connect(api, atlassian, "ana", READ_WRITE)
 

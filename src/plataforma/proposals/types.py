@@ -39,15 +39,19 @@ MAX_VALUE_LENGTH = 32_000
 
 
 class ProposalPayload(Frozen):
-    """O que vai para o Jira. A aprovação fica presa ao hash destes quatro valores."""
+    """O que vai para o Jira. A aprovação fica presa ao hash destes valores. `cloud_id`: o site
+    do Jira de quem pediu (None nos modos locais); quem está conectado a outro site não vê nem
+    decide a proposta. Campo com default fica fora do hash enquanto vale o default: o hash de
+    uma proposta aberta antes de o campo existir não muda."""
 
     issue_key: str
     field_id: str
     logical_field: LogicalField
     value: str
+    cloud_id: str | None = None
 
     def payload_hash(self) -> str:
-        return canonical_hash(self.model_dump(mode="json"))
+        return canonical_hash(self.model_dump(mode="json", exclude_defaults=True))
 
 
 class FieldBase(Frozen):
@@ -74,7 +78,7 @@ class PagePayload(Frozen):
     entra pelo sha256 do conteúdo. `base_version` é a versão da página quando a proposta foi
     aberta, ou None se ela ainda não existia: a publicação só escreve se continua igual.
     `sources`: as páginas do Confluence que entraram no texto; quem vê e decide a proposta
-    precisa ler cada uma.
+    precisa ler cada uma. `cloud_id`: o site do Jira de quem pediu, como na proposta de campo.
 
     Campo com default fica fora do hash enquanto vale o default: o hash de uma proposta aberta
     antes de o campo existir não muda."""
@@ -88,6 +92,7 @@ class PagePayload(Frozen):
     attachments: list[AttachmentDigest]
     base_version: int | None
     sources: list[SourcePage] = Field(default_factory=list)
+    cloud_id: str | None = None
 
     def payload_hash(self) -> str:
         return canonical_hash(self.model_dump(mode="json", exclude_defaults=True))

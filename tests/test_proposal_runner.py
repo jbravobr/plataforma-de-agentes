@@ -160,6 +160,7 @@ def test_the_run_opens_the_proposal_and_waits_without_writing(lab):
         "field_id": "cf_description",
         "logical_field": "description",
         "value": PROPOSED,
+        "cloud_id": None,
     }
     assert (proposal.field_name, proposal.base_text) == ("Campo description", "Migrar o banco.")
     assert lab.jira.puts == []
