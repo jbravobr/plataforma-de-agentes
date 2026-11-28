@@ -4,7 +4,6 @@ import { FakeApi } from "./fakeApi";
 import * as fx from "./fixtures";
 import { renderApp } from "./render";
 
-/** A mensagem do 429 no formato de src/plataforma/budget.py, com a chave do orçamento. */
 const refusal = (key: string) =>
   `o orçamento diário de ${key} acabou: US$ 20.0000 gastos hoje (UTC), mais US$ 0.5000 reservados para o que está pendente, de um limite de US$ 20.0000 (valores provisórios)`;
 

@@ -440,9 +440,7 @@ export class FakeApi {
     return this.mandateVersions.filter((record) => record.id === id).sort((a, b) => a.version - b.version);
   }
 
-  /** Grava a versão, nova ou alterada, e o evento: o status dela, ou `edited` na edição do
-   * rascunho, como o repositório da API. */
-  private saveVersion(
+  private saveVersionAndEvent(
     record: S["MandateRecord"],
     actor: string,
     note: string | null = null,
@@ -823,7 +821,7 @@ export class FakeApi {
           imported_by: ctx.user,
           imported_at: this.now(),
         });
-        this.saveVersion(record, ctx.user);
+        this.saveVersionAndEvent(record, ctx.user);
         return HttpResponse.json(record, { status: 201 });
       }),
       route("post", "/mandates/import", (ctx) => {
@@ -868,7 +866,7 @@ export class FakeApi {
               imported_at: this.now(),
             },
           );
-          this.saveVersion(record, ctx.user, "importado do Rovo");
+          this.saveVersionAndEvent(record, ctx.user, "importado do Rovo");
           loaded.push({ mandate_id: id, version: record.version, result: "created" });
         }
         return HttpResponse.json(loaded);
@@ -882,7 +880,7 @@ export class FakeApi {
         const base = versions.filter((record) => record.status === "approved" || record.status === "retired").at(-1);
         if (!base) return this.error(409, "domain_rule", `${id} não tem versão aprovada ou aposentada`);
         const record = this.newVersion(id, versions.at(-1)!.version + 1, ctx.user, base.body, base.owners, base.provenance);
-        this.saveVersion(record, ctx.user);
+        this.saveVersionAndEvent(record, ctx.user);
         return HttpResponse.json(record, { status: 201 });
       }),
       route("patch", "/mandates/:mandateId/versions/:version", (ctx) => {
@@ -902,7 +900,7 @@ export class FakeApi {
           edited_by: ctx.user,
           updated_at: this.now(),
         };
-        this.saveVersion(edited, ctx.user, null, "edited");
+        this.saveVersionAndEvent(edited, ctx.user, null, "edited");
         return HttpResponse.json(edited);
       }),
       route("post", "/mandates/:mandateId/versions/:version/:action", (ctx) => {
@@ -927,7 +925,7 @@ export class FakeApi {
         this.seq += 1;
         if (action === "approve") {
           for (const old of versions.filter((item) => item.status === "approved")) {
-            this.saveVersion(
+            this.saveVersionAndEvent(
               { ...old, status: "retired", superseded_by: record.version, updated_at: this.now() },
               ctx.user,
               `substituída pela v${record.version}`,
@@ -941,7 +939,7 @@ export class FakeApi {
           ...(action === "approve" ? { approved_by: ctx.user, approved_at: this.now() } : {}),
           ...(action === "approve" || action === "request-changes" ? { review_note: note } : {}),
         };
-        this.saveVersion(decided, ctx.user, note);
+        this.saveVersionAndEvent(decided, ctx.user, note);
         return HttpResponse.json(decided);
       }),
 

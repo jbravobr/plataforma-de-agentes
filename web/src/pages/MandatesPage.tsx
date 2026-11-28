@@ -56,7 +56,6 @@ export function AgentChoice({ value, onChange }: { value: string[]; onChange: (a
   );
 }
 
-/** Quanto a busca espera a pessoa parar de digitar antes de consultar a API. */
 const SEARCH_WAIT_MS = 300;
 
 export function MandatesPage() {
