@@ -2,7 +2,7 @@
 
 Objetivo: preparar a plataforma para operação contínua: guardar o que a auditoria exige pelo prazo certo e apagar o resto, medir a operação, limitar o custo, resistir a issue maliciosa, aguentar carga conhecida e mudar schema só por migração testada. Também fecha as pendências marcadas "Fase 6" e as pequenas sem fase que tornam a operação frágil.
 
-Base: fase 5 na branch `fase-5/segundo-agente`.
+Base: fase 5.6 na branch `fase-5_6/workflows` (commit `471f140`), com os kinds de run `generation`, `workflow` e `builder`, as propostas `page_publish`, os runs filhos de workflow (`parent_run_id`, `step_id`), a definição fixada no run (`runs.definition`) e os pedidos ao Builder. A 6A foi retomada na branch `fase-6/endurecimento-v2`. A branch antiga `fase-6/endurecimento` fica como estava.
 
 Bloqueado por insumo externo: os VALORES do orçamento de custo e a medição das issues adversariais com o modelo real dependem da fase 1B (`ANTHROPIC_API_KEY`). O mecanismo entra agora, com valores provisórios marcados na config; a medição real fica como pendência da 1B.
 
@@ -49,9 +49,47 @@ Bloqueado por insumo externo: os VALORES do orçamento de custo e a medição da
   - Edição de rascunho gera evento `edited` no histórico da regra.
   - Busca de regras com espera de 300 ms na web.
 
+## Extensões para a base 5.6
+
+A 5.6 trouxe runs, propostas e pedidos que o desenho acima não previa. A 6A estende as decisões assim:
+
+- Auditoria:
+  - `finding_audit` é gravada no registro do resultado do run (`RunQueue._record`), na mesma transação do sucesso. Vale para o run da fila e para o passo de avaliação dentro de workflow. No passo, o `run_id` gravado é o do run filho.
+  - `proposal_audit` cobre `field_update` e `page_publish` e guarda `kind`. `field_id` e `base_hash` ficam preenchidos só na `field_update`. `artifact_id`, `base_version` e `page_url` ficam preenchidos só na `page_publish`.
+- Retenção, com a regra "sai o conteúdo, fica o registro":
+  - Run final, depois de `payload_days`, perde snapshot, avaliação, eventos e os checkpoints do LangGraph do thread.
+  - O pai e cada passo de workflow contam o prazo do próprio fim. Os checkpoints dos subgrafos dos passos vivem no thread do pai e saem com ele.
+  - Ficam `runs.definition`, `steps`, as opções e o uso. `runs.definition` não tem texto de issue e diz o que rodou.
+  - Proposta final, depois de `payload_days`, perde os anexos e o texto-base, que são cópias do que está no Confluence e no Jira. Ela guarda o payload aprovado e os hashes que a auditoria cita.
+  - `runs` e `proposals` ganham `payload_purged_at`.
+  - O gabarito, inclusive `cases.generation`, e os pedidos ao Builder ficam fora da retenção. O gabarito é curadoria. O pedido ao Builder muda uma definição e não tem texto de issue. O registro durável dele é o PR.
+  - `llm_usage` sai com `audit_days`.
+  - A API mostra `payload_purged_at` no run e na proposta. Feedback ou proposta sobre run expirado recebem 409 `payload_expired`.
+- Orçamento:
+  - `daily_usd` cobre os cinco agentes (os dois avaliadores e os três geradores) e a chave `builder`. A chave `builder` é do assistente do Builder, que roda na API fora de qualquer run.
+  - O uso de tokens vai para a tabela `llm_usage`, com uma linha por gasto e por chave. O custo sai de tokens × `[prices]` na leitura.
+  - Desvio do desenho, que pedia o custo gravado no run: com o custo calculado na leitura, trocar os preços provisórios pelos da 1B recalcula o gasto sem migração.
+  - O run conta só o uso novo desde o resultado anterior. Esperar e retomar não duplica o uso.
+  - O run de workflow não gasta. Os passos gastam, cada um no orçamento do próprio agente. O passo gerador que espera a decisão já grava o uso.
+  - O gabarito grava a soma do uso dos casos no agente da suite.
+  - O pedido novo soma ao gasto do dia uma reserva (`[budget] reserve_usd` por chave, provisória) para cada run pendente da chave, contando o próprio pedido. Pendente quer dizer `queued`, `running` ou `waiting`.
+  - O pai de workflow pendente reserva uma vez por passo que ainda não terminou. A resposta do Builder em andamento reserva numa linha de `llm_usage`.
+  - A checagem e a entrada na fila acontecem na mesma transação, com `pg_advisory_xact_lock` por chave.
+  - Acima do teto, a API responde 429 `budget_exceeded`, com a chave, o gasto, a reserva e o limite na mensagem. Run já na fila não é cancelado.
+  - O fake custa zero. Com o avaliador fake, a reserva é zero e nenhum uso é gravado.
+  - O health mostra `budget: provisional`.
+- Métricas:
+  - `/metrics` fica fora de `/api/v1` e do OpenAPI.
+  - Nas séries de run, o label `agent` traz o agente. No run de workflow, ele traz o id do workflow. No run do Builder, traz `builder`. As séries de run também têm o label `kind`.
+  - Tokens e custo saem por chave de orçamento, incluindo `builder`: `plataforma_llm_tokens{agent,model,direction}` e `plataforma_llm_cost_usd{agent}`.
+  - Séries a mais que o desenho: `plataforma_budget_limit_usd{agent}`, `plataforma_budget_provisional` e `plataforma_builder_requests{status}`. `plataforma_proposals` ganha o label `kind`.
+- Prompt:
+  - O teste do delimitador cobre seis construtores de prompt: avaliação, proposta, os três geradores e o assistente do Builder.
+  - O teste achou um furo: espaço ou caractere invisível entre `<` e `/` fechava o bloco. `data_block` passou a escapar a barra que segue um `<` nesses casos.
+
 ## Unidades e ordem
 
-- 6A (backend): migrações formais (primeiro, protege o resto); retenção e auditoria (migração 0007); orçamento e custo; métricas; pendências do backend; issues adversariais nas sementes.
+- 6A (backend): migrações formais (primeiro, protege o resto); retenção e auditoria (migração `0012`, encadeada depois da `0011w3`, com todo o schema da 6A); orçamento e custo; métricas; pendências do backend; issues adversariais nas sementes.
 - 6B (web + carga): run com payload expirado, 429 `budget_exceeded` na tela de executar, evento `edited`, espera na busca; `scripts/carga.py` e a medição.
 - 6C (revisão): revisão de segurança sobre o código inteiro, correções dos HIGH.
 
