@@ -59,9 +59,30 @@ def jira_api(request: httpx.Request) -> httpx.Response:
     return httpx.Response(500, text="rota inesperada")
 
 
-def access(handler=jira_api) -> ApiTokenAccess:
+def no_sleep(seconds: float) -> None:
+    pytest.fail(f"a leitura esperou {seconds} s sem precisar")
+
+
+def access(handler=jira_api, sleep=no_sleep) -> ApiTokenAccess:
     transport = httpx.MockTransport(handler)
-    return ApiTokenAccess("https://jira.test/", "ana@x", "tok", transport=transport)
+    return ApiTokenAccess("https://jira.test/", "ana@x", "tok", transport=transport, sleep=sleep)
+
+
+def throttled(retry_after: list[str | None]):
+    """Um 429 por item de `retry_after` (o header; None, sem header), depois o Jira normal.
+    Devolve o handler e a lista das requisições que chegaram."""
+    pending = list(retry_after)
+    seen: list[httpx.Request] = []
+
+    def handler(request):
+        seen.append(request)
+        if not pending:
+            return jira_api(request)
+        value = pending.pop(0)
+        headers = {} if value is None else {"Retry-After": value}
+        return httpx.Response(429, headers=headers, text="rate limit")
+
+    return handler, seen
 
 
 LAYERS = resolve_fields(
@@ -108,6 +129,47 @@ def test_client_error_status_becomes_jira_error():
 
     with pytest.raises(JiraError, match="401"):
         jira.list_fields()
+
+
+def test_a_read_refused_with_429_waits_the_retry_after_and_reads_again():
+    handler, seen = throttled(["7"])
+    waits = []
+
+    fields = JiraClient(access(handler, waits.append)).list_fields()
+
+    assert [field.id for field in fields] == ["summary", "description", "customfield_10042"]
+    assert waits == [7]
+    assert len(seen) == 2
+
+
+def test_each_wait_stops_at_30_seconds_and_the_third_429_is_a_jira_error():
+    handler, seen = throttled(["120", "45", "1"])
+    waits = []
+
+    with pytest.raises(JiraError, match="429"):
+        JiraClient(access(handler, waits.append)).get_issue("PSR-431", ["summary"])
+
+    assert waits == [30, 30]
+    assert len(seen) == 3
+
+
+def test_the_permission_check_also_waits_out_a_429():
+    handler, seen = throttled(["2"])
+    waits = []
+
+    assert access(handler, waits.append).can_read("PSR-431") is True
+    assert waits == [2]
+    assert len(seen) == 2
+
+
+@pytest.mark.parametrize("retry_after", [None, "Wed, 21 Oct 2026 07:28:00 GMT", "-1", "1.5"])
+def test_a_429_without_retry_after_in_seconds_is_not_repeated(retry_after):
+    handler, seen = throttled([retry_after])
+
+    with pytest.raises(JiraError, match="429"):
+        JiraClient(access(handler)).list_fields()
+
+    assert len(seen) == 1
 
 
 def test_snapshot_from_issue_converts_adf_and_keeps_mapped_empty_field():

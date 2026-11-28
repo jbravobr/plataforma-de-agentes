@@ -72,8 +72,8 @@ RICH = {"description", "customfield_10042"}
 """Campos que o Jira Cloud só aceita em ADF na API v3."""
 
 
-def _refused(status: int) -> httpx.Response:
-    headers = {"Retry-After": "5"} if status == 429 else {}
+def _refused(status: int, retry_after: str) -> httpx.Response:
+    headers = {"Retry-After": retry_after} if status == 429 else {}
     return httpx.Response(status, json={"errorMessages": ["recusado"]}, headers=headers)
 
 
@@ -96,6 +96,13 @@ class FakeJiraApi:
         self.requests: list[httpx.Request] = []
         self.timeout_after_put = False
         self.timeouts: set[str] = set()
+        self.retry_after = "5"
+
+    def throttle(self, route: str) -> None:
+        """429 em toda leitura de `route`, pedindo espera zero: o teste que não injeta a espera
+        passa pelas três tentativas sem dormir."""
+        self.status[route] = 429
+        self.retry_after = "0"
 
     def puts(self) -> list[httpx.Request]:
         return [request for request in self.requests if request.method == "PUT"]
@@ -106,7 +113,7 @@ class FakeJiraApi:
             raise httpx.ReadTimeout("o Jira não respondeu", request=request)
         status = self.status.get(f"{request.method} {route}") or self.status.get(route)
         if status:
-            return _refused(status)
+            return _refused(status, self.retry_after)
         if route == "/mypermissions":
             allowed = request.url.params["issueKey"] in self.issues
             return httpx.Response(

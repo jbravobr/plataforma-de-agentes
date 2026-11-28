@@ -2,13 +2,14 @@
 
 import json
 import os
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import httpx
 
 from plataforma.generation.ports import FoundComment, PageLink, comment_lines
-from plataforma.jira.access import API, JiraAccess, JiraError
+from plataforma.jira.access import API, JiraAccess, JiraError, reread_on_429
 from plataforma.jira.adf import jira_value_to_text
 from plataforma.proposals.ports import WriteForbiddenError
 
@@ -41,7 +42,8 @@ class JiraComments:
     def _send(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
         try:
             with self._access.client() as http:
-                response = http.request(method, f"{API}{path}", **kwargs)
+                send = partial(http.request, method, f"{API}{path}", **kwargs)
+                response = reread_on_429(send, self._access.sleep) if method == "GET" else send()
         except httpx.HTTPError as exc:
             raise JiraError(f"o Jira não respondeu em {path} ({type(exc).__name__})") from None
         if response.status_code == 403:

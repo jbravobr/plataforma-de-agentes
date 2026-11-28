@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from atlassian import (
+    API_PREFIX,
     CLIENT,
     CLOUD,
     OTHER_CLOUD,
@@ -418,7 +419,12 @@ def test_jira_401_marks_the_connection_for_reconnection(connections, atlassian, 
 
 
 @postgres
-def test_jira_429_is_a_jira_error_that_keeps_the_connection(connections, atlassian, ana):
+def test_jira_429_is_read_three_times_then_a_jira_error_that_keeps_the_connection(
+    engine, atlassian, ana
+):
+    waits = []
+    oauth = AtlassianOAuth(APP, cloud_id=None, transport=atlassian.transport)
+    connections = JiraConnections(engine, clock, oauth, KEYS, sleep=waits.append)
     connect(connections, atlassian)
     atlassian.api_status["/field"] = 429
 
@@ -427,6 +433,8 @@ def test_jira_429_is_a_jira_error_that_keeps_the_connection(connections, atlassi
 
     assert not isinstance(raised.value, JiraReconnectRequiredError)
     assert connections.get(ana).status == "connected"
+    assert [r.url.path for r in atlassian.jira.requests] == [f"{API_PREFIX}/field"] * 3
+    assert waits == [5, 5], "o Retry-After do Jira, nas duas esperas entre as três leituras"
 
 
 # -- worker --------------------------------------------------------------------
@@ -466,7 +474,7 @@ def test_worker_reads_the_issue_with_the_requester_token(
     [
         ("PSR-431", lambda atlassian: atlassian.revoke_refresh_tokens(), "jira_reconnect_required"),
         ("PSR-77", lambda atlassian: None, "issue_not_found"),
-        ("PSR-431", lambda atlassian: atlassian.api_status.update({"/field": 429}), "jira_error"),
+        ("PSR-431", lambda atlassian: atlassian.jira.throttle("/field"), "jira_error"),
         ("PSR-431", lambda atlassian: atlassian.jira.timeouts.add("/mypermissions"), "jira_error"),
         ("PSR-431", lambda atlassian: atlassian.jira.timeouts.add("/field"), "jira_error"),
         ("PSR-431", lambda atlassian: atlassian.jira.timeouts.add("/issue/PSR-431"), "jira_error"),

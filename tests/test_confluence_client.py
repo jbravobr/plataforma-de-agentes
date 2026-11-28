@@ -21,7 +21,7 @@ from plataforma.confluence.ports import (
 from plataforma.generation.comments import JiraComments, LocalComments, link_adf
 from plataforma.generation.ports import PageLink, comment_lines
 from plataforma.generation.types import Attachment
-from plataforma.jira.access import ApiTokenAccess, JiraClient
+from plataforma.jira.access import ApiTokenAccess, JiraClient, JiraError
 from plataforma.jira.adf import adf_to_text
 
 NOTE = Attachment(name="PSR-1-nota.md", media_type="text/markdown", content="# Nota\nção")
@@ -216,6 +216,25 @@ def test_jira_comment_is_adf_with_the_url_as_a_link_and_reads_back_as_the_lines(
     assert adf_to_text(link_adf(LINK)) == "\n".join(comment_lines(LINK))
     url = link_adf(LINK)["content"][0]["content"][2]
     assert url["marks"] == [{"type": "link", "attrs": {"href": LINK.url}}]
+
+
+def test_jira_comments_reread_the_list_after_a_429_but_never_repeat_a_write():
+    fake = FakeJiraApi()
+    waits = []
+    transport = api_token_transport(fake)
+    comments = JiraComments(
+        ApiTokenAccess("https://org.atlassian.net", "a@b", "t", transport, sleep=waits.append)
+    )
+    fake.status["GET /issue/PSR-431/comment"] = 429
+    fake.status["POST /issue/PSR-431/comment"] = 429
+
+    with pytest.raises(JiraError, match="429"):
+        comments.find("PSR-431", "plataforma:a")
+    with pytest.raises(JiraError, match="429"):
+        comments.create("PSR-431", LINK)
+
+    assert [request.method for request in fake.requests] == ["GET", "GET", "GET", "POST"]
+    assert waits == [5, 5]
 
 
 def test_remote_links_give_the_url_and_the_global_id():

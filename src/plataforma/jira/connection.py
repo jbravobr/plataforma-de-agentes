@@ -1,3 +1,4 @@
+import time
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Literal
@@ -16,6 +17,7 @@ from plataforma.jira.access import (
     JiraError,
     JiraNotConnectedError,
     JiraReconnectRequiredError,
+    Sleep,
     can_read_issue,
 )
 from plataforma.jira.oauth import (
@@ -125,9 +127,11 @@ class JiraConnections:
         clock: Callable[[], datetime],
         oauth: AtlassianOAuth | None = None,
         keys: ConnectionKeys | None = None,
+        sleep: Sleep = time.sleep,
     ):
         self._engine = engine
         self.clock = clock
+        self.sleep = sleep
         self._oauth = oauth
         self._keys = keys
 
@@ -277,6 +281,7 @@ class UserOAuthAccess:
         self._connections = connections
         self._user_id = user_id
         self._token: AccessToken | None = None
+        self.sleep = connections.sleep
 
     def _current(self) -> AccessToken:
         now = self._connections.clock()
@@ -299,4 +304,4 @@ class UserOAuthAccess:
 
     def can_read(self, issue_key: str) -> bool:
         with self.client() as http:
-            return can_read_issue(http, issue_key)
+            return can_read_issue(http, issue_key, self.sleep)

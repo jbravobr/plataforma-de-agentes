@@ -1,4 +1,6 @@
-from collections.abc import Mapping
+import re
+import time
+from collections.abc import Callable, Mapping
 from typing import Any, Protocol
 
 import httpx
@@ -7,6 +9,9 @@ from plataforma.config import ConfigError
 from plataforma.jira.fields import JiraField
 
 API = "/rest/api/3"
+READ_ATTEMPTS = 3
+MAX_RETRY_WAIT = 30
+Sleep = Callable[[float], None]
 
 
 class JiraError(Exception):
@@ -22,26 +27,54 @@ class JiraReconnectRequiredError(JiraError):
 
 
 class JiraAccess(Protocol):
-    """Como a plataforma fala com o Jira em nome de alguém: API token (dev e CLI) ou OAuth 3LO."""
+    """Como a plataforma fala com o Jira em nome de alguém: API token (dev e CLI) ou OAuth 3LO.
+    `sleep` é a espera entre leituras recusadas com 429 (nos testes, sem dormir)."""
+
+    sleep: Sleep
 
     def client(self) -> httpx.Client: ...
 
     def can_read(self, issue_key: str) -> bool: ...
 
 
-def _read(http: httpx.Client, path: str, params: dict[str, str] | None = None) -> httpx.Response:
+def retry_wait(response: httpx.Response) -> int | None:
+    """Quantos segundos esperar antes de repetir a leitura: o `Retry-After` de um 429, até
+    30 s. Sem o header em segundos, não repete."""
+    header = response.headers.get("Retry-After", "")
+    if response.status_code != 429 or not re.fullmatch(r"[0-9]+", header):
+        return None
+    return min(int(header), MAX_RETRY_WAIT)
+
+
+def reread_on_429(send: Callable[[], httpx.Response], sleep: Sleep) -> httpx.Response:
+    """Faz a leitura até 3 vezes enquanto o Jira responde 429 pedindo espera. A última
+    resposta volta para quem chamou. Escrita não passa por aqui: depois de um PUT sem
+    resposta certa, quem decide é a releitura do campo."""
+    response = send()
+    for _ in range(READ_ATTEMPTS - 1):
+        wait = retry_wait(response)
+        if wait is None:
+            break
+        sleep(wait)
+        response = send()
+    return response
+
+
+def _read(
+    http: httpx.Client, path: str, params: dict[str, str] | None, sleep: Sleep
+) -> httpx.Response:
     """GET na API do Jira. Falha de transporte (timeout, conexão recusada) vira JiraError, como
     a resposta de erro: o run falha com jira_error, não com internal_error."""
     try:
-        return http.get(f"{API}{path}", params=params)
+        return reread_on_429(lambda: http.get(f"{API}{path}", params=params), sleep)
     except httpx.HTTPError as exc:
         raise JiraError(f"o Jira não respondeu em {path} ({type(exc).__name__})") from None
 
 
-def can_read_issue(http: httpx.Client, issue_key: str) -> bool:
+def can_read_issue(http: httpx.Client, issue_key: str, sleep: Sleep) -> bool:
     """Pergunta ao Jira se a pessoa vê a issue. 403 e 404 do próprio Jira valem como não."""
     response = _read(
-        http, "/mypermissions", {"issueKey": issue_key, "permissions": "BROWSE_PROJECTS"}
+        http, "/mypermissions", {"issueKey": issue_key, "permissions": "BROWSE_PROJECTS"}, sleep
     )
     if response.status_code in (403, 404):
         return False
@@ -58,10 +91,12 @@ class ApiTokenAccess:
         email: str,
         token: str,
         transport: httpx.BaseTransport | None = None,
+        sleep: Sleep = time.sleep,
     ):
         self._base_url = base_url.rstrip("/")
         self._auth = (email, token)
         self._transport = transport
+        self.sleep = sleep
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> "ApiTokenAccess":
@@ -81,7 +116,7 @@ class ApiTokenAccess:
 
     def can_read(self, issue_key: str) -> bool:
         with self.client() as http:
-            return can_read_issue(http, issue_key)
+            return can_read_issue(http, issue_key, self.sleep)
 
 
 def _json(response: httpx.Response) -> Any:
@@ -99,7 +134,7 @@ class JiraClient:
 
     def _get(self, path: str, params: dict[str, str] | None = None) -> Any:
         with self.access.client() as http:
-            return _json(_read(http, path, params))
+            return _json(_read(http, path, params, self.access.sleep))
 
     def list_fields(self) -> list[JiraField]:
         return [JiraField(id=raw["id"], name=raw["name"]) for raw in self._get("/field")]
