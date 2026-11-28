@@ -2,7 +2,7 @@
 
 Esta página registra a revisão de segurança de 2026-11-28. A página atende o gate "Revisão de segurança sem HIGH aberto, com o relatório em `docs/evidencias/fase-6/`" de [`docs/desenho/fase-6.md`](../../desenho/fase-6.md). As linhas de `.audit/fase-6c.tsv` registram as decisões.
 
-A revisão partiu da base `627bf7c`, o aceite da 6B, na branch `fase-6/endurecimento-v2`. As correções vão de `46a0eb6` a `175c563`, e o comando `git log --oneline 627bf7c..175c563` lista os 20 commits. Nada foi enviado ao remoto.
+A revisão partiu da base `627bf7c`, o aceite da 6B, na branch `fase-6/endurecimento-v2`. As correções vão de `46a0eb6` a `175c563`, e o comando `git log --oneline 627bf7c..175c563` lista os 20 commits. A correção do L3 veio depois do relatório, nos commits `b85d289` e `86c14b5`. Nada foi enviado ao remoto.
 
 Nenhuma senha nem URL de banco aparece aqui.
 
@@ -12,7 +12,7 @@ As duas revisões acharam 0 HIGH, 4 MEDIUM e 8 LOW. Depois, uma revisão automá
 
 - **HIGH.** Nenhum.
 - **MEDIUM.** Os 4 estão corrigidos, e o furo M-a2 também.
-- **LOW.** 7 estão corrigidos. O L3 fica aberto, porque a correção pede um escopo OAuth que o app não tem.
+- **LOW.** Os 8 estão corrigidos.
 
 | Achado | Severidade | O que acontecia | Status | Commit do teste | Commit da correção |
 | --- | --- | --- | --- | --- | --- |
@@ -23,7 +23,7 @@ As duas revisões acharam 0 HIGH, 4 MEDIUM e 8 LOW. Depois, uma revisão automá
 | [M-d](#m-d-o-mermaid-cli-recebia-os-segredos-do-ambiente) | MEDIUM | O mermaid-cli recebia os segredos do ambiente, era baixado na hora e acessava a rede. | Corrigido | `026cc5c` | `6ecf600` |
 | [L1](#l1-o-texto-do-c4-escrevia-diretiva-do-mermaid) | LOW | O texto do C4 escrevia a diretiva `%%{init}%%`. | Corrigido | `c3928b2` e `5c8a768` | `14b3255` e `cb563fe` |
 | [L2](#l2-escape-do-json-e-barra-homóglifa-fechavam-o-bloco-de-dados) | LOW | Escape do JSON e barra homóglifa fechavam o bloco de dados do prompt. | Corrigido | `459206c` | `c078d60` |
-| [L3](#l3-o-comentário-com-a-marca-de-outro-autor-fica-aberto) | LOW | A publicação edita o comentário marcado de outro autor. | Pendência | `6e464eb`, fora da branch | `faec17f`, fora da branch |
+| [L3](#l3-o-comentário-com-a-marca-de-outro-autor-era-editado) | LOW | A publicação editava o comentário marcado de outro autor. | Corrigido | `b85d289` | `86c14b5` |
 | [L4](#l4-a-proposta-não-guardava-o-site-do-jira) | LOW | O OAuth subia sem o site do Jira, e a proposta não guardava o site. | Corrigido | `149e635` | `071bbe4` |
 | [L5](#l5-o-builder-lia-o-github-antes-de-conferir-o-orçamento) | LOW | O Builder lia o GitHub antes de conferir o orçamento. | Corrigido | `6d7fdd7` | `175c563` |
 | [L6](#l6-a-documentação-interativa-respondia-fora-do-local) | LOW | `/docs`, `/redoc` e `/openapi.json` respondiam fora do local. | Corrigido | `5c8a768` | `cb563fe` |
@@ -242,23 +242,61 @@ Dois protótipos na máquina de desenvolvimento definiram a correção:
 
 **Conferido.** Os 6 construtores de prompt passam por `data_block`. Fora de bloco fica só o `repair_message`, com o erro da resposta do próprio modelo.
 
-### L3. O comentário com a marca de outro autor fica aberto
+### L3. O comentário com a marca de outro autor era editado
 
-**Onde.** Em `src/plataforma/generation/comments.py`, `JiraComments.find` casa qualquer comentário com a linha da marca, de qualquer autor. A publicação edita esse comentário com o acesso de quem aprovou.
+**Onde.** Em `src/plataforma/generation/comments.py`, `JiraComments.find` casava qualquer comentário com a linha da marca, de qualquer autor. A publicação editava esse comentário com o acesso de quem aprovou.
 
-**Prova de que falhava.** O achado se sustenta. O teste da frente W1 mostrou a publicação fazendo `GET` e `PUT` no comentário plantado, em vez de `GET` e `POST`.
+**Prova de que falhava.** Com um comentário plantado com a marca na issue, a publicação tentou editar esse comentário e terminou em `('failed', 'jira_forbidden')`.
 
-**Por que fica aberto.** A correção sugerida casa o autor com `GET /rest/api/3/myself`. Esse endpoint exige o escopo OAuth `read:jira-user`, que `SCOPES` não pede e o app não tem. Em OAuth, o 401 marcaria a conexão para reconectar, e a correção quebraria a publicação. Com API token, a correção funciona.
+**Correção.** A correção segue a opção C: a proposta grava o id do comentário que a plataforma criou. Ela não pede escopo OAuth novo.
 
-Todas as opções pedem uma mudança fora do código:
+- A migração `0014`, em `src/plataforma/migrations/versions/0014_comentario_da_proposta.py`, sobe depois da `0013`. Ela cria as colunas `proposals.comment_nonce`, String 32, e `proposals.comment_id`, String 64. As duas ficam NULL na proposta antiga.
+- As duas colunas ficam fora do modelo `PageProposal` e, por isso, fora da API. O openapi não mudou.
+- `Proposals.comment_slot`, em `src/plataforma/proposals/repository.py`, gera o nonce com `secrets.token_hex(16)` na primeira chamada. Na retomada, ele devolve o mesmo nonce.
+- `Proposals.comment_slot` também acha o `comment_id` da última publicação aplicada do mesmo artefato, na mesma issue e no mesmo site (`cloud_id`).
+- `Proposals.finish(..., comment_id=)` grava o id quando a publicação termina `applied`.
+- A marca passa de `plataforma:<artefato>` para `plataforma:<artefato>:<nonce>`, na função `marker`, de `src/plataforma/generation/publishing.py`.
+- `IssueComments.find` devolve o id do comentário mais antigo com a marca. O Jira é lido com `orderBy=created`. `create` devolve o id criado, e `FoundComment` foi apagado.
 
-- **Opção A.** Pôr `read:jira-user` no app e em `SCOPES`, reconectar as conexões e levar o commit `faec17f` da branch `fase-6c/w1-comentario-autor`.
-- **Opção B.** Ler o accountId pelo Confluence, com `GET /wiki/rest/api/user/current`. Esse endpoint exige `read:confluence-user`, que também fica fora de `SCOPES`.
-- **Opção C.** Gravar na proposta o id do comentário criado, sem escopo novo. O custo é um comentário duplicado se o worker morrer entre o POST e a gravação.
+`publish_comment`, em `src/plataforma/generation/publishing.py`, segue estes passos:
 
-**Risco atual.** O risco é baixo. Quem planta a marca faz a publicação falhar com `jira_forbidden` ou faz a plataforma editar o comentário dele.
+1. Com o id gravado de uma publicação anterior, a função edita só esse id.
+2. Se esse comentário não existe mais, o PUT leva 404 e levanta `CommentGoneError`. A função segue para o passo 3, como a busca pela marca fazia quando alguém apagava o comentário.
+3. A função procura o comentário com a marca completa, com o nonce. Esse comentário só existe se esta mesma escrita já fez o POST antes de o worker morrer. Se a função acha o comentário, ela usa o id dele.
+4. Se a função não acha o comentário, ela cria um.
 
-**Commits fora da branch.** O teste `6e464eb` fica nas branches `fase-6c/w1-seguranca` e `fase-6c/w1-comentario-autor`. A correção `faec17f` fica só na `fase-6c/w1-comentario-autor`. Os testes são `test_a_marked_comment_by_someone_else_is_left_alone_and_the_platform_writes_its_own` e `test_the_account_of_whoever_publishes_is_read_once_per_instance`, em `tests/test_confluence_client.py`.
+**Idempotência.** O worker pode morrer entre o POST do comentário e a gravação do id. Na retomada, o passo 3 acha o comentário pela marca completa. O nonce é aleatório e fica gravado no banco antes do POST. Fora do banco, ele só aparece no comentário que a plataforma cria. Por isso, quem comenta na issue não consegue plantar a marca antes do POST.
+
+O id da proposta e o `payload_hash` foram descartados como nonce. Os dois aparecem na API para quem vê a proposta, antes da publicação.
+
+**Opções descartadas.** As opções A e B casavam o autor do comentário, e as duas pedem um escopo OAuth que `SCOPES` não pede:
+
+- A opção A lia o accountId com `GET /rest/api/3/myself`, que exige `read:jira-user`.
+- A opção B lia o accountId com `GET /wiki/rest/api/user/current`, que exige `read:confluence-user`.
+
+A branch `fase-6c/w1-comentario-autor`, com o teste `6e464eb` e a correção `faec17f` da opção A, fica fora da `fase-6/endurecimento-v2`.
+
+**Commits.** Teste `b85d289`, correção `86c14b5`.
+
+**Testes que falhavam antes.** Todos ficam em `tests/test_publishing.py`:
+
+- `test_a_planted_marked_comment_is_left_alone_and_the_link_goes_in_a_new_comment`. Antes, terminava em `('failed', 'jira_forbidden')`.
+- `test_worker_killed_after_creating_the_comment_resumes_without_a_second_one`. Antes, dava `DID NOT RAISE WorkerKilled`, porque a publicação editava o comentário plantado em vez de criar o seu.
+- `test_a_republication_edits_the_comment_the_platform_created`. Antes, a primeira publicação já falhava, e a issue ficava com 1 comentário só.
+
+**Testes que entraram com a correção.**
+
+- `tests/test_publishing.py::test_a_republication_whose_comment_was_deleted_writes_a_new_one`
+- `tests/test_confluence_client.py::test_the_first_of_two_comments_with_the_same_marker_is_found`, no Jira e no local
+- `tests/test_confluence_client.py::test_editing_a_comment_that_is_gone_says_so`, no Jira e no local
+- `tests/test_migrations.py::test_the_6c_migration_is_the_head_right_after_the_6a_one`, que passa a conferir que a `0014` é a head, depois da `0013`
+
+**Resíduos.** A correção deixa estes casos:
+
+- O comentário com a marca antiga, `plataforma:<artefato>`, nunca é editado. A primeira republicação de um artefato publicado antes da `0014` cria um comentário novo, e o antigo fica na issue.
+- A republicação aprovada por outra pessoa edita o comentário que a primeira publicação criou. Sem a permissão do Jira para editar comentário alheio, o PUT leva 403, e a proposta termina em `jira_forbidden`, como antes. A página fica publicada.
+- Depois que a plataforma posta o comentário, o nonce fica visível nele. Quem copia a marca completa para um comentário seu, antes de uma retomada, não ganha nada. A busca devolve o comentário mais antigo, que é o da plataforma.
+- Um POST de comentário que chega ao Jira mas responde 5xx deixa a proposta em `failed`, sem id gravado. A próxima proposta do artefato cria outro comentário.
 
 ### L4. A proposta não guardava o site do Jira
 
@@ -351,7 +389,6 @@ Estes itens ficam sem correção, por decisão do pedido ou por um motivo medido
   - `npm audit` achou 3 vulnerabilidades, 2 críticas e 1 moderada, todas em dependência de desenvolvimento, na cadeia do vitest. `tinypool` é crítica, por GHSA-5gmw-xhrv-c9v3 e GHSA-85c8-ppgw-ccpr. `@vitest/mocker` é moderada, por GHSA-82fw-gwwq-j7x9 e GHSA-qxg6-89mg-rqv8. O terceiro pacote é o próprio `vitest`, que depende dos dois.
   - `npm audit --omit=dev` achou 0.
   - A correção pede o vitest 5, uma versão major, e só afeta os testes e a CI. O item fica como pendência.
-- **L3.** O [comentário com a marca de outro autor](#l3-o-comentário-com-a-marca-de-outro-autor-fica-aberto) fica aberto.
 
 ### Resíduos das correções
 
@@ -362,6 +399,9 @@ As correções deixaram estes resíduos:
 - **M-d.** O IPv6 não foi testado no bloqueio de rede.
 - **M-d.** `HOME` fica no ambiente do mermaid-cli por inferência.
 - **Tamanho do corpo.** A API não tem limite geral de tamanho do corpo da requisição. Os limites são por campo.
+- **L3.** O comentário com a marca antiga, de antes da `0014`, nunca é editado. A primeira republicação cria um comentário novo.
+- **L3.** A republicação aprovada por outra pessoa termina em `jira_forbidden` sem a permissão do Jira para editar comentário alheio. A página fica publicada.
+- **L3.** Um POST de comentário que chega ao Jira mas responde 5xx deixa a proposta sem id gravado. A próxima proposta do artefato cria outro comentário.
 
 ## Conferido e descartado
 
@@ -377,9 +417,9 @@ Estas partes dos achados foram conferidas e descartadas:
 
 ## Gates no fim
 
-No HEAD integrado, `175c563`, todos os gates passam:
+No fim da revisão, em `175c563`, todos os gates passam:
 
-| Gate | Base `627bf7c` | HEAD `175c563` |
+| Gate | Base `627bf7c` | Fim da revisão `175c563` |
 | --- | --- | --- |
 | `uv run pytest` | 1304 passed | 1390 passed |
 | `uv run ruff check` | ok | ok |
@@ -388,7 +428,7 @@ No HEAD integrado, `175c563`, todos os gates passam:
 | Web: typecheck, lint, `check:api` e build | ok | ok |
 | Web: vitest | 155 passed | 158 passed |
 
-Os commits da frente W1 passaram nos gates no worktree dela, antes do cherry-pick. Depois do cherry-pick, os gates do backend rodaram de novo, um commit por vez, sobre os commits da W1 na branch:
+Os commits da frente W1 passaram nos gates no worktree dela, antes do cherry-pick. Depois do cherry-pick, os gates do backend rodaram de novo, um commit por vez, sobre os commits da W1 na branch. Os dois commits do L3 também passaram nos gates do backend, num banco próprio, `f6l3_admin`:
 
 | Commit | `uv run pytest` | ruff, `agents check` e `workflows check` |
 | --- | --- | --- |
@@ -399,5 +439,11 @@ Os commits da frente W1 passaram nos gates no worktree dela, antes do cherry-pic
 | `459206c` | 1292 passed, 97 xfailed | ok |
 | `c078d60` | 1389 passed | ok |
 | `6d7fdd7` | 1389 passed, 1 xfailed | ok |
+| `b85d289` | 1390 passed, 3 xfailed | ok |
+| `86c14b5` | 1398 passed | ok |
 
-O último commit da W1, `175c563`, é o HEAD da tabela anterior. Os commits da W1 não mudam a web.
+O último commit da W1, `175c563`, fecha a revisão e aparece na tabela anterior. Os commits da W1 não mudam a web.
+
+A contagem de `b85d289` é inferida. O pytest saiu com rc 0, e o commit só acrescenta os 3 testes em xfail à base de 1390. A contagem de `86c14b5` foi medida.
+
+O HEAD final da branch é `86c14b5`, com 1398 passed no `uv run pytest`. Os commits do L3 não mudam a API, e o openapi ficou igual. Por isso, os gates da web não rodaram neles.
