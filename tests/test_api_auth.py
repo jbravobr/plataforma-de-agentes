@@ -65,6 +65,15 @@ def bearer(value: str) -> dict:
     return {"Authorization": f"Bearer {value}"}
 
 
+@pytest.mark.xfail(strict=True, reason="o request id com quebra de linha no fim passa")
+def test_a_client_request_id_counts_only_when_the_whole_value_has_the_format():
+    from plataforma.api.errors import request_id_of
+
+    assert request_id_of("req-1") == "req-1"
+    assert request_id_of("req-1\n") != "req-1\n"
+    assert len(request_id_of("x" * 65)) == 32
+
+
 def test_dev_mode_needs_the_dev_user_header(dev_client):
     response = dev_client.get("/api/v1/me", headers={"X-Request-ID": "req-1"})
 

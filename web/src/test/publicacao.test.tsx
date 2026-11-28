@@ -146,6 +146,18 @@ describe("proposta de publicação no Confluence", () => {
     expect(render).toHaveBeenCalledTimes(2);
   });
 
+  it.fails("uma diretiva no texto do diagrama não troca o tema, o CSS nem as fontes da tela", async () => {
+    const initialize = vi.spyOn(mermaid, "initialize");
+    open(withPage());
+
+    await screen.findByRole("img", { name: "Diagrama: C4 nível 1 (contexto)" });
+    expect(initialize).toHaveBeenCalledWith(
+      expect.objectContaining({
+        secure: expect.arrayContaining(["secure", "securityLevel", "themeCSS", "themeVariables", "fontFamily", "altFontFamily"]),
+      }),
+    );
+  });
+
   it("o texto do diagrama não executa script: Mermaid em strict e o desenho entra como imagem", async () => {
     const initialize = vi.spyOn(mermaid, "initialize");
     const hostile = [
