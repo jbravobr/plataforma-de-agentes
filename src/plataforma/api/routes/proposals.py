@@ -30,7 +30,13 @@ from plataforma.proposals.types import (
 router = APIRouter(tags=["propostas"])
 
 Limit = Annotated[int, Query(ge=1, le=100)]
-NOT_VISIBLE = {404: {"model": ErrorBody, "description": "Não existe, ou você não lê a issue"}}
+NOT_VISIBLE = {
+    404: {
+        "model": ErrorBody,
+        "description": "Não existe, ou você não lê a issue ou uma página do Confluence que "
+        "entrou no conteúdo",
+    }
+}
 
 
 class CreateProposal(Frozen):

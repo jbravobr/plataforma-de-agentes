@@ -207,9 +207,29 @@ function PageFacts({ proposal }: { proposal: PageProposalDetail }) {
             </>
           )}
         </dd>
+        <dt>Páginas lidas</dt>
+        <dd>
+          <SourcePages sources={payload.sources ?? []} />
+        </dd>
         <StatusAndHash proposal={proposal} />
       </dl>
     </>
+  );
+}
+
+/** As páginas do Confluence que entraram no texto proposto. Só vê esta tela quem lê cada uma. */
+function SourcePages({ sources }: { sources: NonNullable<PageProposalDetail["payload"]["sources"]> }) {
+  if (sources.length === 0) return <span className="muted">Nenhuma: o texto vem só da issue.</span>;
+  return (
+    <ul className="inline-list">
+      {sources.map((source) => (
+        <li key={source.page_id}>
+          <a href={source.url} target="_blank" rel="noreferrer">
+            {source.title}
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 

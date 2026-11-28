@@ -11,9 +11,10 @@ from plataforma.domain import Frozen
 from plataforma.evaluation.types import IssueSnapshot, LogicalField
 from plataforma.generation.figures import NO_SVGS, Svgs, figure_files, media_type
 
-SkipReason = Literal["unreadable", "unresolved", "context_full"]
+SkipReason = Literal["unreadable", "unresolved", "context_full", "foreign_site"]
 """Por que uma página ligada ficou fora do contexto: quem pediu não a lê (ou ela não existe),
-a referência não diz o id da página (link curto), ou o limite total de texto acabou."""
+a referência não diz o id da página (link curto), o limite total de texto acabou, ou a URL é
+de outro site, e o id dela não diz nada sobre as páginas deste."""
 
 
 class AttachmentDigest(Frozen):
@@ -90,17 +91,27 @@ class ContextPage(Frozen):
     truncated: bool = Field(description="O texto foi cortado pelo limite da página ou do total.")
 
 
+class SourcePage(Frozen):
+    """Uma página do Confluence que entrou no contexto, lida com o acesso de quem pediu."""
+
+    page_id: str
+    title: str
+    url: str
+
+
 class SkippedPage(Frozen):
     ref: str = Field(description="O id da página, ou a URL quando ela não diz o id.")
     reason: SkipReason
 
 
 class GenerationContext(Frozen):
-    """A issue e as páginas do Confluence ligadas a ela, lidas com o acesso de quem pediu."""
+    """A issue e as páginas do Confluence ligadas a ela, lidas com o acesso de quem pediu.
+    `pages` tem também as páginas dadas prontas; `sources`, só as lidas do Confluence."""
 
     issue: IssueSnapshot
     pages: list[ContextPage]
     skipped: list[SkippedPage]
+    sources: list[SourcePage] = Field(default_factory=list)
 
     def summary(self) -> dict[str, str | int]:
         """O que entrou e o que ficou fora, para o evento do run: ids e motivos, sem texto."""

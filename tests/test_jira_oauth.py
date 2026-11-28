@@ -443,6 +443,31 @@ def test_the_gate_asks_jira_once_per_person_and_issue_every_60_seconds(engine, a
 
 
 @postgres
+def test_the_gate_reads_each_page_with_the_person_token_and_keeps_only_the_yes(
+    engine, atlassian, ana
+):
+    now = [NOW]
+    oauth = AtlassianOAuth(APP, cloud_id=None, transport=atlassian.transport)
+    connections = JiraConnections(engine, lambda: now[0], oauth, KEYS)
+    bia = user_id(engine, "bia")
+    connect(connections, atlassian)
+    connect(connections, atlassian, "bia")
+    atlassian.confluence.add_page("1001", "Visão de pedidos", "<p>Pedidos.</p>")
+    atlassian.confluence.hidden["1001"] = {"bia"}
+    gate = OAuthGate(connections)
+
+    def asked() -> list[str]:
+        return [atlassian.bearer_owner(r) for r in atlassian.confluence.requests]
+
+    assert gate.can_read_page(ana, "1001") is True
+    assert gate.can_read_page(bia, "1001") is False
+    now[0] += timedelta(seconds=59)
+    assert gate.can_read_page(ana, "1001") is True
+    assert gate.can_read_page(bia, "1001") is False
+    assert asked() == ["ana", "bia", "bia"], "só o sim fica guardado, por pessoa"
+
+
+@postgres
 @pytest.mark.parametrize(
     ("cut_off", "refused"),
     [

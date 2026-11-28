@@ -1428,7 +1428,7 @@
             "description": "Default Response"
           },
           "404": {
-            "description": "Não existe, ou você não lê a issue",
+            "description": "Não existe, ou você não lê a issue ou uma página do Confluence que entrou no conteúdo",
             "content": {
               "application/json": {
                 "schema": {
@@ -1512,7 +1512,7 @@
             "description": "Default Response"
           },
           "404": {
-            "description": "Não existe, ou você não lê a issue",
+            "description": "Não existe, ou você não lê a issue ou uma página do Confluence que entrou no conteúdo",
             "content": {
               "application/json": {
                 "schema": {
@@ -1605,7 +1605,7 @@
             "description": "Default Response"
           },
           "404": {
-            "description": "Não existe, ou você não lê a issue",
+            "description": "Não existe, ou você não lê a issue ou uma página do Confluence que entrou no conteúdo",
             "content": {
               "application/json": {
                 "schema": {
@@ -7797,6 +7797,13 @@
               }
             ],
             "title": "Base Version"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourcePage"
+            },
+            "type": "array",
+            "title": "Sources"
           }
         },
         "additionalProperties": false,
@@ -7812,7 +7819,7 @@
           "base_version"
         ],
         "title": "PagePayload",
-        "description": "O que vai para o Confluence. A aprovação fica presa ao hash destes valores; cada anexo\nentra pelo sha256 do conteúdo. `base_version` é a versão da página quando a proposta foi\naberta, ou None se ela ainda não existia: a publicação só escreve se continua igual."
+        "description": "O que vai para o Confluence. A aprovação fica presa ao hash destes valores; cada anexo\nentra pelo sha256 do conteúdo. `base_version` é a versão da página quando a proposta foi\naberta, ou None se ela ainda não existia: a publicação só escreve se continua igual.\n`sources`: as páginas do Confluence que entraram no texto; quem vê e decide a proposta\nprecisa ler cada uma.\n\nCampo com default fica fora do hash enquanto vale o default: o hash de uma proposta aberta\nantes de o campo existir não muda."
       },
       "PageProposalDetail": {
         "properties": {
@@ -9425,6 +9432,31 @@
           "output"
         ],
         "title": "SkillView"
+      },
+      "SourcePage": {
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "title": "Page Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "page_id",
+          "title",
+          "url"
+        ],
+        "title": "SourcePage",
+        "description": "Uma página do Confluence que entrou no contexto, lida com o acesso de quem pediu."
       },
       "Stale": {
         "properties": {

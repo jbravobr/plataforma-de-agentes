@@ -34,6 +34,8 @@ class IssueGate(Protocol):
 
     def can_read(self, user_id: UUID, issue_key: str) -> bool: ...
 
+    def can_read_page(self, user_id: UUID, page_id: str) -> bool: ...
+
     def can_write(self, user_id: UUID) -> bool: ...
 
     def can_publish(self, user_id: UUID) -> bool: ...
@@ -53,6 +55,11 @@ SCOPE_OF: dict[ProposalKind, ScopeCheck] = {
     ),
 }
 """O que a conexão de quem aprova precisa ter, pelo tipo da proposta."""
+PAGES_OF: dict[ProposalKind, Callable[[Any], list[str]]] = {
+    "field_update": lambda _proposal: [],
+    "page_publish": lambda proposal: [source.page_id for source in proposal.payload.sources],
+}
+"""As páginas do Confluence que entraram no conteúdo da proposta."""
 MANDATES_OF: dict[ProposalKind, Callable[[Any], list[tuple[str, int]]]] = {
     "field_update": lambda proposal: [(proposal.mandate_id, proposal.mandate_version)],
     "page_publish": lambda proposal: [(f.mandate_id, f.mandate_version) for f in proposal.findings],
@@ -63,8 +70,9 @@ class ProposalService:
     """Propostas em nome de uma pessoa.
 
     Pedir: só quem pediu a avaliação de origem. Ver e decidir: qualquer pessoa que lê a issue
-    no Jira com o próprio acesso; quem não lê recebe 404. Aprovar exige também conexão com
-    escopo de escrita, inclusive para o próprio solicitante.
+    no Jira e cada página do Confluence que entrou no conteúdo, com o próprio acesso; quem não
+    lê recebe 404. Aprovar exige também conexão com escopo de escrita, inclusive para o próprio
+    solicitante.
     """
 
     def __init__(
@@ -112,7 +120,14 @@ class ProposalService:
 
     def visible(self, user: User, proposal_id: UUID) -> Proposal:
         proposal = self._proposals.get(proposal_id)
-        if proposal is None or not self._gate.can_read(user.id, proposal.payload.issue_key):
+        if (
+            proposal is None
+            or not self._gate.can_read(user.id, proposal.payload.issue_key)
+            or not all(
+                self._gate.can_read_page(user.id, page)
+                for page in PAGES_OF[proposal.kind](proposal)
+            )
+        ):
             raise NotFoundError(f"proposta {proposal_id} não encontrada")
         return proposal
 

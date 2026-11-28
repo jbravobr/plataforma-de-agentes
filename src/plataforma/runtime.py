@@ -200,34 +200,44 @@ READ_PERMISSION_TTL = timedelta(seconds=60)
 
 
 class OAuthGate:
-    """JIRA_ACCESS=oauth: lê a issue com o token de cada pessoa e escreve só com o escopo. O
-    "sim" do Jira a "esta pessoa lê esta issue?" vale 60 s no processo, porque a tela da
-    proposta repete a leitura enquanto a escrita não termina. Ele só vale enquanto a conexão
-    da pessoa segue `connected`; o "não" sempre volta a perguntar."""
+    """JIRA_ACCESS=oauth: lê a issue e as páginas com o token de cada pessoa e escreve só com o
+    escopo. O "sim" a "esta pessoa lê esta issue (ou esta página)?" vale 60 s no processo,
+    porque a tela da proposta repete a leitura enquanto a escrita não termina. Ele só vale
+    enquanto a conexão da pessoa segue `connected`; o "não" sempre volta a perguntar."""
 
     def __init__(self, connections: JiraConnections):
         self._connections = connections
-        self._readable: dict[tuple[UUID, str], datetime] = {}
+        self._readable: dict[tuple[UUID, str, str], datetime] = {}
         self._lock = threading.Lock()
 
     def _connected(self, user_id: UUID) -> bool:
         connection = self._connections.get(user_id)
         return connection is not None and connection.status == "connected"
 
-    def can_read(self, user_id: UUID, issue_key: str) -> bool:
-        key, now = (user_id, issue_key), self._connections.clock()
+    def _allowed(self, key: tuple[UUID, str, str], ask: Callable[[], bool]) -> bool:
+        now = self._connections.clock()
         with self._lock:
             self._readable = {
                 seen: at for seen, at in self._readable.items() if now - at < READ_PERMISSION_TTL
             }
             cached = key in self._readable
-        if cached and self._connected(user_id):
+        if cached and self._connected(key[0]):
             return True
-        allowed = self._connections.access_for(user_id).can_read(issue_key)
+        allowed = ask()
         if allowed:
             with self._lock:
                 self._readable[key] = now
         return allowed
+
+    def can_read(self, user_id: UUID, issue_key: str) -> bool:
+        access = self._connections.access_for(user_id)
+        return self._allowed((user_id, "issue", issue_key), lambda: access.can_read(issue_key))
+
+    def can_read_page(self, user_id: UUID, page_id: str) -> bool:
+        confluence = ConfluenceClient(self._connections.access_for(user_id).confluence_client)
+        return self._allowed(
+            (user_id, "page", page_id), lambda: confluence.page(page_id) is not None
+        )
 
     def can_write(self, user_id: UUID) -> bool:
         connection = self._connections.get(user_id)
@@ -239,13 +249,17 @@ class OAuthGate:
 
 
 class SharedGate:
-    """Modos locais: um acesso só para todos, sem escopo de escrita a conferir."""
+    """Modos locais: um acesso só para todos, sem escopo de escrita a conferir. A página que
+    quem pediu leu, qualquer pessoa lê, com o mesmo acesso."""
 
     def __init__(self, can_read: Callable[[str], bool]):
         self._can_read = can_read
 
     def can_read(self, user_id: UUID, issue_key: str) -> bool:
         return self._can_read(issue_key)
+
+    def can_read_page(self, user_id: UUID, page_id: str) -> bool:
+        return True
 
     def can_write(self, user_id: UUID) -> bool:
         return True

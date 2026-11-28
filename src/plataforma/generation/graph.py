@@ -15,7 +15,13 @@ from plataforma.evaluation.types import Finding, IssueSnapshot, Mandate
 from plataforma.generation.context import load_context
 from plataforma.generation.ports import Generator, Options
 from plataforma.generation.publishing import publish_approved
-from plataforma.generation.types import Artifact, ContextPage, GenerationContext, SkippedPage
+from plataforma.generation.types import (
+    Artifact,
+    ContextPage,
+    GenerationContext,
+    SkippedPage,
+    SourcePage,
+)
 from plataforma.jira.oauth import CONFLUENCE_READ_SCOPES, PUBLISH_SCOPES, READ_SCOPE
 from plataforma.ports import RunContext
 from plataforma.proposals.types import PagePayload
@@ -28,7 +34,7 @@ from plataforma.workflow import (
     State,
 )
 
-GENERATION_STATE_TYPES = (GenerationContext, ContextPage, SkippedPage)
+GENERATION_STATE_TYPES = (GenerationContext, ContextPage, SkippedPage, SourcePage)
 """Tipos do estado da geração que voltam do checkpoint, além dos da avaliação. O artefato
 fica no estado como JSON: o tipo concreto é do gerador, e a G3 não precisa registrá-lo."""
 CONTEXT_SCOPES = (READ_SCOPE, *CONFLUENCE_READ_SCOPES)
@@ -167,6 +173,7 @@ def open_proposal(context: RunContext) -> Node:
             body=artifact.page_body(svgs),
             attachments=[attachment.digest() for attachment in attachments],
             base_version=page.version if page else None,
+            sources=loaded.sources,
         )
         rationale = (
             f"{agent.name}: {artifact.LABEL} gerado a partir da issue e de "

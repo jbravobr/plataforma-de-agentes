@@ -2,12 +2,12 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import JsonValue
+from pydantic import Field, JsonValue
 
 from plataforma.domain import Frozen, canonical_hash
 from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.types import Finding, LogicalField
-from plataforma.generation.types import Attachment, AttachmentDigest
+from plataforma.generation.types import Attachment, AttachmentDigest, SourcePage
 from plataforma.runs.types import RunStatus
 
 ProposalStatus = Literal[
@@ -72,7 +72,12 @@ class Draft(Frozen):
 class PagePayload(Frozen):
     """O que vai para o Confluence. A aprovação fica presa ao hash destes valores; cada anexo
     entra pelo sha256 do conteúdo. `base_version` é a versão da página quando a proposta foi
-    aberta, ou None se ela ainda não existia: a publicação só escreve se continua igual."""
+    aberta, ou None se ela ainda não existia: a publicação só escreve se continua igual.
+    `sources`: as páginas do Confluence que entraram no texto; quem vê e decide a proposta
+    precisa ler cada uma.
+
+    Campo com default fica fora do hash enquanto vale o default: o hash de uma proposta aberta
+    antes de o campo existir não muda."""
 
     issue_key: str
     artifact_id: str
@@ -82,9 +87,10 @@ class PagePayload(Frozen):
     body: str
     attachments: list[AttachmentDigest]
     base_version: int | None
+    sources: list[SourcePage] = Field(default_factory=list)
 
     def payload_hash(self) -> str:
-        return canonical_hash(self.model_dump(mode="json"))
+        return canonical_hash(self.model_dump(mode="json", exclude_defaults=True))
 
 
 class ProposalBase(Frozen):

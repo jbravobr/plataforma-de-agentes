@@ -22,6 +22,7 @@ from plataforma.builder.types import (
     NotApprovableError,
     SecretInMessageError,
 )
+from plataforma.confluence.ports import ConfluenceError
 from plataforma.domain import DomainError, InvalidTransitionError
 from plataforma.gabarito.service import NotFoundError, PermissionDeniedError
 from plataforma.jira.access import JiraNotConnectedError, JiraReconnectRequiredError
@@ -98,6 +99,7 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     AssistantOutputError: (502, "invalid_llm_output"),
     GitHubForbiddenError: (502, "github_forbidden"),
     GitHubError: (502, "github_error"),
+    ConfluenceError: (502, "confluence_error"),
     anthropic.APIError: (502, "llm_error"),
     DomainError: (409, "domain_rule"),
     ValidationError: (422, "validation_error"),

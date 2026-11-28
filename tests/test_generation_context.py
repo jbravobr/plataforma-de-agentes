@@ -1,4 +1,3 @@
-import pytest
 from builders import snapshot
 
 from plataforma.config import GenerationConfig
@@ -43,7 +42,11 @@ def test_refs_come_from_remote_links_then_issue_text_each_page_once():
     )
     links = [f"{WIKI}/1/Arq", "https://github.com/org/repo", "appId=abc&pageId=3"]
 
-    assert page_refs(links, issue) == (["1", "3", "2"], ["https://org.atlassian.net/wiki/x/Ab"])
+    ids, unresolved = page_refs(links, issue)
+
+    assert ids == {"1": {"org.atlassian.net"}, "3": {None}, "2": {"org.atlassian.net"}}
+    assert list(ids) == ["1", "3", "2"]
+    assert unresolved == ["https://org.atlassian.net/wiki/x/Ab"]
 
 
 def test_a_linked_page_the_person_cannot_read_stays_out_and_is_recorded():
@@ -54,6 +57,9 @@ def test_a_linked_page_the_person_cannot_read_stays_out_and_is_recorded():
 
     assert [page.page_id for page in context.pages] == ["1"]
     assert [(item.ref, item.reason) for item in context.skipped] == [("2", "unreadable")]
+    assert [(s.page_id, s.title, s.url) for s in context.sources] == [
+        ("1", "Página p1", f"{WIKI}/1")
+    ]
     assert context.summary() == {
         "pages": "1",
         "truncated": "",
@@ -113,9 +119,9 @@ def test_given_pages_come_first_and_share_the_limits_with_the_linked_ones():
     ]
     assert [(item.ref, item.reason) for item in context.skipped] == [("2", "context_full")]
     assert confluence.asked == ["1"]
+    assert [source.page_id for source in context.sources] == ["1"]
 
 
-@pytest.mark.xfail(strict=True, reason="o id de uma URL de qualquer host lê a página deste site")
 def test_a_link_to_another_site_does_not_bring_the_page_with_that_id_from_this_one():
     other = "https://outro.atlassian.net/wiki/spaces/X/pages"
     issue = snapshot("PSR-1", description=f"{other}/1/Restrita e {WIKI}/2")

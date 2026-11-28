@@ -157,6 +157,7 @@ export const SKIP_REASON: Record<string, string> = {
   unreadable: "você não lê a página no Confluence, ou ela não existe",
   unresolved: "o link não diz o id da página (link curto)",
   context_full: "o limite de texto do contexto acabou antes dela",
+  foreign_site: "o link é de outro site do Confluence, não do site conectado",
 };
 
 export const RUN_ERROR: Record<RunErrorCode, string> = {

@@ -2409,6 +2409,11 @@ export interface components {
          * @description O que vai para o Confluence. A aprovação fica presa ao hash destes valores; cada anexo
          *     entra pelo sha256 do conteúdo. `base_version` é a versão da página quando a proposta foi
          *     aberta, ou None se ela ainda não existia: a publicação só escreve se continua igual.
+         *     `sources`: as páginas do Confluence que entraram no texto; quem vê e decide a proposta
+         *     precisa ler cada uma.
+         *
+         *     Campo com default fica fora do hash enquanto vale o default: o hash de uma proposta aberta
+         *     antes de o campo existir não muda.
          */
         PagePayload: {
             /** Issue Key */
@@ -2427,6 +2432,8 @@ export interface components {
             attachments: components["schemas"]["AttachmentDigest"][];
             /** Base Version */
             base_version: number | null;
+            /** Sources */
+            sources?: components["schemas"]["SourcePage"][];
         };
         /**
          * PageProposalDetail
@@ -2986,6 +2993,18 @@ export interface components {
             input: components["schemas"]["ContractField"][];
             /** Output */
             output: components["schemas"]["ContractField"][];
+        };
+        /**
+         * SourcePage
+         * @description Uma página do Confluence que entrou no contexto, lida com o acesso de quem pediu.
+         */
+        SourcePage: {
+            /** Page Id */
+            page_id: string;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
         };
         /**
          * Stale
@@ -4189,7 +4208,7 @@ export interface operations {
                     "application/json": components["schemas"]["FieldProposalDetail"] | components["schemas"]["PageProposalDetail"];
                 };
             };
-            /** @description Não existe, ou você não lê a issue */
+            /** @description Não existe, ou você não lê a issue ou uma página do Confluence que entrou no conteúdo */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4233,7 +4252,7 @@ export interface operations {
                     "application/json": components["schemas"]["FieldProposalDetail"] | components["schemas"]["PageProposalDetail"];
                 };
             };
-            /** @description Não existe, ou você não lê a issue */
+            /** @description Não existe, ou você não lê a issue ou uma página do Confluence que entrou no conteúdo */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4286,7 +4305,7 @@ export interface operations {
                     "application/json": components["schemas"]["FieldProposalDetail"] | components["schemas"]["PageProposalDetail"];
                 };
             };
-            /** @description Não existe, ou você não lê a issue */
+            /** @description Não existe, ou você não lê a issue ou uma página do Confluence que entrou no conteúdo */
             404: {
                 headers: {
                     [name: string]: unknown;

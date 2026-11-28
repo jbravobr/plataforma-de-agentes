@@ -38,7 +38,7 @@ const figure = (title: string) => screen.getByRole("heading", { level: 3, name: 
 const decode = (href: string) => decodeURIComponent(href.slice(href.indexOf(",") + 1));
 
 describe("proposta de publicação no Confluence", () => {
-  it("o cabeçalho diz a issue, o agente, a página, o espaço, se ela é nova, o status, o prazo e o hash", async () => {
+  it("o cabeçalho diz a issue, o agente, a página, o espaço, se ela é nova, as páginas lidas, o status, o prazo e o hash", async () => {
     open(withPage());
 
     expect(await screen.findByRole("heading", { name: "Proposta · PSR-2" })).toBeInTheDocument();
@@ -48,6 +48,10 @@ describe("proposta de publicação no Confluence", () => {
     expect(fact("Título da página")).toHaveTextContent(fx.PAGE_TITLE);
     expect(fact("Espaço")).toHaveTextContent("ARQ · sob a página 426096");
     expect(fact("Página")).toHaveTextContent("Nova: a publicação cria a página.");
+    expect(within(fact("Páginas lidas") as HTMLElement).getByRole("link", { name: "Visão de pedidos" })).toHaveAttribute(
+      "href",
+      "https://org.atlassian.net/wiki/spaces/ARQ/pages/1001",
+    );
     expect(within(fact("Status") as HTMLElement).getByText("Aguardando decisão")).toBeInTheDocument();
     expect(fact("Vence em")).toHaveTextContent("28/11/2026");
     expect(within(fact("Hash do conteúdo") as HTMLElement).getByText(HASH.slice(0, 12))).toHaveAttribute("title", HASH);

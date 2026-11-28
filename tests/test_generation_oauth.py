@@ -159,6 +159,13 @@ def test_the_proposal_detail_has_what_the_diff_screen_needs(api, atlassian, drai
         "body": "…",
         "attachments": "…",
         "base_version": None,
+        "sources": [
+            {
+                "page_id": "1001",
+                "title": "Visão de pedidos",
+                "url": "https://org.atlassian.net/wiki/spaces/ARQ/pages/1001",
+            }
+        ],
     }
     assert (proposal["base_text"], proposal["page_url"]) == (None, None)
     assert proposal["new_text"].splitlines()[:2] == ["resumo", "Migrar banco"]
@@ -221,7 +228,6 @@ def test_the_page_and_the_comment_go_out_with_the_token_of_whoever_approved(
     assert url in str(comment["body"])
 
 
-@pytest.mark.xfail(strict=True, reason="quem lê a issue vê e decide a proposta sem ler as páginas")
 def test_who_cannot_read_a_page_of_the_context_neither_sees_nor_decides(api, atlassian, drain):
     atlassian.confluence.hidden["1001"] = {"bia"}
     connect(api, atlassian, "ana", READ)

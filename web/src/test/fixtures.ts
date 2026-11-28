@@ -465,6 +465,7 @@ export function pageProposal(overrides: Partial<S["PageProposalDetail"]> & { id:
         sha256: fakeHash(10 + index),
       })),
       base_version: null,
+      sources: [{ page_id: "1001", title: "Visão de pedidos", url: "https://org.atlassian.net/wiki/spaces/ARQ/pages/1001" }],
     },
     payload_hash: fakeHash(3),
     base_text: null,
