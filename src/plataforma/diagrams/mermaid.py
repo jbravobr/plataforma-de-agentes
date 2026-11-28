@@ -35,7 +35,9 @@ RESERVED = frozenset(
 )  # fmt: skip
 
 # mermaid-cli 12.2.0 (mermaid 12.4.0): flowchart e sequência decodificam entidades `#código;`;
-# o C4 não decodifica `#quot;` e quebra com `\"`, e o `title` do C4 quebra com `#` ou `;`.
+# o C4 não decodifica `#quot;` e quebra com `\"`, e o `title` do C4 quebra com `#` ou `;`. O
+# mermaid procura diretiva `%%{init}%%` no texto todo, fora o frontmatter: no C4, `%`, `{` e `}`
+# viram os de largura cheia.
 TEXT_ESCAPES = str.maketrans(
     {
         "#": "#35;",
@@ -51,8 +53,11 @@ TEXT_ESCAPES = str.maketrans(
         "\n": "<br/>",
     }
 )
-C4_ESCAPES = str.maketrans({'"': "'", "<": "&lt;", ">": "&gt;", "\r": "", "\n": "<br/>"})
-C4_TITLE_ESCAPES = str.maketrans({"#": "＃", ";": ",", "\r": "", "\n": " "})
+C4_DIRECTIVE_ESCAPES = {"%": "％", "{": "｛", "}": "｝"}
+C4_ESCAPES = str.maketrans(
+    {'"': "'", "<": "&lt;", ">": "&gt;", **C4_DIRECTIVE_ESCAPES, "\r": "", "\n": "<br/>"}
+)
+C4_TITLE_ESCAPES = str.maketrans({"#": "＃", ";": ",", **C4_DIRECTIVE_ESCAPES, "\r": "", "\n": " "})
 
 INFRA_SHAPES = {
     "user": ('(["', '"])'),

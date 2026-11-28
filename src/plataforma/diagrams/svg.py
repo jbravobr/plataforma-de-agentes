@@ -23,6 +23,12 @@ C4_FONT_KEYS = (
     "system_queue", "external_system_queue", "container", "external_container", "container_db",
     "external_container_db", "container_queue", "external_container_queue", "boundary", "message",
 )  # fmt: skip
+MERMAID_SECURE = (
+    "secure", "securityLevel", "startOnLoad", "maxTextSize", "suppressErrorRendering", "maxEdges",
+    "themeCSS", "themeVariables", "fontFamily", "altFontFamily",
+)  # fmt: skip
+"""O que a diretiva e o frontmatter do diagrama não mudam: o padrão do mermaid 12.4 e o tema,
+por onde o texto poria CSS e fonte no SVG."""
 MERMAID_CONFIG = {
     "theme": "default",
     "look": "classic",
@@ -30,6 +36,7 @@ MERMAID_CONFIG = {
     "fontFamily": SYSTEM_FONT,
     "themeVariables": {"fontFamily": SYSTEM_FONT},
     "c4": {f"{key}FontFamily": SYSTEM_FONT for key in C4_FONT_KEYS},
+    "secure": MERMAID_SECURE,
 }
 """Com a fonte padrão o mermaid 12 embute Recursive (ou Open Sans no C4) em base64, 200 a
 400 KB por SVG; com fonte de sistema, 35 a 150 KB nos seis exemplos. A semente fixa os

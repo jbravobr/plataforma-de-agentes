@@ -198,7 +198,6 @@ def test_the_css_of_the_svg_reaches_no_server(monkeypatch, listening, host):
 
 
 @needs_mmdc
-@pytest.mark.xfail(strict=True, reason="diretiva: o MERMAID_CONFIG não tem a lista secure")
 @pytest.mark.parametrize(
     ("directive", "planted"),
     [

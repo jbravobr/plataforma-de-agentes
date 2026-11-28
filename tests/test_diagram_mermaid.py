@@ -14,9 +14,6 @@ def lines_of(model):
 DIRECTIVE = "%%{init: {'themeCSS': 'svg { --plataforma-diretiva: 1; }'}}%%"
 """Uma diretiva do Mermaid como o texto de fora a escreveria num campo do diagrama."""
 TEXT_FIELDS = {"title", "label", "description", "technology", "protocol", "condition"}
-C4_DIRECTIVE = pytest.mark.xfail(
-    strict=True, reason="diretiva no C4: o texto e o título do C4 deixam passar % { }"
-)
 
 
 def with_text(value, written: str):
@@ -36,10 +33,7 @@ def without_frontmatter(mermaid: str) -> str:
     return mermaid.split("\n---\n", 1)[1] if mermaid.startswith("---\n") else mermaid
 
 
-@pytest.mark.parametrize(
-    "kind",
-    [pytest.param(k, marks=C4_DIRECTIVE) if k.startswith("c4") else k for k in EXAMPLES],
-)
+@pytest.mark.parametrize("kind", list(EXAMPLES))
 def test_no_text_of_the_model_becomes_a_mermaid_directive(kind):
     dumped = with_text(EXAMPLES[kind].model_dump(mode="json"), f"Texto {DIRECTIVE}")
 
@@ -48,7 +42,6 @@ def test_no_text_of_the_model_becomes_a_mermaid_directive(kind):
     assert "%%" not in without_frontmatter(output)
 
 
-@C4_DIRECTIVE
 def test_c4_text_swaps_percent_and_braces_for_full_width_ones():
     model = DIAGRAM_ADAPTER.validate_python(
         {
