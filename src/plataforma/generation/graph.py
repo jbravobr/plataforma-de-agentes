@@ -34,6 +34,8 @@ fica no estado como JSON: o tipo concreto é do gerador, e a G3 não precisa reg
 CONTEXT_SCOPES = (READ_SCOPE, *CONFLUENCE_READ_SCOPES)
 GENERATE = "artifact.generate."
 """Prefixo das Skills que geram o artefato do agente; o gerador do agente sai delas."""
+GIVEN_PAGES = "given_pages"
+"""A chave do estado com as páginas que o agente recebe prontas (ContextInput)."""
 
 
 class ArtifactRefusedError(DomainError):
@@ -98,7 +100,7 @@ def load(context: RunContext) -> Node:
         workspace = ports.workspaces(requester)
         issue = ports.sources(requester).load(state["issue_key"])
         links = workspace.links.remote_links(issue.issue_key)
-        given = state.get("given_pages") or []
+        given = state.get(GIVEN_PAGES) or []
         loaded = load_context(issue, links, workspace.confluence, ports.config, given)
         return {"context": loaded, "event_detail": loaded.summary()}
 

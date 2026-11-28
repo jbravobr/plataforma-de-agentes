@@ -34,6 +34,7 @@ CONFIG = PlatformConfig(
     paths=PathsConfig(
         mandates_dir=ROOT / "mandates",
         agents_dir=ROOT / "agents",
+        workflows_dir=ROOT / "workflows",
         jira_fields=ROOT / "tests" / "fixtures" / "jira_fields.toml",
         database=ROOT / "var" / "unused.db",
     ),
@@ -43,7 +44,10 @@ GENERATOR = "gerador_teste"
 GEN_CONFIG = CONFIG.model_copy(
     update={
         "paths": CONFIG.paths.model_copy(
-            update={"agents_dir": ROOT / "tests" / "fixtures" / "agentes_geracao"}
+            update={
+                "agents_dir": ROOT / "tests" / "fixtures" / "agentes_geracao",
+                "workflows_dir": ROOT / "tests" / "fixtures" / "workflows_geracao",
+            }
         ),
         "generation": GenerationConfig(
             max_page_chars=2_000,
@@ -52,8 +56,9 @@ GEN_CONFIG = CONFIG.model_copy(
         ),
     }
 )
-"""Config com só o agente gerador de teste (tests/fixtures/agentes_geracao), publicando
-abaixo da página 426096 do espaço ARQ."""
+"""Config com só o agente gerador de teste (tests/fixtures/agentes_geracao) e o workflow de
+duas notas dele (tests/fixtures/workflows_geracao), publicando abaixo da página 426096 do
+espaço ARQ."""
 NO_OVERLAY = ROOT / "tests" / "sem-overlay"
 """Overlay padrão dos testes que não escrevem: um arquivo aqui aparece no git status."""
 

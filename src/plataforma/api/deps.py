@@ -17,6 +17,7 @@ from plataforma.mandates.repository import Mandates
 from plataforma.proposals.service import ProposalService
 from plataforma.runs.service import RunService
 from plataforma.settings import Settings
+from plataforma.workflows.definition import WorkflowRegistry
 
 Authenticate = Callable[[Request], Principal]
 
@@ -34,6 +35,7 @@ class AppContext:
     engine: Engine
     authenticate: Authenticate
     agents: AgentRegistry
+    workflows: WorkflowRegistry
     mandates: Mandates
     gabarito: GabaritoService
     runs: RunService

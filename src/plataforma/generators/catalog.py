@@ -1,6 +1,9 @@
 """Os geradores concretos, pela Skill de geração que o workflow do agente usa."""
 
 from collections.abc import Iterable, Mapping
+from typing import Any
+
+from pydantic import JsonValue, TypeAdapter
 
 from plataforma.agents import AgentDefinition, IssueInput, IssueWithOptionsInput
 from plataforma.config import ConfigError, PlatformConfig
@@ -10,7 +13,12 @@ from plataforma.generation.ports import Generator
 from plataforma.generators.adr import ADR
 from plataforma.generators.diagrams import DIAGRAMS
 from plataforma.generators.dr import DR
-from plataforma.generators.spec import GeneratorSpec, SpecFakeGenerator, build_llm_generator
+from plataforma.generators.spec import (
+    GeneratorSpec,
+    NoOptions,
+    SpecFakeGenerator,
+    build_llm_generator,
+)
 
 GENERATORS: dict[str, GeneratorSpec] = {
     "artifact.generate.diagrams@1": DIAGRAMS,
@@ -56,3 +64,11 @@ def input_model(agent: AgentDefinition) -> type[Frozen]:
     if spec is not None and spec.input_type is not None:
         return spec.input_type
     return IssueWithOptionsInput if agent.generator == NOTE else IssueInput
+
+
+def agent_options(agent: AgentDefinition, options: Mapping[str, Any]) -> dict[str, JsonValue]:
+    """As opções validadas pelo tipo que o agente aceita, em JSON; opção que ele não aceita
+    levanta ValidationError."""
+    field = input_model(agent).model_fields.get("options")
+    adapter = TypeAdapter(NoOptions if field is None else field.annotation)
+    return adapter.dump_python(adapter.validate_python(dict(options)), mode="json")

@@ -21,7 +21,7 @@ from plataforma.evaluation.types import Finding, Mandate
 from plataforma.factory import build_agent_graph
 from plataforma.gabarito.types import Case, GenerationCase
 from plataforma.generation.comments import NoRemoteLinks
-from plataforma.generation.graph import GENERATION_STATE_TYPES
+from plataforma.generation.graph import GENERATION_STATE_TYPES, GIVEN_PAGES
 from plataforma.generation.ports import Generator, Workspace
 from plataforma.ports import Ports, RunContext
 from plataforma.runs.types import Run
@@ -107,7 +107,7 @@ class AgentMeasure:
         return {
             "issue_key": case.snapshot.issue_key,
             "options": given.options,
-            "given_pages": given.pages,
+            GIVEN_PAGES: given.pages,
         }
 
     def findings(self, case: Case, mandates: list[Mandate], today: date) -> list[Finding]:

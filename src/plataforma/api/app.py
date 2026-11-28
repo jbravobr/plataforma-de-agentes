@@ -25,7 +25,14 @@ from plataforma.jira.fields import load_fields_config
 from plataforma.mandates.repository import DbCatalog, Mandates
 from plataforma.proposals.service import ProposalService
 from plataforma.runs.service import RunService
-from plataforma.runtime import agent_registry, clock, issue_gate, jira_connections, run_queue
+from plataforma.runtime import (
+    agent_registry,
+    clock,
+    issue_gate,
+    jira_connections,
+    run_queue,
+    workflow_registry,
+)
 from plataforma.runtime import proposals as proposal_book
 from plataforma.settings import Settings
 
@@ -42,6 +49,7 @@ def create_app(
 ) -> FastAPI:
     config = config or load_platform_config()
     agents = agent_registry(config)
+    workflows = workflow_registry(config, agents)
     engine = make_engine(settings.database_url)
     catalog_ = DbCatalog(engine)
     gabarito_ = GabaritoService(Store(engine), catalog_)
@@ -61,6 +69,7 @@ def create_app(
         engine=engine,
         authenticate=authenticator(settings, verifier),
         agents=agents,
+        workflows=workflows,
         mandates=Mandates(
             engine,
             clock=clock,

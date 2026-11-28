@@ -1,4 +1,4 @@
-suite                         gate            métrica                    antes  depois
+suite                         gate            mÃ©trica                    antes  depois
 adr_writer-smoke              True -> True    false_fail_rate            0.000   0.000
 adr_writer-smoke              True -> True    false_pass_rate            0.000   0.000
 adr_writer-smoke              True -> True    inconclusive_rate          0.000   0.000

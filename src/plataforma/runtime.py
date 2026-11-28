@@ -51,6 +51,7 @@ from plataforma.runs.checkpoint import checkpointer, setup_checkpointer
 from plataforma.runs.queue import RunQueue
 from plataforma.runs.worker import AgentRunner, SourceFactory, SuiteEvalRunner, Worker
 from plataforma.settings import JiraAccessMode, Settings
+from plataforma.workflows.definition import WorkflowRegistry
 
 Env = Mapping[str, str]
 T = TypeVar("T")
@@ -75,6 +76,10 @@ def build_evaluator(
 
 def agent_registry(config: PlatformConfig) -> AgentRegistry:
     return AgentRegistry.load(config.paths.agents_dir, config.models)
+
+
+def workflow_registry(config: PlatformConfig, agents: AgentRegistry) -> WorkflowRegistry:
+    return WorkflowRegistry.load(config.paths.workflows_dir, agents)
 
 
 def build_proposer(config: PlatformConfig, fake: bool, env: Env) -> Proposer:
@@ -265,6 +270,7 @@ def open_worker(
     o gerador de todos os geradores; `render`, o mermaid-cli que renderiza o SVG das figuras
     (testes)."""
     agents = agent_registry(config)
+    workflow_registry(config, agents)
     engine = make_engine(settings.database_url)
     queue = run_queue(settings, engine)
     catalog = DbCatalog(engine)

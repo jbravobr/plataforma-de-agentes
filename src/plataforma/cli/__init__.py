@@ -8,6 +8,7 @@ from plataforma.cli.gabarito import gabarito_app
 from plataforma.cli.jira_fields import jira_app
 from plataforma.cli.mandates import mandates_app
 from plataforma.cli.server import api, db_app, openapi, worker
+from plataforma.cli.workflows import workflows_app
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -30,3 +31,4 @@ app.add_typer(jira_app, name="jira-fields")
 app.add_typer(gabarito_app, name="gabarito")
 app.add_typer(mandates_app, name="mandates")
 app.add_typer(agents_app, name="agents")
+app.add_typer(workflows_app, name="workflows")
