@@ -35,6 +35,7 @@ export const PAGE_SIZE = 20;
 export const qk = {
   me: ["me"],
   agents: ["agents"],
+  workflows: ["workflows"],
   runs: ["runs"],
   runList: (status: RunStatus | null) => ["runs", "list", status],
   recentRuns: ["runs", "recent"],
@@ -82,6 +83,16 @@ export function useMe() {
 export function useAgents() {
   const api = useApi();
   return useQuery({ queryKey: qk.agents, queryFn: () => unwrap(api.GET("/api/v1/agents")), staleTime: Infinity });
+}
+
+/** Os workflows de workflows/*.toml: só mudam com um deploy. */
+export function useWorkflows() {
+  const api = useApi();
+  return useQuery({
+    queryKey: qk.workflows,
+    queryFn: () => unwrap(api.GET("/api/v1/workflows")),
+    staleTime: Infinity,
+  });
 }
 
 export function useMandateList(status: MandateStatus | null, q: string, agent: string | null) {

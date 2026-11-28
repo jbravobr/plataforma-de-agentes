@@ -511,6 +511,26 @@ mark {
   padding-left: 1.2rem;
 }
 
+.steps {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.step h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1.05rem;
+}
+
+.step p {
+  margin: 0.35rem 0 0;
+}
+
+.step-waiting {
+  border: 2px solid var(--warn-text);
+}
+
 .timeline li {
   margin-bottom: 0.3rem;
 }

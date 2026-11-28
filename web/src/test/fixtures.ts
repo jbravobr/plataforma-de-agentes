@@ -505,3 +505,47 @@ export function pageProposal(overrides: Partial<S["PageProposalDetail"]> & { id:
     ...overrides,
   };
 }
+
+/** O Planejador de DR como `GET /agents` o devolve; só os testes de workflow o usam. */
+export const drPlanner: S["AgentView"] = {
+  id: "dr_planner",
+  version: "1.0.0",
+  name: "Planejador de DR",
+  description: "Escreve o plano de desastre e recuperação e propõe publicá-lo no Confluence.",
+  flow: "generation",
+  input_schema: ISSUE_INPUT,
+  sections: ["rto_rpo", "runbooks"],
+  proposals: false,
+  suite: "dr_planner-smoke",
+  ...chain(generationNodes("dr")),
+};
+
+/** workflows/issue_completa.toml como `GET /workflows` o devolve. */
+export const issueCompleta: S["WorkflowView"] = {
+  id: "issue_completa",
+  version: "1.0.0",
+  name: "Issue completa",
+  description: "Da issue ao plano de DR: DoR, arquitetura, ADR, diagramas e plano de DR.",
+  input: "issue",
+  steps: [
+    { id: "dor", agent_id: "definition_of_ready", options: {}, when: "always", on_fail: "stop", inputs: [] },
+    {
+      id: "arquitetura",
+      agent_id: "solution_architect",
+      options: {},
+      when: "step.dor.overall in [pass]",
+      on_fail: "stop",
+      inputs: [],
+    },
+    { id: "adr", agent_id: "adr_writer", options: {}, when: "always", on_fail: "stop", inputs: [] },
+    {
+      id: "diagramas",
+      agent_id: "architecture_diagrams",
+      options: { diagram_kinds: ["c4_context", "c4_container"] },
+      when: "always",
+      on_fail: "continue",
+      inputs: ["adr"],
+    },
+    { id: "dr", agent_id: "dr_planner", options: {}, when: "always", on_fail: "stop", inputs: ["adr", "diagramas"] },
+  ],
+};

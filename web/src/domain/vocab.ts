@@ -22,6 +22,7 @@ import type {
   RunEventKind,
   RunStatus,
   Severity,
+  StepStatus,
   SuiteStatus,
   Verdict,
 } from "../api/types";
@@ -85,6 +86,19 @@ export const NODE: Record<string, string> = {
   check_artifact: "Conferência do artefato",
   review_rules: "Revisão pelas regras",
   publish: "Publicação no Confluence",
+};
+
+/** Como um passo do workflow está no run: `pending` ainda não começou; `not_run` não vai mais
+ * rodar porque o workflow terminou antes dele. */
+export const STEP_STATUS: Record<StepStatus, Term> = {
+  pending: { label: "Ainda não começou", tone: "neutral" },
+  running: { label: "Em andamento", tone: "info" },
+  waiting: { label: "Aguardando decisão", tone: "warn" },
+  succeeded: { label: "Concluído", tone: "ok" },
+  failed: { label: "Falhou", tone: "bad" },
+  not_applied: { label: "Proposta não aplicada", tone: "warn" },
+  skipped: { label: "Pulado", tone: "neutral" },
+  not_run: { label: "Não rodou", tone: "neutral" },
 };
 
 /** Os tipos de diagrama do agente de diagramas, com os títulos que a página publicada usa. */

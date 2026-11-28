@@ -7,6 +7,7 @@ import { SelectField } from "../ui/fields";
 import { LoadMore, PageHeader, Time, usePageTitle } from "../ui/layout";
 import { Badge, ErrorNotice, Loading, VerdictBadge } from "../ui/status";
 import { AgentNames } from "./RunAgentPage";
+import { WorkflowName } from "./WorkflowRun";
 
 export function RunStatusBadge({ status }: { status: RunStatus }) {
   const term = RUN_STATUS[status];
@@ -33,12 +34,25 @@ export function RunTable({ runs }: { runs: RunSummary[] }) {
               <td>
                 <Link to={`/execucoes/${run.id}`}>{run.issue_key}</Link>
               </td>
-              <td>
-                <AgentNames ids={[run.agent_id]} />
-              </td>
+              <td>{run.agent_id ? <AgentNames ids={[run.agent_id]} /> : "—"}</td>
               <td>
                 {JOB_KIND[run.kind]}
+                {run.workflow_id && (
+                  <>
+                    {" "}
+                    · <WorkflowName id={run.workflow_id} />
+                  </>
+                )}
                 {run.mandate_id && ` · regra ${run.mandate_id}`}
+                {run.parent_run_id && (
+                  <>
+                    {" "}
+                    · passo {run.step_id} do{" "}
+                    <Link to={`/execucoes/${run.parent_run_id}`} aria-label={`Workflow do passo ${run.step_id}`}>
+                      workflow
+                    </Link>
+                  </>
+                )}
               </td>
               <td>
                 <RunStatusBadge status={run.status} />
@@ -65,7 +79,7 @@ export function RunsPage() {
     <>
       <PageHeader
         title="Minhas execuções"
-        subtitle="Avaliações, propostas de correção e gerações de artefato. Só você vê as suas execuções: elas usam a sua permissão na Atlassian."
+        subtitle="Avaliações, propostas de correção, gerações de artefato e workflows; cada passo de um workflow aparece também como execução própria. Só você vê as suas execuções: elas usam a sua permissão na Atlassian."
         actions={
           <Link to="/executar" className="button">
             Executar agente

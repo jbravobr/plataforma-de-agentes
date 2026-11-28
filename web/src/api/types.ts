@@ -13,6 +13,9 @@ export type User = R<"User">;
 export type AgentView = R<"AgentView">;
 export type Flow = AgentView["flow"];
 
+export type StepProgress = R<"StepProgress">;
+export type StepStatus = StepProgress["status"];
+
 export type RunSummary = R<"RunSummary">;
 export type RunDetail = R<"RunDetail">;
 export type FindingProposal = R<"FindingProposal">;

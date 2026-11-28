@@ -43,9 +43,12 @@ export class FakeApi {
     updated_at: null,
   };
   requests: Recorded[] = [];
+  /** Runs que o worker falso não move: ficam no status em que o teste os pôs. */
+  frozen = new Set<string>();
 
   /** O registry de agentes, como `GET /agents` devolve. */
   agents: S["AgentView"][] = fx.agents.map((agent) => ({ ...agent }));
+  workflows: S["WorkflowView"][] = [fx.issueCompleta];
   suites = new Map<string, S["Suite"]>([[fx.SUITE_ID, fx.smokeSuite()]]);
   cases = new Map<string, S["Case"]>();
   labels: S["Label"][] = [];
@@ -223,6 +226,42 @@ export class FakeApi {
     this.runEvent(run, "succeeded");
   }
 
+  /** Run de workflow de `user` em `status`, com os passos dados (os que faltam ficam
+   * pending) e o que mais o teste disser. */
+  addWorkflowRun(
+    id: string,
+    user: string,
+    steps: Partial<S["StepProgress"]>[],
+    detail: Partial<S["RunDetail"]> = {},
+  ): void {
+    const workflow = this.workflows[0];
+    this.newRun(id, user, {
+      kind: "workflow",
+      agent_id: null,
+      workflow_id: workflow.id,
+      steps: workflow.steps.map((step, index) => ({
+        id: step.id,
+        agent_id: step.agent_id,
+        status: "pending",
+        ...steps[index],
+      })),
+      ...detail,
+    });
+  }
+
+  /** Passo de workflow: o run filho que o passo `stepId` do workflow `parentId` criou. */
+  addStepRun(id: string, user: string, parentId: string, stepId: string, detail: Partial<S["RunDetail"]> = {}): void {
+    const step = this.runs.get(parentId)!.detail.steps!.find((item) => item.id === stepId)!;
+    this.newRun(id, user, {
+      agent_id: step.agent_id,
+      parent_run_id: parentId,
+      step_id: stepId,
+      status: "running",
+      attempts: 1,
+      ...detail,
+    });
+  }
+
   /** Run de proposta que já abriu a proposta, com ela em `status` (e o run como a decisão o deixa). */
   addProposalRun(
     id: string,
@@ -320,6 +359,21 @@ export class FakeApi {
       this.runEvent(run, "waiting");
       run.detail = { ...run.detail, status: "waiting", proposal_id: id };
     }
+  }
+
+  /** Run de workflow: o worker falso só o tira da fila e começa o primeiro passo; os testes
+   * que olham os passos montam o run com addWorkflowRun. */
+  private advanceWorkflowRun(run: FakeRun): void {
+    if (run.detail.status !== "queued") return;
+    this.runEvent(run, "started");
+    const [first, ...rest] = run.detail.steps ?? [];
+    run.detail = {
+      ...run.detail,
+      status: "running",
+      started_at: this.now(),
+      attempts: run.detail.attempts + 1,
+      steps: first ? [{ ...first, status: "running" }, ...rest] : [],
+    };
   }
 
   /** Depois da aprovação, o worker falso escreve: aprovada, escrevendo, `writeOutcome`. */
@@ -434,9 +488,10 @@ export class FakeApi {
 
   private advanceRun(id: string): void {
     const run = this.runs.get(id);
-    if (!run) return;
+    if (!run || this.frozen.has(id)) return;
     if (run.detail.kind === "proposal") return this.advanceProposalRun(run);
     if (run.detail.kind === "generation") return this.advanceGenerationRun(run);
+    if (run.detail.kind === "workflow") return this.advanceWorkflowRun(run);
     const order: RunStatus[] = ["queued", "running", "succeeded"];
     const at = order.indexOf(run.detail.status);
     if (at < 0 || at === order.length - 1) return;
@@ -541,6 +596,7 @@ export class FakeApi {
         HttpResponse.json({ ...fx.person(user), subject: user, email: null, created_at: fx.T0 }),
       ),
       route("get", "/agents", () => HttpResponse.json(this.agents)),
+      route("get", "/workflows", () => HttpResponse.json(this.workflows)),
       route("get", "/mandates", (ctx) => {
         const status = q(ctx, "status");
         const needle = (q(ctx, "q") ?? "").toLowerCase();
@@ -778,6 +834,9 @@ export class FakeApi {
         const run = this.runs.get(p(ctx, "runId"));
         if (!run) return this.error(404, "not_found", "execução não encontrada");
         if (run.detail.status !== "queued") return this.error(409, "domain_rule", "só execução na fila é cancelada");
+        if (run.detail.kind === "workflow" && run.detail.attempts > 0) {
+          return this.error(409, "domain_rule", "o workflow já começou e termina pelos passos");
+        }
         run.detail = { ...run.detail, status: "cancelled", finished_at: this.now() };
         return HttpResponse.json({ run_id: run.detail.id, status: "cancelled" });
       }),

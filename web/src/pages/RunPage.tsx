@@ -24,6 +24,7 @@ import type {
 import { readContext } from "../domain/generation";
 import { highlight } from "../domain/highlight";
 import { useIdempotencyKey } from "../domain/idempotency";
+import { cancellable } from "../domain/workflows";
 import {
   ERROR_ACTION,
   fieldLabel,
@@ -45,6 +46,7 @@ import { ErrorNotice, Loading, Notice, VerdictBadge } from "../ui/status";
 import { ProposalStatusBadge } from "./ProposalPage";
 import { AgentNames } from "./RunAgentPage";
 import { RunStatusBadge } from "./RunsPage";
+import { WorkflowName, WorkflowSteps } from "./WorkflowRun";
 
 export function RunPage() {
   const { runId = "" } = useParams();
@@ -60,6 +62,7 @@ export function RunPage() {
   const byId = new Map((mandates.data ?? []).map((mandate) => [mandate.id, mandate]));
   const errorAction = data.error ? ERROR_ACTION[data.error.code] : undefined;
   const proposes = agents.data?.find((agent) => agent.id === data.agent_id)?.proposals ?? false;
+  const waitingStep = data.steps?.find((step) => step.status === "waiting");
 
   return (
     <>
@@ -67,12 +70,25 @@ export function RunPage() {
         title={`Execução · ${data.issue_key}`}
         subtitle={
           <>
-            {JOB_KIND[data.kind]} · pedida em <Time value={data.created_at} /> · agente{" "}
-            <AgentNames ids={[data.agent_id]} />
+            {JOB_KIND[data.kind]} · pedida em <Time value={data.created_at} /> ·{" "}
+            {data.workflow_id ? (
+              <>
+                workflow <WorkflowName id={data.workflow_id} />
+              </>
+            ) : (
+              <>
+                agente <AgentNames ids={[data.agent_id]} />
+              </>
+            )}
           </>
         }
-        actions={data.status === "queued" && !data.proposal_id && <CancelButton runId={data.id} />}
+        actions={cancellable(data) && <CancelButton runId={data.id} />}
       />
+      {data.parent_run_id && (
+        <p>
+          Passo <code>{data.step_id}</code> da <Link to={`/execucoes/${data.parent_run_id}`}>execução do workflow</Link>.
+        </p>
+      )}
       {data.source_run_id && (
         <p>
           Corrige o achado da regra {data.mandate_id} da{" "}
@@ -92,13 +108,17 @@ export function RunPage() {
         <Notice tone={data.status === "waiting" ? "warn" : "info"}>
           {data.status === "waiting" && (
             <p>
-              {data.kind === "generation"
+              {data.kind === "workflow"
+                ? `O passo ${waitingStep?.id ?? ""} abriu uma proposta de publicação no Confluence. O workflow segue depois da decisão.`
+                : data.kind === "generation"
                 ? "O agente gerou o artefato e abriu uma proposta de publicação no Confluence. Ela espera uma decisão."
                 : "O agente abriu uma proposta de correção e ela espera uma decisão."}
             </p>
           )}
           <p>
-            <Link to={`/propostas/${data.proposal_id}`}>Ver a proposta</Link>
+            <Link to={`/propostas/${data.proposal_id}`}>
+              {data.kind === "workflow" && data.status === "waiting" ? "Decidir a proposta" : "Ver a proposta"}
+            </Link>
           </p>
         </Notice>
       )}
@@ -118,6 +138,13 @@ export function RunPage() {
       )}
 
       {data.kind === "generation" && events.data && <ContextRead events={events.data} />}
+
+      {data.steps && (
+        <section aria-labelledby="passos" className="section">
+          <h2 id="passos">Passos</h2>
+          <WorkflowSteps steps={data.steps} />
+        </section>
+      )}
 
       <section aria-labelledby="linha-do-tempo" className="section">
         <h2 id="linha-do-tempo">Linha do tempo</h2>
@@ -156,10 +183,21 @@ export function RunPage() {
           <dd>
             <code>{data.id}</code>
           </dd>
-          <dt>Agente</dt>
-          <dd>
-            <AgentNames ids={[data.agent_id]} /> · <code>{data.agent_id}</code>
-          </dd>
+          {data.workflow_id ? (
+            <>
+              <dt>Workflow</dt>
+              <dd>
+                <WorkflowName id={data.workflow_id} /> · <code>{data.workflow_id}</code>
+              </dd>
+            </>
+          ) : (
+            <>
+              <dt>Agente</dt>
+              <dd>
+                <AgentNames ids={[data.agent_id]} /> · <code>{data.agent_id}</code>
+              </dd>
+            </>
+          )}
           <dt>Tentativas</dt>
           <dd>{data.attempts}</dd>
           <dt>Modelo (alias)</dt>
