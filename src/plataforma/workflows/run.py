@@ -26,7 +26,7 @@ from plataforma.generation.types import ContextPage
 from plataforma.generators.catalog import agent_options
 from plataforma.pinning import hold, of_workflow
 from plataforma.ports import Ports, RunContext
-from plataforma.proposals.types import ProposalStatus
+from plataforma.proposals.types import PageProposal, ProposalStatus
 from plataforma.runs.queue import RunQueue
 from plataforma.runs.types import (
     Claim,
@@ -190,16 +190,21 @@ class WorkflowContext:
         return self.run.job
 
 
-def _page(agent: AgentDefinition, ports: Ports, values: dict[str, Any], url: str) -> ContextPage:
-    """O artefato do passo como página de contexto para os passos seguintes."""
+def _page(
+    agent: AgentDefinition, ports: Ports, values: dict[str, Any], proposal: PageProposal
+) -> ContextPage:
+    """O artefato publicado do passo como página de contexto para os passos seguintes, com as
+    páginas do Confluence de onde ele veio: quem vê a proposta de um passo seguinte precisa
+    ler também essas."""
     artifact = ports.generators[agent.id].artifact_type.model_validate(values["artifact"])
     issue = values["context"].issue
     return ContextPage(
         page_id=artifact_id(agent.id, issue.issue_key, artifact.KIND),
         title=page_title(issue, artifact.LABEL),
-        url=url,
+        url=proposal.page_url or "",
         text=artifact.render_text(),
         truncated=False,
+        sources=proposal.payload.sources,
     )
 
 
@@ -251,7 +256,7 @@ class StepNode:
             proposal_id=proposal.id,
             proposal_status=proposal.status,
         )
-        page = _page(agent, ports, values, proposal.page_url or "") if applied else None
+        page = _page(agent, ports, values, proposal) if applied else None
         return self._ended(record, page)
 
     def __call__(self, state: WorkflowState) -> dict[str, Any]:

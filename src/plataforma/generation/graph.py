@@ -153,9 +153,14 @@ def open_proposal(context: RunContext) -> Node:
     ports, agent, run = context.ports, context.agent, context.run
 
     def node(state: State) -> State:
+        loaded = state["context"]
+        if loaded.sources is None:
+            raise DomainError(
+                "uma página do contexto não diz de que páginas do Confluence veio; sem essa "
+                "procedência a proposta não abre"
+            )
         destination = destination_of(context)
         artifact = _artifact(generator, state)
-        loaded = state["context"]
         issue = loaded.issue
         confluence = ports.workspaces(run.requested_by).confluence
         parent = confluence.parent_id(destination)

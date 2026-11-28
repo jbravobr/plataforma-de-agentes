@@ -112,9 +112,6 @@ def test_the_example_workflow_runs_end_to_end_with_one_approval_per_page(local):
     assert names == [f"{READY}-workflow.{ext}" for ext in ("mmd", "drawio", "svg")]
 
 
-@pytest.mark.xfail(
-    strict=True, reason="a página que só o ADR leu não entra nas fontes dos diagramas"
-)
 def test_a_page_only_the_adr_read_still_guards_the_diagrams_proposal(db_url, tmp_path, monkeypatch):
     """O ADR lê a página restrita P; nos diagramas, o ADR dado pronto ocupa todo o contexto e
     P fica fora (context_full). Quem não lê P não vê nem aprova a proposta dos diagramas."""

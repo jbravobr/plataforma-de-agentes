@@ -43,6 +43,15 @@ def _fit(page: ContextPage, room: int, limits: GenerationConfig) -> ContextPage:
     )
 
 
+def _sources(pages: list[ContextPage]) -> list[SourcePage] | None:
+    """As páginas do Confluence por trás do contexto, cada uma uma vez, na ordem em que
+    aparecem; None se alguma página não diz de onde veio."""
+    if any(page.sources is None for page in pages):
+        return None
+    found = {source.page_id: source for page in pages for source in page.sources or []}
+    return list(found.values())
+
+
 def load_context(
     issue: IssueSnapshot,
     links: list[str],
@@ -56,10 +65,9 @@ def load_context(
     quando a soma chega a `max_context_chars`, a página é cortada no que resta e as seguintes
     ficam fora sem serem lidas. `given` são páginas que o agente recebe prontas (os artefatos
     de passos anteriores de um workflow, ou as páginas de um caso do gabarito): entram antes
-    das ligadas, com os mesmos limites. `sources` lista só as lidas do Confluence."""
+    das ligadas, com os mesmos limites, e trazem as páginas do Confluence de onde vieram."""
     ids, unresolved = page_refs(links, issue)
     pages: list[ContextPage] = []
-    sources: list[SourcePage] = []
     skipped = [SkippedPage(ref=ref, reason="unresolved") for ref in unresolved]
     room = limits.max_context_chars
     for ready in given:
@@ -79,11 +87,14 @@ def load_context(
         if None not in hosts and urlsplit(page.url).hostname not in hosts:
             skipped.append(SkippedPage(ref=found, reason="foreign_site"))
             continue
-        text = storage_to_text(page.body)
         read = ContextPage(
-            page_id=page.id, title=page.title, url=page.url, text=text, truncated=False
+            page_id=page.id,
+            title=page.title,
+            url=page.url,
+            text=storage_to_text(page.body),
+            truncated=False,
+            sources=[SourcePage(page_id=page.id, title=page.title, url=page.url)],
         )
         pages.append(_fit(read, room, limits))
-        sources.append(SourcePage(page_id=page.id, title=page.title, url=page.url))
         room -= len(pages[-1].text)
-    return GenerationContext(issue=issue, pages=pages, skipped=skipped, sources=sources)
+    return GenerationContext(issue=issue, pages=pages, skipped=skipped, sources=_sources(pages))

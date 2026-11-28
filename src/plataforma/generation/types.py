@@ -83,20 +83,27 @@ class Artifact(Frozen):
         return []
 
 
+class SourcePage(Frozen):
+    """Uma página do Confluence lida com o acesso de quem pediu, de onde veio texto do
+    contexto."""
+
+    page_id: str
+    title: str
+    url: str
+
+
 class ContextPage(Frozen):
     page_id: str
     title: str
     url: str
     text: str
     truncated: bool = Field(description="O texto foi cortado pelo limite da página ou do total.")
-
-
-class SourcePage(Frozen):
-    """Uma página do Confluence que entrou no contexto, lida com o acesso de quem pediu."""
-
-    page_id: str
-    title: str
-    url: str
+    sources: list[SourcePage] | None = Field(
+        default=None,
+        description="As páginas do Confluence de onde veio o texto: a própria, se foi lida "
+        "agora; as que o passo anterior leu, se é o artefato dele. None: procedência "
+        "desconhecida (página de caso do gabarito); nenhuma proposta de página abre com ela.",
+    )
 
 
 class SkippedPage(Frozen):
@@ -106,12 +113,14 @@ class SkippedPage(Frozen):
 
 class GenerationContext(Frozen):
     """A issue e as páginas do Confluence ligadas a ela, lidas com o acesso de quem pediu.
-    `pages` tem também as páginas dadas prontas; `sources`, só as lidas do Confluence."""
+    `pages` tem também as páginas dadas prontas. `sources`: cada página do Confluence de onde
+    veio texto do contexto, lida agora ou por um passo anterior; None se alguma página não diz
+    de onde veio."""
 
     issue: IssueSnapshot
     pages: list[ContextPage]
     skipped: list[SkippedPage]
-    sources: list[SourcePage] = Field(default_factory=list)
+    sources: list[SourcePage] | None = Field(default_factory=list)
 
     def summary(self) -> dict[str, str | int]:
         """O que entrou e o que ficou fora, para o evento do run: ids e motivos, sem texto."""

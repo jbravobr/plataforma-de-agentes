@@ -126,7 +126,7 @@ def test_given_pages_come_first_and_share_the_limits_with_the_linked_ones():
     ]
     assert [(item.ref, item.reason) for item in context.skipped] == [("2", "context_full")]
     assert confluence.asked == ["1"]
-    assert [source.page_id for source in context.sources] == ["1"]
+    assert context.sources is None, "as dadas prontas do teste não dizem de onde vieram"
 
 
 def test_a_link_to_another_site_does_not_bring_the_page_with_that_id_from_this_one():
@@ -144,12 +144,6 @@ def test_a_link_to_another_site_does_not_bring_the_page_with_that_id_from_this_o
     ]
 
 
-TRANSITIVE_GAP = pytest.mark.xfail(
-    strict=True, reason="página dada pronta entra no contexto sem as páginas de onde veio"
-)
-
-
-@TRANSITIVE_GAP
 def test_a_given_page_brings_the_confluence_pages_it_came_from():
     issue = snapshot("PSR-1", description=f"{WIKI}/1")
     origin = SourcePage(page_id="9", title="Restrita", url=f"{WIKI}/9")
@@ -162,7 +156,6 @@ def test_a_given_page_brings_the_confluence_pages_it_came_from():
     assert [source.page_id for source in context.sources] == ["9", "1"]
 
 
-@TRANSITIVE_GAP
 def test_a_given_page_without_origin_leaves_the_context_without_sources():
     issue = snapshot("PSR-1", description=f"{WIKI}/1")
     case = ContextPage(page_id="caso:9", title="Nota", url="", text="y", truncated=False)
@@ -172,7 +165,6 @@ def test_a_given_page_without_origin_leaves_the_context_without_sources():
     assert context.sources is None
 
 
-@TRANSITIVE_GAP
 def test_no_page_proposal_opens_from_a_context_with_a_page_of_unknown_origin():
     agent = SimpleNamespace(id="adr_writer", name="ADR")
     run = SimpleNamespace(requested_by=None)

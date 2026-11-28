@@ -1342,6 +1342,11 @@ export interface components {
              * @description O texto foi cortado pelo limite da página ou do total.
              */
             truncated: boolean;
+            /**
+             * Sources
+             * @description As páginas do Confluence de onde veio o texto: a própria, se foi lida agora; as que o passo anterior leu, se é o artefato dele. None: procedência desconhecida (página de caso do gabarito); nenhuma proposta de página abre com ela.
+             */
+            sources?: components["schemas"]["SourcePage"][] | null;
         };
         /** ContractField */
         ContractField: {
@@ -2996,7 +3001,8 @@ export interface components {
         };
         /**
          * SourcePage
-         * @description Uma página do Confluence que entrou no contexto, lida com o acesso de quem pediu.
+         * @description Uma página do Confluence lida com o acesso de quem pediu, de onde veio texto do
+         *     contexto.
          */
         SourcePage: {
             /** Page Id */
