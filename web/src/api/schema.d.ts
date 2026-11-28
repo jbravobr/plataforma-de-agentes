@@ -2441,6 +2441,11 @@ export interface components {
             sources?: components["schemas"]["SourcePage"][];
             /** Cloud Id */
             cloud_id?: string | null;
+            /**
+             * Orphan Attachments
+             * @description Anexos que publicações anteriores da plataforma deixaram na página e que esta versão não sobe nem mostra. Ficam na página: apagar anexo pede o escopo delete:attachment:confluence, que a plataforma não pede.
+             */
+            orphan_attachments?: string[];
         };
         /**
          * PageProposalDetail
