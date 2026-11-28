@@ -1,11 +1,18 @@
-from builders import snapshot
+from datetime import date
+from types import SimpleNamespace
+
+import pytest
+from builders import ports, snapshot
 
 from plataforma.config import GenerationConfig
 from plataforma.confluence.ports import Page
 from plataforma.confluence.storage import paragraphs
+from plataforma.domain import DomainError
 from plataforma.generation.context import load_context, page_refs
 from plataforma.generation.fake import FakeGenerator, NoteArtifact
-from plataforma.generation.types import ContextPage
+from plataforma.generation.graph import open_proposal
+from plataforma.generation.types import ContextPage, GenerationContext, SourcePage
+from plataforma.ports import RunContext
 
 WIKI = "https://org.atlassian.net/wiki/spaces/ARQ/pages"
 
@@ -135,3 +142,44 @@ def test_a_link_to_another_site_does_not_bring_the_page_with_that_id_from_this_o
         ("1", "foreign_site"),
         ("3", "foreign_site"),
     ]
+
+
+TRANSITIVE_GAP = pytest.mark.xfail(
+    strict=True, reason="página dada pronta entra no contexto sem as páginas de onde veio"
+)
+
+
+@TRANSITIVE_GAP
+def test_a_given_page_brings_the_confluence_pages_it_came_from():
+    issue = snapshot("PSR-1", description=f"{WIKI}/1")
+    origin = SourcePage(page_id="9", title="Restrita", url=f"{WIKI}/9")
+    adr = ContextPage(
+        page_id="passo:adr", title="ADR", url="", text="x" * 30, truncated=False, sources=[origin]
+    )
+
+    context = load_context(issue, [], Pages(p1="a", p9="b"), LIMITS, [adr])
+
+    assert [source.page_id for source in context.sources] == ["9", "1"]
+
+
+@TRANSITIVE_GAP
+def test_a_given_page_without_origin_leaves_the_context_without_sources():
+    issue = snapshot("PSR-1", description=f"{WIKI}/1")
+    case = ContextPage(page_id="caso:9", title="Nota", url="", text="y", truncated=False)
+
+    context = load_context(issue, [], Pages(p1="a"), GenerationConfig(), [case])
+
+    assert context.sources is None
+
+
+@TRANSITIVE_GAP
+def test_no_page_proposal_opens_from_a_context_with_a_page_of_unknown_origin():
+    agent = SimpleNamespace(id="adr_writer", name="ADR")
+    run = SimpleNamespace(requested_by=None)
+    given = ports(generators={"adr_writer": object()})
+    node = open_proposal(RunContext(agent, run, given, date(2026, 11, 28)))
+    issue = snapshot("PSR-1", description="x")
+    unknown = GenerationContext(issue=issue, pages=[], skipped=[], sources=None)
+
+    with pytest.raises(DomainError, match="procedência"):
+        node({"context": unknown, "artifact": {}, "findings": []})

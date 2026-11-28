@@ -4,12 +4,13 @@ e o ADR, os diagramas e o plano de DR param cada um na proposta de publicação;
 por publicação leva o workflow até o fim, com o artefato de cada passo no contexto do seguinte."""
 
 import pytest
-from builders import as_user
+from builders import as_user, user_id
 from fastapi.testclient import TestClient
 from test_workflow_run import ISSUES, READY, Lab
 
 from plataforma.api.app import create_app
 from plataforma.generation.comments import LocalComments
+from plataforma.runtime import SharedGate
 
 pytestmark = pytest.mark.postgres
 
@@ -109,3 +110,49 @@ def test_the_example_workflow_runs_end_to_end_with_one_approval_per_page(local):
     proposal = api.get(f"/api/v1/proposals/{found['diagramas']['proposal_id']}", headers=ANA)
     names = [attachment["name"] for attachment in proposal.json()["attachments"]]
     assert names == [f"{READY}-workflow.{ext}" for ext in ("mmd", "drawio", "svg")]
+
+
+@pytest.mark.xfail(
+    strict=True, reason="a página que só o ADR leu não entra nas fontes dos diagramas"
+)
+def test_a_page_only_the_adr_read_still_guards_the_diagrams_proposal(db_url, tmp_path, monkeypatch):
+    """O ADR lê a página restrita P; nos diagramas, o ADR dado pronto ocupa todo o contexto e
+    P fica fora (context_full). Quem não lê P não vê nem aprova a proposta dos diagramas."""
+    lab = Lab(db_url, tmp_path)
+    limits = lab.config.generation.model_copy(
+        update={"max_page_chars": 300, "max_context_chars": 300}
+    )
+    lab.config = lab.config.model_copy(update={"generation": limits})
+    secret = lab.confluence.create("ARQ", None, "Plano restrito", "<p>Senha do banco.</p>")
+    issue = (lab.settings.snapshot_dir / f"{READY}.yaml").read_text("utf-8")
+    link = f" Ver {secret.url}."
+    (lab.settings.snapshot_dir / f"{READY}.yaml").write_text(
+        issue.replace("do DBA.", "do DBA." + link), "utf-8"
+    )
+    bia = user_id(lab.engine, "bia")
+    monkeypatch.setattr(
+        SharedGate, "can_read_page", lambda _self, user, page: (user, page) != (bia, secret.id)
+    )
+    with TestClient(create_app(lab.settings, config=lab.config)) as api:
+        body = {"input": {"issue_key": READY}, "idempotency_key": "restrita"}
+        run_id = api.post("/api/v1/workflows/issue_completa/runs", json=body, headers=ANA)
+        lab.drain()
+        adr = steps(api, run_id.json()["run_id"])["adr"]["proposal_id"]
+        shown = api.get(f"/api/v1/proposals/{adr}", headers=ANA).json()
+        api.post(
+            f"/api/v1/proposals/{adr}/approve",
+            json={"payload_hash": shown["payload_hash"]},
+            headers=ANA,
+        )
+        lab.drain()
+        found = steps(api, run_id.json()["run_id"])
+        diagrams = found["diagramas"]["proposal_id"]
+        path = f"/api/v1/proposals/{diagrams}"
+        seen = api.get(path, headers=BIA)
+        approved = api.post(f"{path}/approve", json={"payload_hash": "0" * 64}, headers=BIA)
+        mine = api.get(path, headers=ANA).json()
+    lab.engine.dispose()
+
+    assert context_pages(api, found["diagramas"]["run_id"]) == f"adr_writer:{READY}:adr"
+    assert [(seen.status_code), approved.status_code] == [404, 404]
+    assert [source["page_id"] for source in mine["payload"]["sources"]] == [secret.id]
