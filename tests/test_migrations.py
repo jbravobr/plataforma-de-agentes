@@ -27,6 +27,9 @@ TABLES = {
     "mandates",
     "mandate_events",
     "builder_requests",
+    "finding_audit",
+    "proposal_audit",
+    "retention_sweeps",
 }
 
 

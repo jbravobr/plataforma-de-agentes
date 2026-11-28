@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 Handler = Callable[[Claim], Outcome]
 Sweep = Callable[[], list[UUID]]
+Housekeeping = Callable[[], object]
 SourceFactory = Callable[[UUID], IssueSource]
 
 ERROR_CODES: dict[type[Exception], ErrorCode] = {
@@ -176,11 +177,13 @@ class Worker:
         *,
         heartbeat_every: float,
         sweep: Sweep = list,
+        retention: Housekeeping = lambda: None,
     ):
         self._queue = queue
         self._handlers = handlers
         self._heartbeat_every = heartbeat_every
         self._sweep = sweep
+        self._retention = retention
 
     def _execute(self, claim: Claim) -> Outcome:
         try:
@@ -192,12 +195,14 @@ class Worker:
             return Failed(error_code=code)
 
     def run_once(self) -> bool:
-        """Devolve lease vencido à fila, encerra propostas vencidas ou cujo run terminou, pega
-        um run e o executa. False se a fila está vazia."""
+        """Devolve lease vencido à fila, encerra propostas vencidas ou cujo run terminou, aplica
+        a retenção do dia, pega um run e o executa. False se a fila está vazia."""
         for run_id, status in self._queue.reap_expired():
             logger.warning("lease vencido", extra={"run_id": str(run_id), "result": status})
         for proposal_id in self._sweep():
             logger.info("proposta encerrada na varredura", extra={"proposal_id": str(proposal_id)})
+        if report := self._retention():
+            logger.info("retenção aplicada", extra={"result": repr(report)})
         claim = self._queue.claim()
         if claim is None:
             return False

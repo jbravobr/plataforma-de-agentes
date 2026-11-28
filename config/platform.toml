@@ -34,6 +34,10 @@ parent_id = "426096"
 repo = "jbravobr/plataforma-de-agentes"
 base_branch = "fase-5_6/workflows"
 
+[retention]
+audit_days = 365      # achados e propostas na auditoria
+payload_days = 90     # snapshot e avaliação guardados no run, eventos e checkpoints
+
 [paths]
 mandates_dir = "mandates"
 agents_dir = "agents"

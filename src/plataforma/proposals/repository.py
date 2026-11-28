@@ -7,10 +7,12 @@ from sqlalchemy import Engine, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from plataforma.audit import proposal_audit
 from plataforma.domain import DomainError, InvalidTransitionError
 from plataforma.evaluation.types import Finding, Mandate
 from plataforma.generation.types import Attachment
 from plataforma.jira.adf import jira_value_to_text
+from plataforma.proposals.lifecycle import FINAL as PROPOSAL_FINAL
 from plataforma.proposals.lifecycle import transition_proposal
 from plataforma.proposals.rules import raw_hash
 from plataforma.proposals.store import ProposalEventRow, ProposalRow
@@ -134,6 +136,8 @@ class Proposals:
             row.applied_at = now
         detail = {"error_code": error_code} if error_code else {}
         self._event(session, row, now, actor, **detail)
+        if row.status in PROPOSAL_FINAL:
+            session.add(proposal_audit(row, now))
 
     def _decide(
         self,
@@ -248,8 +252,8 @@ class Proposals:
         """`page_url`: a página que a publicação escreveu ou achou já escrita."""
         with Session(self._engine) as session, session.begin():
             row = self._locked(session, proposal_id)
-            self._apply(session, row, event, self._clock(), error_code=error_code)
             row.page_url = page_url or row.page_url
+            self._apply(session, row, event, self._clock(), error_code=error_code)
             return proposal_from_row(row)
 
     def expire_overdue(self) -> list[UUID]:
@@ -329,8 +333,8 @@ class Proposals:
         now = self._clock()
         with Session(self._engine) as session, session.begin():
             row = self._locked(session, proposal_id)
-            self._decide(session, row, "reject", "cancel", now, actor=user_id)
             row.decided_by, row.decided_at, row.decision_note = user_id, now, note
+            self._decide(session, row, "reject", "cancel", now, actor=user_id)
             return proposal_from_row(row)
 
     # -- leitura -----------------------------------------------------------

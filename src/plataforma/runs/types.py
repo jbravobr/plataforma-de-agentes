@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import Field, JsonValue
 
-from plataforma.domain import Frozen, canonical_hash
+from plataforma.domain import DomainError, Frozen, canonical_hash
 from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.types import Evaluation, FindingStatus, IssueSnapshot
 
@@ -120,6 +120,21 @@ class Run(Frozen):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    payload_purged_at: datetime | None = None
+
+
+class PayloadExpiredError(DomainError):
+    """A retenção já apagou o snapshot e a avaliação do run."""
+
+
+def evaluation_of(run: Run) -> Evaluation:
+    """A avaliação de um run de agente concluído, se a retenção ainda não a apagou."""
+    if run.payload_purged_at is not None:
+        raise PayloadExpiredError(
+            f"o conteúdo da execução {run.id} expirou pela retenção em "
+            f"{run.payload_purged_at.date().isoformat()}"
+        )
+    return run.evaluation
 
 
 class RunEvent(Frozen):

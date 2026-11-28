@@ -52,6 +52,7 @@ from plataforma.proposals.runner import ProposalRunner
 from plataforma.proposals.service import IssueGate
 from plataforma.proposals.writers import JiraFieldWriter, SnapshotFieldWriter
 from plataforma.proposals.writing import WriterFactory
+from plataforma.retention import Retention
 from plataforma.runs.checkpoint import checkpointer, setup_checkpointer
 from plataforma.runs.queue import RunQueue
 from plataforma.runs.worker import AgentRunner, SourceFactory, SuiteEvalRunner, Worker
@@ -353,6 +354,7 @@ def open_worker(
                 handlers,
                 heartbeat_every=settings.run_lease_seconds / 3,
                 sweep=lambda: book.sweep() + builder.fail_abandoned(),
+                retention=Retention(engine, config.retention, clock),
             )
     finally:
         engine.dispose()

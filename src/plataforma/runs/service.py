@@ -19,6 +19,7 @@ from plataforma.runs.types import (
     RunEvent,
     RunStatus,
     SuiteEvalInput,
+    evaluation_of,
 )
 
 Position = tuple[datetime, UUID]
@@ -148,7 +149,7 @@ class RunService:
         run = self.visible(user, run_id, kinds=("agent_run",))
         if run.status != "succeeded":
             raise DomainError(f"execução {run_id} está {run.status}; feedback só após sucesso")
-        if mandate_id not in {finding.mandate_id for finding in run.evaluation.findings}:
+        if mandate_id not in {finding.mandate_id for finding in evaluation_of(run).findings}:
             raise NotFoundError(f"a execução {run_id} não tem achado para {mandate_id}")
         if any(item.mandate_id == mandate_id for item in self.feedback_of(user, run_id)):
             raise FeedbackExistsError(f"você já deu feedback sobre {mandate_id} nesta execução")

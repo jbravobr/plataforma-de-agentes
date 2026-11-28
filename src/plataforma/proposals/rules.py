@@ -17,7 +17,7 @@ from plataforma.proposals.types import (
     FieldProposal,
     ProposalPayload,
 )
-from plataforma.runs.types import Run
+from plataforma.runs.types import Run, evaluation_of
 
 DraftRefusal = Literal[
     "field_not_allowed",
@@ -52,7 +52,8 @@ def failed_finding(source: Run | None, requester: UUID, mandate_id: str) -> Find
         raise DomainError(
             f"a execução de origem está {source.status}; só concluída recebe proposta"
         )
-    finding = next((f for f in source.evaluation.findings if f.mandate_id == mandate_id), None)
+    findings = evaluation_of(source).findings
+    finding = next((f for f in findings if f.mandate_id == mandate_id), None)
     if finding is None:
         raise NotFoundError(f"a execução de origem não tem achado para {mandate_id}")
     if finding.status != "fail":

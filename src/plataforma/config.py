@@ -67,12 +67,23 @@ class BuilderConfig(Frozen):
     )
 
 
+class RetentionConfig(Frozen):
+    """Prazos em dias: `audit_days` para as linhas de auditoria, `payload_days` para o snapshot
+    e a avaliação guardados no run, os eventos e os checkpoints."""
+
+    audit_days: int = Field(default=365, gt=0)
+    payload_days: int = Field(default=90, gt=0)
+
+
 class PlatformConfig(Frozen):
     models: ModelsConfig
     paths: PathsConfig
     approvals: ApprovalsConfig = ApprovalsConfig()
     generation: GenerationConfig = GenerationConfig()
     builder: BuilderConfig | None = None
+
+
+    retention: RetentionConfig = RetentionConfig()
 
 
 def read_toml(path: Path) -> dict:

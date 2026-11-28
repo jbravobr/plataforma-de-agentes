@@ -7,6 +7,7 @@ from sqlalchemy import Engine, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from plataforma.audit import finding_audit
 from plataforma.domain import DomainError
 from plataforma.runs.lifecycle import (
     EVENT_OF,
@@ -25,6 +26,7 @@ from plataforma.runs.types import (
     Run,
     RunEvent,
     RunStatus,
+    Succeeded,
     request_hash,
 )
 
@@ -368,10 +370,14 @@ class RunQueue:
             return True
 
     def _record(self, session: Session, row: RunRow, outcome: Outcome) -> None:
+        """Os achados de uma avaliação entram na auditoria na mesma transação do sucesso, no
+        run da fila e no passo de workflow."""
         for column, value in outcome.model_dump(mode="json", exclude={"kind"}).items():
             setattr(row, column, value)
         detail = {"error_code": row.error_code} if row.error_code else {}
         self._apply(session, row, FINISH_OF[outcome.kind], **detail)
+        if isinstance(outcome, Succeeded) and outcome.evaluation is not None:
+            session.add_all(finding_audit(row, outcome.evaluation, row.finished_at))
 
     def finish(self, claim: Claim, outcome: Outcome) -> bool:
         """Grava o resultado se o worker ainda detém o run; senão, descarta (cercado)."""

@@ -40,12 +40,14 @@ class Base(DeclarativeBase):
 
 def metadata() -> MetaData:
     """Todas as tabelas da plataforma, para o Alembic e para os testes."""
+    import plataforma.audit  # noqa: F401
     import plataforma.builder.store  # noqa: F401
     import plataforma.gabarito.store  # noqa: F401
     import plataforma.identity  # noqa: F401
     import plataforma.jira.connection  # noqa: F401
     import plataforma.mandates.store  # noqa: F401
     import plataforma.proposals.store  # noqa: F401
+    import plataforma.retention  # noqa: F401
     import plataforma.runs.store  # noqa: F401
 
     return Base.metadata

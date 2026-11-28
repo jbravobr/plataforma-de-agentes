@@ -73,6 +73,8 @@ class RunRow(Base):
     created_at: Mapped[datetime] = mapped_column(UtcDateTime())
     started_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
     finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    payload_purged_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    """Quando a retenção apagou `snapshot` e `evaluation`; o resto do run fica."""
 
 
 class RunEventRow(Base):
