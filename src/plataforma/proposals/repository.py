@@ -209,6 +209,21 @@ class Proposals:
             },
         )
 
+    def published_page(self, artifact_id: str, payload_hash: str) -> PagePayload | None:
+        """O payload que a plataforma publicou com este hash, o da propriedade
+        `plataforma.payload_hash` da página: diz que anexos ela subiu ali."""
+        with Session(self._engine) as session:
+            page = session.scalar(
+                select(ProposalRow.page)
+                .where(
+                    ProposalRow.kind == "page_publish",
+                    ProposalRow.payload_hash == payload_hash,
+                    ProposalRow.page["artifact_id"].as_string() == artifact_id,
+                )
+                .limit(1)
+            )
+            return None if page is None else PagePayload.model_validate(page)
+
     def _insert(self, run: Run, columns: dict[str, Any]) -> UUID:
         now = self._clock()
         values = {

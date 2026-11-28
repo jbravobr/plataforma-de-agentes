@@ -20,6 +20,7 @@ from plataforma.confluence.ports import (
     Page,
 )
 from plataforma.db import make_engine
+from plataforma.domain import canonical_hash
 from plataforma.generation.comments import LocalComments, NoRemoteLinks
 from plataforma.generation.fake import NoteArtifact
 from plataforma.generation.ports import Workspace
@@ -190,6 +191,28 @@ def page(version: int, body="<p>velho</p>", payload_hash=None) -> Page:
 )
 def test_next_publish_step(current, base, now, step):
     assert next_publish_step(current, page_proposal(base), now) == step
+
+
+def digests(*names: str) -> list:
+    return [Attachment(name=name, media_type="text/plain", content=name).digest() for name in names]
+
+
+def test_a_new_version_lists_what_earlier_publications_left_and_it_does_not_upload():
+    published = page_proposal(None).payload.model_copy(
+        update={"attachments": digests("a.mmd", "a.svg", "b.mmd"), "orphan_attachments": ["c.mmd"]}
+    )
+
+    assert published.orphans_after({"a.mmd", "a.svg"}) == ["b.mmd", "c.mmd"]
+    assert published.orphans_after({"a.mmd", "c.mmd"}) == ["a.svg", "b.mmd"]
+
+
+def test_a_payload_without_orphans_keeps_the_hash_it_had_before_the_field_existed():
+    payload = page_proposal(None).payload
+
+    dumped = payload.model_dump(mode="json", exclude_defaults=True, exclude={"orphan_attachments"})
+    before = canonical_hash(dumped)
+
+    assert payload.payload_hash() == before
 
 
 def test_a_page_already_carrying_this_payload_hash_is_published_even_when_overdue():

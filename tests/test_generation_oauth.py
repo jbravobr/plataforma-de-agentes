@@ -167,6 +167,7 @@ def test_the_proposal_detail_has_what_the_diff_screen_needs(api, atlassian, drai
                 "url": "https://org.atlassian.net/wiki/spaces/ARQ/pages/1001",
             }
         ],
+        "orphan_attachments": [],
     }
     assert (proposal["base_text"], proposal["page_url"]) == (None, None)
     assert proposal["new_text"].splitlines()[:2] == ["resumo", "Migrar banco"]
