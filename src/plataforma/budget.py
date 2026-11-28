@@ -173,6 +173,10 @@ class Budget:
     def limits(self) -> Mapping[str, float]:
         return self._config.daily_usd
 
+    @property
+    def prices(self) -> Mapping[str, Price]:
+        return self._prices
+
     def demand(self, job: JobInput) -> Counter[str]:
         return DEMAND[job.kind](job, self._steps)
 

@@ -27,6 +27,7 @@ ENV_NAMES = {
     "run_lease_seconds": "PLATAFORMA_RUN_LEASE_SECONDS",
     "worker_poll_seconds": "PLATAFORMA_WORKER_POLL_SECONDS",
     "github_token": "GITHUB_TOKEN",
+    "metrics_token": "PLATAFORMA_METRICS_TOKEN",
 }
 GROUP_ENV_NAMES = {
     "oidc": {
@@ -81,6 +82,8 @@ class Settings(Frozen):
     worker_poll_seconds: float = Field(default=1.0, gt=0)
     github_token: SecretStr | None = None
     """Token do Builder no GitHub (Contents, Pull requests e Issues do repositório)."""
+    metrics_token: SecretStr | None = None
+    """Token que o coletor do Prometheus manda em `GET /metrics`; sem ele, a rota é 404."""
 
     @property
     def local(self) -> bool:

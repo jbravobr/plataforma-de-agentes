@@ -12,6 +12,7 @@ from plataforma.api.routes import (
     identity,
     jira,
     mandates,
+    metrics,
     proposals,
     runs,
     skills,
@@ -90,6 +91,7 @@ def create_app(
         ),
         jira=jira_,
         builder=builder_service(settings, config, env or {}, engine, queue, github_transport),
+        budget=spend,
         integrations=health.integrations(settings, env or {}, config),
         clock=clock,
     )
@@ -109,6 +111,7 @@ def create_app(
     for module in modules:
         api.include_router(module.router)
     app.include_router(api)
+    app.include_router(metrics.router)
     install_error_handlers(app)
     install_request_context(app)
     return app
