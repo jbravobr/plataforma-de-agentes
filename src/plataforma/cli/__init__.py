@@ -6,6 +6,7 @@ from plataforma.cli.agents import agents_app
 from plataforma.cli.evaluate import evaluate
 from plataforma.cli.gabarito import gabarito_app
 from plataforma.cli.jira_fields import jira_app
+from plataforma.cli.llm import llm_app
 from plataforma.cli.mandates import mandates_app
 from plataforma.cli.server import api, db_app, openapi, worker
 from plataforma.cli.workflows import workflows_app
@@ -33,3 +34,4 @@ app.add_typer(gabarito_app, name="gabarito")
 app.add_typer(mandates_app, name="mandates")
 app.add_typer(agents_app, name="agents")
 app.add_typer(workflows_app, name="workflows")
+app.add_typer(llm_app, name="llm")

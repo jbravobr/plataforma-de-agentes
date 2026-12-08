@@ -16,11 +16,11 @@ ENV = {"LLM_API_KEY": "chave-falsa", "LLM_BASE_URL": ""}
 
 
 def question(model) -> dict:
-    asked = model._question
+    asked = model.question
     return {
-        "model": asked._model,
+        "model": asked.model,
         "max_tokens": asked._max_tokens,
-        "effort": asked._effort,
+        "effort": asked.effort,
         "system": asked._system,
     }
 

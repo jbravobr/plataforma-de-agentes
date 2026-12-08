@@ -283,7 +283,7 @@ def _reply(text: str) -> BuilderReply:
 
 class LlmAssistant:
     def __init__(self, question: JsonQuestion, model_alias: str):
-        self._question = question
+        self.question = question
         self.model_alias = model_alias
 
     def reply(self, messages: list[Message], catalog: Catalog) -> tuple[BuilderReply, Usage]:
@@ -295,7 +295,7 @@ class LlmAssistant:
                 data_block("conversa", conversation),
             ]
         )
-        result, usage = self._question.ask(content, _reply)
+        result, usage = self.question.ask(content, _reply)
         match result:
             case Refused():
                 raise AssistantRefusedError("o modelo recusou responder ao pedido")
@@ -310,11 +310,11 @@ def build_assistant(config: PlatformConfig, fake: bool, env: Mapping[str, str]) 
         return FakeAssistant()
     if config.builder is None:
         raise ConfigError("o Builder precisa de [builder] no platform.toml")
-    client, base_url = anthropic_client(env)
+    client, _ = anthropic_client(env)
     alias = config.builder.model or config.models.evaluation
     question = JsonQuestion(
         client,
-        model=resolve_model(config.models, alias, base_url),
+        model=resolve_model(config.models, alias, env),
         max_tokens=config.models.max_tokens,
         effort=config.models.effort,
         system=SYSTEM,

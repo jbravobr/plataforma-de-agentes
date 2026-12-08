@@ -29,13 +29,13 @@ class LlmProposer:
     ):
         self.model_alias = model_alias
         self.model = model
-        self._question = JsonQuestion(
+        self.question = JsonQuestion(
             client, model=model, max_tokens=max_tokens, effort=effort, system=SYSTEM_PROMPT
         )
 
     def propose(self, snapshot: IssueSnapshot, mandate: Mandate, finding: Finding) -> Draft:
         content = build_user_message(snapshot, mandate, finding)
-        result, usage = self._question.ask(content, parse_proposal)
+        result, usage = self.question.ask(content, parse_proposal)
         match result:
             case Refused():
                 raise ProposerRefusedError("o modelo recusou propor")
@@ -46,12 +46,12 @@ class LlmProposer:
 
 def build_llm_proposer(config: PlatformConfig, env: Mapping[str, str]) -> LlmProposer:
     """Alias [models] proposal; sem ele, o mesmo da avaliação."""
-    client, base_url = anthropic_client(env)
+    client, _ = anthropic_client(env)
     alias = config.models.proposal or config.models.evaluation
     return LlmProposer(
         client,
         model_alias=alias,
-        model=resolve_model(config.models, alias, base_url),
+        model=resolve_model(config.models, alias, env),
         max_tokens=config.models.max_tokens,
         effort=config.models.effort,
     )

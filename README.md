@@ -66,7 +66,7 @@ flowchart LR
 
 A web fala só com a API. A API grava cada pedido na fila de runs do Postgres. O worker pega o run da fila, roda o grafo LangGraph do agente ou do workflow e grava checkpoints no mesmo banco. Um run que abre uma proposta fica em `waiting` até uma pessoa decidir.
 
-O código conhece só o alias de modelo `avaliacao-padrao`. Com `LLM_BASE_URL`, a chamada passa pelo LiteLLM. Sem ela, a chamada vai direto para a API da Anthropic, e `[models.direct]` traduz o alias.
+Os agentes, o orçamento e os preços conhecem o modelo só pelo alias `avaliacao-padrao`. Com `LLM_BASE_URL`, a chamada passa pelo LiteLLM e leva o alias. Sem ela, a chamada vai direto para a API da Anthropic, e `[models.direct]` traduz o alias. Nos dois casos, `LLM_MODEL` troca o nome do modelo que a chamada leva.
 
 Com `JIRA_ACCESS=oauth`, cada pessoa lê e escreve no Jira com o próprio token. Os YAML de `mandates/` são a semente do catálogo. Depois de `plataforma mandates load-yaml`, o banco é a fonte de verdade dos Mandates.
 
@@ -183,8 +183,9 @@ A configuração tem duas fontes. Endereços e segredos vêm do ambiente. O comp
 
 | Variável | Uso |
 | --- | --- |
-| `LLM_BASE_URL` | URL do gateway LiteLLM, como `http://localhost:4000`. Vazia, a plataforma chama a API da Anthropic direto. |
+| `LLM_BASE_URL` | URL do gateway LiteLLM, como `http://localhost:4000`, sem `/v1` no fim. Vazia, a plataforma chama a API da Anthropic direto. |
 | `LLM_API_KEY` | Chave do LiteLLM. Sem LiteLLM, a chave da API da Anthropic. |
+| `LLM_MODEL` | Nome do modelo que a plataforma envia ao LiteLLM ou à API da Anthropic. Vazia, o LiteLLM recebe o alias `avaliacao-padrao`, e a API da Anthropic recebe o modelo de `[models.direct]`. |
 | `DATABASE_URL` | Postgres da API, do worker e da CLI. Vazia, a CLI usa o SQLite de `[paths] database`. A API e o worker exigem Postgres. |
 | `TEST_DATABASE_URL` | Servidor Postgres dos testes de integração. Os testes criam e apagam bancos `pt_*` nele. Vazia, os testes de Postgres pulam. |
 | `PLATAFORMA_ENV` | `local` libera o modo dev, o avaliador fake e os acessos `snapshot` e `api_token`. Vazia vale `production`. |
@@ -225,7 +226,7 @@ A web tem as próprias variáveis em `web/.env.example`. `VITE_OIDC_CLIENT_ID` e
 
 | Seção | Uso |
 | --- | --- |
-| `[models]` | Alias do modelo de avaliação, esforço e `max_tokens`. `[models.direct]` traduz o alias quando não há LiteLLM. |
+| `[models]` | Alias do modelo de avaliação, esforço e `max_tokens`. `[models.direct]` traduz o alias quando `LLM_BASE_URL` e `LLM_MODEL` estão vazias. |
 | `[approvals]` | `ttl_hours`, o prazo para decidir uma proposta. |
 | `[generation]` | Quanto texto do Confluence entra no contexto e onde cada agente gerador publica, por espaço e página-pai. |
 | `[builder]` | Repositório e branch base dos PRs do Builder. O token nunca fica neste arquivo. |
@@ -239,7 +240,23 @@ A web tem as próprias variáveis em `web/.env.example`. `VITE_OIDC_CLIENT_ID` e
 
 ### Modelo real
 
-Para chamar o modelo real, suba o LiteLLM de `infra/` e defina `LLM_BASE_URL` e `LLM_API_KEY`. `infra/litellm.yaml` traz o comando com Docker e o comando sem Docker.
+Para chamar o modelo real, use um gateway LiteLLM que já existe ou suba o de `infra/`. `infra/litellm.yaml` traz o comando com Docker e o comando sem Docker.
+
+1. Preencha `LLM_BASE_URL` e `LLM_API_KEY` no `.env`. Não ponha `/v1` no fim de `LLM_BASE_URL`.
+
+2. Se o gateway não tem o alias `avaliacao-padrao`, preencha `LLM_MODEL` com o nome de um modelo que o gateway lista. Esse modelo vale para todos os agentes, para as propostas e para o Builder.
+
+3. Se você trocou o modelo, ajuste o preço de `avaliacao-padrao` em `[prices]` de `config/platform.toml`. Sem o ajuste, o custo e o teto de gasto usam o preço antigo.
+
+4. Teste a configuração. O teste gasta alguns tokens.
+
+	```bash
+	uv run --env-file .env plataforma llm check
+	```
+
+	O comando mostra o destino da chamada e confere se o gateway lista o modelo. Depois, ele faz uma chamada curta, igual à do worker. Se tudo passa, ele sai com código 0. Se algo falha, ele diz o que corrigir e sai com código 2.
+
+5. Reinicie a API e o worker. Os dois leem o `.env` só ao iniciar.
 
 Esse caminho ainda não rodou com uma chave real. A fase 1B do [plano](docs/plano.md) cobre essa validação.
 
@@ -293,6 +310,7 @@ Rode cada comando com `uv run plataforma <comando>`. Para ver as opções, acres
 | `worker` | Sobe o worker da fila. `--once` esvazia a fila e sai. |
 | `openapi` | Grava o OpenAPI da API em `web/openapi.json`. |
 | `db upgrade` | Aplica as migrações em `DATABASE_URL`. |
+| `llm check` | Testa a configuração do modelo com uma chamada curta, que gasta alguns tokens. Sai com 2 se algo falha. |
 | `jira-fields scan` | Imprime um rascunho de `config/jira_fields.toml` a partir dos campos de um projeto. |
 | `jira-fields check` | Confere `config/jira_fields.toml` contra o Jira. Sai com 2 se algo não resolve. |
 | `gabarito` | Configura, incrementa, critica e mede gabaritos. Os subcomandos são `suite`, `case`, `label`, `critique`, `import`, `export`, `run`, `report` e `agreement`. |
