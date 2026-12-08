@@ -99,10 +99,10 @@ class LlmGenerator:
         self.prompt_version = prompt_version
         self.artifact_type = spec.artifact_type
         self._spec = spec
-        self._question = question
+        self.question = question
 
     def generate(self, context: GenerationContext, options: Options) -> Generated:
-        ask = Ask(self._question)
+        ask = Ask(self.question)
         artifact = self._spec.write(ask, context, self._spec.options(options))
         return Generated(artifact, ask.usage)
 
@@ -112,11 +112,11 @@ def build_llm_generator(
 ) -> LlmGenerator:
     """Papel, alias e esforço do TOML do agente; sem alias ou esforço no TOML, os de [models]
     do platform.toml, como no avaliador."""
-    client, base_url = anthropic_client(env)
+    client, _ = anthropic_client(env)
     alias = agent.model.alias or config.models.evaluation
     question = JsonQuestion(
         client,
-        model=resolve_model(config.models, alias, base_url),
+        model=resolve_model(config.models, alias, env),
         max_tokens=config.models.max_tokens,
         effort=agent.model.effort or config.models.effort,
         system=system_prompt(agent.prompt.role),

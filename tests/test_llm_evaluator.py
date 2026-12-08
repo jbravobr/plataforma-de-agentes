@@ -7,6 +7,7 @@ import pytest
 from builders import evaluation_agent, mandate, snapshot
 
 from plataforma.agents import AgentDefinition, AgentRegistry
+from plataforma.builder.assistant import build_assistant
 from plataforma.config import ConfigError, ModelsConfig, load_platform_config
 from plataforma.evaluation.llm import LlmEvaluator, build_llm_evaluator, resolve_model
 from plataforma.evaluation.ports import Claims, EvaluatorFailure, Usage
@@ -16,6 +17,8 @@ from plataforma.evaluation.prompt import (
     parse_output,
     system_prompt,
 )
+from plataforma.generators.catalog import build_generator
+from plataforma.proposals.llm import build_llm_proposer
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "config" / "platform.toml"
@@ -67,9 +70,13 @@ def evaluator(client, effort="medium"):
     )
 
 
-def solution_architect() -> AgentDefinition:
+def repo_agent(agent_id: str) -> AgentDefinition:
     config = load_platform_config(CONFIG)
-    return AgentRegistry.load(ROOT / "agents", config.models).get("solution_architect")
+    return AgentRegistry.load(ROOT / "agents", config.models).get(agent_id)
+
+
+def solution_architect() -> AgentDefinition:
+    return repo_agent("solution_architect")
 
 
 def test_valid_json_on_first_try():
@@ -154,11 +161,40 @@ def test_parse_output_rejects(text):
 
 def test_resolve_model_uses_alias_with_gateway_and_direct_map_without():
     models = ModelsConfig(evaluation="avaliacao-padrao", direct={"avaliacao-padrao": "claude-x"})
+    gateway = {"LLM_BASE_URL": "http://localhost:4000"}
 
-    assert resolve_model(models, "avaliacao-padrao", "http://localhost:4000") == "avaliacao-padrao"
-    assert resolve_model(models, "avaliacao-padrao", "") == "claude-x"
+    assert resolve_model(models, "avaliacao-padrao", gateway) == "avaliacao-padrao"
+    assert resolve_model(models, "avaliacao-padrao", {}) == "claude-x"
     with pytest.raises(ConfigError, match="models.direct"):
-        resolve_model(models, "outro", "")
+        resolve_model(models, "outro", {"LLM_BASE_URL": " ", "LLM_MODEL": " "})
+
+
+@pytest.mark.parametrize("base_url", ["http://localhost:4000", ""])
+def test_llm_model_is_the_model_sent_with_or_without_gateway(base_url):
+    models = ModelsConfig(evaluation="avaliacao-padrao", direct={"avaliacao-padrao": "claude-x"})
+    env = {"LLM_BASE_URL": base_url, "LLM_MODEL": " claude-haiku-5-5 "}
+
+    assert resolve_model(models, "avaliacao-padrao", env) == "claude-haiku-5-5"
+    assert resolve_model(models, "outro", env) == "claude-haiku-5-5"
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda config, env: build_llm_evaluator(config, env, repo_agent("solution_architect")),
+        lambda config, env: build_generator(config, False, env, repo_agent("adr_writer")),
+        build_llm_proposer,
+        lambda config, env: build_assistant(config, False, env),
+    ],
+    ids=["avaliador", "gerador", "proponente", "builder"],
+)
+def test_llm_model_changes_the_model_sent_and_keeps_the_alias(build):
+    env = {"LLM_BASE_URL": "http://gw:4000", "LLM_API_KEY": "k", "LLM_MODEL": "claude-haiku-5-5"}
+
+    built = build(load_platform_config(CONFIG), env)
+
+    assert built.model_alias == "avaliacao-padrao"
+    assert built.question.model == "claude-haiku-5-5"
 
 
 def test_build_requires_api_key():
@@ -198,7 +234,7 @@ def test_build_injects_role_alias_and_effort_of_the_agent():
     env = {"LLM_BASE_URL": "http://gw:4000", "LLM_API_KEY": "k"}
 
     built = build_llm_evaluator(config, env, agent)
-    built._question._client = client
+    built.question._client = client
     built.evaluate(SNAP, MANDATES)
 
     assert (built.model_alias, built.prompt_version) == ("outro", "revisor@avaliacao-v1")

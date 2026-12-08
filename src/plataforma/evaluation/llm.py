@@ -2,6 +2,7 @@ from collections.abc import Callable, Mapping
 from typing import Any, TypeVar
 
 import anthropic
+import httpx2
 
 from plataforma.agents import AgentDefinition
 from plataforma.config import ConfigError, Effort, ModelsConfig, PlatformConfig
@@ -23,9 +24,10 @@ class Refused:
     """O modelo recusou responder (stop_reason refusal)."""
 
 
-def resolve_model(models: ModelsConfig, alias: str, base_url: str) -> str:
-    """Com LiteLLM o alias vai como está; direto na Anthropic, traduz por [models.direct]."""
-    if base_url:
+def resolve_model(models: ModelsConfig, alias: str, env: Mapping[str, str]) -> str:
+    if model := env.get("LLM_MODEL", "").strip():
+        return model
+    if env.get("LLM_BASE_URL", "").strip():
         return alias
     try:
         return models.direct[alias]
@@ -57,15 +59,15 @@ class JsonQuestion:
         self, client: Any, *, model: str, max_tokens: int, effort: Effort | None, system: str
     ):
         self._client = client
-        self._model = model
+        self.model = model
         self._max_tokens = max_tokens
-        self._effort = effort
+        self.effort = effort
         self._system = system
 
     def _create(self, messages: list[dict[str, Any]]) -> Any:
-        extra = {"output_config": {"effort": self._effort}} if self._effort else {}
+        extra = {"output_config": {"effort": self.effort}} if self.effort else {}
         return self._client.messages.create(
-            model=self._model,
+            model=self.model,
             max_tokens=self._max_tokens,
             system=self._system,
             messages=messages,
@@ -113,12 +115,12 @@ class LlmEvaluator:
         self.model_alias = model_alias
         self.model = model
         self.prompt_version = prompt_version
-        self._question = JsonQuestion(
+        self.question = JsonQuestion(
             client, model=model, max_tokens=max_tokens, effort=effort, system=system
         )
 
     def evaluate(self, snapshot: IssueSnapshot, mandates: list[Mandate]) -> EvaluatorResult:
-        result, usage = self._question.ask(build_user_message(snapshot, mandates), parse_output)
+        result, usage = self.question.ask(build_user_message(snapshot, mandates), parse_output)
         match result:
             case Refused():
                 detail = "o modelo recusou a avaliação"
@@ -128,6 +130,27 @@ class LlmEvaluator:
                     reason="invalid_llm_output", detail=str(result), usage=usage
                 )
         return Claims(findings=result, usage=usage)
+
+
+LOGGABLE_CAUSES = (httpx2.ConnectError, httpx2.ProxyError, httpx2.UnsupportedProtocol)
+
+
+def origin(url: httpx2.URL) -> str:
+    """Esquema, host e porta, sem a credencial que a URL traga."""
+    return f"{url.scheme}://{url.netloc.decode()}"
+
+
+def connection_log_fields(exc: Exception) -> dict[str, str]:
+    """Só LOGGABLE_CAUSES levam a mensagem; a de outros erros pode trazer a chave
+    (cabeçalho inválido)."""
+    if not isinstance(exc, anthropic.APIConnectionError):
+        return {}
+    cause = exc.__cause__ or exc
+    detail = f": {cause}" if isinstance(cause, LOGGABLE_CAUSES) else ""
+    return {
+        "cause": f"{type(cause).__name__}{detail}",
+        "target": origin(exc.request.url),
+    }
 
 
 def anthropic_client(env: Mapping[str, str]) -> tuple[anthropic.Anthropic, str]:
@@ -147,12 +170,12 @@ def build_llm_evaluator(
 ) -> LlmEvaluator:
     """O avaliador do agente: papel, alias e esforço do TOML dele; sem alias ou esforço no
     TOML, os de [models] do platform.toml."""
-    client, base_url = anthropic_client(env)
+    client, _ = anthropic_client(env)
     alias = agent.model.alias or config.models.evaluation
     return LlmEvaluator(
         client,
         model_alias=alias,
-        model=resolve_model(config.models, alias, base_url),
+        model=resolve_model(config.models, alias, env),
         max_tokens=config.models.max_tokens,
         effort=agent.model.effort or config.models.effort,
         system=system_prompt(agent.prompt.role),

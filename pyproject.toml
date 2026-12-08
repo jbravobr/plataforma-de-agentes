@@ -9,6 +9,7 @@ dependencies = [
     "cryptography>=43",
     "fastapi>=0.115",
     "httpx>=0.28",
+    "httpx2>=2.0,<3",
     "langgraph>=1.2,<2",
     "langgraph-checkpoint-postgres>=3",
     "psycopg[binary]>=3.2",

@@ -19,6 +19,8 @@ FIELDS = (
     "result",
     "error_code",
     "error",
+    "cause",
+    "target",
     "method",
     "route",
     "status",
