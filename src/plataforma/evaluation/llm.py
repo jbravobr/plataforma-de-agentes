@@ -2,6 +2,7 @@ from collections.abc import Callable, Mapping
 from typing import Any, TypeVar
 
 import anthropic
+import httpx2
 
 from plataforma.agents import AgentDefinition
 from plataforma.config import ConfigError, Effort, ModelsConfig, PlatformConfig
@@ -128,6 +129,23 @@ class LlmEvaluator:
                     reason="invalid_llm_output", detail=str(result), usage=usage
                 )
         return Claims(findings=result, usage=usage)
+
+
+LOGGABLE_CAUSES = (httpx2.ConnectError, httpx2.ProxyError, httpx2.UnsupportedProtocol)
+
+
+def connection_log_fields(exc: Exception) -> dict[str, str]:
+    """Só LOGGABLE_CAUSES levam a mensagem; a de outros erros pode trazer a chave
+    (cabeçalho inválido)."""
+    if not isinstance(exc, anthropic.APIConnectionError):
+        return {}
+    url = exc.request.url
+    cause = exc.__cause__ or exc
+    detail = f": {cause}" if isinstance(cause, LOGGABLE_CAUSES) else ""
+    return {
+        "cause": f"{type(cause).__name__}{detail}",
+        "target": f"{url.scheme}://{url.netloc.decode()}",
+    }
 
 
 def anthropic_client(env: Mapping[str, str]) -> tuple[anthropic.Anthropic, str]:

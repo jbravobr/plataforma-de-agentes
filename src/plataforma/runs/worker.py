@@ -14,6 +14,7 @@ from plataforma.budget import Budget, BudgetExceededError
 from plataforma.config import ConfigError
 from plataforma.confluence.ports import ConfluenceError
 from plataforma.domain import DomainError
+from plataforma.evaluation.llm import connection_log_fields
 from plataforma.evaluation.ports import IssueNotFoundError, IssueSource
 from plataforma.factory import agent_input, build_agent_graph, run_result
 from plataforma.gabarito.measure import AgentMeasure
@@ -56,6 +57,16 @@ def error_code(exc: Exception) -> ErrorCode:
         if cls in ERROR_CODES:
             return ERROR_CODES[cls]
     return "internal_error"
+
+
+def log_failure(exc: Exception) -> ErrorCode:
+    code = error_code(exc)
+    extra = {"error_code": code, "error": type(exc).__name__, **connection_log_fields(exc)}
+    if code == "internal_error":
+        logger.error("execução falhou", exc_info=exc, extra=extra)
+    else:
+        logger.warning("execução falhou", extra=extra)
+    return code
 
 
 def run_graph(
@@ -210,10 +221,7 @@ class Worker:
         try:
             return self._handlers[claim.run.job.kind](claim)
         except Exception as exc:
-            code = error_code(exc)
-            log = logger.exception if code == "internal_error" else logger.warning
-            log("execução falhou", extra={"error_code": code, "error": type(exc).__name__})
-            return Failed(error_code=code)
+            return Failed(error_code=log_failure(exc))
 
     def run_once(self) -> bool:
         """Devolve lease vencido à fila, encerra propostas vencidas ou cujo run terminou, aplica
