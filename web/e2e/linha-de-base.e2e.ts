@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
-import { ambiente, Contador, entrar, gravar, lcp, observarInp, type Lcp } from "./medidor";
+import { aquecer, ambiente, Contador, entrar, gravar, lcp, observarInp, type Lcp } from "./medidor";
 
 const CARD = ambiente("E2E_CARD");
 const DIST = ambiente("E2E_DIST");
@@ -81,7 +81,8 @@ test("desempenho da carga inicial", async ({ browser }) => {
   });
 });
 
-test("disparar o issue_completa e chegar às publicações", async ({ page }) => {
+test("disparar o issue_completa e chegar às publicações", async ({ browser, page }) => {
+  await aquecer(browser);
   const inp = await observarInp(page);
   await entrar(page, "ana");
   const jornada = new Contador("issue_completa até as publicações", page);
@@ -111,8 +112,9 @@ const PEDIDOS = {
 };
 
 for (const [tipo, pedido] of Object.entries(PEDIDOS)) {
-  test(`pedir um ${tipo} ao Builder até o rascunho`, async ({ page }) => {
+  test(`pedir um ${tipo} ao Builder até o rascunho`, async ({ browser, page }) => {
     test.skip(!process.env.GITHUB_TOKEN, "o Builder lê o repositório no GitHub e precisa de GITHUB_TOKEN");
+    await aquecer(browser);
     const inp = await observarInp(page);
     await entrar(page, "ana");
     const jornada = new Contador(`Builder: ${tipo}`, page);

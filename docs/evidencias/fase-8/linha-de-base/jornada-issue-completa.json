@@ -53,6 +53,6 @@
   "total": 11,
   "segundos": 41.3,
   "card": "PSR-980",
-  "interacoes_de_16ms_ou_mais": 0,
-  "inp_ms": null
+  "interacoes_de_16ms_ou_mais": 2,
+  "inp_ms": 16
 }

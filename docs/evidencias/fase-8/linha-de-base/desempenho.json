@@ -15,7 +15,7 @@
     "/entrar": {
       "lcp_ms": 96,
       "amostras_ms": [
-        224,
+        148,
         96,
         92
       ],
@@ -23,21 +23,21 @@
       "do_cache": 0
     },
     "/": {
-      "lcp_ms": 48,
+      "lcp_ms": 52,
       "amostras_ms": [
-        60,
-        48,
+        64,
+        52,
         48
       ],
       "elemento": "p: Suas execuções, suas propostas pendentes e o que espera por ",
       "do_cache": 0
     },
     "/catalogo": {
-      "lcp_ms": 68,
+      "lcp_ms": 72,
       "amostras_ms": [
-        136,
-        68,
-        68
+        128,
+        72,
+        72
       ],
       "elemento": "td: Lê a issue, os remote links dela e as páginas do Confluence ",
       "do_cache": 0
@@ -45,9 +45,9 @@
     "/execucoes": {
       "lcp_ms": 52,
       "amostras_ms": [
-        72,
+        64,
         52,
-        52
+        48
       ],
       "elemento": "p: Avaliações, propostas de correção, gerações de artefato e wo",
       "do_cache": 0

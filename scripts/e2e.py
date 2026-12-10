@@ -111,7 +111,7 @@ def kill(process: subprocess.Popen) -> None:
 
 
 processes: list[subprocess.Popen] = []
-code = 1
+code: int | None = None
 try:
     run("uv", "run", "plataforma", "db", "upgrade")
     run("uv", "run", "plataforma", "mandates", "load-yaml", "--author", "arquitetura")
@@ -171,10 +171,14 @@ try:
         cwd=web,
         env=env,
     ).returncode
+    if dead():
+        print(f"processo saiu durante os testes: {dead()}; veja os logs em {work}", flush=True)
+        code = code or 1
 finally:
     for process in reversed(processes):
         kill(process)
     with admin.connect() as connection:
         connection.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
-    print(f"banco {name} apagado; playwright rc={code}", flush=True)
-sys.exit(code)
+    ran = "" if code is None else f"; rc={code}"
+    print(f"banco {name} apagado{ran}", flush=True)
+sys.exit(1 if code is None else code)

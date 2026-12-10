@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Locator, Page } from "@playwright/test";
+import type { Browser, Locator, Page } from "@playwright/test";
 
 export function ambiente(nome: string): string {
   const valor = process.env[nome];
@@ -122,4 +122,20 @@ export async function entrar(page: Page, usuario: string) {
   await page.getByLabel("Usuário").fill(usuario);
   await page.getByRole("button", { name: "Entrar" }).click();
   await page.getByRole("heading", { name: "Painel", level: 1 }).waitFor();
+}
+
+export async function aquecer(browser: Browser) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await entrar(page, "ana");
+  for (const [link, campo] of [
+    ["Executar workflow", /Issue do Jira/],
+    ["Builder", "O que você quer?"],
+  ] as const) {
+    await page.getByRole("link", { name: link }).click();
+    await page.getByLabel(campo).pressSequentially("aquecimento");
+  }
+  await page.getByRole("link", { name: "Catálogo" }).click();
+  await page.getByRole("heading", { name: "Catálogo", level: 1 }).waitFor();
+  await context.close();
 }

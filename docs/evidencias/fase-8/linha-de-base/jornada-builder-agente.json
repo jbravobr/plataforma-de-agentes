@@ -23,6 +23,6 @@
   "pedido": "quero um agente que confira se o card está pronto conforme os Mandates",
   "rascunho": false,
   "recomendacao": "Recomendação\n\nO Builder precisa de mais detalhes\n\nNão entendi o que mudar. Diga que artefatos o workflow gera (ADR, diagramas, plano de DR) ou que capacidade nova você precisa.",
-  "interacoes_de_16ms_ou_mais": 0,
-  "inp_ms": null
+  "interacoes_de_16ms_ou_mais": 37,
+  "inp_ms": 16
 }

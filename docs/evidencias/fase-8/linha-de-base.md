@@ -2,7 +2,7 @@
 
 Esta página registra a linha de base medida em 2026-12-10, na branch `fase-8/linha-de-base`. A página atende o gate "Os números ficam em `docs/evidencias/fase-8/linha-de-base.md`" da unidade 8.0 de [`docs/desenho/fase-8.md`](../../desenho/fase-8.md). A 8F, a 8G e o gate da fase 8 comparam os próprios números com os desta página. As linhas da fase `fase-8-linha-de-base` de `decisions.tsv` registram as decisões da rodada.
 
-A rodada rodou no commit `90f7b2c`, com o harness ainda sem commit. Os números das jornadas e do desempenho vêm dos quatro JSON da pasta [`linha-de-base/`](linha-de-base/), que o harness gravou. Os números estão como o JSON traz, com ponto decimal. Um número de outra fonte traz a fonte no próprio texto.
+A rodada rodou no commit `1d2b815`, com duas correções do harness ainda sem commit: o `aquecer`, em `web/e2e/medidor.ts`, e a falha da rodada quando um processo sai durante os testes, em `scripts/e2e.py`. Os números das jornadas e do desempenho vêm dos quatro JSON da pasta [`linha-de-base/`](linha-de-base/), que o harness gravou. Os números estão como o JSON traz, com ponto decimal. Um número de outra fonte traz a fonte no próprio texto.
 
 Cada valor tem um de três rótulos:
 
@@ -10,20 +10,20 @@ Cada valor tem um de três rótulos:
 - **Contado.** O valor vem da leitura do guia ou do desenho. Nada rodou.
 - **Inferido.** O valor sai de valores medidos ou contados, por dedução.
 
-## O gate da 8.0 ainda não fecha
+## A 8.0 entra por PR com o `llm check` pendente
 
 | Item do gate | Estado |
 | --- | --- |
 | Os números em `docs/evidencias/fase-8/linha-de-base.md` | Registrados nesta página |
-| O `llm check` verde com o modelo real | Pendente. Veja [o `llm check` com o modelo real](#o-llm-check-com-o-modelo-real-está-pendente) |
+| O `llm check` verde com o modelo real | Pendente. O gate da 8.0M fecha o item. Veja [o `llm check` com o modelo real](#o-llm-check-com-o-modelo-real-está-pendente) |
 
 ## Os números que a 8F, a 8G e a fase comparam
 
 | Medida | Linha de base | Rótulo | Meta ou critério do desenho | Gate |
 | --- | --- | --- | --- | --- |
 | JavaScript inicial, em gzip | 191609 bytes, num arquivo, sem o `mermaid` | Medido | Abaixo de 200 KB em gzip | 8F |
-| LCP | Mediana de 3 entre 48 ms e 96 ms, conforme a rota | Medido | Abaixo de 1,5 s na instalação do compose | 8F |
-| INP | Até 16 ms, o piso do que o navegador reporta | Medido | Abaixo de 100 ms nas telas de edição | 8G |
+| LCP | Mediana de 3 entre 52 ms e 96 ms, conforme a rota | Medido | Abaixo de 1,5 s na instalação do compose | 8F |
+| INP | Até 16 ms, o piso do que o navegador reporta, com o navegador aquecido. Veja [o INP do navegador frio](#no-navegador-frio-o-inp-passa-de-100-ms) | Medido | Abaixo de 100 ms nas telas de edição | 8G |
 | Ações do **Painel** até a terceira publicação do `issue_completa` | 11: 10 cliques e 1 digitação | Medido | O disparo e a aprovação pedem menos cliques | Fase 8 |
 | Ações do **Painel** até o rascunho de um workflow no Builder | 3: 2 cliques e 1 digitação | Medido | A criação da Skill e do agente pede menos passos que o caminho de PR | Fase 8 |
 | Ações do **Painel** até a resposta a um pedido de agente no Builder | 3, sem rascunho, com o assistente fake | Medido | Igual à linha anterior | Fase 8 |
@@ -49,10 +49,10 @@ Os 191609 bytes em gzip são o app sem o `mermaid`. A meta da 8F é 200 KB em gz
 
 | Rota | Mediana de 3 | Amostras, na ordem | Elemento do LCP |
 | --- | --- | --- | --- |
-| `/entrar` | 96 ms | 224, 96 e 92 ms | Parágrafo do aviso de modo dev |
-| `/` | 48 ms | 60, 48 e 48 ms | Subtítulo do **Painel** |
-| `/catalogo` | 68 ms | 136, 68 e 68 ms | Célula da coluna **Para quê** da tabela de Skills, na sexta linha e quarta coluna. É a linha da Skill `confluence.context.read@1` |
-| `/execucoes` | 52 ms | 72, 52 e 52 ms | Subtítulo de **Execuções** |
+| `/entrar` | 96 ms | 148, 96 e 92 ms | Parágrafo do aviso de modo dev |
+| `/` | 52 ms | 64, 52 e 48 ms | Subtítulo do **Painel** |
+| `/catalogo` | 72 ms | 128, 72 e 72 ms | Célula da coluna **Para quê** da tabela de Skills, na sexta linha e quarta coluna. É a linha da Skill `confluence.context.read@1` |
+| `/execucoes` | 52 ms | 64, 52 e 48 ms | Subtítulo de **Execuções** |
 
 Antes da primeira rota, o teste abre `/entrar` uma vez e descarta essa navegação de aquecimento. Depois, ele mede cada rota 3 vezes. Cada repetição segue estes passos:
 
@@ -69,25 +69,34 @@ O campo `lcp_mediana_de_3` do `desempenho.json` guarda, por rota, a mediana das 
 
 O aquecimento e a mediana existem por causa da primeira navegação do processo do navegador. Essa navegação dava cerca de 300 ms e viciava a rota que caísse nela. Nas rodadas do painel de revisão, `/entrar` como primeira navegação deu de 296 a 364 ms, contra 80 a 112 ms depois dela. Esses números do painel não estão nos JSON desta rodada.
 
-Nesta rodada, a primeira amostra é a maior nas 4 rotas. Em `/entrar`, ela deu 224 ms, mesmo depois do aquecimento. Com 3 amostras, o valor de uma única amostra alta nunca vira a mediana.
+Nesta rodada, a primeira amostra é a maior nas 4 rotas. Em `/entrar`, ela deu 148 ms, mesmo depois do aquecimento. Com 3 amostras, o valor de uma única amostra alta nunca vira a mediana.
 
 O campo `do_cache` conta as respostas que o navegador serviu do cache ou revalidou na navegação medida. Ele conta os eventos `requestServedFromCache`, as respostas com `fromDiskCache` e as respostas 304, de revalidação. O teste exige 0 em cada amostra. Com o cache ligado, o teste de desempenho falha. Um mutante do teste, com `cacheDisabled: false`, falhou (medido). O JSON traz a soma das 3 amostras, e a soma deu 0 nas 4 rotas.
 
 A meta da 8F vale na instalação do compose, com o banco semeado. Esta rodada usou o `vite preview` em `127.0.0.1` e o banco novo que o `scripts/e2e.py` cria.
 
-### INP por jornada
+### O INP por jornada é o do navegador aquecido
 
 | Jornada | Interações de 16 ms ou mais | INP |
 | --- | --- | --- |
-| `issue_completa` até as publicações | 0 | `null` |
-| Builder: agente | 0 | `null` |
-| Builder: workflow | 1 | 16 ms |
+| `issue_completa` até as publicações | 2 | 16 ms |
+| Builder: agente | 37 | 16 ms |
+| Builder: workflow | 0 | `null` |
 
-`null` quer dizer que nenhuma interação da jornada chegou a 16 ms. Nesta rodada, só o pedido de workflow ao Builder teve uma interação de 16 ms. As outras duas jornadas deram `null`.
+`null` quer dizer que nenhuma interação da jornada chegou a 16 ms. Nesta rodada, só o pedido de workflow ao Builder deu `null`. As outras duas jornadas deram 16 ms.
+
+Antes de cada jornada, o teste chama o `aquecer`, de `web/e2e/medidor.ts`. O `aquecer` segue estes passos:
+
+1. Ele abre um contexto novo do navegador e faz o login como `ana`.
+2. Ele abre **Executar workflow** e digita `aquecimento` no campo **Issue do Jira**.
+3. Ele abre o **Builder** e digita `aquecimento` no campo **O que você quer?**.
+4. Ele abre o **Catálogo** e fecha o contexto.
+
+Depois do `aquecer`, a jornada liga o observador do INP na própria página, em outro contexto. As interações do `aquecer` não entram no INP.
 
 O navegador só reporta interações de 16 ms ou mais. O observador pede esse piso com `durationThreshold: 16`, o menor valor que a Event Timing API aceita. Na segunda revisão do painel, os dois revisores também mediram 16 ms, em jornadas diferentes. Esses valores dos revisores não estão nos JSON desta rodada.
 
-A linha de base do INP é "até 16 ms, o piso do que o navegador reporta". A jornada que chega a 16 ms muda de uma rodada para outra. A linha de base não é um número para a 8G bater.
+A linha de base do INP é "até 16 ms, o piso do que o navegador reporta", com o navegador aquecido. A jornada que chega a 16 ms muda de uma rodada para outra. Na rodada anterior, sem o `aquecer`, só o pedido de workflow chegou a 16 ms, com 1 interação. O pedido de agente teve 0 interações de 16 ms ou mais naquela rodada e 37 nesta. Os JSON da rodada anterior estão no commit `1d2b815`. Na revisão do painel, o pedido de agente sozinho deu 0 interações em todas as rodadas, então os 37 parecem ruído desta rodada. A causa não foi medida. A linha de base não é um número para a 8G bater.
 
 O INP é a pior interação reportada pela Event Timing API. Com 50 interações ou mais, o teste ignora a pior a cada 50, como a definição do INP.
 
@@ -96,6 +105,14 @@ A ação `digitacao` digita tecla por tecla, com `pressSequentially`. O `fill()`
 O observador junta as interações de todas as páginas que a aba abre. Ele começa antes do login. O login preenche o campo **Usuário** com `fill()`, sem evento de teclado. Por isso, do login, só o clique em **Entrar** entra no INP. Esse clique não entra na contagem de ações.
 
 As telas de edição da meta são os editores da 8G e ainda não existem. Os valores desta tabela vêm das jornadas.
+
+#### No navegador frio, o INP passa de 100 ms
+
+Sem o `aquecer`, o INP dependia da ordem dos testes. Com uma jornada como primeiro teste do navegador, o INP deu de 120 a 176 ms. A `issue_completa` sozinha deu 136 e 176 ms, e o pedido de agente ao Builder sozinho deu de 120 a 160 ms, nas rodadas do autor e da revisão do painel. Com o `aquecer`, a `issue_completa` sozinha deu 16 ms. Cada pedido ao Builder sozinho também deu 16 ms. Esses valores vêm de rodadas com uma jornada só e não estão nos JSON desta rodada (medido).
+
+O custo vem da primeira passagem pelas telas do app neste navegador, não só do navegador recém-aberto. Na revisão do painel, um aquecimento que digitou numa página fora do app ainda deixou o pedido de agente em 16 a 88 ms. Só a passagem pelas telas do app zerou o custo (medido). A causa não foi medida. Na suíte completa, o teste de desempenho roda antes das jornadas. Por isso, sem o `aquecer`, a suíte completa media as jornadas num navegador que já tinha navegado (inferido).
+
+A meta da 8G é um INP abaixo de 100 ms nas telas de edição. O INP do navegador frio passa dessa meta, e o do navegador aquecido fica no piso. A 8G precisa decidir se a meta vale para a primeira visita ao app.
 
 ## Jornada: disparar o `issue_completa` e chegar às publicações
 
@@ -178,13 +195,15 @@ Com o assistente fake, o pedido de agente não chega ao rascunho, e o trecho do 
 
 ## O `llm check` com o modelo real está pendente
 
-O gate da 8.0 pede um `llm check` verde com o modelo real, pelo gateway. O comando não rodou: a máquina desta rodada não tem acesso a um gateway LLM nem a uma API de modelo, e o `LLM_API_KEY` está vazio no `.env`. O gate da 8.0 não fecha sem o `llm check` verde. Ele precisa rodar numa máquina com acesso ao LiteLLM da empresa.
+O gate da 8.0 pede um `llm check` verde com o modelo real, pelo gateway. O comando não rodou. A máquina desta rodada não tem acesso a um gateway LLM nem a uma API de modelo, e o `LLM_API_KEY` está vazio no `.env`. Por isso, a 8.0 entra por PR com o `llm check` pendente.
+
+O gate da unidade 8.0M, Provedores de modelo, fecha a pendência. Pelo desenho, o gate da 8.0M roda o `llm check` pelo Claude Code do host em modo headless, sem interface e sem gateway. O desenho da 8.0M está em `docs/desenho/fase-8.md`, na branch `fase-8/provedores-de-modelo`. Essa versão do desenho aceita o `llm check` pendente no gate da 8.0 quando não há gateway. A versão desta branch ainda pede o `llm check` verde.
 
 ```sh
 uv run --env-file .env plataforma llm check
 ```
 
-Estado: pendente.
+Estado: pendente, até o gate da 8.0M.
 
 O comando imprime o destino e os modelos do `.env` e faz uma chamada curta por modelo e esforço. Verde quer dizer código de saída 0.
 
@@ -193,7 +212,7 @@ O comando imprime o destino e os modelos do `.env` e faz uma chamada curta por m
 | Item | Valor |
 | --- | --- |
 | Data | 2026-12-10, em UTC |
-| Branch e commit | `fase-8/linha-de-base`, no commit `90f7b2c`, com o harness ainda sem commit |
+| Branch e commit | `fase-8/linha-de-base`, no commit `1d2b815`, com as correções do `aquecer` e do `scripts/e2e.py` ainda sem commit |
 | Sistema operacional | Windows 11 |
 | Navegador | O Chrome instalado na máquina (`channel: "chrome"`), headless, pelo `@playwright/test` 1.65.2 |
 | Janela | 1360 por 900 pixels, `locale` `pt-BR` e fuso `America/Sao_Paulo` |
@@ -205,6 +224,7 @@ O comando imprime o destino e os modelos do `.env` e faz uma chamada curta por m
 | Jira | Snapshot (`JIRA_ACCESS=snapshot`), com o card `PSR-980` gravado pelo script |
 | Confluence | Local (`PLATAFORMA_CONFLUENCE_LOCAL_DIR`) |
 | Usuário | `ana`, no modo de autenticação `dev`. O mesmo usuário dispara e aprova, como no standalone |
+| Aquecimento | O teste de desempenho abre `/entrar` uma vez antes das medidas. Cada jornada chama o `aquecer` antes de ligar o observador do INP |
 | Testes | 4, em sequência, num worker do Playwright, numa rodada sozinha na máquina. Os 4 passaram |
 
 ## Como regenerar os números
@@ -225,10 +245,12 @@ O script tem este comportamento:
 - Ele sobe a API, o worker e o `vite preview`, que serve `<pasta de trabalho>/dist`.
 - Ele passa o endereço da API ao `vite preview` em `PLATAFORMA_API_URL`, que `web/vite.config.ts` lê. O proxy de `/api` do `vite preview` aponta para esse endereço. Sem a variável, o proxy aponta para `http://127.0.0.1:8000`.
 - Ele aborta se a API, o worker ou a web saírem antes de ficarem prontos.
+- Ele falha a rodada quando a API, o worker ou a web saem durante os testes. Nesse caso, ele imprime `processo saiu durante os testes` e sai com 1, mesmo com o Playwright verde. Com o Playwright vermelho, ele sai com o código do Playwright.
 - Ele não lê o `.env`. Os processos que ele sobe não herdam as variáveis que começam com `ATLASSIAN`, `JIRA`, `LLM`, `ANTHROPIC`, `PLATAFORMA` e `DATABASE`.
 - Ele grava `api.log`, `worker.log` e `web.log` na `<pasta de trabalho>`. Ele aponta os resultados do Playwright para `<pasta de trabalho>/test-results`.
 - Ele roda os comandos sem shell, com `uv run` e com `node node_modules/...`. Os argumentos depois das duas pastas chegam intactos ao `playwright test`, mesmo com espaço ou `|`.
-- Quando o Playwright roda, o script sai com o código de saída do Playwright.
+- Quando o Playwright roda e nenhum processo sai, o script sai com o código de saída do Playwright.
+- A linha `banco <nome> apagado` só traz `rc=<código>` quando o Playwright rodou. O código dessa linha é o mesmo com que o script sai. Quando o Playwright não roda, a rodada falha, a linha não traz código, e a causa sai depois dela, no stderr.
 
 Com pastas de trabalho diferentes, duas rodadas podem rodar ao mesmo tempo. Cada rodada tem as próprias portas, o próprio banco, o próprio build e os próprios resultados do Playwright. Duas rodadas simultâneas passaram, uma com 4 testes e a outra com 3 (medido).
 
