@@ -35,6 +35,7 @@ from plataforma.mandates.rules import (
     UnknownAgentError,
     UnknownFieldError,
 )
+from plataforma.modelo.provedor import ErroDoProvedor
 from plataforma.proposals.repository import PayloadMismatchError, ProposalExpiredError
 from plataforma.proposals.service import PublishScopeMissingError, WriteScopeMissingError
 from plataforma.runs.queue import IdempotencyConflictError
@@ -101,6 +102,7 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     GitHubError: (502, "github_error"),
     ConfluenceError: (502, "confluence_error"),
     anthropic.APIError: (502, "llm_error"),
+    ErroDoProvedor: (502, "llm_error"),
     DomainError: (409, "domain_rule"),
     ValidationError: (422, "validation_error"),
 }

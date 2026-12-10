@@ -23,6 +23,7 @@ from plataforma.jira.access import JiraError, JiraNotConnectedError, JiraReconne
 from plataforma.logs import bound
 from plataforma.modelo.gateway import connection_log_fields
 from plataforma.modelo.medidor import cobrar, medir
+from plataforma.modelo.provedor import ErroDoProvedor
 from plataforma.pinning import DefinitionChangedError, hold, of_agent
 from plataforma.ports import Ports, RunContext
 from plataforma.proposals.ports import ProposerOutputError, ProposerRefusedError
@@ -47,6 +48,7 @@ ERROR_CODES: dict[type[Exception], ErrorCode] = {
     JiraReconnectRequiredError: "jira_reconnect_required",
     JiraError: "jira_error",
     anthropic.APIError: "llm_error",
+    ErroDoProvedor: "llm_error",
     ConfigError: "config_error",
     DefinitionChangedError: "definition_changed",
     DomainError: "domain_rule",
@@ -63,6 +65,8 @@ def error_code(exc: Exception) -> ErrorCode:
 def log_failure(exc: Exception) -> ErrorCode:
     code = error_code(exc)
     extra = {"error_code": code, "error": type(exc).__name__, **connection_log_fields(exc)}
+    if isinstance(exc, ErroDoProvedor):
+        extra["cause"] = str(exc)
     if code == "internal_error":
         logger.error("execução falhou", exc_info=exc, extra=extra)
     else:

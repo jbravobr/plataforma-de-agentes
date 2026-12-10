@@ -4,7 +4,7 @@ Objetivo: o arquiteto de soluções cria os próprios agentes, Skills, fontes e 
 
 Estado: desenho aprovado em 2026-12-09. A unidade 8.0M entrou no desenho no mesmo dia. A 8.0 mediu a linha de base na branch `fase-8/linha-de-base` e entra no `main` por PR com o `llm check` pendente. A pendência fecha no gate da 8.0M. O resto da fase não está implementado. Cada unidade abre a própria branch a partir do `main`, menos a 8.0M, como explica [Unidades e ordem](#unidades-e-ordem).
 
-Base: `main` no commit `d43600a`.
+Base: `main` no commit `d43600a`. As citações de código valem contra essa base, menos as de `src/plataforma/modelo/provedor.py`, `adr_formato`, `dr_formato` e `src/plataforma/cli/llm.py:64`, que valem contra a branch `fase-8/8.0m-provedores`.
 
 ## Por que esta fase existe
 
@@ -150,7 +150,7 @@ O dono do projeto não tem gateway nem chave de API, e por isso o `llm check` da
 
 `ProvedorDeModelo` tem duas operações:
 
-- `responder_json(system, message, formato, alias, effort)` substitui o `JsonQuestion`. Ela devolve o objeto, uma recusa ou um erro de saída, mais o uso. A tentativa única de reparo continua, como hoje (`src/plataforma/evaluation/llm.py:94`). O `formato` junta o `schema` e o `validar` em um `Formato` (`src/plataforma/modelo/provedor.py:23`). O `formato_json` monta os dois a partir do mesmo modelo pydantic (`src/plataforma/modelo/provedor.py:32`).
+- `responder_json(system, message, formato, alias, effort)` substitui o `JsonQuestion`. Ela devolve o objeto, uma recusa ou um erro de saída, mais o uso. A tentativa única de reparo continua, como hoje (`src/plataforma/evaluation/llm.py:94`). O `formato` junta o `schema` e o `validar` em um `Formato` (`src/plataforma/modelo/provedor.py:27`). O `formato_json` monta os dois a partir do mesmo modelo pydantic (`src/plataforma/modelo/provedor.py:36`).
 - `executar_agente(sistema, mensagem, ferramentas, alias, effort, limite)` é o laço de ferramentas da 8B. Cada ferramenta leva o próprio handler. Nas duas implementações, quem executa a ferramenta é a plataforma. Por isso a tabela `leituras`, a conferência de citação e a validação do `entregar` continuam no servidor.
 
 O provedor recebe o `alias` e o `effort` do agente, como hoje: os da seção `[model]` do TOML do agente ou, sem ela, os de `[models]` do `platform.toml` (`src/plataforma/evaluation/llm.py:174` e `:180`). O `effort` aceita os valores do `Effort` (`src/plataforma/config.py:11`). Cada provedor traduz o `alias` para um modelo, como descrevem as seções [Gateway](#gateway) e [Headless](#headless). A variável `LLM_MODEL` continua vencendo o `alias`, nos dois provedores: com ela definida, todo `alias` vira o modelo de `LLM_MODEL`, como hoje no `resolve_model` (`src/plataforma/evaluation/llm.py:27`). A tradução do `alias` vale só sem `LLM_MODEL`. A linha `2026-12-10T03:25:12Z` da fase `fase-8-provedores-painel2` sobre o `LLM_MODEL` registra a regra.
@@ -163,9 +163,9 @@ As duas operações devolvem só o `Usage` que o provedor conhece da chamada. A 
 
 O `schema` é o modelo pydantic da resposta. Cada provedor tem um adaptador de schema, que gera a partir desse modelo o JSON schema estrito que o provedor manda ao modelo: o headless pelo `--json-schema`, e o gateway `openai` pelo `response_format`.
 
-O `validar` é a função que faz a validação final, em todos os provedores. Ela recebe a resposta do modelo e devolve o objeto ou o texto do erro. O texto do erro vai para a tentativa de reparo. A função cobre o pydantic e também as regras que o schema não expressa. No `formato_json`, essas regras vão na função `depois`. No ADR, a opção escolhida precisa estar entre as opções consideradas (`adr_formato`, `src/plataforma/generators/adr.py:248`). No plano de DR, um serviço não pode se repetir (`dr_formato`, `src/plataforma/generators/dr.py:415`). Um objeto que o provedor aceita ainda pode falhar na validação. O caso foi medido no headless, como mostra [O que foi medido](#o-que-foi-medido).
+O `validar` é a função que faz a validação final, em todos os provedores. Ela recebe a resposta do modelo e devolve o objeto. Quando a resposta não passa, ela levanta `OutputError`. O provedor pega o `OutputError` e manda o texto do erro na tentativa de reparo (`_interpret`, `src/plataforma/modelo/provedor.py:61`). A função cobre o pydantic e também as regras que o schema não expressa. No `formato_json`, essas regras vão na função `depois`. No ADR, a opção escolhida precisa estar entre as opções consideradas (`adr_formato`, `src/plataforma/generators/adr.py:248`). No plano de DR, um serviço não pode se repetir (`dr_formato`, `src/plataforma/generators/dr.py:415`). Um objeto que o provedor aceita ainda pode falhar na validação. O caso foi medido no headless, como mostra [O que foi medido](#o-que-foi-medido).
 
-Sem `schema`, o `responder_json` roda em modo texto: o provedor não manda JSON schema ao modelo, e o `validar` recebe o texto da resposta. O formato desse modo é o `TEXTO`, com `schema` igual a `None` e `str` como `validar` (`src/plataforma/modelo/provedor.py:36`). O `llm check` usa esse modo, porque aceita qualquer texto como resposta: ele passa o `TEXTO` (`src/plataforma/cli/llm.py:64`).
+Sem `schema`, o `responder_json` roda em modo texto: o provedor não manda JSON schema ao modelo, e o `validar` recebe o texto da resposta. O formato desse modo é o `TEXTO`, com `schema` igual a `None` e `str` como `validar` (`src/plataforma/modelo/provedor.py:40`). O `llm check` usa esse modo, porque aceita qualquer texto como resposta: ele passa o `TEXTO` (`src/plataforma/cli/llm.py:64`).
 
 Na 8.0M, a configuração do provedor vem de variáveis de ambiente e do `config/platform.toml`, como a de hoje: `LLM_BASE_URL`, `LLM_API_KEY` e a seção `[models]` (`src/plataforma/config.py:18`). A tela **Configurações > Modelo** chega na 8F.
 

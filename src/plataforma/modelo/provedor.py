@@ -16,6 +16,10 @@ class Refused:
     pass
 
 
+class ErroDoProvedor(Exception):
+    pass
+
+
 Answer: TypeAlias = T | OutputError | Refused
 Validate: TypeAlias = Callable[[str], T]
 
