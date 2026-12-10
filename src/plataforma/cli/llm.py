@@ -15,7 +15,7 @@ from plataforma.modelo.gateway import (
     connection_log_fields,
     origin,
 )
-from plataforma.modelo.provedor import Pergunta
+from plataforma.modelo.provedor import TEXTO, Pergunta
 from plataforma.proposals.llm import build_llm_proposer
 from plataforma.runtime import Env, agent_registry
 
@@ -61,7 +61,7 @@ def failure(provedor: GatewayAnthropic, use: ModelUse) -> str | None:
     client = provedor.client
     question = Pergunta(provedor, system=SYSTEM, alias=use.alias, effort=use.effort)
     try:
-        question.ask(PROMPT, str)
+        question.ask(PROMPT, TEXTO)
     except anthropic.APIConnectionError as exc:
         return unreachable(exc)
     except anthropic.BadRequestError as exc:

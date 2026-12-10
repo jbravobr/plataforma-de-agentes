@@ -6,7 +6,7 @@ import httpx2
 
 from plataforma.config import ConfigError, Effort, ModelsConfig, PlatformConfig
 from plataforma.evaluation.ports import Usage
-from plataforma.modelo.provedor import Answer, Reply, T, Validate, with_one_repair
+from plataforma.modelo.provedor import Answer, Formato, Reply, T, with_one_repair
 
 
 def resolve_model(models: ModelsConfig, alias: str, env: Mapping[str, str]) -> str:
@@ -45,7 +45,7 @@ class GatewayAnthropic:
         return resolve_model(self._models, alias, self._env)
 
     def responder_json(
-        self, system: str, message: str, validate: Validate[T], alias: str, effort: Effort | None
+        self, system: str, message: str, formato: Formato[T], alias: str, effort: Effort | None
     ) -> tuple[Answer[T], Usage]:
         model = self.model(alias)
         extra = {"output_config": {"effort": effort}} if effort else {}
@@ -60,7 +60,7 @@ class GatewayAnthropic:
             )
             return _reply(response)
 
-        return with_one_repair(send, message, validate, alias)
+        return with_one_repair(send, message, formato.validar, alias)
 
 
 LOGGABLE_CAUSES = (httpx2.ConnectError, httpx2.ProxyError, httpx2.UnsupportedProtocol)

@@ -4,13 +4,13 @@ from plataforma.config import PlatformConfig
 from plataforma.evaluation.prompt import OutputError
 from plataforma.evaluation.types import Finding, IssueSnapshot, Mandate
 from plataforma.modelo.gateway import build_provedor
-from plataforma.modelo.provedor import Pergunta, Refused
+from plataforma.modelo.provedor import Pergunta, Refused, formato_json
 from plataforma.proposals.ports import ProposerOutputError, ProposerRefusedError
 from plataforma.proposals.prompt import (
     PROMPT_VERSION,
     SYSTEM_PROMPT,
+    ProposalOutput,
     build_user_message,
-    parse_proposal,
 )
 from plataforma.proposals.types import Draft
 
@@ -25,7 +25,7 @@ class LlmProposer:
 
     def propose(self, snapshot: IssueSnapshot, mandate: Mandate, finding: Finding) -> Draft:
         content = build_user_message(snapshot, mandate, finding)
-        result, usage = self.question.ask(content, parse_proposal)
+        result, usage = self.question.ask(content, formato_json(ProposalOutput))
         match result:
             case Refused():
                 raise ProposerRefusedError("o modelo recusou propor")

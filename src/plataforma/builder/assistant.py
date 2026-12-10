@@ -12,9 +12,9 @@ from plataforma.builder.types import BuilderReply, FileChange, Message, MissingS
 from plataforma.config import ConfigError, PlatformConfig
 from plataforma.domain import DomainError, Frozen
 from plataforma.evaluation.ports import Usage
-from plataforma.evaluation.prompt import OutputError, data_block, parse_json
+from plataforma.evaluation.prompt import OutputError, data_block
 from plataforma.modelo.gateway import build_provedor
-from plataforma.modelo.provedor import Pergunta, Refused
+from plataforma.modelo.provedor import Pergunta, Refused, formato_json
 from plataforma.skills import ROUTERS, SKILLS
 from plataforma.workflow import fields_of, type_name
 
@@ -278,10 +278,6 @@ Responda só com um objeto JSON:
 `files` só com create_* e change_*; `missing_skill` só com missing_skill."""
 
 
-def _reply(text: str) -> BuilderReply:
-    return parse_json(text, BuilderReply)
-
-
 class LlmAssistant:
     def __init__(self, question: Pergunta):
         self.question = question
@@ -296,7 +292,7 @@ class LlmAssistant:
                 data_block("conversa", conversation),
             ]
         )
-        result, usage = self.question.ask(content, _reply)
+        result, usage = self.question.ask(content, formato_json(BuilderReply))
         match result:
             case Refused():
                 raise AssistantRefusedError("o modelo recusou responder ao pedido")

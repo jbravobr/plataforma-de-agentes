@@ -1,12 +1,15 @@
 from collections.abc import Callable
-from typing import Any, NamedTuple, Protocol, TypeAlias, TypeVar
+from typing import Any, Generic, NamedTuple, Protocol, TypeAlias, TypeVar
+
+from pydantic import BaseModel
 
 from plataforma.config import Effort
 from plataforma.evaluation.ports import Usage
-from plataforma.evaluation.prompt import OutputError, repair_message
+from plataforma.evaluation.prompt import OutputError, parse_json, repair_message
 from plataforma.modelo.medidor import registrar
 
 T = TypeVar("T")
+M = TypeVar("M", bound=BaseModel)
 
 
 class Refused:
@@ -15,6 +18,22 @@ class Refused:
 
 Answer: TypeAlias = T | OutputError | Refused
 Validate: TypeAlias = Callable[[str], T]
+
+
+class Formato(NamedTuple, Generic[T]):
+    schema: type[BaseModel] | None
+    validar: Validate[T]
+
+
+def _mesmo(value: M) -> M:
+    return value
+
+
+def formato_json(shape: type[M], depois: Callable[[M], T] = _mesmo) -> Formato[T]:
+    return Formato(shape, lambda text: depois(parse_json(text, shape)))
+
+
+TEXTO = Formato(None, str)
 
 
 class Reply(NamedTuple):
@@ -31,7 +50,7 @@ class ProvedorDeModelo(Protocol):
     def model(self, alias: str) -> str: ...
 
     def responder_json(
-        self, system: str, message: str, validate: Validate[T], alias: str, effort: Effort | None
+        self, system: str, message: str, formato: Formato[T], alias: str, effort: Effort | None
     ) -> tuple[Answer[T], Usage]: ...
 
 
@@ -77,5 +96,5 @@ class Pergunta:
         self.effort: Effort | None = effort
         self.model = provedor.model(alias)
 
-    def ask(self, message: str, validate: Validate[T]) -> tuple[Answer[T], Usage]:
-        return self.provedor.responder_json(self.system, message, validate, self.alias, self.effort)
+    def ask(self, message: str, formato: Formato[T]) -> tuple[Answer[T], Usage]:
+        return self.provedor.responder_json(self.system, message, formato, self.alias, self.effort)

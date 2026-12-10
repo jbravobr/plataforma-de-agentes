@@ -4,15 +4,17 @@ from plataforma.agents import AgentDefinition
 from plataforma.config import PlatformConfig
 from plataforma.evaluation.ports import Claims, EvaluatorFailure, EvaluatorResult
 from plataforma.evaluation.prompt import (
+    ModelOutput,
     OutputError,
     build_user_message,
-    parse_output,
     prompt_version,
     system_prompt,
 )
 from plataforma.evaluation.types import IssueSnapshot, Mandate
 from plataforma.modelo.gateway import build_provedor
-from plataforma.modelo.provedor import Pergunta, Refused
+from plataforma.modelo.provedor import Pergunta, Refused, formato_json
+
+SAIDA = formato_json(ModelOutput, lambda output: output.findings)
 
 
 class LlmEvaluator:
@@ -23,7 +25,7 @@ class LlmEvaluator:
         self.question = question
 
     def evaluate(self, snapshot: IssueSnapshot, mandates: list[Mandate]) -> EvaluatorResult:
-        result, usage = self.question.ask(build_user_message(snapshot, mandates), parse_output)
+        result, usage = self.question.ask(build_user_message(snapshot, mandates), SAIDA)
         match result:
             case Refused():
                 detail = "o modelo recusou a avaliação"

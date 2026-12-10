@@ -1,7 +1,6 @@
 """Agente architecture_diagrams: um DiagramModel por tipo pedido, na mesma página."""
 
 from collections import Counter
-from collections.abc import Callable
 from typing import get_args
 
 from pydantic import BaseModel, Field, field_validator
@@ -22,11 +21,11 @@ from plataforma.diagrams.model import (
 )
 from plataforma.diagrams.text import to_text
 from plataforma.domain import Frozen
-from plataforma.evaluation.prompt import parse_json
 from plataforma.generation.figures import NO_SVGS, Svgs, figure_body
 from plataforma.generation.types import Artifact, GenerationContext
 from plataforma.generators.prompt import request
 from plataforma.generators.spec import Ask, GeneratorSpec
+from plataforma.modelo.provedor import Formato, formato_json
 
 KINDS: tuple[DiagramKind, ...] = get_args(DiagramKind)
 DEFAULT_KINDS: tuple[DiagramKind, ...] = ("c4_context", "c4_container")
@@ -200,10 +199,8 @@ def diagram_request(kind: DiagramKind, context: GenerationContext) -> str:
     return request(task, rules, DIAGRAM_TYPES[kind].model_json_schema(), context, example)
 
 
-def diagram_parser(kind: DiagramKind) -> Callable[[str], DiagramModel]:
-    """Valida pelo tipo do kind pedido: kind errado ou regra do modelo quebrada vira o erro
-    que volta ao modelo no reparo."""
-    return lambda text: parse_json(text, DIAGRAM_TYPES[kind])
+def diagram_formato(kind: DiagramKind) -> Formato[DiagramModel]:
+    return formato_json(DIAGRAM_TYPES[kind])
 
 
 def write_diagrams(ask: Ask, context: GenerationContext, options: DiagramOptions) -> DiagramSet:
@@ -211,7 +208,7 @@ def write_diagrams(ask: Ask, context: GenerationContext, options: DiagramOptions
     return DiagramSet(
         issue_key=context.issue.issue_key,
         diagrams=[
-            ask(diagram_request(kind, context), diagram_parser(kind))
+            ask(diagram_request(kind, context), diagram_formato(kind))
             for kind in options.diagram_kinds
         ],
         sources=_sources(context),

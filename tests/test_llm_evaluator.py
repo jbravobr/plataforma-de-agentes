@@ -9,12 +9,11 @@ from builders import evaluation_agent, mandate, snapshot
 from plataforma.agents import AgentDefinition, AgentRegistry
 from plataforma.builder.assistant import build_assistant
 from plataforma.config import ConfigError, ModelsConfig, load_platform_config
-from plataforma.evaluation.llm import LlmEvaluator, build_llm_evaluator
+from plataforma.evaluation.llm import SAIDA, LlmEvaluator, build_llm_evaluator
 from plataforma.evaluation.ports import Claims, EvaluatorFailure, Usage
 from plataforma.evaluation.prompt import (
     OutputError,
     build_user_message,
-    parse_output,
     system_prompt,
 )
 from plataforma.generators.catalog import build_generator
@@ -160,9 +159,9 @@ def test_user_message_delimits_json_and_escapes_closing_tags():
 @pytest.mark.parametrize(
     "text", ["", "texto sem json", '{"findings": [{"mandate_id": "A", "status": "talvez"}]}']
 )
-def test_parse_output_rejects(text):
+def test_the_evaluation_format_rejects(text):
     with pytest.raises(OutputError):
-        parse_output(text)
+        SAIDA.validar(text)
 
 
 def test_resolve_model_uses_alias_with_gateway_and_direct_map_without():

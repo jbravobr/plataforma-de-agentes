@@ -6,10 +6,10 @@ from test_llm_evaluator import CONFIG, VALID, FakeClient, response
 from plataforma.config import ConfigError, ModelsConfig, load_platform_config
 from plataforma.evaluation.llm import LlmEvaluator, build_llm_evaluator
 from plataforma.evaluation.ports import Claims, EvaluatorFailure, Usage
-from plataforma.evaluation.prompt import OutputError
+from plataforma.evaluation.prompt import ModelOutput, OutputError
 from plataforma.modelo.gateway import GatewayAnthropic
 from plataforma.modelo.medidor import cobrar, medir
-from plataforma.modelo.provedor import Pergunta, Refused
+from plataforma.modelo.provedor import TEXTO, Formato, Pergunta, Refused, formato_json
 
 SNAP = snapshot("PSR-1")
 MANDATES = [mandate("ARQ-014", version=3)]
@@ -29,6 +29,17 @@ def test_the_evaluator_runs_on_any_provider():
     assert result.usage == USAGE
     [call] = provedor.calls
     assert (call["system"], call["alias"], call["effort"]) == ("Você revisa.", "avaliacao", "low")
+    assert call["schema"] is ModelOutput
+
+
+def test_a_json_format_validates_with_the_schema_it_sends():
+    formato = formato_json(ModelOutput, lambda output: len(output.findings))
+
+    assert formato.schema is ModelOutput
+    assert formato.validar('{"findings": []}') == 0
+    with pytest.raises(OutputError):
+        formato.validar('{"findings": [{"mandate_id": "A"}]}')
+    assert TEXTO.schema is None and TEXTO.validar("qualquer texto") == "qualquer texto"
 
 
 def test_the_meter_keeps_the_first_answer_when_the_repair_raises():
@@ -80,7 +91,7 @@ def test_the_validation_error_after_the_repair_is_the_answer():
         raise OutputError(f"recusado: {text}")
 
     answer, usage = Pergunta(ProvedorFake("a", "b"), system="s", alias="x", effort=None).ask(
-        "pergunta", never
+        "pergunta", Formato(None, never)
     )
 
     assert str(answer) == "recusado: b"
@@ -102,6 +113,6 @@ def test_the_gateway_keeps_the_environment_it_was_built_with():
     question = Pergunta(gateway, system="s", alias="a", effort=None)
 
     env["LLM_MODEL"] = "outro"
-    question.ask("pergunta", str)
+    question.ask("pergunta", TEXTO)
 
     assert client.calls[0]["model"] == question.model == "a"

@@ -46,6 +46,7 @@ from plataforma.generation.ports import Generated
 from plataforma.generators.catalog import build_generator
 from plataforma.identity import User
 from plataforma.modelo.medidor import cobrar, registrar
+from plataforma.modelo.provedor import Formato
 from plataforma.runs.queue import RunQueue
 from plataforma.runs.service import RunService
 from plataforma.runs.store import RunRow
@@ -472,7 +473,8 @@ class RepairRaisesOnThirdCase(HeuristicEvaluator):
     def evaluate(self, snapshot, mandates):
         self.cases += 1
         answer = "não é json" if self.cases == 3 else "ok"
-        _, usage = ProvedorFake(answer).responder_json("s", "m", only_ok, ALIAS, None)
+        fake = ProvedorFake(answer)
+        _, usage = fake.responder_json("s", "m", Formato(None, only_ok), ALIAS, None)
         return super().evaluate(snapshot, mandates).model_copy(update={"usage": usage})
 
 

@@ -21,7 +21,7 @@ from plataforma.generation.ports import (
 from plataforma.generation.types import Artifact, GenerationContext
 from plataforma.generators.prompt import prompt_version, system_prompt
 from plataforma.modelo.gateway import build_provedor
-from plataforma.modelo.provedor import Pergunta, Refused
+from plataforma.modelo.provedor import Formato, Pergunta, Refused
 
 Opt = TypeVar("Opt", bound=BaseModel)
 T = TypeVar("T")
@@ -41,8 +41,8 @@ class Ask:
         self._question = question
         self.usage = Usage(input_tokens=0, output_tokens=0)
 
-    def __call__(self, content: str, parse: Callable[[str], T]) -> T:
-        result, usage = self._question.ask(content, parse)
+    def __call__(self, content: str, formato: Formato[T]) -> T:
+        result, usage = self._question.ask(content, formato)
         self.usage += usage
         match result:
             case Refused():
