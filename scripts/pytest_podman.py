@@ -29,13 +29,13 @@ def container_env(distro: str, container: str) -> dict[str, str]:
     return dict(line.partition("=")[::2] for line in lines if "=" in line)
 
 
-def database_url(env: dict[str, str], container: str, port: int) -> str:
+def database_env(env: dict[str, str], container: str, port: int) -> dict[str, str]:
     if "POSTGRES_PASSWORD" not in env:
         sys.exit(f"o contêiner {container} não define POSTGRES_PASSWORD")
     user = env.get("POSTGRES_USER", "postgres")
     database = env.get("POSTGRES_DB", user)
-    credentials = f"{quote(user, safe='')}:{quote(env['POSTGRES_PASSWORD'], safe='')}"
-    return f"postgresql://{credentials}@127.0.0.1:{port}/{quote(database, safe='')}"
+    url = f"postgresql://{quote(user, safe='')}@127.0.0.1:{port}/{quote(database, safe='')}"
+    return {"TEST_DATABASE_URL": url, "PGPASSWORD": env["POSTGRES_PASSWORD"]}
 
 
 SSL_REQUEST = b"\x00\x00\x00\x08\x04\xd2\x16\x2f"
@@ -60,9 +60,9 @@ def main() -> int:
     parser.add_argument("--container", default="plataforma-linha-de-base")
     parser.add_argument("--port", type=int, default=55432)
     ours, pytest_args = parser.parse_known_args()
-    url = database_url(container_env(ours.distro, ours.container), ours.container, ours.port)
+    database = database_env(container_env(ours.distro, ours.container), ours.container, ours.port)
     require_postgres(ours.port)
-    child = {**os.environ, "TEST_DATABASE_URL": url}
+    child = {**os.environ, **database}
     pytest = subprocess.Popen([sys.executable, "-m", "pytest", *pytest_args], env=child)
     try:
         return pytest.wait()
