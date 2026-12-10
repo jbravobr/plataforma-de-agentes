@@ -1,0 +1,28 @@
+{
+  "nome": "Builder: workflow",
+  "acoes": [
+    {
+      "tipo": "clique",
+      "alvo": "menu Builder"
+    },
+    {
+      "tipo": "digitacao",
+      "alvo": "O que você quer?"
+    },
+    {
+      "tipo": "clique",
+      "alvo": "Pedir ao Builder"
+    }
+  ],
+  "contagem": {
+    "clique": 2,
+    "digitacao": 1
+  },
+  "total": 3,
+  "segundos": 3,
+  "pedido": "quero um workflow que gere só ADR e diagramas para Epics",
+  "rascunho": true,
+  "recomendacao": "Recomendação\n\nCriar um workflow\n\nRecomendo criar um workflow `adr_diagramas` com os passos adr, diagramas, todos com agentes que já existem; cada passo gerador recebe os artefatos dos anteriores no contexto. O workflow roda na issue que você escolher: a condição `when` desta fase só olha o resultado de passos anteriores e não filtra por tipo de issue, então use-o nas Epics.",
+  "interacoes_de_16ms_ou_mais": 0,
+  "inp_ms": null
+}

@@ -7,3 +7,4 @@ dist/
 var/
 .env
 .claude/worktrees/
+web/test-results/

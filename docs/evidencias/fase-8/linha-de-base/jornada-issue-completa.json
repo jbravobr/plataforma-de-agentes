@@ -1,0 +1,58 @@
+{
+  "nome": "issue_completa até as publicações",
+  "acoes": [
+    {
+      "tipo": "clique",
+      "alvo": "menu Executar workflow"
+    },
+    {
+      "tipo": "digitacao",
+      "alvo": "Issue do Jira"
+    },
+    {
+      "tipo": "clique",
+      "alvo": "Executar workflow"
+    },
+    {
+      "tipo": "clique",
+      "alvo": "Decidir a proposta do passo adr"
+    },
+    {
+      "tipo": "clique",
+      "alvo": "Aprovar adr"
+    },
+    {
+      "tipo": "clique",
+      "alvo": "Voltar do navegador"
+    },
+    {
+      "tipo": "clique",
+      "alvo": "Decidir a proposta do passo diagramas"
+    },
+    {
+      "tipo": "clique",
+      "alvo": "Aprovar diagramas"
+    },
+    {
+      "tipo": "clique",
+      "alvo": "Voltar do navegador"
+    },
+    {
+      "tipo": "clique",
+      "alvo": "Decidir a proposta do passo dr"
+    },
+    {
+      "tipo": "clique",
+      "alvo": "Aprovar dr"
+    }
+  ],
+  "contagem": {
+    "clique": 10,
+    "digitacao": 1
+  },
+  "total": 11,
+  "segundos": 41.3,
+  "card": "PSR-980",
+  "interacoes_de_16ms_ou_mais": 2,
+  "inp_ms": 16
+}

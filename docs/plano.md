@@ -12,7 +12,7 @@ As fontes são estas:
 
 Em 2026-11-28, a troca do e-mail de autor reescreveu 175 commits, e o SHA de cada um mudou. Quando `git show` não acha um SHA desta página, o SHA é de antes da reescrita. Procure o SHA na coluna `antigo` do mapa, e a coluna `novo` dá o SHA atual.
 
-Os desenhos detalhados das fases 1 e 2 estão em `docs/desenho/fase-1.md` e `docs/desenho/fase-2.md` desde o commit `ae97e90`. O desenho da fase 3 está em `docs/desenho/fase-3.md` desde o commit `b11b9f1`, e o da fase 4 está em `docs/desenho/fase-4.md` desde o commit `a2c5090`. O desenho da fase 5 está em `docs/desenho/fase-5.md` desde o commit `9cf10f6`. O da fase 5.5 está em `docs/desenho/fase-5_5.md` desde o commit `0cb2d98`, e o da fase 5.6 está em `docs/desenho/fase-5_6.md` desde o commit `bdfe1d8`. O desenho da fase 6 está em `docs/desenho/fase-6.md` desde o commit `fe6996e`. Esta página resume o que eles fixam. A fase 7 ainda não tem desenho no repositório, e as entregas e o gate dela mudam quando o desenho for escrito.
+Os desenhos detalhados das fases 1 e 2 estão em `docs/desenho/fase-1.md` e `docs/desenho/fase-2.md` desde o commit `ae97e90`. O desenho da fase 3 está em `docs/desenho/fase-3.md` desde o commit `b11b9f1`, e o da fase 4 está em `docs/desenho/fase-4.md` desde o commit `a2c5090`. O desenho da fase 5 está em `docs/desenho/fase-5.md` desde o commit `9cf10f6`. O da fase 5.5 está em `docs/desenho/fase-5_5.md` desde o commit `0cb2d98`, e o da fase 5.6 está em `docs/desenho/fase-5_6.md` desde o commit `bdfe1d8`. O desenho da fase 6 está em `docs/desenho/fase-6.md` desde o commit `fe6996e`. Esta página resume o que eles fixam. A fase 7 ainda não tem desenho no repositório, e as entregas e o gate dela mudam quando o desenho for escrito. O desenho da fase 8 está em `docs/desenho/fase-8.md`.
 
 Atualize o estado de uma fase no mesmo commit que muda esse estado.
 
@@ -32,6 +32,7 @@ Atualize o estado de uma fase no mesmo commit que muda esse estado.
 | 6 | Endurecimento | Concluída, com pendências | `fase-6/endurecimento-v2` |
 | 6D | Pendências menores | Concluída, fora do `main` | `fase-6d/pendencias` |
 | 7 | Itens por demanda | Planejada, sem ordem entre os itens | nenhuma |
+| 8 | Autoria pelo usuário, nova interface e instalação standalone | Planejada: desenho aprovado em 2026-12-09 | `fase-8/plano` |
 
 Em 2026-11-28, o PR #3 levou ao `main` tudo o que as branches das fases 1 a 6 tinham, no merge commit `ed328db`. A 6D parte desse commit e ainda não entrou no `main`.
 
@@ -857,16 +858,31 @@ Dependências: um pedido concreto. Nenhum item entra antes de alguém pedir.
 
 A fase reúne estes itens:
 
-- Perfis de modelo.
 - Busca vetorial na seleção de Mandates. Hoje a seleção usa só filtro estruturado.
 - Preferências pessoais.
 - Um backend de tracing de LLM.
 
-O Agent Builder até o PR e o catálogo de Skills na UI saíram desta lista e entraram na fase 5.6, como registra a linha `2026-11-27T20:43:06Z` do `decisions.tsv`.
+Os perfis de modelo saíram desta lista e entraram na fase 8, na tela Configurações > LiteLLM. O Agent Builder até o PR e o catálogo de Skills na UI saíram desta lista e entraram na fase 5.6, como registra a linha `2026-11-27T20:43:06Z` do `decisions.tsv`.
 
 ### Gate de saída da fase 7
 
 - Cada item ganha desenho e gate próprios quando entra.
+
+## Fase 8: autoria pelo usuário e nova interface
+
+Estado: planejada. O desenho foi aprovado em 2026-12-09.
+
+Objetivo: o arquiteto de soluções cria agentes, Skills, fontes e workflows por controles na web, sem Python, sem TOML e sem PR, e roda um pedido que passa pelos agentes na ordem que ele montou. A interface é refeita. A versão é standalone: um usuário só, instalado na máquina dele por compose.
+
+Dependências: um gateway LiteLLM que responda ao `llm check` com o modelo real, porque nenhum fluxo rodou com o modelo real até hoje.
+
+### Unidades da fase 8
+
+O desenho em `docs/desenho/fase-8.md` define as unidades 8.0 a 8.2 e 8A a 8H, cada uma com entrega, gate e branch própria `fase-8/<unidade>`.
+
+### Gate de saída da fase 8
+
+O gate está na seção "Critérios de sucesso" do desenho. Ele inclui o teste com 3 a 5 arquitetos reais, um run real de 4 passos mais o consolidador, as metas de desempenho, a instalação a partir do repositório e o gabarito de injeção em cadeia.
 
 ## Antes de subir o ambiente real
 
