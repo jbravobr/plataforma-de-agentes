@@ -60,7 +60,7 @@ class GatewayAnthropic:
             )
             return _reply(response)
 
-        return with_one_repair(send, message, validate)
+        return with_one_repair(send, message, validate, alias)
 
 
 LOGGABLE_CAUSES = (httpx2.ConnectError, httpx2.ProxyError, httpx2.UnsupportedProtocol)

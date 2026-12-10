@@ -5,9 +5,10 @@ from test_llm_evaluator import CONFIG, VALID, FakeClient, response
 
 from plataforma.config import ConfigError, ModelsConfig, load_platform_config
 from plataforma.evaluation.llm import LlmEvaluator, build_llm_evaluator
-from plataforma.evaluation.ports import Claims, EvaluatorFailure
+from plataforma.evaluation.ports import Claims, EvaluatorFailure, Usage
 from plataforma.evaluation.prompt import OutputError
 from plataforma.modelo.gateway import GatewayAnthropic
+from plataforma.modelo.medidor import cobrar, medir
 from plataforma.modelo.provedor import Pergunta, Refused
 
 SNAP = snapshot("PSR-1")
@@ -28,6 +29,27 @@ def test_the_evaluator_runs_on_any_provider():
     assert result.usage == USAGE
     [call] = provedor.calls
     assert (call["system"], call["alias"], call["effort"]) == ("Você revisa.", "avaliacao", "low")
+
+
+def test_the_meter_keeps_the_first_answer_when_the_repair_raises():
+    provedor = ProvedorFake("não é json")
+    prior = Usage(input_tokens=1, output_tokens=1)
+
+    with medir(prior) as medidor:
+        cobrar("avaliacao")
+        with pytest.raises(IndexError):
+            evaluator(provedor).evaluate(SNAP, MANDATES)
+
+    assert medidor.gasto() == {"model_alias": "avaliacao", "usage": prior + USAGE}
+
+
+def test_the_meter_counts_only_the_billed_alias():
+    with medir(None) as medidor:
+        evaluator(ProvedorFake(VALID)).evaluate(SNAP, MANDATES)
+        cobrar("outro")
+        evaluator(ProvedorFake(VALID)).evaluate(SNAP, MANDATES)
+
+    assert medidor.gasto() == {}
 
 
 def test_the_repair_is_one_new_turn_with_the_previous_answer_and_sums_the_usage():

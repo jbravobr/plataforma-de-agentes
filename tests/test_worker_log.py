@@ -17,7 +17,9 @@ from plataforma.workflows.definition import Step
 
 class _OneRunQueue:
     def __init__(self):
-        run = SimpleNamespace(id="run-1", thread_id="t-1", job=SimpleNamespace(kind="agent"))
+        run = SimpleNamespace(
+            id="run-1", thread_id="t-1", job=SimpleNamespace(kind="agent"), usage=None
+        )
         self._claim = SimpleNamespace(run=run, attempt=1)
 
     def reap_expired(self):
@@ -112,7 +114,7 @@ def test_a_failed_workflow_step_logs_the_cause(caplog, monkeypatch):
     agent = SimpleNamespace(id="definition_of_ready", flow="evaluation")
     monkeypatch.setattr(workflow_run, "agent_options", lambda *args: {})
     monkeypatch.setattr(workflow_run, "agent_input", lambda *args: {})
-    child = SimpleNamespace(id=uuid4(), status="running")
+    child = SimpleNamespace(id=uuid4(), status="running", usage=None)
     context = MagicMock()
     context.agents.get.return_value = agent
     context.queue.start_step.return_value = child

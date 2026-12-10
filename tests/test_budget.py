@@ -13,14 +13,17 @@ import pytest
 from builders import as_user, user_id
 from fake_github import TOKEN, FakeGitHub
 from fastapi.testclient import TestClient
+from provedor_fake import USAGE, ProvedorFake
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from test_api_runs import SUITE, seeded  # noqa: F401
 from test_builder import CONFIG as BUILDER_CONFIG
 from test_builder import start as ask_builder
+from test_builder_drafting import DEMO
 from test_generators_local import fake_render
+from test_llm_evaluator import FakeClient, evaluator, question, response
 from test_run_queue import LEASE, Clock
-from test_workflow_run import Lab, step, workflow
+from test_workflow_run import READY, Lab, step, workflow
 from workers import CONFIG, ROOT, worker_settings
 
 from plataforma.api.app import create_app
@@ -33,14 +36,16 @@ from plataforma.budget import (
     spent_since,
     usage_row,
 )
-from plataforma.builder.assistant import FakeAssistant
+from plataforma.builder.assistant import FakeAssistant, LlmAssistant
 from plataforma.config import BudgetConfig, Price
 from plataforma.db import make_engine
 from plataforma.evaluation.heuristic import HeuristicEvaluator
 from plataforma.evaluation.ports import Usage
+from plataforma.evaluation.prompt import OutputError
 from plataforma.generation.ports import Generated
 from plataforma.generators.catalog import build_generator
 from plataforma.identity import User
+from plataforma.modelo.medidor import cobrar, registrar
 from plataforma.runs.queue import RunQueue
 from plataforma.runs.service import RunService
 from plataforma.runs.store import RunRow
@@ -105,12 +110,57 @@ def test_cost_is_tokens_times_the_price_per_million():
     assert cost_usd(PRICES, "sem-preco", GENERATED) == 0.0
 
 
+def test_the_cost_the_provider_informs_wins_over_the_price():
+    informed = GENERATED.model_copy(update={"cost_usd": 0.7})
+
+    assert cost_usd(PRICES, ALIAS, informed) == 0.7
+    assert cost_usd(PRICES, "sem-preco", informed) == 0.7
+
+
+def test_adding_usage_sums_the_informed_costs():
+    priced = Usage(input_tokens=1, output_tokens=1)
+    informed = Usage(input_tokens=1, output_tokens=1, cost_usd=0.25)
+
+    assert (priced + priced).cost_usd is None
+    assert (informed + informed).cost_usd == 0.5
+    assert (priced + informed).cost_usd == 0.25
+
+
 def test_only_new_tokens_since_the_last_result_are_spent():
     assert spent_since(None, EVALUATED) == EVALUATED
     assert spent_since(EVALUATED, EVALUATED) is None
     more = EVALUATED + Usage(input_tokens=10, output_tokens=0)
     assert spent_since(EVALUATED, more) == Usage(input_tokens=10, output_tokens=0)
     assert spent_since(EVALUATED, None) is None
+
+
+def test_only_the_new_informed_cost_is_spent():
+    first = Usage(input_tokens=10, output_tokens=1, cost_usd=0.25)
+    later = Usage(input_tokens=20, output_tokens=2, cost_usd=0.75)
+
+    assert spent_since(None, first) == first
+    assert spent_since(first, later) == Usage(input_tokens=10, output_tokens=1, cost_usd=0.5)
+    assert spent_since(first, first) is None
+    assert spent_since(None, Usage(input_tokens=0, output_tokens=0, cost_usd=0.1)) == Usage(
+        input_tokens=0, output_tokens=0, cost_usd=0.1
+    )
+
+
+@pytest.mark.postgres
+def test_a_mixed_day_resolves_the_cost_line_by_line(db_url):
+    engine = make_engine(db_url)
+    clock = Clock()
+    budget = Budget(engine, BudgetConfig(daily_usd={"solution_architect": 6.0}), PRICES, clock)
+    informed = MILLION_IN.model_copy(update={"cost_usd": 0.5})
+    with Session(engine) as session, session.begin():
+        session.add(usage_row("solution_architect", ALIAS, MILLION_IN, clock.now))
+        session.add(usage_row("solution_architect", ALIAS, informed, clock.now))
+
+    assert budget.spent_today() == {"solution_architect": pytest.approx(5.5)}
+    budget.check_room("solution_architect", ALIAS, Usage(input_tokens=0, output_tokens=0))
+    with pytest.raises(BudgetExceededError):
+        budget.check_room("solution_architect", ALIAS, informed)
+    engine.dispose()
 
 
 def admit(budget, engine, job=None) -> None:
@@ -260,6 +310,22 @@ def test_a_builder_reply_in_flight_holds_its_reservation(db_url):
 
 
 @pytest.mark.postgres
+def test_a_failed_builder_reply_spends_what_the_meter_saw(db_url):
+    engine = make_engine(db_url)
+    budget = Budget(engine, RESERVING, PRICES, lambda: datetime.now(UTC))
+
+    with pytest.raises(RuntimeError), budget.spending(BUILDER, uuid4()):
+        cobrar(ALIAS)
+        registrar(ALIAS, GENERATED)
+        raise RuntimeError("o reparo caiu")
+
+    assert usage_rows(engine) == [(BUILDER, 2_000, 500)]
+    with Session(engine) as session:
+        assert session.scalar(select(LlmUsageRow.model_alias)) == ALIAS
+    engine.dispose()
+
+
+@pytest.mark.postgres
 def test_the_fake_reserves_nothing(db_url):
     with TestClient(reserving_app(db_url, evaluator="fake")) as api:
         codes = burst(api, 5)
@@ -319,6 +385,129 @@ class CostlyLab(Lab):
         ) as worker:
             while worker.run_once():
                 pass
+
+
+class SpendThenFail(CostlyGenerator):
+    def generate(self, context, options):
+        registrar(ALIAS, GENERATED)
+        raise RuntimeError("o provedor caiu depois de gastar")
+
+
+class FailingLab(Lab):
+    def drain(self) -> None:
+        agent = agent_registry(self.config).get("adr_writer")
+        generator = SpendThenFail(build_generator(self.config, True, {}, agent))
+        with open_worker(
+            self.settings, self.config, {}, generator=generator, render=fake_render
+        ) as worker:
+            while worker.run_once():
+                pass
+
+
+@pytest.mark.postgres
+def test_a_run_that_raises_after_spending_records_its_usage(db_url, tmp_path):
+    lab = FailingLab(db_url, tmp_path)
+    job = GenerationInput(agent_id="adr_writer", issue_key=READY)
+    run, _ = lab.queue.enqueue(lab.ana, job, "g")
+
+    lab.drain()
+
+    failed = lab.queue.get(run.id)
+    assert (failed.status, failed.error_code) == ("failed", "internal_error")
+    assert (failed.model_alias, failed.usage) == (ALIAS, GENERATED)
+    assert usage_rows(lab.engine) == [("adr_writer", 2_000, 500)]
+    lab.engine.dispose()
+
+
+@pytest.mark.postgres
+def test_an_evaluation_whose_repair_raises_records_the_first_answer(db_url, tmp_path):
+    lab = Lab(db_url, tmp_path)
+    client = FakeClient(response("não é json"))
+    job = AgentRunInput(agent_id="solution_architect", issue_key=READY)
+    run, _ = lab.queue.enqueue(lab.ana, job, "a")
+    with open_worker(
+        lab.settings, lab.config, {}, evaluator=evaluator(client), render=fake_render
+    ) as worker:
+        while worker.run_once():
+            pass
+
+    failed = lab.queue.get(run.id)
+    assert (failed.status, failed.error_code) == ("failed", "internal_error")
+    assert (failed.model_alias, failed.usage) == ("m", Usage(input_tokens=100, output_tokens=20))
+    assert usage_rows(lab.engine) == [("solution_architect", 100, 20)]
+    lab.engine.dispose()
+
+
+@pytest.mark.postgres
+def test_a_builder_reply_whose_repair_raises_records_the_first_answer(db_url):
+    github = FakeGitHub.seeded(ROOT)
+    settings = worker_settings(db_url, github_token=TOKEN)
+    engine = make_engine(db_url)
+    queue = run_queue(settings, engine)
+    service = builder_service(settings, BUILDER_CONFIG, {}, engine, queue, github.transport())
+    service._assistant = LlmAssistant(question(FakeClient(response("não é json")), alias=ALIAS))
+    user = SimpleNamespace(id=user_id(engine, "ana"))
+
+    with pytest.raises(IndexError):
+        service.start(user, DEMO, "k1")
+
+    assert usage_rows(engine) == [(BUILDER, 100, 20)]
+    with Session(engine) as session:
+        assert session.scalar(select(LlmUsageRow.model_alias)) == ALIAS
+    engine.dispose()
+
+
+def only_ok(text: str) -> str:
+    if text != "ok":
+        raise OutputError(text)
+    return text
+
+
+class RepairRaisesOnThirdCase(HeuristicEvaluator):
+    model_alias = ALIAS
+
+    def __init__(self):
+        self.cases = 0
+
+    def evaluate(self, snapshot, mandates):
+        self.cases += 1
+        answer = "não é json" if self.cases == 3 else "ok"
+        _, usage = ProvedorFake(answer).responder_json("s", "m", only_ok, ALIAS, None)
+        return super().evaluate(snapshot, mandates).model_copy(update={"usage": usage})
+
+
+@pytest.mark.postgres
+def test_a_suite_eval_whose_repair_raises_records_every_answer(db_url, seeded):  # noqa: F811
+    settings = worker_settings(db_url)
+    with TestClient(create_app(settings, config=CONFIG)) as api:
+        queued = api.post(
+            f"/api/v1/suites/{SUITE}/eval-runs", json={}, headers=as_user("bia")
+        ).json()
+    with open_worker(settings, CONFIG, {}, evaluator=RepairRaisesOnThirdCase()) as worker:
+        while worker.run_once():
+            pass
+
+    engine = make_engine(db_url)
+    with Session(engine) as session:
+        run = session.get(RunRow, UUID(queued["run_id"]))
+        finished = (run.status, run.error_code, run.model_alias)
+    rows = usage_rows(engine)
+    engine.dispose()
+    assert finished == ("failed", "internal_error", ALIAS)
+    assert rows == [("solution_architect", 3 * USAGE.input_tokens, 3 * USAGE.output_tokens)]
+
+
+@pytest.mark.postgres
+def test_a_workflow_step_that_raises_after_spending_records_its_usage(db_url, tmp_path):
+    flow = workflow("so_adr", step("adr", "adr_writer"))
+    lab = FailingLab(db_url, tmp_path, {"so_adr": flow})
+
+    run_id = lab.start("so_adr")
+
+    _, children = lab.steps(run_id)
+    assert (children["adr"].status, children["adr"].usage) == ("failed", GENERATED)
+    assert usage_rows(lab.engine) == [("adr_writer", 2_000, 500)]
+    lab.engine.dispose()
 
 
 @pytest.mark.postgres

@@ -27,4 +27,4 @@ class ProvedorFake:
                 return Reply("", True, USAGE, "")
             return Reply(reply, False, USAGE, reply)
 
-        return with_one_repair(send, message, validate)
+        return with_one_repair(send, message, validate, alias)

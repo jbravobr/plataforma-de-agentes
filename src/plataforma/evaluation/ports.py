@@ -18,11 +18,14 @@ class IssueNotFoundError(DomainError):
 class Usage(Frozen):
     input_tokens: int
     output_tokens: int
+    cost_usd: float | None = None
 
     def __add__(self, other: "Usage") -> "Usage":
+        costs = [cost for cost in (self.cost_usd, other.cost_usd) if cost is not None]
         return Usage(
             input_tokens=self.input_tokens + other.input_tokens,
             output_tokens=self.output_tokens + other.output_tokens,
+            cost_usd=sum(costs) if costs else None,
         )
 
 

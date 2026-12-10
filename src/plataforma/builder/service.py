@@ -26,6 +26,7 @@ from plataforma.config import BuilderConfig, PlatformConfig
 from plataforma.domain import Frozen
 from plataforma.gabarito.service import NotFoundError
 from plataforma.identity import User
+from plataforma.modelo.medidor import cobrar
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +98,7 @@ class BuilderService:
         respostas em andamento no teto, nem o GitHub nem o assistente são chamados."""
         github, builder = self._require()
         with self._budget.spending(BUILDER, request_id) as spent:
+            cobrar(self._assistant.model_alias)
             base = github.snapshot(builder.base_branch)
             reply, usage = self._assistant.reply(messages, catalog_of(base.files))
             spent(self._assistant.model_alias, usage)

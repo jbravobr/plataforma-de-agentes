@@ -2,10 +2,11 @@
 teto diário (UTC) em USD de cada chave.
 
 A chave é o id do agente que gastou, ou `builder` para o assistente do Builder. O uso fica no
-banco (`llm_usage`), uma linha por gasto; o custo sai dos tokens × a tabela `[prices]` vigente,
-na leitura. Trocar um preço provisório pelo medido na 1B recalcula o gasto do dia sem migrar
-nada. Alias sem preço conta como custo zero, com aviso no log: o fake não informa uso e custa
-zero por isso, não por falta de preço.
+banco (`llm_usage`), uma linha por gasto. O custo é resolvido linha a linha, na leitura: a linha
+com o custo que o provedor informou vale esse custo; a linha sem custo vale os tokens × a
+tabela `[prices]` vigente. Trocar um preço provisório pelo medido na 1B recalcula o gasto do dia
+sem migrar nada. Alias sem preço conta como custo zero, com aviso no log: o fake não informa uso
+e custa zero por isso, não por falta de preço.
 
 O pedido novo também conta o trabalho que ainda vai gastar: cada run pendente (queued, running
 ou waiting) da chave reserva `[budget] reserve_usd` dela, e o pai de workflow reserva pelos
@@ -19,7 +20,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime, time
-from typing import Any
+from typing import Any, NamedTuple
 from uuid import UUID
 
 from sqlalchemy import Engine, Float, Index, Integer, String, Uuid, func, select, text, update
@@ -29,6 +30,7 @@ from plataforma.config import BudgetConfig, Price
 from plataforma.db import Base, UtcDateTime
 from plataforma.domain import DomainError
 from plataforma.evaluation.ports import Usage
+from plataforma.modelo.medidor import medir
 from plataforma.runs.lifecycle import FINAL
 from plataforma.runs.store import RunRow
 from plataforma.runs.types import JobInput, JobKind, RunStatus
@@ -49,6 +51,12 @@ CasesOf = Callable[[str], int]
 """Os casos aceitos de uma suite, pelo id dela: quantos runs do agente um eval faz."""
 
 
+class DayUsage(NamedTuple):
+    budget_key: str
+    model_alias: str
+    usage: Usage
+
+
 class LlmUsageRow(Base):
     """Um gasto de tokens: o run que gastou (run da fila ou passo de workflow) ou o pedido ao
     Builder cuja resposta gastou. `reserved_usd` só é maior que zero enquanto a resposta do
@@ -61,6 +69,7 @@ class LlmUsageRow(Base):
     model_alias: Mapped[str] = mapped_column(String(100))
     input_tokens: Mapped[int] = mapped_column(Integer)
     output_tokens: Mapped[int] = mapped_column(Integer)
+    cost_usd: Mapped[float | None] = mapped_column(Float)
     reserved_usd: Mapped[float] = mapped_column(Float, server_default=text("0"))
     run_id: Mapped[UUID | None] = mapped_column(Uuid)
     builder_request_id: Mapped[UUID | None] = mapped_column(Uuid)
@@ -74,11 +83,13 @@ def spent_since(before: Usage | None, after: Usage | None) -> Usage | None:
     if after is None:
         return None
     base = before or Usage(input_tokens=0, output_tokens=0)
+    cost = None if after.cost_usd is None else max(after.cost_usd - (base.cost_usd or 0.0), 0.0)
     spent = Usage(
         input_tokens=max(after.input_tokens - base.input_tokens, 0),
         output_tokens=max(after.output_tokens - base.output_tokens, 0),
+        cost_usd=cost,
     )
-    return spent if spent.input_tokens or spent.output_tokens else None
+    return spent if spent.input_tokens or spent.output_tokens or cost else None
 
 
 def usage_row(
@@ -95,6 +106,7 @@ def usage_row(
         model_alias=model_alias or "",
         input_tokens=usage.input_tokens,
         output_tokens=usage.output_tokens,
+        cost_usd=usage.cost_usd,
         reserved_usd=0.0,
         run_id=run_id,
         builder_request_id=builder_request_id,
@@ -103,6 +115,8 @@ def usage_row(
 
 
 def cost_usd(prices: Mapping[str, Price], model_alias: str, usage: Usage) -> float:
+    if usage.cost_usd is not None:
+        return usage.cost_usd
     price = prices.get(model_alias)
     if price is None:
         if usage.input_tokens or usage.output_tokens:
@@ -187,33 +201,36 @@ class Budget:
 
     # -- leitura -----------------------------------------------------------
 
-    def _today(self, session: Session) -> tuple[dict[tuple[str, str], Usage], Counter[str]]:
+    def _today(self, session: Session) -> tuple[list[DayUsage], Counter[str]]:
         query = (
             select(
                 LlmUsageRow.budget_key,
                 LlmUsageRow.model_alias,
                 func.sum(LlmUsageRow.input_tokens),
                 func.sum(LlmUsageRow.output_tokens),
+                func.sum(LlmUsageRow.cost_usd),
                 func.sum(LlmUsageRow.reserved_usd),
             )
             .where(LlmUsageRow.created_at >= day_start(self._clock()))
-            .group_by(LlmUsageRow.budget_key, LlmUsageRow.model_alias)
+            .group_by(
+                LlmUsageRow.budget_key, LlmUsageRow.model_alias, LlmUsageRow.cost_usd.is_(None)
+            )
         )
-        usage: dict[tuple[str, str], Usage] = {}
+        usage: list[DayUsage] = []
         reserved: Counter[str] = Counter()
-        for key, alias, spent_in, spent_out, held in session.execute(query):
-            usage[(key, alias)] = Usage(input_tokens=spent_in, output_tokens=spent_out)
+        for key, alias, spent_in, spent_out, cost, held in session.execute(query):
+            used = Usage(input_tokens=spent_in, output_tokens=spent_out, cost_usd=cost)
+            usage.append(DayUsage(key, alias, used))
             reserved[key] += held or 0.0
         return usage, reserved
 
-    def usage_today(self) -> dict[tuple[str, str], Usage]:
-        """Os tokens do dia (UTC) por (chave, alias)."""
+    def usage_today(self) -> list[DayUsage]:
         with Session(self._engine) as session:
             return self._today(session)[0]
 
-    def _spent(self, usage: Mapping[tuple[str, str], Usage]) -> Counter[str]:
+    def _spent(self, usage: list[DayUsage]) -> Counter[str]:
         spent: Counter[str] = Counter()
-        for (key, alias), used in usage.items():
+        for key, alias, used in usage:
             spent[key] += cost_usd(self._prices, alias, used)
         return spent
 
@@ -304,9 +321,6 @@ class Budget:
     def spending(
         self, budget_key: str, builder_request_id: UUID
     ) -> Iterator[Callable[[str | None, Usage | None], None]]:
-        """Uma resposta do assistente do Builder: antes de chamá-lo, reserva (ou recusa) numa
-        transação com a trava da chave; depois, a reserva vira o gasto informado pelo
-        callback, ou zero se a resposta falhou."""
         at = self._clock()
         with Session(self._engine) as session, session.begin():
             if budget_key in self.limits:
@@ -324,18 +338,21 @@ class Budget:
             session.flush()
             row_id = row.id
         spent: dict[str, Any] = {}
-        try:
-            yield lambda alias, usage: spent.update(alias=alias, usage=usage)
-        finally:
-            usage = spent.get("usage") or Usage(input_tokens=0, output_tokens=0)
-            with Session(self._engine) as session, session.begin():
-                session.execute(
-                    update(LlmUsageRow)
-                    .where(LlmUsageRow.id == row_id)
-                    .values(
-                        model_alias=spent.get("alias") or "",
-                        input_tokens=usage.input_tokens,
-                        output_tokens=usage.output_tokens,
-                        reserved_usd=0.0,
+        with medir(None) as medidor:
+            try:
+                yield lambda alias, usage: spent.update(model_alias=alias, usage=usage)
+            finally:
+                spent = spent or medidor.gasto()
+                usage = spent.get("usage") or Usage(input_tokens=0, output_tokens=0)
+                with Session(self._engine) as session, session.begin():
+                    session.execute(
+                        update(LlmUsageRow)
+                        .where(LlmUsageRow.id == row_id)
+                        .values(
+                            model_alias=spent.get("model_alias") or "",
+                            input_tokens=usage.input_tokens,
+                            output_tokens=usage.output_tokens,
+                            cost_usd=usage.cost_usd,
+                            reserved_usd=0.0,
+                        )
                     )
-                )

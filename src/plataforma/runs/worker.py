@@ -15,13 +15,14 @@ from plataforma.config import ConfigError
 from plataforma.confluence.ports import ConfluenceError
 from plataforma.domain import DomainError
 from plataforma.evaluation.ports import IssueNotFoundError, IssueSource
-from plataforma.factory import agent_input, build_agent_graph, run_result
+from plataforma.factory import agent_input, billed_alias, build_agent_graph, run_result
 from plataforma.gabarito.measure import AgentMeasure
 from plataforma.gabarito.service import GabaritoService
 from plataforma.generation.ports import GeneratorOutputError, GeneratorRefusedError
 from plataforma.jira.access import JiraError, JiraNotConnectedError, JiraReconnectRequiredError
 from plataforma.logs import bound
 from plataforma.modelo.gateway import connection_log_fields
+from plataforma.modelo.medidor import cobrar, medir
 from plataforma.pinning import DefinitionChangedError, hold, of_agent
 from plataforma.ports import Ports, RunContext
 from plataforma.proposals.ports import ProposerOutputError, ProposerRefusedError
@@ -125,6 +126,7 @@ class AgentRunner:
         assert isinstance(run.job, AgentRunInput)
         agent_id = run.job.agent_id
         agent = hold(self._queue, run, lambda: of_agent(self._agents, agent_id)).agents[agent_id]
+        cobrar(billed_alias(agent, self._ports))
         context = RunContext(agent, run, self._ports, self._ports.clock().date())
         graph = build_agent_graph(agent, context, self._checkpointer)
         config = {"configurable": {"thread_id": str(run.thread_id)}}
@@ -159,6 +161,7 @@ class SuiteEvalRunner:
             self._ports.generators.get(agent.id),
         )
         billed = (generator or evaluator).model_alias
+        cobrar(billed)
         measure = AgentMeasure(
             agent,
             evaluator,
@@ -218,10 +221,11 @@ class Worker:
         self._retention = retention
 
     def _execute(self, claim: Claim) -> Outcome:
-        try:
-            return self._handlers[claim.run.job.kind](claim)
-        except Exception as exc:
-            return Failed(error_code=log_failure(exc))
+        with medir(claim.run.usage) as medidor:
+            try:
+                return self._handlers[claim.run.job.kind](claim)
+            except Exception as exc:
+                return Failed(error_code=log_failure(exc), **medidor.gasto())
 
     def run_once(self) -> bool:
         """Devolve lease vencido à fila, encerra propostas vencidas ou cujo run terminou, aplica

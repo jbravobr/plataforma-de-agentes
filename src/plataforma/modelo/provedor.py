@@ -4,6 +4,7 @@ from typing import Any, NamedTuple, Protocol, TypeAlias, TypeVar
 from plataforma.config import Effort
 from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.prompt import OutputError, repair_message
+from plataforma.modelo.medidor import registrar
 
 T = TypeVar("T")
 
@@ -43,13 +44,20 @@ def _interpret(reply: Reply, validate: Validate[T]) -> Answer[T]:
         return error
 
 
-def with_one_repair(send: Send, message: str, validate: Validate[T]) -> tuple[Answer[T], Usage]:
+def with_one_repair(
+    send: Send, message: str, validate: Validate[T], alias: str
+) -> tuple[Answer[T], Usage]:
+    def sent(messages: list[dict[str, Any]]) -> Reply:
+        reply = send(messages)
+        registrar(alias, reply.usage)
+        return reply
+
     question = {"role": "user", "content": message}
-    first = send([question])
+    first = sent([question])
     answer = _interpret(first, validate)
     if not isinstance(answer, OutputError):
         return answer, first.usage
-    retry = send(
+    retry = sent(
         [
             question,
             {"role": "assistant", "content": first.assistant_turn},
