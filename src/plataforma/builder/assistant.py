@@ -11,9 +11,10 @@ from typing import Any, Protocol
 from plataforma.builder.types import BuilderReply, FileChange, Message, MissingSkill
 from plataforma.config import ConfigError, PlatformConfig
 from plataforma.domain import DomainError, Frozen
-from plataforma.evaluation.llm import JsonQuestion, Refused, anthropic_client, resolve_model
 from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.prompt import OutputError, data_block, parse_json
+from plataforma.modelo.gateway import build_provedor
+from plataforma.modelo.provedor import Pergunta, Refused
 from plataforma.skills import ROUTERS, SKILLS
 from plataforma.workflow import fields_of, type_name
 
@@ -282,9 +283,9 @@ def _reply(text: str) -> BuilderReply:
 
 
 class LlmAssistant:
-    def __init__(self, question: JsonQuestion, model_alias: str):
+    def __init__(self, question: Pergunta):
         self.question = question
-        self.model_alias = model_alias
+        self.model_alias = question.alias
 
     def reply(self, messages: list[Message], catalog: Catalog) -> tuple[BuilderReply, Usage]:
         conversation = [{"role": m.role, "text": m.text} for m in messages]
@@ -310,13 +311,10 @@ def build_assistant(config: PlatformConfig, fake: bool, env: Mapping[str, str]) 
         return FakeAssistant()
     if config.builder is None:
         raise ConfigError("o Builder precisa de [builder] no platform.toml")
-    client, _ = anthropic_client(env)
-    alias = config.builder.model or config.models.evaluation
-    question = JsonQuestion(
-        client,
-        model=resolve_model(config.models, alias, env),
-        max_tokens=config.models.max_tokens,
-        effort=config.models.effort,
+    question = Pergunta(
+        build_provedor(config, env),
         system=SYSTEM,
+        alias=config.builder.model or config.models.evaluation,
+        effort=config.models.effort,
     )
-    return LlmAssistant(question, alias)
+    return LlmAssistant(question)

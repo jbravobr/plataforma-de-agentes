@@ -89,9 +89,7 @@ def test_fake_and_llm_generators_carry_a_prompt_version_per_agent(agent_id):
 def test_the_llm_generator_uses_the_agent_role_as_system_prompt(monkeypatch):
     agent = AGENTS.get("architecture_diagrams")
     client = FakeClient(response("{}"), response("{}"))
-    monkeypatch.setattr(
-        "plataforma.generators.spec.anthropic_client", lambda env: (client, env["LLM_BASE_URL"])
-    )
+    monkeypatch.setattr("plataforma.modelo.gateway.anthropic_client", lambda env: client)
     real = build_generator(CONFIG, False, ENV, agent)
 
     with pytest.raises(GeneratorOutputError):

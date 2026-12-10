@@ -5,11 +5,10 @@ import json
 import pytest
 from builders import snapshot
 from pydantic import ValidationError
-from test_llm_evaluator import FakeClient, response
+from test_llm_evaluator import FakeClient, question, response
 
 from plataforma.confluence.storage import storage_to_text
 from plataforma.diagrams.examples import EXAMPLES
-from plataforma.evaluation.llm import JsonQuestion
 from plataforma.generation.ports import GeneratorOutputError
 from plataforma.generation.types import ContextPage, GenerationContext
 from plataforma.generators.dr import DR, DrPlan, dr_request, duration
@@ -76,8 +75,7 @@ def service(index: int, **changes) -> list[dict]:
 
 
 def llm(client) -> LlmGenerator:
-    question = JsonQuestion(client, model="m", max_tokens=1000, effort=None, system="sistema")
-    return LlmGenerator(DR, question, model_alias="modelo", prompt_version="dr_planner@v")
+    return LlmGenerator(DR, question(client, alias="modelo"), prompt_version="dr_planner@v")
 
 
 # -- validações -----------------------------------------------------------------------------

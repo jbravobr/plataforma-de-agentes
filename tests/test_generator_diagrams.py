@@ -7,13 +7,12 @@ from xml.etree import ElementTree
 import pytest
 from builders import FETCHED, snapshot
 from pydantic import ValidationError
-from test_llm_evaluator import FakeClient, response
+from test_llm_evaluator import FakeClient, question, response
 
 from plataforma.confluence.storage import storage_to_text
 from plataforma.diagrams.drawio import to_drawio
 from plataforma.diagrams.examples import EXAMPLES
 from plataforma.diagrams.mermaid import to_mermaid
-from plataforma.evaluation.llm import JsonQuestion
 from plataforma.evaluation.ports import Usage
 from plataforma.generation.figures import MAX_SVG_BYTES, render_figures
 from plataforma.generation.ports import GeneratorOutputError, GeneratorRefusedError
@@ -52,9 +51,8 @@ def answer(kind: str) -> str:
 
 
 def llm(client) -> LlmGenerator:
-    question = JsonQuestion(client, model="m", max_tokens=1000, effort=None, system="sistema")
     return LlmGenerator(
-        DIAGRAMS, question, model_alias="modelo", prompt_version="architecture_diagrams@v"
+        DIAGRAMS, question(client, alias="modelo"), prompt_version="architecture_diagrams@v"
     )
 
 

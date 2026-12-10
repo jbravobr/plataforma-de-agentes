@@ -14,7 +14,6 @@ from plataforma.budget import Budget, BudgetExceededError
 from plataforma.config import ConfigError
 from plataforma.confluence.ports import ConfluenceError
 from plataforma.domain import DomainError
-from plataforma.evaluation.llm import connection_log_fields
 from plataforma.evaluation.ports import IssueNotFoundError, IssueSource
 from plataforma.factory import agent_input, build_agent_graph, run_result
 from plataforma.gabarito.measure import AgentMeasure
@@ -22,6 +21,7 @@ from plataforma.gabarito.service import GabaritoService
 from plataforma.generation.ports import GeneratorOutputError, GeneratorRefusedError
 from plataforma.jira.access import JiraError, JiraNotConnectedError, JiraReconnectRequiredError
 from plataforma.logs import bound
+from plataforma.modelo.gateway import connection_log_fields
 from plataforma.pinning import DefinitionChangedError, hold, of_agent
 from plataforma.ports import Ports, RunContext
 from plataforma.proposals.ports import ProposerOutputError, ProposerRefusedError

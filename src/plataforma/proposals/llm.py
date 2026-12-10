@@ -1,10 +1,10 @@
 from collections.abc import Mapping
-from typing import Any
 
-from plataforma.config import Effort, PlatformConfig
-from plataforma.evaluation.llm import JsonQuestion, Refused, anthropic_client, resolve_model
+from plataforma.config import PlatformConfig
 from plataforma.evaluation.prompt import OutputError
 from plataforma.evaluation.types import Finding, IssueSnapshot, Mandate
+from plataforma.modelo.gateway import build_provedor
+from plataforma.modelo.provedor import Pergunta, Refused
 from plataforma.proposals.ports import ProposerOutputError, ProposerRefusedError
 from plataforma.proposals.prompt import (
     PROMPT_VERSION,
@@ -18,20 +18,10 @@ from plataforma.proposals.types import Draft
 class LlmProposer:
     prompt_version = PROMPT_VERSION
 
-    def __init__(
-        self,
-        client: Any,
-        *,
-        model_alias: str,
-        model: str,
-        max_tokens: int,
-        effort: Effort | None,
-    ):
-        self.model_alias = model_alias
-        self.model = model
-        self.question = JsonQuestion(
-            client, model=model, max_tokens=max_tokens, effort=effort, system=SYSTEM_PROMPT
-        )
+    def __init__(self, question: Pergunta):
+        self.model_alias = question.alias
+        self.model = question.model
+        self.question = question
 
     def propose(self, snapshot: IssueSnapshot, mandate: Mandate, finding: Finding) -> Draft:
         content = build_user_message(snapshot, mandate, finding)
@@ -46,12 +36,10 @@ class LlmProposer:
 
 def build_llm_proposer(config: PlatformConfig, env: Mapping[str, str]) -> LlmProposer:
     """Alias [models] proposal; sem ele, o mesmo da avaliação."""
-    client, _ = anthropic_client(env)
-    alias = config.models.proposal or config.models.evaluation
-    return LlmProposer(
-        client,
-        model_alias=alias,
-        model=resolve_model(config.models, alias, env),
-        max_tokens=config.models.max_tokens,
+    question = Pergunta(
+        build_provedor(config, env),
+        system=SYSTEM_PROMPT,
+        alias=config.models.proposal or config.models.evaluation,
         effort=config.models.effort,
     )
+    return LlmProposer(question)

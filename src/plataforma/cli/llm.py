@@ -7,14 +7,15 @@ import typer
 from plataforma.builder.assistant import build_assistant
 from plataforma.cli.common import EXIT_ERROR, boundary
 from plataforma.config import Effort, PlatformConfig, load_platform_config
-from plataforma.evaluation.llm import (
-    JsonQuestion,
-    anthropic_client,
-    build_llm_evaluator,
+from plataforma.evaluation.llm import build_llm_evaluator
+from plataforma.generators.catalog import build_generator
+from plataforma.modelo.gateway import (
+    GatewayAnthropic,
+    build_provedor,
     connection_log_fields,
     origin,
 )
-from plataforma.generators.catalog import build_generator
+from plataforma.modelo.provedor import Pergunta
 from plataforma.proposals.llm import build_llm_proposer
 from plataforma.runtime import Env, agent_registry
 
@@ -27,6 +28,7 @@ NOT_THE_API = (AttributeError, TypeError, ValueError)
 class ModelUse(NamedTuple):
     model: str
     effort: Effort | None
+    alias: str
 
     def __str__(self) -> str:
         return f"{self.model} (esforço {self.effort or 'nenhum'})"
@@ -41,8 +43,13 @@ def model_uses(config: PlatformConfig, env: Env) -> list[ModelUse]:
     ]
     if config.builder is not None:
         callers.append(build_assistant(config, False, env))
-    uses = (ModelUse(caller.question.model, caller.question.effort) for caller in callers)
-    return list(dict.fromkeys(uses))
+    uses: dict[tuple[str, Effort | None], ModelUse] = {}
+    for question in (caller.question for caller in callers):
+        uses.setdefault(
+            (question.model, question.effort),
+            ModelUse(question.model, question.effort, question.alias),
+        )
+    return list(uses.values())
 
 
 def unreachable(exc: anthropic.APIConnectionError) -> str:
@@ -50,16 +57,15 @@ def unreachable(exc: anthropic.APIConnectionError) -> str:
     return f"sem conexão com {fields['target']} ({fields['cause']}); confira LLM_BASE_URL e a rede"
 
 
-def failure(client: anthropic.Anthropic, use: ModelUse, max_tokens: int) -> str | None:
-    question = JsonQuestion(
-        client, model=use.model, max_tokens=max_tokens, effort=use.effort, system=SYSTEM
-    )
+def failure(provedor: GatewayAnthropic, use: ModelUse) -> str | None:
+    client = provedor.client
+    question = Pergunta(provedor, system=SYSTEM, alias=use.alias, effort=use.effort)
     try:
         question.ask(PROMPT, str)
     except anthropic.APIConnectionError as exc:
         return unreachable(exc)
     except anthropic.BadRequestError as exc:
-        if use.effort and failure(client, use._replace(effort=None), max_tokens) is None:
+        if use.effort and failure(provedor, use._replace(effort=None)) is None:
             return (
                 "o gateway recusa output_config.effort para esse modelo; troque LLM_MODEL ou "
                 "libere o parâmetro no gateway"
@@ -103,7 +109,8 @@ def check() -> None:
     with boundary():
         config = load_platform_config()
         uses = model_uses(config, os.environ)
-        client, _ = anthropic_client(os.environ)
+        provedor = build_provedor(config, os.environ)
+    client = provedor.client
     typer.echo(f"destino: {origin(client.base_url)}")
     for use in uses:
         typer.echo(f"modelo: {use}")
@@ -114,7 +121,7 @@ def check() -> None:
         raise typer.Exit(EXIT_ERROR) from exc
     failed = False
     for use in uses:
-        problem = failure(client, use, config.models.max_tokens)
+        problem = failure(provedor, use)
         if problem is None:
             typer.echo(f"{use}: ok")
         else:
