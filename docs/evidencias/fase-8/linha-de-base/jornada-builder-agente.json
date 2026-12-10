@@ -1,0 +1,28 @@
+{
+  "nome": "Builder: agente",
+  "acoes": [
+    {
+      "tipo": "clique",
+      "alvo": "menu Builder"
+    },
+    {
+      "tipo": "digitacao",
+      "alvo": "O que você quer?"
+    },
+    {
+      "tipo": "clique",
+      "alvo": "Pedir ao Builder"
+    }
+  ],
+  "contagem": {
+    "clique": 2,
+    "digitacao": 1
+  },
+  "total": 3,
+  "segundos": 3,
+  "pedido": "quero um agente que confira se o card está pronto conforme os Mandates",
+  "rascunho": false,
+  "recomendacao": "Recomendação\n\nO Builder precisa de mais detalhes\n\nNão entendi o que mudar. Diga que artefatos o workflow gera (ADR, diagramas, plano de DR) ou que capacidade nova você precisa.",
+  "interacoes_de_16ms_ou_mais": 0,
+  "inp_ms": null
+}

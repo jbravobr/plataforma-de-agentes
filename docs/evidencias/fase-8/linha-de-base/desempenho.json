@@ -1,0 +1,56 @@
+{
+  "js_inicial": [
+    {
+      "arquivo": "/assets/index-Dtw8noPg.js",
+      "bytes": 645587,
+      "gzip": 191609
+    }
+  ],
+  "js_inicial_total": {
+    "arquivos": 1,
+    "bytes": 645587,
+    "gzip": 191609
+  },
+  "lcp_mediana_de_3": {
+    "/entrar": {
+      "lcp_ms": 96,
+      "amostras_ms": [
+        224,
+        96,
+        92
+      ],
+      "elemento": "p: A API está em modo dev: ela aceita o usuário informado aqui,",
+      "do_cache": 0
+    },
+    "/": {
+      "lcp_ms": 48,
+      "amostras_ms": [
+        60,
+        48,
+        48
+      ],
+      "elemento": "p: Suas execuções, suas propostas pendentes e o que espera por ",
+      "do_cache": 0
+    },
+    "/catalogo": {
+      "lcp_ms": 68,
+      "amostras_ms": [
+        136,
+        68,
+        68
+      ],
+      "elemento": "td: Lê a issue, os remote links dela e as páginas do Confluence ",
+      "do_cache": 0
+    },
+    "/execucoes": {
+      "lcp_ms": 52,
+      "amostras_ms": [
+        72,
+        52,
+        52
+      ],
+      "elemento": "p: Avaliações, propostas de correção, gerações de artefato e wo",
+      "do_cache": 0
+    }
+  }
+}
