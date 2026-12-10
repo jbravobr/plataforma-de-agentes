@@ -2,7 +2,7 @@
 
 Objetivo: o arquiteto de soluções cria os próprios agentes, Skills, fontes e workflows por controles na web, sem Python, sem TOML e sem PR. Ele dispara um workflow com um pedido, e o run passa pelos agentes na ordem que ele montou. Cada agente deixa o trabalho e o fechamento no bucket, um registro comum do run ao qual os passos só acrescentam. O fechamento lista o que o agente não fez, o que deduziu e o que pulou. Um consolidador fixo junta tudo no fim. Depois que quem disparou o workflow aprova, o consolidador leva o resultado ao Jira e ao Confluence. A interface é refeita para ser rápida, atual e óbvia no primeiro uso.
 
-Estado: desenho aprovado em 2026-12-09. Nada desta fase está implementado. Cada unidade abre a própria branch a partir do `main`.
+Estado: desenho aprovado em 2026-12-09. A unidade 8.0M entrou no desenho no mesmo dia. A 8.0 mediu a linha de base na branch `fase-8/linha-de-base` e entra no `main` por PR com o `llm check` pendente. A pendência fecha no gate da 8.0M. O resto da fase não está implementado. Cada unidade abre a própria branch a partir do `main`, menos a 8.0M, como explica [Unidades e ordem](#unidades-e-ordem).
 
 Base: `main` no commit `d43600a`.
 
@@ -45,6 +45,14 @@ Fixadas com o dono do projeto em 2026-12-09:
 - Esta versão é standalone: a plataforma roda na máquina de cada usuário, com um usuário só, sem servidor compartilhado e sem time. Quem cria uma definição a publica sozinho. Compartilhar definições entre pessoas está fora desta versão.
 - A entrega inclui a instalação completa em contêineres, construída a partir do repositório. Nenhuma imagem é publicada num registro nesta versão. O usuário tem WSL2, Docker, Podman ou Dev Containers no VS Code, e instala e roda com poucos comandos.
 - Databricks está fora desta versão. As fontes são Jira, Confluence e MCP.
+- O provedor do modelo real se troca na configuração, sem mudar código. Uma interface tem duas implementações, desacopladas desde o início: o gateway no estilo do LiteLLM, com o formato de mensagens Anthropic (o padrão) ou OpenAI, e o Claude Code em modo headless. A seção [Provedores de modelo](#provedores-de-modelo) detalha as duas.
+- As credenciais do headless são as da instalação do Claude Code no host. Elas não são dever da plataforma. A plataforma não guarda, não pede nem monta credencial do Claude.
+- A plataforma roda em contêiner, com Docker ou Podman, também numa máquina que tem o Claude Code instalado no host. Para isso existe a ponte no host, que executa o `claude` a pedido da plataforma.
+- A ponte responde por SSE (server-sent events).
+
+Fixada com o dono do projeto em 2026-12-10:
+
+- O teto diário de custo de cada agente é opcional e, por padrão, não limita. [O custo entra no `Budget`](#o-custo-entra-no-budget) descreve os dois modos, sem teto e com teto.
 
 Decididas neste desenho:
 
@@ -83,8 +91,8 @@ Definições:
   - `skills`: derivado das citações `@skill` nas instruções. O editor mantém a lista sozinho.
   - `fontes`: escolhidas pelo usuário num seletor. Uma citação `#fonte` nas instruções acrescenta a fonte ao seletor. A publicação recusa uma citação a uma fonte que não está na lista.
   - `geradores`: os geradores que o agente pode usar
-  - `modelo`: o perfil de modelo (rápido, padrão ou profundo), não o nome do modelo
-  - `teto_diario_usd`: o orçamento diário do agente. Sem valor, vale `[budget] default_daily_usd` do `platform.toml`, chave nova que a 8A cria. Hoje só existe `daily_usd` por id, e o `Budget` deixa passar a chave sem teto (`src/plataforma/budget.py:285`). A recusa de agente sem teto existe só no `agents check` e no Builder (`unbudgeted`, `src/plataforma/agents.py:228`). A 8A aplica o padrão na consulta de limite do `Budget`.
+  - `modelo`: o `alias` e o `effort`, como na seção `[model]` dos TOML de `agents/` (`agents/adr_writer.toml:8`). O `alias` não é o nome do modelo: cada provedor o traduz, como descreve [Provedores de modelo](#provedores-de-modelo).
+  - `teto_diario_usd`: o orçamento diário do agente, opcional. Sem valor, vale `[budget] default_daily_usd` do `platform.toml`, chave nova e opcional que a 8A cria. Sem as duas, o agente não tem teto. A instalação sai sem `default_daily_usd`, e por isso nenhum agente tem teto por padrão. Hoje só existe `daily_usd` por id, e o `Budget` deixa passar a chave sem teto (`src/plataforma/budget.py:285`). A recusa de agente sem teto existe só no `agents check` e no Builder (`unbudgeted`, `src/plataforma/agents.py:228`). A 8.2 apaga essa recusa, porque a CI roda o `agents check` (`.github/workflows/ci.yml:31`) e o `platform.toml` da instalação não tem `daily_usd`. A 8A aplica o padrão na consulta de limite do `Budget`.
   - `nativo`: verdadeiro nos cinco agentes atuais, que rodam o próprio grafo Python e não são editáveis
 - **Skill**: `id`, `nome`, `descricao` e `instrucoes` em Markdown. Uma Skill citada entra no prompt do agente como um bloco delimitado.
 - **Fonte**: `id`, `tipo` (`jira`, `confluence`, `mcp`), `configuracao`, `credencial` e as ferramentas de fonte que ela expõe. O usuário liga ou desliga cada ferramenta de fonte. A Fonte guarda o que os agentes podem ler, como os espaços do Confluence e as ferramentas ligadas. A conexão fica em **Configurações**. No standalone, as fontes Jira e Confluence usam o token da tela de configuração, e a fonte MCP usa a própria credencial.
@@ -120,7 +128,7 @@ Estados do run: `queued`, `running`, `waiting` (relatório pronto, à espera da 
 
 - O agente recebe o pedido e as entradas anteriores em blocos de dados delimitados. O texto de um bloco não consegue fechar o delimitador, como em `data_block` (`src/plataforma/evaluation/prompt.py:56`), que `context_blocks` já usa (`src/plataforma/generators/prompt.py:38`). Um texto que veio de uma fonte continua sendo dado mesmo depois que um agente o repete no trabalho.
 - Cada entrada tem um teto no prompt: `[bucket] max_tokens_por_entrada` no `platform.toml`, com 8.000 tokens como valor inicial. Acima do teto, o passo seguinte recebe o `resumo` que o autor da entrada escreveu no envelope, sem chamada extra ao modelo. Ele pode pedir o texto completo pela ferramenta do runtime `ler_bucket(passo)`.
-- O orçamento diário é por agente, pelo `teto_diario_usd` da definição. O run soma o custo dos passos e mostra o total.
+- O orçamento diário é opcional e por agente, pelo `teto_diario_usd` da definição. Com teto ou sem teto, o run soma o custo dos passos e mostra o total.
 
 ## Fontes
 
@@ -132,6 +140,250 @@ Estados do run: `queued`, `running`, `waiting` (relatório pronto, à espera da 
     - A credencial cadastrada deve ter só permissão de leitura no sistema de destino. A tela de cadastro pede essa confirmação.
     - O resultado de uma ferramenta de fonte entra no bucket como dado, e nada do run escreve fora da plataforma antes da aprovação.
 
+## Provedores de modelo
+
+Hoje a plataforma chama o modelo por um caminho só: o SDK Anthropic, apontado ao LiteLLM por `LLM_BASE_URL` ou direto à Anthropic (`anthropic_client`, `src/plataforma/evaluation/llm.py:156`). O avaliador, o proponente, os geradores, o Builder e o `llm check` perguntam pelo `JsonQuestion` (`src/plataforma/evaluation/llm.py:54`), que pede um objeto JSON e faz uma tentativa de reparo. Não existe abstração de provedor nem formato OpenAI.
+
+O dono do projeto não tem gateway nem chave de API, e por isso o `llm check` da 8.0 ficou pendente. Na máquina dele, o Claude Code em modo headless devolveu um `structured_output` em 8 s, por 0,002 USD (a linha `2026-12-10T01:46:01Z` da fase `fase-8-provedores` do `decisions.tsv`). Por isso a plataforma ganha dois provedores, que se trocam na configuração.
+
+### A interface
+
+`ProvedorDeModelo` tem duas operações:
+
+- `responder_json(sistema, mensagem, schema, validar, alias, effort)` substitui o `JsonQuestion`. Ela devolve o objeto, uma recusa ou um erro de saída, mais o uso. A tentativa única de reparo continua, como hoje (`src/plataforma/evaluation/llm.py:94`).
+- `executar_agente(sistema, mensagem, ferramentas, alias, effort, limite)` é o laço de ferramentas da 8B. Cada ferramenta leva o próprio handler. Nas duas implementações, quem executa a ferramenta é a plataforma. Por isso a tabela `leituras`, a conferência de citação e a validação do `entregar` continuam no servidor.
+
+O provedor recebe o `alias` e o `effort` do agente, como hoje: os da seção `[model]` do TOML do agente ou, sem ela, os de `[models]` do `platform.toml` (`src/plataforma/evaluation/llm.py:174` e `:180`). O `effort` aceita os valores do `Effort` (`src/plataforma/config.py:11`). Cada provedor traduz o `alias` para um modelo, como descrevem as seções [Gateway](#gateway) e [Headless](#headless). A variável `LLM_MODEL` continua vencendo o `alias`, nos dois provedores: com ela definida, todo `alias` vira o modelo de `LLM_MODEL`, como hoje no `resolve_model` (`src/plataforma/evaluation/llm.py:27`). A tradução do `alias` vale só sem `LLM_MODEL`. A linha `2026-12-10T03:25:12Z` da fase `fase-8-provedores-painel2` sobre o `LLM_MODEL` registra a regra.
+
+O `limite` é o espaço que resta no teto diário do agente: o teto menos o gasto do dia, a mesma conta do `check_room` (`src/plataforma/budget.py:290`). O teto é opcional, e por padrão nenhum agente tem teto, como descreve [O custo entra no `Budget`](#o-custo-entra-no-budget). Um agente sem teto, que o `check_room` deixa passar, não tem `limite`. Só o `executar_agente` recebe o `limite`, para o `--max-budget-usd` do headless. O `responder_json` não recebe teto nem `limite`.
+
+Com teto, quando o espaço que resta é zero ou negativo, a chamada não começa. O `executar_agente` não executa o `claude`, e o passo falha por orçamento, com `budget_exceeded`. Por isso o `--max-budget-usd` só vai com `limite` positivo. Hoje só o gabarito confere o teto no meio do run, caso a caso (`src/plataforma/runs/worker.py:168`). Nos outros runs, só o `admit` confere o teto, na entrada da fila (`src/plataforma/runs/service.py:82`), e um run pode começar com o gasto do dia acima do teto. A revisão do desenho mediu um run reivindicado com o espaço em -0,0025 USD (a linha `2026-12-10T04:03:36Z` da fase `fase-8-provedores-painel3` sobre o limite).
+
+As duas operações devolvem só o `Usage` que o provedor conhece da chamada. A chamada que termina sem `result`, como a chamada cancelada, devolve o uso conhecido, e o custo que não chegou fica fora do gasto. [O custo entra no `Budget`](#o-custo-entra-no-budget) explica a escolha e o risco que ela deixa.
+
+O `schema` é o modelo pydantic da resposta. Cada provedor tem um adaptador de schema, que gera a partir desse modelo o JSON schema estrito que o provedor manda ao modelo: o headless pelo `--json-schema`, e o gateway `openai` pelo `response_format`.
+
+O `validar` é a função que faz a validação final, em todos os provedores. Ela recebe a resposta do modelo e devolve o objeto ou o texto do erro. O texto do erro vai para a tentativa de reparo. A função cobre o pydantic e também as regras que o schema não expressa, como fazem hoje os parsers que o `JsonQuestion` recebe (`src/plataforma/evaluation/llm.py:86`). No ADR, a opção escolhida precisa estar entre as opções consideradas (`adr_parser`, `src/plataforma/generators/adr.py:252`). No plano de DR, um serviço não pode se repetir (`dr_parser`, `src/plataforma/generators/dr.py:416`). Um objeto que o provedor aceita ainda pode falhar na validação. O caso foi medido no headless, como mostra [O que foi medido](#o-que-foi-medido).
+
+Sem `schema`, o `responder_json` roda em modo texto: o provedor não manda JSON schema ao modelo, e o `validar` recebe o texto da resposta. O `llm check` usa esse modo, porque aceita qualquer texto como resposta: ele passa `str` como função de validação (`src/plataforma/cli/llm.py:58`).
+
+Na 8.0M, a configuração do provedor vem de variáveis de ambiente e do `config/platform.toml`, como a de hoje: `LLM_BASE_URL`, `LLM_API_KEY` e a seção `[models]` (`src/plataforma/config.py:18`). A tela **Configurações > Modelo** chega na 8F.
+
+O cliente falso dos testes (`FakeClient`, `tests/test_llm_evaluator.py:50`) vira a terceira implementação: o provedor fake, com respostas roteirizadas, só para testes. O modelo fake de `PLATAFORMA_EVALUATOR=fake` não muda. Ele troca o consumidor inteiro por uma heurística e não chama provedor (`src/plataforma/runtime.py:84`).
+
+### Gateway
+
+O gateway é um servidor no estilo do LiteLLM. A configuração dele tem a URL, a chave e o `formato`. Sem `LLM_MODEL`, o gateway manda o `alias` como nome do modelo, e o LiteLLM o traduz, como o `resolve_model` faz hoje com `LLM_BASE_URL` (`src/plataforma/evaluation/llm.py:27`). Sem `LLM_BASE_URL`, o formato `anthropic` fala direto com a API Anthropic e traduz o `alias` pela `[models.direct]` do `config/platform.toml`, como hoje. O `formato` vale `anthropic`, o padrão, ou `openai`:
+
+- `anthropic` usa a API Messages, com `tool_use` nas ferramentas e o esforço em `output_config`, como hoje (`src/plataforma/evaluation/llm.py:68`).
+- `openai` usa `/v1/chat/completions`, com `tool_calls` nas ferramentas e `response_format` de JSON schema.
+
+Nos dois formatos, o laço de ferramentas roda dentro da plataforma, e o uso vem do `usage` da resposta. O gateway não informa custo, e o `Budget` calcula o custo pelo preço do `alias` em `[prices]`, como hoje.
+
+### Headless
+
+O headless é o Claude Code em modo headless. O `claude` roda sempre no host e usa o login da instalação do host, como fixam as [decisões fixas](#decisões-fixas). O provedor headless é um só, com dois transportes. O transporte muda só o caminho da plataforma até o `claude`:
+
+- `local`: a plataforma executa o `claude` direto. Serve quando a API e o worker rodam no host.
+- `ponte`: a plataforma chama a ponte no host por HTTP, e a ponte executa o `claude`. Serve quando a plataforma roda em contêiner, no compose ou no Dev Container.
+
+Os dois transportes entregam ao provedor o mesmo iterador de eventos: `progresso`, `resultado` e `erro`, descritos em [A ponte no host responde por SSE](#a-ponte-no-host-responde-por-sse). O `local` monta esses eventos a partir do `stream-json` que lê do stdout do processo. A ponte monta os mesmos eventos a partir das mesmas linhas e os repassa como SSE. O resto do provedor não muda com o transporte.
+
+Sem `LLM_MODEL`, o headless traduz o `alias` para um modelo do `claude` por uma tabela própria no `config/platform.toml`, como a `[models.direct]` faz hoje para a API Anthropic direta (`config/platform.toml:6`).
+
+O caminho do executável `claude` é configurável. O transporte `local` o lê da configuração do provedor. A ponte o recebe por uma opção de linha de comando, nunca do pedido. Os testes usam um `claude` falso por esse caminho, porque no Windows o `subprocess` não acha um `claude` falso escrito como script no `PATH` (`WinError 2`, medido).
+
+#### O comando é fixo
+
+Nos dois transportes, o `claude` roda com o mesmo comando, com a mensagem pelo stdin. Cada chamada roda numa pasta nova, criada só para ela. A pasta tem só os arquivos da chamada: o prompt de sistema e, no `executar_agente`, a configuração MCP.
+
+As pastas de chamada ficam sob uma raiz configurável. O padrão da raiz fica fora do perfil do usuário e tem um caminho por sistema. No Windows, o padrão é `%PROGRAMDATA%\plataforma\chamadas`. Nos outros sistemas, é `/tmp/plataforma-chamadas`. O padrão não usa o `tempfile.gettempdir()`, porque no Windows ele devolve uma pasta sob o perfil do usuário (medido). O caminho inteiro da pasta entra no contexto do modelo: numa chamada de teste, o modelo citou na resposta o caminho completo da pasta (medido). Sob o perfil, a pasta-mãe traz o nome do usuário, como em `C:\Users\<usuário>\...`, e um nome neutro na pasta da chamada não o tira do caminho. Como o caminho do executável, a raiz vem da configuração do provedor no transporte `local` e de uma opção de linha de comando na ponte, nunca do pedido. [Proteção contra prompt injection](#proteção-contra-prompt-injection) explica o que mais entra no contexto.
+
+```
+claude -p --verbose --output-format stream-json --tools "" --strict-mcp-config --no-session-persistence --setting-sources "" --settings '{"disableAllHooks":true}' --disable-slash-commands --system-prompt-file <arquivo do prompt na pasta da chamada>
+```
+
+- `-p`, `--verbose` e `--output-format stream-json` fazem o `claude` emitir um evento JSON por linha enquanto roda. O último evento é o `result`.
+- `--tools ""` tira todas as ferramentas nativas do Claude Code.
+- `--strict-mcp-config` ignora os servidores MCP configurados no host. `--no-session-persistence` não grava a sessão em disco, e por isso não há sessão para retomar.
+- `--setting-sources ""`, `--settings '{"disableAllHooks":true}'` e `--disable-slash-commands` deixam de fora as configurações, os hooks e os plugins instalados no host. Com as três, nenhum hook rodou, e o login do host continuou valendo (medido). Os plugins `@builtin` do Claude Code continuam carregados: 5 com as três opções, contra 11 sem elas (medido). As medições estão em [O que foi medido](#o-que-foi-medido).
+- `--system-prompt-file` lê o prompt da plataforma de um arquivo na pasta da chamada. Sem um prompt de sistema próprio, a resposta vem na persona de agente de código do Claude Code. O prompt vai por arquivo porque, no Windows, uma linha de comando perto de 32 mil caracteres falha com `WinError 206` (medido). Com `--system-prompt-file`, o `claude` seguiu um prompt de sistema de 45468 caracteres (medido).
+
+Cada chamada acrescenta só estas opções, a partir do pedido:
+
+- `--model` com o modelo de `LLM_MODEL` ou, sem ela, com o modelo que a tabela do headless dá para o `alias`. `--effort` com o `effort`. O `--effort` aceita os mesmos valores do `Effort` da plataforma (`src/plataforma/config.py:11`).
+- `--json-schema`, quando o `responder_json` recebe um `schema`, com o JSON schema que o adaptador do headless gera. O schema vai na linha de comando. Com o schema do `AdrDraft`, a linha de comando inteira ocupou 53% do limite do Windows (medido). Por isso o adaptador mantém as definições em `$defs` e não as expande: expandir repete o schema de cada tipo em cada lugar que o usa.
+- No `executar_agente`, três opções:
+  - `--max-budget-usd` com o `limite`, só quando o agente tem teto e o `limite` é positivo. Sem teto, a chamada vai sem `--max-budget-usd`. Com `limite` zero ou negativo, a chamada não começa, como descreve [A interface](#a-interface).
+  - `--mcp-config` com o caminho de um arquivo na pasta da chamada. O arquivo declara um servidor só, de nome fixo `passo`, com a URL e o token do servidor MCP do passo.
+  - `--allowedTools mcp__passo`, que libera todas as ferramentas do servidor `passo` (medido).
+
+O `--max-budget-usd` é um corte entre turnos, não um limite duro. O `claude` confere o teto entre um turno e outro, e por isso a chamada estoura o teto por um turno. Nas medições, o gasto chegou a 13 vezes e a 1,3 vez o teto (medido). Como o `limite` é o espaço que resta no teto diário, o gasto do dia pode passar do teto diário pelo mesmo turno.
+
+Uma função só monta o comando inteiro e o conteúdo dos arquivos da pasta, com as opções fixas e as do pedido. Ela recebe o caminho do executável `claude`, fixa o nome do servidor MCP em `passo` e passa `--allowedTools mcp__passo`. Ela fica no módulo da ponte, `src/plataforma/modelo/ponte_claude.py`, que importa só a biblioteca padrão. O transporte `local` importa essa mesma função de `plataforma.modelo.ponte_claude`. Com uma função só, a ponte e o `local` não divergem. O gate da 8.0M tem um teste de que os dois transportes executam o mesmo comando, com os mesmos arquivos, para o mesmo pedido.
+
+#### O provedor lê o `result` e trata as falhas
+
+O `responder_json` lê o objeto em `structured_output`, no evento `result`. No modo texto, ele lê o texto no campo `result` do mesmo evento. O evento traz também o uso em `modelUsage`, o custo em `total_cost_usd` e a falha em `is_error`. O custo entra no orçamento, como descreve [O custo entra no `Budget`](#o-custo-entra-no-budget).
+
+O provedor lê a recusa no `stop_reason` do evento `result`, como o `JsonQuestion` lê hoje na resposta da API (`src/plataforma/evaluation/llm.py:79`). O valor do `stop_reason` numa recusa do headless não foi medido. O gate da 8.0M testa a leitura com o `claude` falso. A recusa e o reparo com o modelo real continuam pendentes, na pendência "LLM real" de `docs/plano.md`, porque nada garante que o modelo real recuse ou erre o formato numa chamada do gate.
+
+O provedor trata três casos de saída:
+
+- **`result` com código de saída diferente de zero.** O `result` vale mesmo assim. Com o teto estourado, o `claude` sai com código 1 e emite o `result` com o custo (medido).
+- **Saída sem `result`.** Vira `erro`, com o stderr do processo. Com o schema do `ModelOutput` (`src/plataforma/evaluation/prompt.py:52`), o `--json-schema` recusou o schema com `strict mode: unknown keyword: "discriminator"`. O `claude` saiu com código 1, sem evento `result`, e só escreveu no stderr (medido). O adaptador de schema existe para evitar essa recusa.
+- **Servidor MCP fora do ar.** No `executar_agente`, o provedor confere `mcp_servers[].status` no evento `init` e trata `failed` como `erro`. Com o servidor do passo fora do ar, o `init` trouxe o servidor com `status: failed`, e o `result` veio com `subtype` igual a `success` e `is_error` falso (medido). Sem essa conferência, o passo pareceria um sucesso.
+
+Sem o `discriminator`, o `claude` aceitou um objeto que o pydantic recusa, porque o `kind` não é obrigatório no schema que o pydantic gera (medido). Por isso o `validar` continua fazendo a validação final, e o erro dele vai para a tentativa de reparo.
+
+No headless, o reparo é uma chamada nova, porque não há sessão para retomar. A mensagem da chamada nova traz a mensagem original, a resposta anterior e o pedido de reparo.
+
+#### O passo termina no `entregar`
+
+O `executar_agente` expõe as ferramentas da plataforma por um servidor MCP, que o worker abre só para aquele passo. O servidor exige um token por passo, válido até o fim do passo. O token não pode valer para um pedido só: numa chamada com duas ferramentas, o `claude` fez ao servidor 6 pedidos autenticados com o mesmo token e 1 `GET` (medido). O laço é do `claude`, mas toda chamada de ferramenta cai num handler da plataforma.
+
+O passo termina quando o handler aceita o `entregar`. Depois do `entregar`, o `claude` ainda fez só mais um turno, de texto, e o `result` chegou 0,8 s depois do `entregar` (medido). O custo do passo só chega nesse `result`, como descreve [O custo entra no `Budget`](#o-custo-entra-no-budget). Por isso, quatro regras fecham o passo:
+
+- O servidor MCP do passo recusa toda chamada que chega depois do `entregar` aceito.
+- O `entregar` aceito decide o resultado do passo. Num `result` que chega depois dele, o `is_error` e o código de saída valem só para o custo. Com o teto estourado, o `claude` cortou uma chamada logo depois do resultado de uma ferramenta, com `is_error` verdadeiro (medido). O mesmo corte pode vir logo depois do `entregar` (inferido).
+- O provedor não mata o processo `claude` no `entregar`. Ele espera o evento `result` por um prazo curto. A 8.0M mede o valor do prazo.
+- Quando o prazo vence sem `result`, o provedor mata o processo `claude` e os processos filhos dele. No transporte `ponte`, o provedor fecha a conexão, e a ponte mata os processos, como no cancelamento.
+
+Depois do `entregar` aceito, a chamada cancelada, o processo que morre e o prazo vencido tratam o custo como antes do `entregar`. O `Usage` do passo leva só o uso conhecido, e o custo que não chegou fica fora do gasto, como descreve [O custo entra no `Budget`](#o-custo-entra-no-budget).
+
+#### A ponte no host responde por SSE
+
+A ponte é um módulo Python de arquivo único, `src/plataforma/modelo/ponte_claude.py`, que importa só a biblioteca padrão. O host precisa só do Python 3, do Claude Code e do clone do repositório, que a instalação já pede. O usuário sobe a ponte no host direto do clone, sem instalar o pacote:
+
+```
+python src/plataforma/modelo/ponte_claude.py
+```
+
+A ponte executa o `claude` a pedido da plataforma, com o [comando fixo](#o-comando-é-fixo). Dentro da plataforma, o transporte `local` importa o mesmo módulo como `plataforma.modelo.ponte_claude`. O Python do host não tem as dependências da plataforma, e um import fora da biblioteca padrão quebraria a ponte. O gate da 8.0M tem um teste de que o módulo não importa nada fora da biblioteca padrão.
+
+- **Endpoints.** `POST /responder_json` e `POST /executar_agente` executam o `claude`, e `GET /saude` informa o estado da ponte. A resposta dos dois `POST` é `text/event-stream`, com três eventos:
+  - `progresso`: o tipo do evento do `claude`, o nome da ferramenta num `tool_use` e, no `init`, o `status` de cada servidor MCP. O conteúdo do evento não vai.
+  - `resultado`: o evento `result` inteiro, com qualquer código de saída do processo.
+  - `erro`: a falha da ponte ou do processo `claude`. Quando o processo termina sem `result`, o `erro` leva o stderr dele.
+
+  A ponte manda um comentário SSE de keepalive a cada 15 s.
+- **Saúde.** `GET /saude` devolve a versão do `claude` do host (a saída de `claude --version`), o limite de chamadas simultâneas e o número de chamadas em uso. O endpoint exige o mesmo token dos dois `POST`. O `llm check` e, a partir da 8F, a tela **Configurações > Modelo** usam esse endpoint.
+- **Campos aceitos.** Do pedido, a ponte aceita só o prompt do sistema, a mensagem, o modelo e o esforço. No `responder_json`, ela aceita também o schema. No `executar_agente`, ela aceita também o `limite` e a URL e o token do servidor MCP do passo. A ponte aceita só URL de MCP em `http://127.0.0.1`. Nenhuma outra opção do CLI passa: a ponte recusa o pedido com um campo fora dessa lista ou com uma URL de MCP fora desse endereço.
+- **Token.** A ponte gera um token aleatório ao subir e mostra no terminal o token e o endereço em que escuta. O usuário põe a URL e o token na configuração do provedor: em variáveis de ambiente na 8.0M, e na tela **Configurações > Modelo** a partir da 8F. Um pedido sem o token certo recebe 401. O token existe porque quem chama a ponte gasta a cota do Claude do usuário.
+- **Endereço de escuta.** A ponte escuta no endereço que recebe por uma opção de linha de comando. O padrão é `127.0.0.1`. A ponte recusa `0.0.0.0`, para não ficar exposta à rede local. Ela mostra no terminal o endereço em que escuta. Só com a biblioteca padrão, a ponte não sabe qual interface é a do WSL. A ordem dos IPs do host depende da chamada. Nesta máquina, `socket.gethostbyname` e `socket.getaddrinfo` devolvem primeiro o IP da rede local, e `socket.gethostbyname_ex` lista primeiro o IP da rede do WSL (medido).
+  - No Docker Desktop, o padrão serve. O contêiner chega ao `127.0.0.1` do host por `host.docker.internal` (não medido).
+  - No Podman sobre WSL, o usuário passa à ponte o IP do host na rede do WSL, porque o contêiner não alcança o `127.0.0.1` do host (medido). A [instalação](#instalação-standalone) diz como achar esse IP. O firewall do Windows precisa deixar a rede do WSL chegar à porta da ponte.
+- **Cancelamento.** Enquanto o `claude` roda, a ponte vigia o socket do cliente com `select`. Quando a plataforma fecha a conexão, a ponte mata o processo `claude` e os processos filhos dele. Sem vigiar o socket, um protótipo da ponte notou o fechamento só 3,7 s depois, na escrita seguinte. Com `select`, notou em 0 s (medido).
+- **Concorrência.** A ponte limita o número de chamadas simultâneas e tem um timeout por chamada. A 8.0M mede o valor do limite.
+
+A ponte responde por SSE porque o `executar_agente` pode levar minutos. Um fluxo de eventos mostra o progresso, evita o timeout de uma resposta HTTP longa e permite cancelar a chamada fechando a conexão. O pedido é um `POST` com resposta SSE: o cliente é a API ou o worker, com o `httpx` em streaming, e não um `EventSource` do navegador, que só faz `GET`. WebSocket não entra, porque o fluxo tem um sentido só.
+
+#### O servidor MCP do passo fica no `127.0.0.1` do host
+
+No transporte `local`, o worker abre o servidor MCP do passo em `127.0.0.1`. No transporte `ponte`, o worker roda no contêiner e abre o servidor numa porta que o compose publica só em `127.0.0.1` do host. O `claude` da ponte chega ao servidor por `127.0.0.1`. No Podman, o caminho equivalente foi medido com o Postgres de teste. No Docker Desktop, esse caminho não foi medido. Nos dois transportes, o servidor vive só durante o passo e exige o token do passo, como descreve [O passo termina no `entregar`](#o-passo-termina-no-entregar).
+
+No transporte `ponte`, uma porta publicada por processo de worker basta, porque o worker executa um passo por vez. O `run_once` reivindica um run e o executa até o fim (`src/plataforma/runs/worker.py:226`). O `run_forever` repete esse ciclo (`src/plataforma/runs/worker.py:255`). Os passos de um run rodam em sequência. Com mais de um processo de worker, cada um publica a própria porta.
+
+#### O que foi medido
+
+As medições são de 2026-12-09 e 2026-12-10, na máquina do dono do projeto: Windows 11, Podman 5.8.1 numa máquina WSL e Claude Code 2.1.341. A última coluna diz a linha do `decisions.tsv` que registra cada fato. Várias linhas das fases `fase-8-provedores-painel`, `fase-8-provedores-painel2` e `fase-8-provedores-painel3` têm o mesmo `ts`, e por isso a coluna diz também o assunto da linha. Na fase `fase-8-provedores-painel2`, a linha de medição é a que tem `result` igual a `medido`.
+
+| Fato | Estado | Linha do `decisions.tsv` |
+| --- | --- | --- |
+| Do contêiner do Podman, `host.containers.internal` aponta para a VM do Podman, e não para o host. | Medido | `2026-12-10T02:16:41Z`, fase `fase-8-provedores` |
+| Do contêiner do Podman, o host só é alcançado pelo IP dele na rede do WSL, `192.168.80.1` nesta máquina, e só com o servidor escutando fora do loopback. | Medido | `2026-12-10T02:16:41Z`, fase `fase-8-provedores` |
+| Uma porta publicada por um contêiner do Podman responde no `127.0.0.1` do Windows. O Postgres de teste da 8.0 responde em `127.0.0.1:55432`. | Medido | Nenhuma. A 8.0 rodou os testes contra esse Postgres. |
+| No Docker Desktop, `host.docker.internal` alcança o `127.0.0.1` do host. | Não medido. É o comportamento conhecido do Docker Desktop. | Nenhuma |
+| Com `stream-json`, o `claude` emite um evento JSON por linha e termina com o `result`, que traz `structured_output`, `total_cost_usd` e `is_error`. Com o `haiku`, o primeiro evento chegou em 0,3 s, e o `result` em 2,8 s. | Medido | `2026-12-10T02:39:35Z`, fase `fase-8-provedores` |
+| Sem as opções de isolamento, os hooks do host rodaram dentro da chamada headless, com 7 eventos `hook_started`. | Medido | `2026-12-10T02:26:57Z`, fase `fase-8-provedores`, a linha que descarta o `--bare` |
+| Com `--setting-sources ""`, `--settings '{"disableAllHooks":true}'` e `--disable-slash-commands`, nenhum hook rodou, e o login do host continuou valendo. | Medido | `2026-12-10T02:26:57Z`, fase `fase-8-provedores`, a linha que descarta o `--bare` |
+| O `--bare` não lê o login OAuth do host. Por isso ele não serve. | Medido. O `claude --help` diz o mesmo. | `2026-12-10T02:26:57Z`, fase `fase-8-provedores`, a linha que descarta o `--bare` |
+| Com as três opções de isolamento, os plugins `@builtin` do Claude Code continuam carregados: 5 plugins com as opções, contra 11 sem elas. | Medido | `2026-12-10T03:25:12Z`, fase `fase-8-provedores-painel2`, a linha de medição |
+| Com o schema do `ModelOutput`, o `--json-schema` falha com `strict mode: unknown keyword: "discriminator"`. O `claude` sai com código 1, sem evento `result`, e só escreve no stderr. | Medido | `2026-12-10T02:55:40Z`, fase `fase-8-provedores-painel`, achado do `--json-schema` |
+| Sem o `discriminator`, o `claude` aceitou um objeto sem o `kind`, porque o `kind` não é obrigatório no schema gerado. O pydantic recusou o objeto com `union_tag_not_found`. | Medido | `2026-12-10T03:25:12Z`, fase `fase-8-provedores-painel2`, a linha de medição |
+| Com o servidor MCP do passo fora do ar, o `init` traz o servidor com `status: failed`, e o `result` vem com `subtype` igual a `success` e `is_error` falso. | Medido | `2026-12-10T02:55:40Z`, fase `fase-8-provedores-painel`, achado do servidor MCP fora do ar |
+| Nas chamadas medidas, o `input_tokens` veio de 2 a 6. Com prompt curto, o `cache_creation_input_tokens` veio de 749 a 1779. Com prompt grande, chegou a 20281. Os tokens de entrada sozinhos subestimam o custo. | Medido | `2026-12-10T03:25:12Z`, fase `fase-8-provedores-painel2`, a linha de medição |
+| Depois do `entregar`, o `claude` fez só mais um turno, de texto, antes do `result`. O `result` chegou 0,8 s depois do `entregar`. | Medido | `2026-12-10T03:09:21Z`, fase `fase-8-provedores`, e `2026-12-10T03:25:12Z`, fase `fase-8-provedores-painel2`, a linha de medição |
+| Com o teto estourado, o `claude` cortou a chamada logo depois do resultado de uma ferramenta. O `result` veio com `is_error` verdadeiro e `subtype` igual a `error_max_budget_usd`. | Medido | `2026-12-10T03:25:11Z`, fase `fase-8-provedores-painel2`, achado do corte depois do `entregar` |
+| Numa recusa, o `stop_reason` do `result` do headless vale `refusal`. | Não medido. O gate da 8.0M testa a leitura com o `claude` falso. | Nenhuma |
+| Mesmo com as opções de isolamento, o Claude Code põe na chamada o e-mail da conta Claude, o ambiente do host (a pasta de trabalho, o sistema, o shell e a data) e instruções próprias. | Inferido: relato do modelo nas chamadas de teste, sem captura do pedido HTTP. | `2026-12-10T02:55:41Z`, fase `fase-8-provedores-painel`, achado do contexto do Claude Code |
+| A pasta de trabalho da chamada entra no contexto do modelo: o modelo citou na resposta o caminho completo da pasta, com o nome do usuário do Windows na pasta-mãe. | Medido | `2026-12-10T03:25:11Z`, fase `fase-8-provedores-painel2`, achado da pasta da chamada |
+| No Windows, o `tempfile.gettempdir()` devolve uma pasta sob o perfil do usuário. | Medido | `2026-12-10T04:03:36Z`, fase `fase-8-provedores-painel3`, a linha dos achados menores |
+| `socket.gethostbyname` e `socket.getaddrinfo` devolvem primeiro o IP da rede local. `socket.gethostbyname_ex` lista primeiro o IP da rede do WSL. | Medido | `2026-12-10T03:25:12Z`, fase `fase-8-provedores-painel2`, achado do endereço |
+| Com o schema do `AdrDraft` no `--json-schema`, a linha de comando inteira ocupa 53% do limite do Windows. | Medido | `2026-12-10T03:25:12Z`, fase `fase-8-provedores-painel2`, achado do endereço, que traz a nota do `--json-schema` |
+| O `--max-budget-usd` corta entre turnos: o gasto chegou a 13 vezes e a 1,3 vez o teto. Com o teto estourado, o `claude` sai com código 1 e emite o `result` com o custo. | Medido | `2026-12-10T02:55:41Z`, fase `fase-8-provedores-painel`, achado do `--max-budget-usd` |
+| Numa chamada com duas ferramentas, o `claude` fez ao servidor MCP 6 pedidos autenticados com o mesmo token e 1 `GET`. | Medido | `2026-12-10T03:25:12Z`, fase `fase-8-provedores-painel2`, a linha de medição, corrigida por `2026-12-10T04:03:36Z`, fase `fase-8-provedores-painel3`, a linha dos achados menores |
+| `--allowedTools mcp__<servidor>`, sem o nome de uma ferramenta, libera todas as ferramentas do servidor. | Medido | `2026-12-10T02:55:42Z`, fase `fase-8-provedores-painel`, achado do `--allowedTools` |
+| Sem vigiar o socket, um protótipo da ponte notou o fechamento da conexão só 3,7 s depois, na escrita seguinte. Com `select`, notou em 0 s. | Medido | `2026-12-10T02:55:42Z`, fase `fase-8-provedores-painel`, achado do cancelamento |
+| No Windows, o `subprocess` não acha um `claude` falso escrito como script no `PATH` (`WinError 2`). Uma linha de comando perto de 32 mil caracteres falha (`WinError 206`). | Medido | `2026-12-10T02:55:42Z`, fase `fase-8-provedores-painel`, achado do `claude` falso |
+| Com `--system-prompt-file`, o `claude` seguiu um prompt de sistema de 45468 caracteres, lido de um arquivo. | Medido | `2026-12-10T03:25:12Z`, fase `fase-8-provedores-painel2`, a linha de medição |
+| O `CLAUDE.md` de usuário do host entra ou não na chamada com as opções de isolamento. | Não medido. Nesta máquina não existe `~/.claude/CLAUDE.md`. O gate da 8.0M confere com um arquivo temporário, que o teste cria e remove. | `2026-12-10T02:55:42Z`, fase `fase-8-provedores-painel`, achado das citações |
+
+### O custo entra no `Budget`
+
+Hoje o `Budget` calcula o custo a partir dos tokens e do preço do `alias` em `[prices]` (`cost_usd`, `src/plataforma/budget.py:105`). As colunas de `llm_usage` guardam só os tokens e a reserva (`src/plataforma/budget.py:60` a `:67`). No headless, os tokens que o `Usage` guarda subestimam o custo: o `input_tokens` veio de 2 a 6, e o `cache_creation_input_tokens`, que o `Usage` não guarda, veio de 749 a 1779 com prompt curto (medido). O `claude` já entrega o custo pronto em `total_cost_usd`. Com o login do Claude Code, o `total_cost_usd` é a estimativa do CLI, não uma cobrança da plataforma.
+
+O teto diário de cada agente é opcional. Hoje o `config/platform.toml` dá um teto aos cinco agentes e ao Builder em `[budget] daily_usd` (`config/platform.toml:50`), com valores provisórios (`provisional = true`, `config/platform.toml:49`). Na 8.2, com a instalação standalone, o `daily_usd` sai do `platform.toml`, e por padrão nenhum agente tem teto. A escolha da 8.2 espera a confirmação do dono do projeto, como diz [Decisões abertas](#decisões-abertas). O `Budget` já deixa passar a chave sem teto: o `admit` e o `check_room` não conferem a chave que não está em `daily_usd` (`src/plataforma/budget.py:285` e `:294`).
+
+Com teto ou sem teto, a plataforma grava o custo conhecido e o mostra na métrica `plataforma_llm_cost_usd` e nas telas. No headless, o custo conhecido é o `total_cost_usd` do `result`. No gateway, é o custo dos tokens pelo preço do `alias` em `[prices]`.
+
+O teto decide o `limite` da chamada e a recusa por custo:
+
+- **Sem teto, o padrão.** A chamada não tem `limite` e vai sem `--max-budget-usd`. O `Budget` não recusa pedido do agente por custo.
+- **Com teto.** O `limite` é o espaço que resta no teto do dia, como descreve [A interface](#a-interface). O `Budget` recusa com 429 o pedido que passaria do teto, como hoje. Com espaço zero ou negativo, a chamada não começa, e o passo falha por orçamento.
+
+A 8.0M muda quatro coisas:
+
+- Uma migração acrescenta a `llm_usage` uma coluna de custo em USD. A coluna fica vazia quando o provedor não informa custo.
+- O `Usage` (`src/plataforma/evaluation/ports.py:18`) ganha um custo opcional. O headless preenche o custo com o `total_cost_usd`, e o gateway deixa o custo vazio.
+- O custo é resolvido linha a linha, antes de agrupar. Uma linha com custo vale o custo dela, e por isso o headless não pede preço por modelo. Uma linha sem custo vale os tokens dela pelo preço de `[prices]`, como hoje. Só depois a soma agrupa por agente. A regra vale em `_today`, `_spent`, `spent_since` e `check_room` (`src/plataforma/budget.py:190`, `:214`, `:70` e `:290`) e na métrica `plataforma_llm_cost_usd` (`src/plataforma/metrics.py:173`). Hoje `_today` soma os tokens por agente e `alias` antes de aplicar o preço. Com essa ordem, um dia misto, com linhas com custo e sem custo no mesmo agente e no mesmo `alias`, erraria o gasto de um dos dois tipos de linha.
+- O `Failed` leva o `model_alias` e o uso acumulado do run, também quando o run falha por exceção. Hoje, quando o handler levanta uma exceção, o worker e o passo de workflow montam o `Failed` só com o `error_code` (`src/plataforma/runs/worker.py:224` e `src/plataforma/workflows/run.py:286`). Por isso o run que falha por exceção perde o que gastou. O uso vai acumulado, e não só o da chamada que falhou, porque o `_record` grava só a diferença para o uso que o run já gravou (`spent_since`, `src/plataforma/budget.py:70`). Com o uso de uma chamada só, menor que o gravado, o `spent_since` não acha gasto novo, e o uso gravado no run encolhe. A revisão do desenho mediu os dois efeitos (a linha `2026-12-10T04:03:36Z` da fase `fase-8-provedores-painel3` sobre o `Failed`).
+
+O gasto segue o caminho de hoje, sem linha nova em `llm_usage` por chamada. O provedor devolve o uso com o custo dentro do `Usage`, e o run acumula esse `Usage`. A cada resultado do run, o `_record` grava em `llm_usage` só o gasto novo desde o resultado anterior (`src/plataforma/runs/queue.py:375`, gravação em `:388`). Assim, cada gasto entra uma vez só. O `_record` grava o gasto também quando o run falha, pelo `model_alias` e pelo uso acumulado que o `Failed` leva (`src/plataforma/runs/types.py:169`).
+
+Uma linha própria em `llm_usage` para cada chamada headless não serve, por dois motivos:
+
+- O `_record` já grava o gasto do run. A linha da chamada contaria o mesmo gasto duas vezes.
+- A linha guardaria a reserva da chamada em `reserved_usd` enquanto a chamada roda. O `_refuse_over` conta o `reserved_usd` do dia como gasto reservado (`src/plataforma/budget.py:275`). Uma reserva do tamanho do `limite` ocupa todo o espaço que resta no teto, e o `Budget` recusaria os pedidos novos do agente enquanto a chamada roda.
+
+O custo só chega no evento `result`. No `executar_agente`, o `result` chega depois do `entregar` aceito. Por isso o provedor espera o `result` por um prazo curto, como descreve [O passo termina no `entregar`](#o-passo-termina-no-entregar). Três casos terminam a chamada sem `result`, antes ou depois do `entregar`:
+
+- A chamada cancelada.
+- O processo que morre antes do `result`.
+- O processo que o provedor mata quando um prazo vence, como o prazo depois do `entregar`.
+
+No gateway, a chamada sem `result` é a que termina sem a resposta HTTP, que traz o `usage`.
+
+Nesses casos, o provedor devolve só o uso conhecido da chamada, e o run grava esse uso. O custo que não chegou fica fora do gasto do dia. A regra vale no `responder_json` e no `executar_agente`, nos dois transportes do headless e no gateway, com teto e sem teto.
+
+A plataforma não põe um valor no lugar do custo que não chegou. Pôr um valor pedia uma reserva por agente, uma recusa ao agente com teto e sem reserva e um caminho do `Budget` até o `_record` e o `spending`. A revisão do desenho achou defeitos nesse mecanismo em rodadas seguidas. Como o teto é opcional e não limita por padrão, o desenho troca o mecanismo por um risco escrito em [Riscos](#riscos): com teto, a chamada sem `result` escapa do teto do dia. A linha `2026-12-10T04:03:36Z` da fase `fase-8-provedores-painel3` sobre o custo da chamada sem `result` registra a escolha.
+
+O erro do provedor leva o uso conhecido até o run, e o `Failed` leva o uso acumulado do run. Depois do `entregar` aceito, o `entregar` decide o resultado do passo, e esse resultado leva o mesmo uso. Antes ou depois do `entregar`, o `_record` grava o gasto uma vez só.
+
+O Builder roda fora de qualquer run e grava o gasto pelo `spending` (`src/plataforma/budget.py:304`). Hoje, quando a resposta do Builder falha, a reserva dela vira zero, e a resposta fica sem gasto. Com a 8.0M, o `spending` grava o uso conhecido que o erro do provedor leva.
+
+O gate da 8.0M testa o custo nos dois modos: o custo do `result` no `Usage` que o provedor devolve, a gravação do gasto uma vez só pelo `_record`, o `Failed` com o uso acumulado, a chamada cancelada, o processo que morre, o prazo vencido e o dia misto. Na chamada sem `result`, o provedor devolve só o uso conhecido, no `responder_json` e no `executar_agente`, nos dois transportes e no gateway. Sem teto, a chamada vai sem `--max-budget-usd`, e o `Budget` não recusa pedido. Com teto e espaço zero ou negativo, a chamada não começa. Com o modelo real, o gate confere o custo de um `executar_agente` no `Usage` que o provedor devolve. A gravação desse custo por um run fica no gate da 8B, porque na 8.0M nenhum run chama o `executar_agente`.
+
+### Onde a plataforma roda
+
+O `claude` e o login dele ficam sempre no host. Com a ponte, o compose da 8.2 sobe os mesmos serviços em todos os casos:
+
+| Caso | No compose | No host |
+| --- | --- | --- |
+| Gateway | `postgres`, `migrate`, `api` e `worker`, como na 8.2 | Nada |
+| Headless pela ponte | Os mesmos serviços | O Claude Code, o Python 3 e a ponte rodando |
+| Modelo fake | Os mesmos serviços | Nada |
+
+O Dev Container usa o mesmo compose e serve aos três casos.
+
+O transporte `local` serve a quem roda a API e o worker no host, pela CLI `plataforma`. Nesse caso, o host precisa também do `uv` e do Node, porque a API serve a web compilada.
+
+A linha `2026-12-10T02:55:42Z` da fase `fase-8-provedores` registra essa divisão: com a ponte, a plataforma roda em contêiner, e o `local` serve a quem roda a API e o worker no host. Ela substitui a linha `2026-12-10T02:05:18Z` que punha a API e o worker no host sempre que o provedor era o headless.
+
+### O `llm check`
+
+O `llm check` (`src/plataforma/cli/llm.py:98`) testa o provedor escolhido. Com o headless, o `llm check` que fecha a pendência da 8.0, no gate da 8.0M, e o run real do gate da 8B rodam numa máquina sem gateway. O `llm check` também mostra a versão do `claude` do headless. Pela ponte, ele lê a versão no `GET /saude`. No transporte `local`, ele roda `claude --version`.
+
 ## Instalação standalone
 
 Hoje não existe imagem da plataforma. O `infra/docker-compose.yml` sobe só o LiteLLM e nunca rodou. A API não serve a web.
@@ -141,17 +393,21 @@ Hoje não existe imagem da plataforma. O `infra/docker-compose.yml` sobe só o L
   - `postgres` (`docker.io/library/postgres:17`), com volume nomeado e healthcheck.
   - `migrate`: roda uma vez, depois do Postgres saudável. Aplica `db upgrade` e, só no primeiro uso, carrega as sementes. Na 8.2, a semente é só a dos Mandates (`plataforma mandates load-yaml --author` com o `PLATAFORMA_USER` da instalação). A 8A acrescenta os agentes nativos e um workflow de exemplo linear novo. O `workflows/issue_completa.toml` não vira semente, porque usa `when`, `on_fail` e `inputs`, que o workflow linear não tem.
   - `api`: depende do `migrate` concluído. Publica só em `127.0.0.1:8080`.
-  - `worker`: depende do `migrate` concluído.
+  - `worker`: depende do `migrate` concluído. Publica só em `127.0.0.1` a porta do servidor MCP do passo, que o `claude` da ponte usa. Uma porta basta, porque o worker executa um passo por vez, como explica [O servidor MCP do passo fica no `127.0.0.1` do host](#o-servidor-mcp-do-passo-fica-no-127001-do-host).
 
-  O LiteLLM não faz parte da instalação. A plataforma usa o LiteLLM da organização. O `infra/docker-compose.yml` com o LiteLLM continua só como apoio aos testes de desenvolvimento.
+  O LiteLLM não faz parte da instalação. Com o gateway, a plataforma usa o LiteLLM da organização. O `infra/docker-compose.yml` com o LiteLLM continua só como apoio aos testes de desenvolvimento.
+
+  Com o headless, o compose sobe os mesmos serviços, e a ponte roda no host, como mostra [Onde a plataforma roda](#onde-a-plataforma-roda). No Docker Desktop, a ponte sobe com o endereço padrão, `127.0.0.1`. No Podman sobre WSL, o usuário passa à ponte o IP do host na rede do WSL: o IPv4 do adaptador `vEthernet (WSL)` na saída do `ipconfig`. Nesta máquina, o adaptador se chama `vEthernet (WSL (Hyper-V firewall))`, e o IP é `192.168.80.1` (medido).
 - **Instalar**: clonar o repositório e rodar `docker compose up -d --build` ou `podman compose up -d --build`. O compose constrói a imagem na própria máquina. Depois, abrir o link com o token de sessão que `compose logs api` mostra.
-- **Configuração pela web, sem editar arquivo.** O menu **Configurações** tem uma tela para cada conexão: LiteLLM, Jira e Confluence. O primeiro acesso abre um assistente que passa pelas mesmas três telas, em sequência. Depois, o usuário muda qualquer conexão pelo menu, a qualquer momento. Os segredos ficam cifrados no banco com `PLATAFORMA_SECRET_KEY`, que o `migrate` gera no primeiro uso e guarda num volume.
-  - **LiteLLM**: URL e chave, o botão **Testar** (o `llm check`), a lista dos modelos que o gateway oferece (`GET /models`) e o mapeamento dos perfis rápido, padrão e profundo para esses modelos. Depois do primeiro **Testar** que passa, a tela sugere um mapeamento a partir da lista, e o usuário confirma. Cada modelo mapeado leva o preço por milhão de tokens de entrada e de saída. A tela recusa mapear modelo sem preço, porque modelo sem preço custa zero no `Budget` (`src/plataforma/budget.py:105`) e escaparia do teto.
+- **Configuração pela web, sem editar arquivo.** O menu **Configurações** tem uma tela para cada conexão: Modelo, Jira e Confluence. O primeiro acesso abre um assistente que passa pelas mesmas três telas, em sequência. Depois, o usuário muda qualquer conexão pelo menu, a qualquer momento. Os segredos ficam cifrados no banco com `PLATAFORMA_SECRET_KEY`, que o `migrate` gera no primeiro uso e guarda num volume.
+  - **Modelo**: a escolha do provedor, gateway ou headless, e o botão **Testar** (o `llm check`).
+    - No gateway, a tela pede a URL, a chave e o formato, e mostra a lista dos modelos que o gateway oferece (`GET /models`). O gateway recebe o `alias` de cada agente como nome do modelo. Cada `alias` leva o preço por milhão de tokens de entrada e de saída. A tela recusa `alias` sem preço, porque `alias` sem preço custa zero no `Budget` (`src/plataforma/budget.py:105`). A métrica e as telas mostrariam custo zero, e num agente com teto o `alias` escaparia do teto.
+    - No headless, a tela pede o transporte, `local` ou `ponte`. Na ponte, ela pede também a URL e o token que a ponte mostra no terminal. A tela mostra a versão do `claude`. Na ponte, ela lê a versão no `GET /saude`. No `local`, a plataforma roda `claude --version`. A tela mostra também a tabela que traduz cada `alias` para um modelo do `claude`. Ela não pede preço, porque o custo vem pronto em `total_cost_usd`.
   - **Jira** e **Confluence**: URL do site, e-mail e token de API, com o botão **Testar**, que lê o usuário autenticado e mostra o nome dele. Um token só por conexão: os agentes leem com ele, e só o consolidador escreve com ele.
   - Uma mudança de configuração vale para o próximo run. O run em andamento termina com a configuração com que começou.
 - **Jira e Confluence no standalone usam token de API**, pelo `ApiTokenAccess` que já existe (`src/plataforma/jira/access.py:85`), com o token vindo da tela de configuração em vez de variável de ambiente. Hoje `JIRA_ACCESS=api_token` só é aceito com `PLATAFORMA_ENV=local`, o mesmo valor que libera o modo dev (`src/plataforma/settings.py:45`). O OAuth 3LO fica fora desta versão: ele exige uma URL de retorno registrada no app da Atlassian, e cada máquina teria a própria.
-- **Podman sem ajuste:** imagens com nome completo (`docker.io/...`), nenhum `host.docker.internal`, portas acima de 1024 e só recursos de compose que o `podman compose` aceita.
-- **Dev Containers:** um `.devcontainer/devcontainer.json` que usa o mesmo compose, mais um override com o código montado, `uv` e Node. Serve a quem só tem o VS Code e a quem contribui com código.
+- **Podman sem ajuste:** imagens com nome completo (`docker.io/...`), nenhum `host.docker.internal` no compose, portas acima de 1024 e só recursos de compose que o `podman compose` aceita.
+- **Dev Containers:** um `.devcontainer/devcontainer.json` que usa o mesmo compose, mais um override com o código montado, `uv` e Node. Serve a quem só tem o VS Code e a quem contribui com código. Com o headless, o Dev Container usa a ponte, como o compose.
 - **Ambiente e autenticação da imagem.** A 8.2 cria `PLATAFORMA_ENV=standalone`, que aceita `JIRA_ACCESS=api_token` e recusa o modo dev. Hoje `api_token`, `snapshot` e o modelo fake só valem com `PLATAFORMA_ENV=local` (`src/plataforma/settings.py:45`).
   - O modo de autenticação novo `sessao` (`src/plataforma/settings.py:11` hoje só tem `oidc` e `dev`): o `migrate` gera um token de sessão no primeiro uso, o `api` imprime o link com o token no log ao subir, e a API recusa pedido sem ele. O sujeito da sessão é o `PLATAFORMA_USER` da instalação.
   - A API confere o header `Host` contra DNS rebinding.
@@ -177,6 +433,10 @@ Nenhum filtro barra injeção com garantia. A defesa limita o que um agente enga
 3. **Superfície local.**
    - Nesta fase, MCP só por HTTP. Um MCP por stdio rodaria um processo com os poderes do usuário.
    - A API local confere o header `Host` contra DNS rebinding e exige o token de sessão do modo `sessao`. O modo dev, que aceita qualquer nome sem senha, é recusado no `PLATAFORMA_ENV=standalone`.
+   - Com o headless, o `claude` roda numa pasta nova, sob uma raiz fora do perfil do usuário, que só tem os arquivos da chamada. Ele roda sem nenhuma ferramenta nativa (`--tools ""`) e sem os hooks e os plugins instalados no host. Os plugins `@builtin` do Claude Code continuam carregados (medido). Ele não lê arquivo nem roda comando na máquina. As únicas ferramentas que ele vê são as do servidor MCP do passo, e cada chamada cai num handler da plataforma. Ainda não foi medido se o `CLAUDE.md` de usuário do host entra no contexto. O gate da 8.0M confere com um arquivo temporário, que o teste cria e remove.
+   - Mesmo com as opções de isolamento, o Claude Code põe na chamada o e-mail da conta Claude, o ambiente do host (a pasta de trabalho, o sistema, o shell e a data) e instruções próprias. Esse fato é inferido: vem do relato do modelo nas chamadas de teste, sem captura do pedido HTTP. O modelo citou na resposta o caminho completo da pasta da chamada (medido). Um agente pode repetir o e-mail ou o caminho no trabalho, e o texto segue para o bucket e para a entrega. Por isso a raiz das pastas de chamada fica fora do perfil do usuário, e o gate da 8.0M mede o que entra na chamada. A raiz tira do caminho o nome do usuário, mas não tira o e-mail, que continua como risco inferido.
+   - O servidor MCP do passo só fica acessível no host em `127.0.0.1` e vive só durante o passo. Ele exige um token por passo, válido até o fim do passo, e recusa toda chamada depois do `entregar` aceito.
+   - A ponte exige o próprio token e recusa escutar em `0.0.0.0`. Ela passa ao `claude` só os campos da lista e só URL de MCP em `http://127.0.0.1`. Por isso o pedido não liga ferramenta nativa, hook, configuração do host nem servidor MCP fora do host.
 4. **Dado separado de instrução.** O bucket inteiro entra em blocos delimitados, com a procedência de cada trecho, como a issue e as páginas já entram (`src/plataforma/evaluation/prompt.py:56`, regras em `src/plataforma/generators/prompt.py:9`). O envelope estruturado e a tabela montada pelo servidor limitam a propagação entre passos.
 5. **Detecção e medição.**
    - Um sinalizador por padrões marca o conteúdo suspeito no bucket e na tela. Ele não bloqueia em silêncio.
@@ -200,13 +460,13 @@ Nenhum filtro barra injeção com garantia. A defesa limita o que um agente enga
 | Execuções | A lista de execuções. A tela de uma execução, com a linha do tempo dos passos, o bucket e o relatório. |
 | Construir | Workflows, Agentes (o catálogo de hoje), Skills, Fontes |
 | Qualidade | Regras (Mandates), Gabaritos, Propostas de correção no Jira, Auditoria |
-| Configurações | LiteLLM (com os perfis de modelo), Jira, Confluence |
+| Configurações | Modelo (o provedor e os `alias` de modelo), Jira, Confluence |
 
 ### Telas principais
 
 - **Execução.** Uma linha do tempo vertical, com um cartão por passo. O cartão mostra o estado ao vivo, a duração, o custo e o fechamento em três etiquetas com contagem: não fez, deduziu e pulou. Expandir um cartão mostra o trabalho e as fontes lidas. No fim ficam o relatório, a proposta de entrega com o diff do que vai ao Confluence e ao card, e o botão **Aprovar**.
 - **Editor de workflow.** Uma coluna vertical de cartões de agente. O usuário arrasta os agentes do catálogo ao lado e reordena os cartões. O consolidador fica fixo no fim, com um cadeado. Não há canvas livre, porque o fluxo é linear. Cada cartão mostra o que o agente lê e o que ele produz.
-- **Editor de agente.** Um formulário de uma página. Ele reúne o nome e o ícone, as instruções num editor Markdown que sugere `@skill` e `#fonte`, seletores para as fontes, os geradores e o perfil de modelo, e o painel **Testar com um card** à direita. **Publicar** mostra o diff contra a versão anterior.
+- **Editor de agente.** Um formulário de uma página. Ele reúne o nome e o ícone, as instruções num editor Markdown que sugere `@skill` e `#fonte`, seletores para as fontes, os geradores, o `alias` do modelo e o esforço, e o painel **Testar com um card** à direita. **Publicar** mostra o diff contra a versão anterior.
 - **Editor de Skill.** O mesmo editor de instruções, com a lista dos agentes que citam a Skill.
 - **Fontes.** Um cartão por fonte, com a lista das ferramentas da fonte. Só a fonte MCP tem os botões **Conectar** e **Testar conexão**, porque a conexão de Jira e Confluence fica em **Configurações**, para onde o cartão delas aponta. Cada ferramenta tem uma chave para ligar e desligar.
 
@@ -224,23 +484,27 @@ Nenhum filtro barra injeção com garantia. A defesa limita o que um agente enga
 
 ## Unidades e ordem
 
-Cada unidade abre uma branch `fase-8/<unidade>` a partir do `main` e termina verde no próprio gate. Ela entra por PR antes que a próxima comece. A exceção são as unidades que podem rodar em paralelo, listadas logo abaixo da tabela.
+Cada unidade abre uma branch `fase-8/<unidade>` a partir do `main` e termina verde no próprio gate. Ela entra por PR antes que a próxima comece. Há duas exceções:
+
+- As unidades que podem rodar em paralelo, listadas logo abaixo da tabela.
+- A 8.0M. A 8.0 entra por PR com o `llm check` pendente, porque não há gateway nem chave de API, e a pendência fecha no gate da 8.0M. A 8.0M abre a branch `fase-8/provedores-de-modelo` a partir de `fase-8/linha-de-base`, antes do merge da 8.0. Depois do merge da 8.0, a 8.0M é rebaseada no `main`.
 
 | Unidade | Entrega | Gate |
 | --- | --- | --- |
-| 8.0 Linha de base | O harness de navegador (Playwright) que a 8.0, a 8F e a 8G usam. A medição da interface atual: JavaScript inicial, LCP e INP. Os cliques para disparar o `issue_completa` com um card e chegar às publicações. O caminho atual para criar um agente (Builder, PR, merge e reinício), medido em passos e em tempo, porque a interface atual não cria agente nem Skill sozinha. Um `llm check` com o modelo real pelo gateway. | Os números ficam em `docs/evidencias/fase-8/linha-de-base.md`. O `llm check` fica verde. |
+| 8.0 Linha de base | O harness de navegador (Playwright) que a 8.0, a 8F e a 8G usam. A medição da interface atual: JavaScript inicial, LCP e INP. Os cliques para disparar o `issue_completa` com um card e chegar às publicações. O caminho atual para criar um agente (Builder, PR, merge e reinício), medido em passos e em tempo, porque a interface atual não cria agente nem Skill sozinha. Um `llm check` com o modelo real. | Os números ficam em `docs/evidencias/fase-8/linha-de-base.md`. O `llm check` fica verde, ou pendente quando não há gateway. Nesta máquina não há gateway: a 8.0 entra por PR com o `llm check` pendente, e o gate da 8.0M fecha a pendência pelo headless. |
+| 8.0M Provedores de modelo | A interface `ProvedorDeModelo`, com `responder_json` e `executar_agente`, que recebem o `alias` e o `effort` do agente. O `responder_json` com a função de validação `validar` e com o modo texto, sem `schema`, que o `llm check` usa. As duas implementações, gateway e headless, e o provedor fake dos testes. O adaptador de schema de cada provedor. O headless com os transportes `local` e `ponte`, com o caminho do executável `claude` configurável e com a raiz das pastas de chamada configurável, com um padrão por sistema fora do perfil do usuário. A ponte no host, `src/plataforma/modelo/ponte_claude.py`, com o endereço por opção de linha de comando, com o limite de chamadas simultâneas medido e com o `GET /saude`. A troca do `JsonQuestion` e do `anthropic_client` pelo provedor em todos os consumidores: o avaliador, o proponente, os geradores, o Builder e o `llm check`. O custo do headless no `Budget`: a migração com a coluna de custo em `llm_usage`, o custo opcional no `Usage` e o custo resolvido linha a linha. O `Failed` com o `model_alias` e o uso acumulado do run, também na falha por exceção. A chamada que não começa quando o agente tem teto e o espaço que resta é zero ou negativo. A configuração do provedor por variáveis de ambiente e pelo `config/platform.toml`, com a tabela do headless que traduz o `alias` para um modelo do `claude`. O `LLM_MODEL` vence o `alias` nos dois provedores. Sem `LLM_BASE_URL`, o gateway de formato `anthropic` traduz o `alias` pela `[models.direct]`, como hoje. A tela **Modelo** fica com a 8F. | Testes com dublês das duas implementações: um servidor HTTP falso nos formatos `anthropic` e `openai`, e um `claude` falso, passado pelo caminho configurável do executável. Testes da ponte com o `claude` falso: o token errado recebe 401, o campo fora da lista é recusado, a URL de MCP fora de `http://127.0.0.1` é recusada, a subida em `0.0.0.0` é recusada, a conexão fechada mata o processo `claude` sem esperar a próxima escrita, e os eventos chegam em ordem. O `GET /saude` sem token recebe 401, e com o token devolve a versão do `claude` falso. Testes do provedor headless com o `claude` falso: o `result` com código de saída diferente de zero vale; a saída sem `result` vira `erro` com o stderr; o servidor MCP com `status: failed` no `init` vira `erro`; a chamada ao servidor MCP depois do `entregar` aceito é recusada; depois do `entregar` aceito, o provedor espera o `result` e só mata o processo `claude` e os processos filhos dele quando o prazo vence; o `entregar` aceito vence um `result` posterior com `is_error` verdadeiro ou com código de saída diferente de zero, que só conta para o custo; o `stop_reason` de recusa vira recusa; o reparo é uma chamada nova com a mensagem original, a resposta anterior e o pedido de reparo; a pasta da chamada fica sob a raiz configurada; a raiz padrão é `%PROGRAMDATA%\plataforma\chamadas` no Windows e `/tmp/plataforma-chamadas` nos outros sistemas, e o caminho dela não contém o nome do usuário do sistema. Testes de custo: o custo do `result` entra no `Usage` que o provedor devolve; num run que chama o `responder_json`, o `_record` grava o custo em `llm_usage` uma vez só, sem linha por chamada; o custo é resolvido linha a linha em `_today`, `_spent`, `spent_since`, `check_room` e na métrica `plataforma_llm_cost_usd`, inclusive num dia misto, com linhas com custo e sem custo no mesmo agente e no mesmo `alias`; na chamada cancelada, no processo que morre e no prazo vencido, antes ou depois do `entregar`, o provedor devolve só o uso conhecido, no `responder_json` e no `executar_agente`, nos dois transportes e no gateway; quando o handler de um run ou um passo de workflow levanta uma exceção depois de gastar, o `Failed` leva o `model_alias` e o uso acumulado, e o `_record` grava esse gasto em `llm_usage`. Os testes de custo cobrem os dois modos. Sem teto, a chamada vai sem `--max-budget-usd`, e o `Budget` não recusa pedido. Com teto, o comando leva `--max-budget-usd` só com `limite` positivo. Com `limite` zero ou negativo, o `executar_agente` não executa o `claude` falso e falha por orçamento. O `responder_json` não recebe teto nem `limite`. A migração sobe, desce e sobe de novo. Um teste prova que os dois transportes executam o mesmo comando, com os mesmos arquivos e com `--allowedTools mcp__passo`, para o mesmo pedido. Outro teste prova que o módulo da ponte não importa nada fora da biblioteca padrão. A suíte atual fica verde, sem mudança de comportamento nos consumidores. O modo direto continua: sem `LLM_BASE_URL`, o gateway de formato `anthropic` traduz o `alias` pela `[models.direct]`, e a asserção do modo direto em `tests/test_llm_evaluator.py:167` segue verde. Com `LLM_MODEL` definido, os dois provedores mandam esse modelo para qualquer `alias`: o gateway no nome do modelo, e o headless no `--model`. Cada schema de consumidor (o avaliador, o proponente, os geradores e o Builder) passa pelo adaptador de schema e por uma chamada real pelo headless. Numa máquina sem gateway, o `llm check` fica verde pelo headless nos dois transportes: no host e pela ponte, a partir de um contêiner improvisado do Podman, com o repositório montado, na máquina do dono do projeto. O contêiner é improvisado porque a imagem só chega na 8.2. Esse `llm check` fecha a pendência do gate da 8.0. Um `executar_agente` real pelo transporte `local`, com uma ferramenta de teste da plataforma, prova o caminho MCP local com o modelo real: o `claude` do host chama a ferramenta no servidor MCP do passo em `127.0.0.1`. O gate confere o custo desse `executar_agente` no `Usage` que o provedor devolve, com o `total_cost_usd` do `result`. A gravação desse custo por um run fica no gate da 8B, porque na 8.0M nenhum run chama o `executar_agente`. A 8B cobre também a ponte. Uma conferência mostra se o `CLAUDE.md` de usuário do host entra na chamada headless, com um `~/.claude/CLAUDE.md` temporário que o teste cria e remove. Outra conferência mede o que o Claude Code põe na chamada além do prompt da plataforma: o e-mail da conta, o ambiente do host e as instruções próprias. Uma avaliação real de um card pelo headless. Os resultados ficam em `docs/evidencias/fase-8/`. |
 | 8.1 Protótipo visual | O protótipo clicável do Início, da Execução, do Editor de workflow e do Editor de agente. | O dono do projeto aprova o protótipo. |
-| 8.2 Instalação | A imagem, o compose, o `migrate` com a semente dos Mandates, a API servindo a web, o devcontainer e a CI que sobe o compose em Docker e em Podman. O `PLATAFORMA_ENV=standalone`, o modo de autenticação `sessao`, a conferência do `Host`, a regra de Mandates no standalone, a subida da API e do worker sem Jira configurado e o comando `plataforma backup`. O menu Configurações e o assistente de primeiro acesso entram na 8F. | Numa máquina limpa, `compose up -d --build` sobe a plataforma: `/api/v1/health/ready` responde 200, e `/api/v1/me` responde 401 sem token de sessão. Com `JIRA_ACCESS=snapshot` e o modelo fake, um run chega a `succeeded`, em Docker e em Podman. Testes provam: pedido sem token de sessão e pedido com `Host` estranho são recusados; o modo dev é recusado no `standalone`; a API e o worker sobem com `api_token` sem Jira configurado; o usuário da sessão cria, aprova e aposenta uma regra própria e uma da semente, e a auditoria registra a autoaprovação; `plataforma backup` gera um dump que o `pg_restore` aceita. |
-| 8A Domínio e banco | As tabelas e a API de agentes, Skills, fontes e workflows versionados. A semente a partir dos TOML de `agents/` e o workflow de exemplo linear novo, no `migrate`. Os agentes nativos no catálogo. A chave `[budget] default_daily_usd` aplicada na consulta de limite do `Budget`. | Testes do ciclo de versão. A migração sobe, desce e sobe de novo. Um agente do banco sem `teto_diario_usd` recebe 429 ao passar do padrão. |
-| 8B Runtime do agente | O agente não nativo, com o laço de chamadas a ferramentas de fonte, a geradores e às ferramentas do runtime, o envelope, o reparo e a conferência de base e de citação. A tabela `leituras` e os argumentos em `fontes_lidas`. O sinalizador de conteúdo suspeito. O bucket cumulativo. A falha do run inteiro quando um passo falha. | Testes com o modelo fake, um por item: o reparo do envelope sem `entregar` e com categoria ausente; a dedução sem base marcada **sem base**; a citação inexistente marcada **citação não conferida**; o sinalizador marcando uma página com instrução; o passo N recebendo as entradas de 1 a N-1; e o run em `failed` quando um passo falha. Um run real de 2 passos com o modelo real. |
+| 8.2 Instalação | A imagem, o compose, o `migrate` com a semente dos Mandates, a API servindo a web, o devcontainer e a CI que sobe o compose em Docker e em Podman. O `PLATAFORMA_ENV=standalone`, o modo de autenticação `sessao`, a conferência do `Host`, a regra de Mandates no standalone, a subida da API e do worker sem Jira configurado e o comando `plataforma backup`. A porta do servidor MCP do passo, que cada processo de `worker` publica só em `127.0.0.1`. O `config/platform.toml` sem `[budget] daily_usd`, para que por padrão nenhum agente tenha teto, e o `unbudgeted` apagado do `agents check` e do Builder. O menu Configurações e o assistente de primeiro acesso entram na 8F. | Com o `config/platform.toml` sem `daily_usd`, o `plataforma agents check` passa. Numa máquina limpa, `compose up -d --build` sobe a plataforma: `/api/v1/health/ready` responde 200, e `/api/v1/me` responde 401 sem token de sessão. Com `JIRA_ACCESS=snapshot` e o modelo fake, um run chega a `succeeded`, em Docker e em Podman. Testes provam: pedido sem token de sessão e pedido com `Host` estranho são recusados; o modo dev é recusado no `standalone`; a API e o worker sobem com `api_token` sem Jira configurado; o usuário da sessão cria, aprova e aposenta uma regra própria e uma da semente, e a auditoria registra a autoaprovação; `plataforma backup` gera um dump que o `pg_restore` aceita. |
+| 8A Domínio e banco | As tabelas e a API de agentes, Skills, fontes e workflows versionados. A semente a partir dos TOML de `agents/` e o workflow de exemplo linear novo, no `migrate`. Os agentes nativos no catálogo. A chave `[budget] default_daily_usd` aplicada na consulta de limite do `Budget`. | Testes do ciclo de versão. A migração sobe, desce e sobe de novo. Com `default_daily_usd` configurado, um agente do banco sem `teto_diario_usd` recebe 429 ao passar do padrão. Sem `teto_diario_usd` e sem `default_daily_usd`, o agente não tem teto e não recebe 429. |
+| 8B Runtime do agente | O agente não nativo, com o laço de chamadas a ferramentas de fonte, a geradores e às ferramentas do runtime, o envelope, o reparo e a conferência de base e de citação. A tabela `leituras` e os argumentos em `fontes_lidas`. O sinalizador de conteúdo suspeito. O bucket cumulativo. A falha do run inteiro quando um passo falha. A gravação do custo do `executar_agente` pelo `_record` do run. | Testes com o modelo fake, um por item: o reparo do envelope sem `entregar` e com categoria ausente; a dedução sem base marcada **sem base**; a citação inexistente marcada **citação não conferida**; o sinalizador marcando uma página com instrução; o passo N recebendo as entradas de 1 a N-1; o run em `failed` quando um passo falha; e o custo do `executar_agente` gravado pelo `_record` em `llm_usage` uma vez só, no passo que termina no `entregar` e no passo que falha. Um run real de 2 passos com o modelo real, pelo headless no transporte `ponte`, a partir de um contêiner do Podman na máquina do dono do projeto. O `_record` desse run grava em `llm_usage` o custo que o `result` de cada `executar_agente` trouxe. Só a ponte leva o `claude` ao servidor MCP do passo pela porta que o `worker` publica. O transporte `local` fica coberto pelo gate da 8.0M. |
 | 8C Consolidador e entrega | O consolidador fixo. O relatório com a tabela de fechamento montada pelo servidor. A proposta de entrega única. A escrita no Jira e no Confluence depois da aprovação de quem disparou. | Um teste prova que todo item das três categorias, de qualquer passo, aparece no relatório com a marca de conferência, mesmo quando o consolidador o omite da síntese. Testes provam a escrita depois da aprovação, a recusa que leva a `cancelled` sem escrita e a expiração pelo `ttl_hours`. O gabarito de injeção em cadeia existe e passa com o modelo fake. |
 | 8D Fontes | A busca CQL por espaço. A fonte MCP só de leitura, com a descoberta das ferramentas e a chave que liga e desliga cada uma. | Um teste contra um servidor MCP de teste. A plataforma recusa ligar uma ferramenta sem anotação de leitura. Um teste prova que a busca CQL só devolve páginas dos espaços escolhidos. |
 | 8E Nativos no envelope | O adaptador nos dois sentidos: o bucket como páginas de contexto dos geradores nativos, e o resultado dos cinco nativos como envelope. No workflow, os agentes nativos deixam de publicar cada um o próprio artefato. | Os gabaritos atuais continuam passando, como regressão. Um teste por nativo, com o modelo fake, confere o envelope com as três categorias, o Mandate não aplicável como `pulou`, nenhuma proposta aberta pelo passo e, nos geradores, as entradas anteriores do bucket no contexto. Um caso com uma entrada acima de `[bucket] max_tokens_por_entrada` prova que a entrada chega como `resumo`, outro com uma entrada entre `max_page_chars` e esse teto prova que ela chega inteira, e que a página do Confluence ligada ao card continua no contexto. |
-| 8F Interface: base e execução | O design system, a nova navegação, o Início, a Execução com SSE e o menu Configurações (LiteLLM, Jira, Confluence), com o assistente de primeiro acesso sobre as mesmas telas. A CSP, a marca de link externo na aprovação e a faixa **modelo fake**. | As metas de JavaScript inicial e de LCP passam. Um teste prova que a CSP bloqueia uma imagem externa no texto de um agente. Os testes de interface ficam verdes. |
+| 8F Interface: base e execução | O design system, a nova navegação, o Início, a Execução com SSE e o menu Configurações (Modelo, Jira, Confluence), com o assistente de primeiro acesso sobre as mesmas telas. A CSP, a marca de link externo na aprovação e a faixa **modelo fake**. | As metas de JavaScript inicial e de LCP passam. Um teste prova que a CSP bloqueia uma imagem externa no texto de um agente. Os testes de interface ficam verdes. |
 | 8G Interface: construção | Os editores de workflow, de agente, de Skill e de fonte, cada um com o seu "testar agora". | A jornada dos critérios de sucesso roda de ponta a ponta num teste de navegador versionado. A meta de INP passa nas telas de edição. |
 | 8H Subtração | Saem o Builder, as rotas de **Executar agente** e **Executar workflow**, a página `/jira` de conexão por OAuth com os links de `web/src/domain/vocab.ts` que apontam para ela, o `workflows/issue_completa.toml` com o que depende dele, e os TOML como caminho de autoria. Os TOML de `agents/` ficam só como semente. | O OpenAPI não tem rota sob `/builder`. O `web/src/app/routes.tsx` não tem `executar`, `executar-workflow` nem `builder`. `grep -rn "plataforma\.builder\|builder_request\|BuilderPage\|RunAgentPage\|RunWorkflowPage\|issue_completa" src web/src config tests` não acha nada fora de `src/plataforma/migrations/` e de `tests/test_migrations.py`. Uma migração nova remove as tabelas do Builder. Os testes ficam verdes. |
 
-A 8.2 vem logo depois da 8.0, para que as unidades seguintes e o teste com arquitetos rodem na instalação real. A 8.1 pode rodar em paralelo com a 8.2, a 8A e a 8B. A 8F começa só depois que o dono do projeto aprova a 8.1.
+A 8.2 vem logo depois da 8.0, para que as unidades seguintes e o teste com arquitetos rodem na instalação real. A 8.0M empilha sobre a 8.0, como diz a exceção acima, e vem antes da 8B, que depende do `executar_agente`. Ela pode rodar em paralelo com a 8.2 e a 8A. A 8.1 pode rodar em paralelo com a 8.2, a 8A e a 8B. A 8F começa só depois que o dono do projeto aprova a 8.1.
 
 ## Critérios de sucesso (gate da fase)
 
@@ -260,18 +524,32 @@ A 8.2 vem logo depois da 8.0, para que as unidades seguintes e o teste com arqui
 
 ## Decisões abertas
 
-Todas resolvidas em 2026-12-09:
+As cinco primeiras foram resolvidas em 2026-12-09. A sexta espera o dono do projeto:
 
 1. Publicação de definição: o próprio autor publica, porque esta versão tem um usuário só.
 2. Time e compartilhamento: fora desta versão.
 3. Databricks: fora desta versão.
-4. Perfis de modelo: o usuário mapeia na tela **Configurações > LiteLLM**, que sugere um mapeamento a partir dos modelos que o gateway lista.
+4. Modelo do agente: o agente guarda o `alias` e o esforço, como hoje. O gateway repassa o `alias` ao LiteLLM, e o headless o traduz pela própria tabela. A revisão da 8.0M fixou essa regra (a linha `2026-12-10T02:55:40Z` da fase `fase-8-provedores-painel` sobre o `alias` e o `effort`). Sem `LLM_BASE_URL`, o gateway de formato `anthropic` traduz o `alias` pela `[models.direct]`, como hoje. Com `LLM_MODEL` definido, o valor dele vence o `alias` nos dois provedores (a linha `2026-12-10T03:25:12Z` da fase `fase-8-provedores-painel2` sobre o `LLM_MODEL`).
 5. Imagem: construída na máquina do usuário. Nenhum registro nesta versão.
+6. Unidade em que o `daily_usd` sai do `config/platform.toml`: na 8.2, com a instalação standalone. A escolha é do agente principal da revisão do desenho, e o dono do projeto ainda não a confirmou. A outra opção é a 8.0M.
 
 ## Riscos
 
-- **Nenhum fluxo da plataforma rodou com o modelo real até hoje** (pendência "LLM real" em `docs/plano.md`). O runtime da 8B depende de como o modelo real usa ferramentas. Por isso a 8.0 exige `llm check` verde, e a 8B exige um run real no gate.
-- **O custo cresce com o número de passos**, porque cada passo lê o bucket inteiro, e o bucket cresce a cada passo. O teto por entrada e o orçamento por agente limitam esse crescimento. A 8B mede o custo do run real de 2 passos. O gate da fase mede o de 4 passos mais o consolidador.
+- **Nenhum fluxo da plataforma rodou com o modelo real até hoje** (pendência "LLM real" em `docs/plano.md`). O runtime da 8B depende de como o modelo real usa ferramentas. Por isso o `llm check` com o modelo real faz parte do gate da 8.0, que entra com ele pendente, e do gate da 8.0M, que o fecha. A 8B exige um run real no gate. A 8.0M abre o caminho do modelo real pelo headless, numa máquina sem gateway e sem chave de API.
+- **O headless abre um processo `claude` por chamada.** Abrir o processo soma tempo a cada chamada. A primeira chamada levou 8 s no total (medido). Numa chamada com o `haiku` e `stream-json`, o primeiro evento chegou em 0,3 s, e o `result` em 2,8 s (medido).
+- **O headless depende da versão do Claude Code.** A plataforma e a ponte dependem do formato `stream-json`, das opções de isolamento, da opção `--json-schema`, do campo `mcp_servers` do evento `init` e dos campos `structured_output`, `result`, `stop_reason`, `total_cost_usd` e `is_error` do evento `result`. A 8.0M fixa a versão mínima medida. A versão desta medição é a 2.1.341. O `llm check` e, a partir da 8F, a tela **Configurações > Modelo** mostram a versão em uso.
+- **Sem as opções de isolamento, a instalação do host entra na chamada headless.** Os hooks do host rodaram dentro da chamada, com 7 eventos `hook_started` (medido). O comando fixo leva `--setting-sources ""`, `--settings '{"disableAllHooks":true}'` e `--disable-slash-commands`. Com essas opções, nenhum hook rodou, e o login do host continuou valendo (medido). Os plugins `@builtin` do Claude Code continuam carregados (medido). O `--bare` não lê o login OAuth do host, e por isso não serve (medido). Duas coisas ainda não foram medidas:
+  - A entrada do `CLAUDE.md` de usuário do host na chamada. O gate da 8.0M confere com um arquivo temporário, que o teste cria e remove.
+  - O efeito do `disableAllHooks` sobre os hooks de uma configuração gerenciada pela organização. O `claude --help` diz que o `--bare` não desliga os hooks dos plugins gerenciados.
+- **O Claude Code põe dados da conta e do host na chamada.** Mesmo com as opções de isolamento, a chamada leva o e-mail da conta Claude, o ambiente do host (a pasta de trabalho, o sistema, o shell e a data) e instruções próprias do Claude Code. Esse fato é inferido do relato do modelo nas chamadas de teste, sem captura do pedido HTTP. O modelo citou na resposta o caminho completo da pasta da chamada, com o nome do usuário do Windows na pasta-mãe (medido). O e-mail e o caminho podem vazar para o bucket e para a entrega. Com a raiz das pastas de chamada fora do perfil do usuário, o caminho não traz o nome do usuário. O e-mail continua na chamada (inferido), e o gate da 8.0M mede o que entra nela.
+- **Por padrão, nada limita o gasto.** Nenhum agente tem teto na instalação, e o `Budget` não recusa pedido por custo. O custo conhecido continua gravado e aparece na métrica e nas telas.
+- **O `--max-budget-usd` não é um limite duro.** O risco vale só para o agente com teto, porque sem teto a chamada vai sem `--max-budget-usd`. O `claude` corta a chamada entre turnos, e por isso o gasto estoura o teto por um turno: 13 vezes e 1,3 vez o teto nas medições (medido). Como o `limite` é o espaço que resta no teto diário, o gasto do dia pode passar do teto diário pelo mesmo turno.
+- **Dois runs simultâneos do mesmo agente com teto podem passar do teto.** Com mais de um processo de worker, dois runs do mesmo agente podem rodar ao mesmo tempo. Cada run recebe como `limite` o espaço inteiro que resta no teto do dia, sem descontar o que o outro run gasta enquanto roda. Juntos, os dois podem gastar o espaço duas vezes.
+- **Com teto, uma chamada sem `result` escapa do teto do dia.** O custo só chega no `result`. Na chamada cancelada, no processo que morre e no prazo vencido, antes ou depois do `entregar`, o custo real da chamada não chega. O gasto do dia leva só o uso conhecido, e o teto não vê o custo que não chegou. O teto é opcional e não limita por padrão, por decisão do dono do projeto (a linha `2026-12-10T03:40:06Z` da fase `fase-8-provedores`). Sem teto, a falta só diminui o custo mostrado. Depois do `entregar` aceito, o provedor espera o `result` por um prazo curto e só mata o processo `claude` quando o prazo vence. Na medição, depois do `entregar` veio só mais um turno, de texto, e o `result` chegou 0,8 s depois do `entregar` (medido). O valor do prazo ainda não foi medido, e a 8.0M o mede.
+- **O IP do host na rede do WSL pode mudar, e o firewall do Windows pode bloquear a porta.** No Podman sobre WSL, o usuário sobe a ponte nesse IP, que nesta máquina é `192.168.80.1` (medido). O IP pode mudar quando o WSL reinicia (não medido), e então a URL salva na configuração do provedor para de responder. O firewall do Windows pode barrar a rede do WSL na porta da ponte. A ponte mostra o endereço a cada subida, e o `llm check` acusa a URL que não responde.
+- **A ponte é um serviço de rede no host.** Quem alcança a porta dela usa o Claude do usuário e gasta a cota dele. No Podman sobre WSL, todo contêiner que alcança a rede do WSL chega à porta (inferido). Três coisas reduzem esse risco: o token, o endereço de escuta, que tem `127.0.0.1` como padrão e nunca é `0.0.0.0`, e o comando fixo, que não deixa o pedido ligar ferramenta nativa, hook nem configuração do host.
+- **O `executar_agente` pela ponte só roda com o modelo real no gate da 8B.** O gate da 8.0M prova com o modelo real a passagem das ferramentas por MCP, com `--mcp-config` e `--allowedTools`, só no transporte `local`. Pela ponte, o `executar_agente` só roda contra o `claude` falso até a 8B. O caminho do `claude` do host até a porta do worker publicada em `127.0.0.1` foi medido só no equivalente com o Postgres, e só no Podman. O run real do gate da 8B passa pela ponte e confere esse caminho no Podman.
+- **O custo cresce com o número de passos**, porque cada passo lê o bucket inteiro, e o bucket cresce a cada passo. O teto por entrada limita esse crescimento, e o orçamento por agente também o limita quando o agente tem teto. A 8B mede o custo do run real de 2 passos. O gate da fase mede o de 4 passos mais o consolidador.
 - **Injeção de prompt em cadeia.** Uma página maliciosa lida no passo 2 chega ao passo 3 pelo bucket. A defesa tem duas partes: o bucket entra no prompt como dado, e só o consolidador escreve fora da plataforma, depois da aprovação humana.
 - **Nenhum run inteiro rodou com token de API no Atlassian real.** A prova no site de teste usou `JIRA_ACCESS=oauth`, e o `ApiTokenAccess` só rodou no `jira-fields scan` (`docs/evidencias/atlassian-real/README.md`). O run real do gate da 8B usa token de API.
 - **"Óbvia no primeiro uso" não se prova com script.** O teste com arquitetos reais é o gate. O teste de navegador só evita regressão.
