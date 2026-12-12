@@ -596,6 +596,7 @@ def _criar_sem_dacl(raiz: Path) -> None:
         "herdada-do-pai",
         "sem-dacl",
         "juncao",
+        "trocada-na-conferencia",
         "outro-dono",
         "outro-dono-sem-elevacao",
     ],
@@ -613,6 +614,17 @@ def test_a_root_another_windows_user_could_access_is_refused(roteiro, monkeypatc
         raiz.mkdir()
     elif caso == "sem-dacl":
         _criar_sem_dacl(raiz)
+    elif caso == "trocada-na-conferencia":
+        raiz.mkdir()
+        assert _icacls(str(raiz), "/grant", "*S-1-5-32-545:(R)").returncode == 0
+        quem_acessa = ponte_claude._quem_acessa
+
+        def tentar_trocar_e_conferir(conferida):
+            with pytest.raises(PermissionError):
+                raiz.rename(roteiro.pasta / "velha")
+            return quem_acessa(conferida)
+
+        monkeypatch.setattr(ponte_claude, "_quem_acessa", tentar_trocar_e_conferir)
     elif caso == "outro-dono-sem-elevacao":
         monkeypatch.setattr(ponte_claude, "_sid_do_usuario", lambda: "S-1-5-21-1-2-3-1001")
     else:
@@ -644,6 +656,39 @@ def test_the_root_is_created_private_on_windows(roteiro):
 
     assert isinstance(eventos[-1], Resultado)
     assert sddl.split("D:", 1)[1] == f"P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{usuario})"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="ACL só existe no Windows")
+def test_a_root_someone_can_still_move_is_refused(roteiro):
+    roteiro.passos({"linhas": [result(texto="ok")]})
+    raiz = Path(roteiro.raiz)
+    ponte_claude._preparar_raiz(raiz)
+    _, kernel32 = ponte_claude._api_windows()
+    apagar, tudo, existente, pasta = 0x10000, 0x7, 3, 0x2000000
+    handle = kernel32.CreateFileW(str(raiz), apagar, tudo, None, existente, pasta, None)
+    assert handle != ponte_claude.HANDLE_INVALIDO
+    try:
+        eventos = list(executar(CLAUDE, raiz, PEDIDO))
+    finally:
+        kernel32.CloseHandle(handle)
+
+    assert [type(evento) for evento in eventos] == [Erro]
+    assert eventos[0].texto.startswith("a pasta da chamada não foi criada: PermissionError")
+    assert roteiro.chamadas() == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="ACL só existe no Windows")
+def test_the_root_handle_is_closed_on_windows(roteiro, monkeypatch):
+    abertas = []
+    abrir = ponte_claude._abrir_sem_seguir
+    monkeypatch.setattr(
+        ponte_claude, "_abrir_sem_seguir", lambda raiz: abertas.append(abrir(raiz)) or abertas[-1]
+    )
+
+    ponte_claude._preparar_raiz(Path(roteiro.raiz))
+
+    with pytest.raises(OSError):
+        os.fstat(abertas[0])
 
 
 def test_a_call_finished_for_the_client_no_longer_holds_the_slot(subir, monkeypatch):

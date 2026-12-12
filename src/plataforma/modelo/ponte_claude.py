@@ -43,6 +43,14 @@ SE_FILE_OBJECT = 1
 OWNER_SECURITY_INFORMATION = 0x1
 DACL_SECURITY_INFORMATION = 0x4
 ERRO_JA_EXISTE = 183
+READ_CONTROL = 0x20000
+FILE_READ_ATTRIBUTES = 0x80
+FILE_LIST_DIRECTORY = 0x1
+COMPARTILHAR_SEM_APAGAR = 0x3
+OPEN_EXISTING = 3
+FILE_FLAG_BACKUP_SEMANTICS = 0x2000000
+FILE_FLAG_OPEN_REPARSE_POINT = 0x200000
+HANDLE_INVALIDO = ctypes.c_void_p(-1).value
 FIXAS = (
     "-p",
     "--verbose",
@@ -189,9 +197,9 @@ def _api_windows() -> tuple[Any, Any]:
             wintypes.BOOL,
         ),
         (
-            advapi32.GetNamedSecurityInfoW,
+            advapi32.GetSecurityInfo,
             [
-                wintypes.LPCWSTR,
+                wintypes.HANDLE,
                 ctypes.c_int,
                 wintypes.DWORD,
                 ponteiro,
@@ -206,6 +214,19 @@ def _api_windows() -> tuple[Any, Any]:
         (kernel32.GetCurrentProcess, [], wintypes.HANDLE),
         (kernel32.CloseHandle, [wintypes.HANDLE], wintypes.BOOL),
         (kernel32.CreateDirectoryW, [wintypes.LPCWSTR, ctypes.c_void_p], wintypes.BOOL),
+        (
+            kernel32.CreateFileW,
+            [
+                wintypes.LPCWSTR,
+                wintypes.DWORD,
+                wintypes.DWORD,
+                ctypes.c_void_p,
+                wintypes.DWORD,
+                wintypes.DWORD,
+                wintypes.HANDLE,
+            ],
+            wintypes.HANDLE,
+        ),
         (kernel32.LocalFree, [ctypes.c_void_p], ctypes.c_void_p),
     ]
     for funcao, argumentos, retorno in assinaturas:
@@ -247,11 +268,36 @@ def _sid_do_usuario() -> str:
         kernel32.CloseHandle(token)
 
 
-def _quem_acessa(raiz: Path) -> set[str]:
+def _abrir_sem_seguir(raiz: Path) -> int:
+    import msvcrt
+
+    _, kernel32 = _api_windows()
+    handle = kernel32.CreateFileW(
+        str(raiz),
+        # O Windows só aplica o compartilhamento a quem pede também listar a pasta.
+        READ_CONTROL | FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY,
+        COMPARTILHAR_SEM_APAGAR,
+        None,
+        OPEN_EXISTING,
+        FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+        None,
+    )
+    if handle == HANDLE_INVALIDO:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        return msvcrt.open_osfhandle(handle, os.O_RDONLY)
+    except OSError:
+        kernel32.CloseHandle(handle)
+        raise
+
+
+def _quem_acessa(descritor_da_raiz: int) -> set[str]:
+    import msvcrt
+
     advapi32, kernel32 = _api_windows()
     dono, dacl, descritor = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
-    erro = advapi32.GetNamedSecurityInfoW(
-        str(raiz),
+    erro = advapi32.GetSecurityInfo(
+        msvcrt.get_osfhandle(descritor_da_raiz),
         SE_FILE_OBJECT,
         OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
         ctypes.byref(dono),
@@ -301,13 +347,19 @@ def _preparar_raiz_no_windows(raiz: Path) -> None:
                 raise ctypes.WinError(erro)
     finally:
         kernel32.LocalFree(descritor)
-    info = raiz.lstat()
-    if (
-        not stat.S_ISDIR(info.st_mode)
-        or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
-        or not _quem_acessa(raiz) <= SIDS_CONFIAVEIS | {usuario}
-    ):
-        raise PermissionError(errno.EPERM, "outro usuário pode acessar a raiz das chamadas")
+    # Um handle só, sem partilhar DELETE: quem criou ou abriu a raiz antes poderia trocá-la
+    # durante a conferência ou depois dela.
+    aberta = _abrir_sem_seguir(raiz)
+    try:
+        info = os.fstat(aberta)
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            or not _quem_acessa(aberta) <= SIDS_CONFIAVEIS | {usuario}
+        ):
+            raise PermissionError(errno.EPERM, "outro usuário pode acessar a raiz das chamadas")
+    finally:
+        os.close(aberta)
 
 
 def _preparar_raiz(raiz: Path) -> None:
