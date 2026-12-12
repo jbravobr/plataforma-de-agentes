@@ -1,3 +1,4 @@
+import time
 from collections.abc import Mapping
 from typing import Any
 
@@ -6,8 +7,9 @@ from pydantic import BaseModel, Field, ValidationError
 
 from plataforma.config import ConfigError, Effort, ModelsConfig
 from plataforma.evaluation.ports import Usage
+from plataforma.modelo.conexao import cause_text, origin
 from plataforma.modelo.esquema import esquema_estrito
-from plataforma.modelo.gateway import resolve_model
+from plataforma.modelo.gateway import gateway_url, resolve_model
 from plataforma.modelo.provedor import (
     Answer,
     ErroDoProvedor,
@@ -16,6 +18,9 @@ from plataforma.modelo.provedor import (
     T,
     with_one_repair,
 )
+
+TENTATIVAS = 3
+PASSAGEIROS = {408, 409, 429}
 
 
 class _Usage(BaseModel):
@@ -38,6 +43,30 @@ class _Completion(BaseModel):
     usage: _Usage
 
 
+class _Error(BaseModel):
+    message: str
+
+
+class _Failure(BaseModel):
+    error: _Error
+
+
+def _detalhe(body: bytes) -> str | None:
+    try:
+        return _Failure.model_validate_json(body).error.message
+    except ValidationError:
+        return None
+
+
+def _espera(response: httpx.Response, tentativa: int) -> float:
+    """A mesma regra do SDK da Anthropic: o Retry-After de até 60 s ou a espera que dobra."""
+    try:
+        pedida = float(response.headers.get("Retry-After", ""))
+    except ValueError:
+        pedida = 0.0
+    return pedida if 0 < pedida <= 60 else 0.5 * 2**tentativa
+
+
 def _reply(body: bytes) -> Reply:
     try:
         completion = _Completion.model_validate_json(body)
@@ -50,7 +79,7 @@ def _reply(body: bytes) -> Reply:
     )
     text = choice.message.content or ""
     refused = bool(choice.message.refusal) or choice.finish_reason == "content_filter"
-    return Reply(text, refused, usage, text)
+    return Reply(text, refused, usage, text or "(resposta vazia)")
 
 
 def _response_format(formato: Formato[Any]) -> dict[str, Any]:
@@ -92,21 +121,30 @@ class GatewayOpenAI:
 
         def send(messages: list[dict[str, Any]]) -> Reply:
             turns = [{"role": "system", "content": system}, *messages]
-            try:
-                response = self.http.post(
-                    "/v1/chat/completions", json={**request, "messages": turns}
-                )
-            except httpx.HTTPError as exc:
-                raise ErroDoProvedor(f"sem conexão com o gateway: {type(exc).__name__}") from exc
-            if not response.is_success:
-                raise ErroDoProvedor(f"o gateway respondeu {response.status_code}")
-            return _reply(response.content)
+            return _reply(self._post({**request, "messages": turns}).content)
 
         return with_one_repair(send, message, formato.validar, alias)
 
+    def _post(self, body: dict[str, Any]) -> httpx.Response:
+        for tentativa in range(TENTATIVAS):
+            try:
+                response = self.http.post("/v1/chat/completions", json=body)
+            except httpx.HTTPError as exc:
+                alvo = origin(self.http.base_url)
+                raise ErroDoProvedor(f"sem conexão com {alvo} ({cause_text(exc)})") from exc
+            status = response.status_code
+            if response.is_success:
+                return response
+            if tentativa + 1 == TENTATIVAS or not (status in PASSAGEIROS or status >= 500):
+                break
+            time.sleep(_espera(response, tentativa))
+        raise ErroDoProvedor(
+            f"o gateway respondeu {status}", status=status, detalhe=_detalhe(response.content)
+        )
+
 
 def openai_client(env: Mapping[str, str]) -> httpx.Client:
-    base_url = env.get("LLM_BASE_URL", "").strip()
+    base_url = gateway_url(env)
     api_key = env.get("LLM_API_KEY", "").strip()
     if not base_url or not api_key:
         raise ConfigError("o formato openai precisa de LLM_BASE_URL e de LLM_API_KEY")

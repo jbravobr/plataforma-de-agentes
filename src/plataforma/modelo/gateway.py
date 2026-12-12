@@ -6,6 +6,7 @@ import httpx2
 
 from plataforma.config import ConfigError, Effort, ModelsConfig, PlatformConfig
 from plataforma.evaluation.ports import Usage
+from plataforma.modelo.conexao import cause_text, origin
 from plataforma.modelo.provedor import Answer, Formato, Reply, T, with_one_repair
 
 
@@ -63,29 +64,30 @@ class GatewayAnthropic:
         return with_one_repair(send, message, formato.validar, alias)
 
 
-LOGGABLE_CAUSES = (httpx2.ConnectError, httpx2.ProxyError, httpx2.UnsupportedProtocol)
-
-
-def origin(url: httpx2.URL) -> str:
-    """Esquema, host e porta, sem a credencial que a URL traga."""
-    return f"{url.scheme}://{url.netloc.decode()}"
-
-
 def connection_log_fields(exc: Exception) -> dict[str, str]:
-    """Só LOGGABLE_CAUSES levam a mensagem; a de outros erros pode trazer a chave
-    (cabeçalho inválido)."""
     if not isinstance(exc, anthropic.APIConnectionError):
         return {}
-    cause = exc.__cause__ or exc
-    detail = f": {cause}" if isinstance(cause, LOGGABLE_CAUSES) else ""
-    return {
-        "cause": f"{type(cause).__name__}{detail}",
-        "target": origin(exc.request.url),
-    }
+    return {"cause": cause_text(exc.__cause__ or exc), "target": origin(exc.request.url)}
+
+
+def gateway_url(env: Mapping[str, str]) -> str:
+    """LLM_BASE_URL conferida, ou vazio. O erro não repete a URL, que pode trazer credencial."""
+    text = env.get("LLM_BASE_URL", "").strip()
+    if not text:
+        return ""
+    try:
+        url = httpx2.URL(text)
+    except httpx2.InvalidURL:
+        url = httpx2.URL("")
+    if url.scheme not in ("http", "https") or not url.host:
+        raise ConfigError("LLM_BASE_URL não é uma URL http ou https")
+    if url.path.rstrip("/").endswith("/v1"):
+        raise ConfigError("LLM_BASE_URL não pode terminar em /v1: a plataforma põe o /v1")
+    return text
 
 
 def anthropic_client(env: Mapping[str, str]) -> anthropic.Anthropic:
-    base_url = env.get("LLM_BASE_URL", "").strip()
+    base_url = gateway_url(env)
     api_key = env.get("LLM_API_KEY", "").strip()
     if not api_key:
         raise ConfigError(

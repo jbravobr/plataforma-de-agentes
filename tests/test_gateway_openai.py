@@ -4,6 +4,7 @@ import threading
 from collections import Counter
 from enum import StrEnum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 
 import pytest
 import typer
@@ -21,7 +22,9 @@ from plataforma.evaluation.prompt import ModelOutput
 from plataforma.generators.adr import AdrDraft
 from plataforma.generators.diagrams import DIAGRAM_TYPES
 from plataforma.generators.dr import DrDraft
+from plataforma.modelo import gateway_openai
 from plataforma.modelo.esquema import esquema_estrito
+from plataforma.modelo.gateway import anthropic_client
 from plataforma.modelo.gateway_openai import GatewayOpenAI, openai_client
 from plataforma.modelo.provedor import TEXTO, ErroDoProvedor, Pergunta
 from plataforma.proposals.prompt import ProposalOutput
@@ -43,7 +46,7 @@ def completion(content=None, refusal=None, finish_reason="stop"):
 class FakeGateway:
     def __init__(self):
         self.requests: list[dict] = []
-        self.replies: list[tuple[int, bytes]] = []
+        self.replies: list[tuple[int, bytes, dict[str, str]]] = []
         gateway = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -56,10 +59,12 @@ class FakeGateway:
                         "body": json.loads(body),
                     }
                 )
-                status, payload = gateway.replies.pop(0)
+                status, payload, headers = gateway.replies.pop(0)
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(payload)))
+                for name, value in headers.items():
+                    self.send_header(name, value)
                 self.end_headers()
                 self.wfile.write(payload)
 
@@ -69,8 +74,9 @@ class FakeGateway:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
 
-    def reply(self, status=200, body=None, raw=None):
-        self.replies.append((status, raw if raw is not None else json.dumps(body).encode()))
+    def reply(self, status=200, body=None, raw=None, headers=None):
+        payload = raw if raw is not None else json.dumps(body).encode()
+        self.replies.append((status, payload, headers or {}))
 
 
 @pytest.fixture
@@ -171,7 +177,6 @@ def test_text_mode_sends_no_response_format(fake):
 @pytest.mark.parametrize(
     "status, raw, message",
     [
-        (500, b'{"choices": [], "usage": null}', "respondeu 500"),
         (401, b"{}", "respondeu 401"),
         (200, b"<html>", "formato openai"),
         (200, b"{}", "formato openai"),
@@ -191,14 +196,72 @@ def test_a_gateway_failure_is_a_provider_error_that_runs_record_as_llm_error(
     assert message in caplog.records[-1].cause
 
 
-def test_a_null_content_without_refusal_goes_to_the_repair(fake):
+def test_a_null_content_goes_to_the_repair_without_an_empty_turn(fake):
     fake.reply(body=completion(None))
     fake.reply(body=completion(VALID))
 
     result = evaluator(fake).evaluate(SNAP, MANDATES)
 
     assert isinstance(result, Claims)
-    assert len(fake.requests) == 2
+    turns = fake.requests[1]["body"]["messages"]
+    assert turns[2] == {"role": "assistant", "content": "(resposta vazia)"}
+
+
+@pytest.mark.parametrize(
+    ("status", "headers", "waits"),
+    [
+        (429, {}, [0.5, 1.0]),
+        (503, {"Retry-After": "7"}, [7.0, 7.0]),
+        (500, {"Retry-After": "3600"}, [0.5, 1.0]),
+        (429, {"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}, [0.5, 1.0]),
+        (429, {"Retry-After": "nan"}, [0.5, 1.0]),
+        (429, {"Retry-After": "-1"}, [0.5, 1.0]),
+    ],
+)
+def test_a_passing_failure_is_tried_again_twice(fake, monkeypatch, status, headers, waits):
+    slept = []
+    monkeypatch.setattr(gateway_openai.time, "sleep", slept.append)
+    fake.reply(status, raw=b"{}", headers=headers)
+    fake.reply(status, raw=b"{}", headers=headers)
+    fake.reply(body=completion("ok"))
+
+    answer, usage = provedor(fake).responder_json("s", "m", TEXTO, "avaliacao", None)
+
+    assert answer == "ok"
+    assert usage == Usage(input_tokens=100, output_tokens=20)
+    assert slept == waits
+
+
+@pytest.mark.parametrize(("status", "calls"), [(503, 3), (400, 1), (401, 1)])
+def test_only_a_passing_failure_is_tried_again(fake, monkeypatch, status, calls):
+    monkeypatch.setattr(gateway_openai.time, "sleep", lambda seconds: None)
+    for _ in range(3):
+        fake.reply(status, raw=b"{}")
+
+    with pytest.raises(ErroDoProvedor, match=f"respondeu {status}") as caught:
+        provedor(fake).responder_json("s", "m", TEXTO, "avaliacao", None)
+
+    assert caught.value.status == status
+    assert len(fake.requests) == calls
+
+
+@pytest.mark.parametrize(
+    ("raw", "detail"),
+    [
+        (b'{"error": {"message": "modelo inexistente"}}', "modelo inexistente"),
+        (b'{"error": "texto solto"}', None),
+        (b"<html>", None),
+        (b"[1]", None),
+    ],
+)
+def test_the_gateway_message_stays_out_of_the_error_text(fake, raw, detail):
+    fake.reply(400, raw=raw)
+
+    with pytest.raises(ErroDoProvedor) as caught:
+        provedor(fake).responder_json("s", "m", TEXTO, "avaliacao", None)
+
+    assert str(caught.value) == "o gateway respondeu 400"
+    assert caught.value.detalhe == detail
 
 
 def test_an_empty_refusal_with_an_answer_is_the_answer(fake):
@@ -218,6 +281,7 @@ def test_an_empty_refusal_with_an_answer_is_the_answer(fake):
         {"LLM_BASE_URL": "http://gw", "LLM_API_KEY": "sk-SEGREDO\u200b"},
         {"LLM_BASE_URL": "http://gw", "LLM_API_KEY": "sk-SEGREDO\nresto"},
         {"LLM_BASE_URL": "http://gw", "LLM_API_KEY": "sk-SEGREDO\x00"},
+        {"LLM_BASE_URL": "http://gw", "LLM_API_KEY": "sk-SEGREDOé"},
     ],
 )
 def test_the_openai_client_needs_a_printable_ascii_key_and_a_url(env):
@@ -230,16 +294,57 @@ def test_the_openai_client_needs_a_printable_ascii_key_and_a_url(env):
 def test_the_openai_client_trims_and_waits_5_seconds_to_connect():
     client = openai_client({"LLM_BASE_URL": " http://gw ", "LLM_API_KEY": " k "})
 
-    assert client.timeout.connect == 5.0
+    assert (client.timeout.connect, client.timeout.read) == (5.0, 600.0)
     assert client.headers["Authorization"] == "Bearer k"
+    assert str(client.base_url) == "http://gw"
+
+
+BAD_URLS = [
+    *("gw:4000", "gw", "ftp://gw", "http://", "http://u:senha@gw:porta"),
+    *("http://gw/v1", "https://u:senha@gw/api/v1/"),
+]
+
+
+@pytest.mark.parametrize("client", [openai_client, anthropic_client])
+@pytest.mark.parametrize("url", BAD_URLS)
+def test_a_bad_base_url_is_a_config_error_without_the_credential(client, url):
+    with pytest.raises(ConfigError, match="LLM_BASE_URL") as caught:
+        client({"LLM_BASE_URL": url, "LLM_API_KEY": "k"})
+
+    assert "senha" not in str(caught.value)
 
 
 def test_no_connection_is_a_provider_error(fake):
     fake.server.shutdown()
     fake.server.server_close()
 
-    with pytest.raises(ErroDoProvedor, match="sem conexão"):
+    with pytest.raises(ErroDoProvedor) as caught:
         evaluator(fake).evaluate(SNAP, MANDATES)
+
+    assert re.match(
+        rf"sem conexão com {re.escape(fake.url)} \(ConnectError: .+\)", str(caught.value)
+    )
+
+
+def test_the_connection_error_hides_the_credential_of_the_url(fake):
+    fake.server.shutdown()
+    fake.server.server_close()
+    url = fake.url.replace("http://", "http://u:senha@")
+
+    with pytest.raises(ErroDoProvedor, match="sem conexão") as caught:
+        evaluator(fake, {"LLM_BASE_URL": url}).evaluate(SNAP, MANDATES)
+
+    assert "senha" not in str(caught.value)
+
+
+def test_a_redirect_is_an_error_and_is_not_followed(fake):
+    fake.reply(307, raw=b"{}", headers={"Location": "/outro"})
+    fake.reply(body=completion("do destino"))
+
+    with pytest.raises(ErroDoProvedor, match="respondeu 307"):
+        provedor(fake).responder_json("s", "m", TEXTO, "avaliacao", None)
+
+    assert [request["path"] for request in fake.requests] == ["/v1/chat/completions"]
 
 
 def nodes(schema):
@@ -274,7 +379,9 @@ def test_every_consumer_schema_becomes_strict(shape):
         len(n.get("anyOf") or n["oneOf"]) for n in nodes(original) if {"anyOf", "oneOf"} & set(n)
     ]
     assert [len(n["anyOf"]) for n in nodes(schema) if "anyOf" in n] == unions
-    kept = set(KEPT_WORDS) - {"anyOf", "properties", "required", "additionalProperties"}
+    kept = set(KEPT_WORDS) - {
+        *("anyOf", "properties", "required", "additionalProperties", "items", "$defs")
+    }
     assert words(schema, kept) == words(original, kept)
 
 
@@ -287,7 +394,12 @@ KEPT_WORDS = (
 
 
 def words(schema, wanted):
-    return Counter(key for node in nodes(schema) for key in node if key in wanted)
+    return Counter(
+        (key, json.dumps(node[key], sort_keys=True))
+        for node in nodes(schema)
+        for key in node
+        if key in wanted
+    )
 
 
 def test_a_provider_error_is_llm_error_in_the_api_and_exit_2_in_the_cli():
@@ -327,6 +439,18 @@ class _Open(BaseModel):
 _List = RootModel[list[int]]
 
 
+class _Node(BaseModel):
+    filhos: list["_Node"]
+
+
+class _Anything(BaseModel):
+    valor: Any
+
+
+class _AnyItem(BaseModel):
+    valores: list[Any]
+
+
 class _Color(StrEnum):
     BLUE = "azul"
 
@@ -351,6 +475,11 @@ def test_a_default_beside_a_ref_is_dropped():
         (_Uri, "format='uri'"),
         (_Open, "additionalProperties=True"),
         (_List, "a raiz não é um objeto"),
+        (RootModel[_Sub | _Map], "a raiz não é um objeto"),
+        (RootModel[_Sub], "a raiz não é um objeto"),
+        (_Node, "a raiz não é um objeto"),
+        (_Anything, "_Anything/valor: nó sem type"),
+        (_AnyItem, "_AnyItem/valores/items: nó sem type"),
     ],
 )
 def test_a_schema_the_strict_mode_does_not_take_fails_where_it_is_built(shape, problem):

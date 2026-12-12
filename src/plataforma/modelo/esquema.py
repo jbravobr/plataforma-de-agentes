@@ -25,6 +25,8 @@ FORMATOS = {"date-time", "time", "date", "duration", "email", "hostname", "ipv4"
 def _estrito(node: dict[str, Any], path: str) -> dict[str, Any]:
     if "$ref" in node and set(node) - DROP != {"$ref"}:
         raise ValueError(f"{path}: $ref com outras chaves")
+    if not {"type", "$ref", "anyOf", "oneOf"} & set(node):
+        raise ValueError(f"{path}: nó sem type")
     if node.get("type") == "object" and "properties" not in node:
         raise ValueError(f"{path}: objeto sem properties")
     out: dict[str, Any] = {}
