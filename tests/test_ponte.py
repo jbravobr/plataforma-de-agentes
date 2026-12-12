@@ -1,4 +1,5 @@
 import contextlib
+import ctypes
 import http.client
 import json
 import os
@@ -561,6 +562,88 @@ def test_the_root_is_created_private(roteiro):
     list(executar(CLAUDE, roteiro.raiz, PEDIDO))
 
     assert Path(roteiro.raiz).stat().st_mode & 0o777 == 0o700
+
+
+def _icacls(*argumentos: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["icacls", *argumentos], capture_output=True, text=True)
+
+
+def _sddl(caminho: Path) -> str:
+    salvo = caminho.parent / f"{caminho.name}.acl"
+    assert _icacls(str(caminho), "/save", str(salvo)).returncode == 0
+    return salvo.read_bytes().decode("utf-16-le").splitlines()[1]
+
+
+def _criar_sem_dacl(raiz: Path) -> None:
+    advapi32, kernel32 = ponte_claude._api_windows()
+    descritor = ctypes.c_void_p()
+    assert advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        "D:NO_ACCESS_CONTROL", 1, ctypes.byref(descritor), None
+    )
+    atributos = ponte_claude._AtributosDeSeguranca(
+        ctypes.sizeof(ponte_claude._AtributosDeSeguranca), descritor.value, 0
+    )
+    assert kernel32.CreateDirectoryW(str(raiz), ctypes.byref(atributos))
+    kernel32.LocalFree(descritor)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="ACL só existe no Windows")
+@pytest.mark.parametrize(
+    "caso",
+    [
+        "usuarios-leem",
+        "usuarios-leem-no-segundo-ace",
+        "herdada-do-pai",
+        "sem-dacl",
+        "juncao",
+        "outro-dono",
+        "outro-dono-sem-elevacao",
+    ],
+)
+def test_a_root_another_windows_user_could_access_is_refused(roteiro, monkeypatch, caso):
+    import _winapi
+
+    roteiro.passos({"linhas": [result(texto="ok")]})
+    raiz = Path(roteiro.raiz)
+    if caso == "juncao":
+        (roteiro.pasta / "alvo").mkdir()
+        _winapi.CreateJunction(str(roteiro.pasta / "alvo"), str(raiz))
+    elif caso == "herdada-do-pai":
+        assert _icacls(str(roteiro.pasta), "/grant", "*S-1-5-32-545:(OI)(CI)(RX)").returncode == 0
+        raiz.mkdir()
+    elif caso == "sem-dacl":
+        _criar_sem_dacl(raiz)
+    elif caso == "outro-dono-sem-elevacao":
+        monkeypatch.setattr(ponte_claude, "_sid_do_usuario", lambda: "S-1-5-21-1-2-3-1001")
+    else:
+        ponte_claude._preparar_raiz(raiz)
+    if caso.startswith("usuarios-leem"):
+        assert _icacls(str(raiz), "/grant", "*S-1-5-32-545:(R)").returncode == 0
+    if caso == "usuarios-leem-no-segundo-ace":
+        assert _icacls(str(raiz), "/grant", "*S-1-3-4:(R)").returncode == 0
+        assert "D:PAI(A;;FR;;;OW)(A;;FR;;;BU)" in _sddl(raiz)
+    if caso == "outro-dono" and _icacls(str(raiz), "/setowner", "*S-1-5-32-545").returncode:
+        pytest.skip("trocar o dono pede um console elevado")
+
+    assert list(executar(CLAUDE, raiz, PEDIDO)) == [
+        Erro(
+            "a pasta da chamada não foi criada: PermissionError: "
+            "outro usuário pode acessar a raiz das chamadas"
+        )
+    ]
+    assert roteiro.chamadas() == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="ACL só existe no Windows")
+def test_the_root_is_created_private_on_windows(roteiro):
+    roteiro.passos({"linhas": [result(texto="ok")]})
+    usuario = ponte_claude._sid_do_usuario()
+
+    eventos = list(executar(CLAUDE, roteiro.raiz, PEDIDO))
+    sddl = _sddl(Path(roteiro.raiz))
+
+    assert isinstance(eventos[-1], Resultado)
+    assert sddl.split("D:", 1)[1] == f"P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{usuario})"
 
 
 def test_a_call_finished_for_the_client_no_longer_holds_the_slot(subir, monkeypatch):

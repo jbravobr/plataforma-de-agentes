@@ -243,7 +243,7 @@ def test_montar_is_the_only_place_that_builds_the_command(tmp_path):
 @pytest.mark.parametrize(
     ("plataforma", "esperada"),
     [
-        ("win32", Path("D:/Dados/plataforma/chamadas")),
+        ("win32", Path("D:/Dados/plataforma-chamadas")),
         ("linux", Path("/tmp/plataforma-chamadas")),
     ],
 )

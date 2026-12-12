@@ -1,6 +1,8 @@
 import argparse
 import contextlib
+import ctypes
 import errno
+import functools
 import hmac
 import io
 import ipaddress
@@ -31,6 +33,16 @@ CORPO_MAXIMO = 10_000_000
 ESPERA_DO_FIM = 5.0
 NOME_DE_MODELO = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]*")
 AMBIENTE = {"CLAUDE_CODE_DISABLE_ATTACHMENTS": "1"}
+TODOS = "S-1-1-0"
+SIDS_CONFIAVEIS = frozenset({"S-1-5-18", "S-1-5-32-544", "S-1-3-0", "S-1-3-4"})
+ACES_QUE_PERMITEM = frozenset({0x0, 0x9})
+ACES_QUE_NEGAM = frozenset({0x1, 0x6, 0xA, 0xC})
+TOKEN_QUERY = 0x8
+TOKEN_USER = 1
+SE_FILE_OBJECT = 1
+OWNER_SECURITY_INFORMATION = 0x1
+DACL_SECURITY_INFORMATION = 0x4
+ERRO_JA_EXISTE = 183
 FIXAS = (
     "-p",
     "--verbose",
@@ -94,7 +106,7 @@ def montar(claude: Sequence[str], pasta: Path, pedido: Pedido) -> Chamada:
 
 def raiz_padrao() -> Path:
     if sys.platform == "win32":
-        return Path(os.environ["PROGRAMDATA"], "plataforma", "chamadas")
+        return Path(os.environ["PROGRAMDATA"], "plataforma-chamadas")
     return Path("/tmp/plataforma-chamadas")
 
 
@@ -142,7 +154,166 @@ def _linhas(stdout: Any) -> Iterator[Progresso | Resultado]:
             yield Progresso(_resumo(evento))
 
 
+class _AtributosDeSeguranca(ctypes.Structure):
+    _fields_ = [
+        ("nLength", ctypes.c_ulong),
+        ("lpSecurityDescriptor", ctypes.c_void_p),
+        ("bInheritHandle", ctypes.c_int),
+    ]
+
+
+@functools.cache
+def _api_windows() -> tuple[Any, Any]:
+    from ctypes import wintypes
+
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    ponteiro = ctypes.POINTER(ctypes.c_void_p)
+    assinaturas = [
+        (advapi32.OpenProcessToken, [wintypes.HANDLE, wintypes.DWORD, ponteiro], wintypes.BOOL),
+        (
+            advapi32.GetTokenInformation,
+            [
+                wintypes.HANDLE,
+                ctypes.c_int,
+                ctypes.c_void_p,
+                wintypes.DWORD,
+                ctypes.POINTER(wintypes.DWORD),
+            ],
+            wintypes.BOOL,
+        ),
+        (advapi32.ConvertSidToStringSidW, [ctypes.c_void_p, ponteiro], wintypes.BOOL),
+        (
+            advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW,
+            [wintypes.LPCWSTR, wintypes.DWORD, ponteiro, ctypes.c_void_p],
+            wintypes.BOOL,
+        ),
+        (
+            advapi32.GetNamedSecurityInfoW,
+            [
+                wintypes.LPCWSTR,
+                ctypes.c_int,
+                wintypes.DWORD,
+                ponteiro,
+                ponteiro,
+                ponteiro,
+                ponteiro,
+                ponteiro,
+            ],
+            wintypes.DWORD,
+        ),
+        (advapi32.GetAce, [ctypes.c_void_p, wintypes.DWORD, ponteiro], wintypes.BOOL),
+        (kernel32.GetCurrentProcess, [], wintypes.HANDLE),
+        (kernel32.CloseHandle, [wintypes.HANDLE], wintypes.BOOL),
+        (kernel32.CreateDirectoryW, [wintypes.LPCWSTR, ctypes.c_void_p], wintypes.BOOL),
+        (kernel32.LocalFree, [ctypes.c_void_p], ctypes.c_void_p),
+    ]
+    for funcao, argumentos, retorno in assinaturas:
+        funcao.argtypes = argumentos
+        funcao.restype = retorno
+    return advapi32, kernel32
+
+
+def _conferir(ok: int) -> None:
+    if not ok:
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+def _texto_do_sid(sid: int) -> str:
+    advapi32, kernel32 = _api_windows()
+    texto = ctypes.c_void_p()
+    _conferir(advapi32.ConvertSidToStringSidW(sid, ctypes.byref(texto)))
+    try:
+        return ctypes.wstring_at(texto.value)
+    finally:
+        kernel32.LocalFree(texto)
+
+
+def _sid_do_usuario() -> str:
+    advapi32, kernel32 = _api_windows()
+    token = ctypes.c_void_p()
+    _conferir(
+        advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), TOKEN_QUERY, ctypes.byref(token))
+    )
+    try:
+        tamanho = ctypes.c_ulong()
+        advapi32.GetTokenInformation(token, TOKEN_USER, None, 0, ctypes.byref(tamanho))
+        dados = ctypes.create_string_buffer(tamanho.value)
+        _conferir(
+            advapi32.GetTokenInformation(token, TOKEN_USER, dados, tamanho, ctypes.byref(tamanho))
+        )
+        return _texto_do_sid(ctypes.c_void_p.from_buffer(dados).value)
+    finally:
+        kernel32.CloseHandle(token)
+
+
+def _quem_acessa(raiz: Path) -> set[str]:
+    advapi32, kernel32 = _api_windows()
+    dono, dacl, descritor = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
+    erro = advapi32.GetNamedSecurityInfoW(
+        str(raiz),
+        SE_FILE_OBJECT,
+        OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+        ctypes.byref(dono),
+        None,
+        ctypes.byref(dacl),
+        None,
+        ctypes.byref(descritor),
+    )
+    if erro:
+        raise ctypes.WinError(erro)
+    try:
+        sids = {_texto_do_sid(dono.value)}
+        if not dacl.value:
+            return sids | {TODOS}
+        for indice in range(ctypes.c_ushort.from_address(dacl.value + 4).value):
+            ace = ctypes.c_void_p()
+            _conferir(advapi32.GetAce(dacl, indice, ctypes.byref(ace)))
+            tipo = ctypes.c_ubyte.from_address(ace.value).value
+            if tipo in ACES_QUE_NEGAM:
+                continue
+            if tipo not in ACES_QUE_PERMITEM:
+                return sids | {TODOS}
+            sids.add(_texto_do_sid(ace.value + 8))
+        return sids
+    finally:
+        kernel32.LocalFree(descritor)
+
+
+def _preparar_raiz_no_windows(raiz: Path) -> None:
+    advapi32, kernel32 = _api_windows()
+    usuario = _sid_do_usuario()
+    raiz.parent.mkdir(parents=True, exist_ok=True)
+    descritor = ctypes.c_void_p()
+    _conferir(
+        advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            f"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{usuario})",
+            1,
+            ctypes.byref(descritor),
+            None,
+        )
+    )
+    try:
+        atributos = _AtributosDeSeguranca(ctypes.sizeof(_AtributosDeSeguranca), descritor.value, 0)
+        if not kernel32.CreateDirectoryW(str(raiz), ctypes.byref(atributos)):
+            erro = ctypes.get_last_error()
+            if erro != ERRO_JA_EXISTE:
+                raise ctypes.WinError(erro)
+    finally:
+        kernel32.LocalFree(descritor)
+    info = raiz.lstat()
+    if (
+        not stat.S_ISDIR(info.st_mode)
+        or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        or not _quem_acessa(raiz) <= SIDS_CONFIAVEIS | {usuario}
+    ):
+        raise PermissionError(errno.EPERM, "outro usuário pode acessar a raiz das chamadas")
+
+
 def _preparar_raiz(raiz: Path) -> None:
+    if sys.platform == "win32":
+        _preparar_raiz_no_windows(raiz)
+        return
     raiz.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name == "posix":
         info = raiz.lstat()
