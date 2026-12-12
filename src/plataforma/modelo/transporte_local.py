@@ -1,3 +1,4 @@
+import subprocess
 import threading
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
@@ -11,7 +12,9 @@ from plataforma.modelo.ponte_claude import (
     Pedido,
     executar,
     passou_do_prazo,
+    versao_do_claude,
 )
+from plataforma.modelo.provedor import ErroDoProvedor
 
 # O .env da plataforma traz a chave do LiteLLM, que venceria o login do claude no host.
 FORA_DO_AMBIENTE = ("ANTHROPIC_API_KEY",)
@@ -22,6 +25,15 @@ class TransporteLocal:
     claude: Sequence[str]
     raiz: Path
     prazo: float = PRAZO
+
+    def destino(self) -> str:
+        try:
+            versao = versao_do_claude(self.claude)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ErroDoProvedor(
+                f"{self.claude[0]} não informou a versão ({type(exc).__name__}); confira LLM_CLAUDE"
+            ) from exc
+        return f"claude local em {self.claude[0]}, {versao}"
 
     def __call__(self, pedido: Pedido) -> Iterator[Evento]:
         chamada = Cancelamento()

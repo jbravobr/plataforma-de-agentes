@@ -4,7 +4,7 @@ Objetivo: o arquiteto de soluções cria os próprios agentes, Skills, fontes e 
 
 Estado: desenho aprovado em 2026-12-09. A unidade 8.0M entrou no desenho no mesmo dia. A 8.0 mediu a linha de base na branch `fase-8/linha-de-base` e entra no `main` por PR com o `llm check` pendente. A pendência fecha no gate da 8.0M. O resto da fase não está implementado. Cada unidade abre a própria branch a partir do `main`, menos a 8.0M, como explica [Unidades e ordem](#unidades-e-ordem).
 
-Base: `main` no commit `d43600a`. As citações de código valem contra essa base, menos as de `src/plataforma/modelo/provedor.py`, `adr_formato`, `dr_formato` e `src/plataforma/cli/llm.py:64`, que valem contra a branch `fase-8/8.0m-provedores`.
+Base: `main` no commit `d43600a`. As citações de código valem contra essa base, menos as de `src/plataforma/modelo/provedor.py`, `adr_formato`, `dr_formato` e `src/plataforma/cli/llm.py:104`, que valem contra a branch `fase-8/8.0m-provedores`.
 
 ## Por que esta fase existe
 
@@ -165,39 +165,54 @@ O `schema` é o modelo pydantic da resposta. Cada provedor tem um adaptador de s
 
 O `validar` é a função que faz a validação final, em todos os provedores. Ela recebe a resposta do modelo e devolve o objeto. Quando a resposta não passa, ela levanta `OutputError`. O provedor pega o `OutputError` e manda o texto do erro na tentativa de reparo (`_interpret`, `src/plataforma/modelo/provedor.py:61`). A função cobre o pydantic e também as regras que o schema não expressa. No `formato_json`, essas regras vão na função `depois`. No ADR, a opção escolhida precisa estar entre as opções consideradas (`adr_formato`, `src/plataforma/generators/adr.py:248`). No plano de DR, um serviço não pode se repetir (`dr_formato`, `src/plataforma/generators/dr.py:415`). Um objeto que o provedor aceita ainda pode falhar na validação. O caso foi medido no headless, como mostra [O que foi medido](#o-que-foi-medido).
 
-Sem `schema`, o `responder_json` roda em modo texto: o provedor não manda JSON schema ao modelo, e o `validar` recebe o texto da resposta. O formato desse modo é o `TEXTO`, com `schema` igual a `None` e `str` como `validar` (`src/plataforma/modelo/provedor.py:40`). O `llm check` usa esse modo, porque aceita qualquer texto como resposta: ele passa o `TEXTO` (`src/plataforma/cli/llm.py:64`).
+Sem `schema`, o `responder_json` roda em modo texto: o provedor não manda JSON schema ao modelo, e o `validar` recebe o texto da resposta. O formato desse modo é o `TEXTO`, com `schema` igual a `None` e `str` como `validar` (`src/plataforma/modelo/provedor.py:40`). O `llm check` manda um schema mínimo, como as chamadas do worker, e aceita qualquer texto como resposta. Ele usa o `TEXTO` só depois de um 400 no formato `openai`, para saber se o gateway recusou o schema (`src/plataforma/cli/llm.py:104`).
 
-Na 8.0M, a configuração do provedor vem de variáveis de ambiente e do `config/platform.toml`, como a de hoje: `LLM_BASE_URL`, `LLM_API_KEY` e a seção `[models]` (`src/plataforma/config.py:18`). A tela **Configurações > Modelo** chega na 8F.
+Na 8.0M, a configuração do provedor vem de variáveis de ambiente e do `config/platform.toml`, como a de hoje: `LLM_BASE_URL`, `LLM_API_KEY` e a seção `[models]` (`src/plataforma/config.py:18`). Uma variável só, `LLM_PROVEDOR`, escolhe o provedor e, nele, o formato do gateway ou o transporte do headless. Três variáveis separadas permitiriam combinações sem sentido, como o formato `openai` no headless. `LLM_PROVEDOR` tem quatro valores, e um valor fora da lista é erro de configuração. Vazia, a variável vale `anthropic`, que é o comportamento de hoje. Cada valor exige as variáveis dele, e a que falta é erro de configuração:
+
+- `anthropic`: o gateway no formato Anthropic. Exige `LLM_API_KEY`. `LLM_BASE_URL` é opcional.
+- `openai`: o gateway no formato OpenAI. Exige `LLM_BASE_URL` e `LLM_API_KEY`.
+- `local`: o headless pelo transporte `local`. Não exige variável. `LLM_CLAUDE` e `LLM_RAIZ` são opcionais.
+- `ponte`: o headless pelo transporte `ponte`. Exige `LLM_PONTE_URL` e `LLM_PONTE_TOKEN`.
+
+A tela **Configurações > Modelo** chega na 8F.
 
 O cliente falso dos testes (`FakeClient`, `tests/test_llm_evaluator.py:50`) vira a terceira implementação: o provedor fake, com respostas roteirizadas, só para testes. O modelo fake de `PLATAFORMA_EVALUATOR=fake` não muda. Ele troca o consumidor inteiro por uma heurística e não chama provedor (`src/plataforma/runtime.py:84`).
 
 ### Gateway
 
-O gateway é um servidor no estilo do LiteLLM. A configuração dele tem a URL, a chave e o `formato`. Sem `LLM_MODEL`, o gateway manda o `alias` como nome do modelo, e o LiteLLM o traduz, como o `resolve_model` faz hoje com `LLM_BASE_URL` (`src/plataforma/evaluation/llm.py:27`). Sem `LLM_BASE_URL`, o formato `anthropic` fala direto com a API Anthropic e traduz o `alias` pela `[models.direct]` do `config/platform.toml`, como hoje. O `formato` vale `anthropic`, o padrão, ou `openai`:
+O gateway é um servidor no estilo do LiteLLM. A configuração dele tem a URL (`LLM_BASE_URL`), a chave (`LLM_API_KEY`) e o `formato`. Sem `LLM_MODEL`, o gateway manda o `alias` como nome do modelo, e o LiteLLM o traduz, como o `resolve_model` faz hoje com `LLM_BASE_URL` (`src/plataforma/evaluation/llm.py:27`). Sem `LLM_BASE_URL`, o formato `anthropic` fala direto com a API Anthropic e traduz o `alias` pela `[models.direct]` do `config/platform.toml`, como hoje. O `formato` é o valor de `LLM_PROVEDOR`, `anthropic` (o padrão) ou `openai`:
 
 - `anthropic` usa a API Messages, com `tool_use` nas ferramentas e o esforço em `output_config`, como hoje (`src/plataforma/evaluation/llm.py:68`).
 - `openai` usa `/v1/chat/completions`, com `tool_calls` nas ferramentas e `response_format` de JSON schema.
 
 Nos dois formatos, o laço de ferramentas roda dentro da plataforma, e o uso vem do `usage` da resposta. O gateway não informa custo, e o `Budget` calcula o custo pelo preço do `alias` em `[prices]`, como hoje.
 
+Nos dois formatos, uma `LLM_BASE_URL` que não é http nem https, ou que termina em `/v1`, é erro de configuração, porque a plataforma põe o `/v1` no caminho. O erro não repete a URL, que pode trazer credencial. No `openai` e na `ponte`, a URL com usuário e senha também é erro, porque o `httpx` trocaria o token do pedido por essa credencial. No formato `openai`, a plataforma tenta a chamada até três vezes quando o gateway responde 408, 409, 429 ou 5xx. A espera entre as tentativas é o `Retry-After` do gateway, se ele pede até 60 s, ou 0,5 s que dobra a cada tentativa. Os outros status de erro e a falha de conexão não se repetem.
+
 ### Headless
 
-O headless é o Claude Code em modo headless. O `claude` roda sempre no host e usa o login da instalação do host, como fixam as [decisões fixas](#decisões-fixas). O provedor headless é um só, com dois transportes. O transporte muda só o caminho da plataforma até o `claude`:
+O headless é o Claude Code em modo headless. O `claude` roda sempre no host e usa o login da instalação do host, como fixam as [decisões fixas](#decisões-fixas). O provedor headless é um só, com dois transportes, e o `LLM_PROVEDOR` escolhe o transporte. O transporte muda só o caminho da plataforma até o `claude`:
 
 - `local`: a plataforma executa o `claude` direto. Serve quando a API e o worker rodam no host.
 - `ponte`: a plataforma chama a ponte no host por HTTP, e a ponte executa o `claude`. Serve quando a plataforma roda em contêiner, no compose ou no Dev Container.
 
 Os dois transportes entregam ao provedor o mesmo iterador de eventos: `progresso`, `resultado` e `erro`, descritos em [A ponte no host responde por SSE](#a-ponte-no-host-responde-por-sse). O `local` monta esses eventos a partir do `stream-json` que lê do stdout do processo. A ponte monta os mesmos eventos a partir das mesmas linhas e os repassa como SSE. O resto do provedor não muda com o transporte.
 
-Sem `LLM_MODEL`, o headless traduz o `alias` para um modelo do `claude` por uma tabela própria no `config/platform.toml`, como a `[models.direct]` faz hoje para a API Anthropic direta (`config/platform.toml:6`).
+O `local` limita cada chamada a 600 s, o prazo que a ponte usa por padrão. A configuração não tem variável para trocar esse prazo. Quando ele vence, o `local` mata o processo `claude` e entrega o `erro` com o texto do prazo. O `resultado` que já chegou vale, como na ponte.
 
-O caminho do executável `claude` é configurável. O transporte `local` o lê da configuração do provedor. A ponte o recebe por uma opção de linha de comando, nunca do pedido. Os testes usam um `claude` falso por esse caminho, porque no Windows o `subprocess` não acha um `claude` falso escrito como script no `PATH` (`WinError 2`, medido).
+No `local`, o `claude` roda sem a `ANTHROPIC_API_KEY` do ambiente da plataforma, porque a do `.env` é a chave do LiteLLM e venceria o login do host. A ponte não tira a variável, porque o ambiente dela é o do usuário que a sobe, e não o da plataforma.
+
+Sem `LLM_MODEL`, o headless traduz o `alias` para um modelo do `claude` pela tabela `[models.headless]` do `config/platform.toml`, como a `[models.direct]` faz hoje para a API Anthropic direta (`config/platform.toml:6`).
+
+O caminho do executável `claude` é configurável. O transporte `local` o lê de `LLM_CLAUDE`. Vazia, a variável vale `claude`, e a plataforma o procura no `PATH`. A plataforma recusa, como a ponte, um executável com final `.cmd` ou `.bat`. A ponte o recebe por uma opção de linha de comando, nunca do pedido. Os testes usam um `claude` falso por esse caminho, porque no Windows o `subprocess` não acha um `claude` falso escrito como script no `PATH` (`WinError 2`, medido).
 
 #### O comando é fixo
 
-Nos dois transportes, o `claude` roda com o mesmo comando, com a mensagem pelo stdin. Cada chamada roda numa pasta nova, criada só para ela. A pasta tem só os arquivos da chamada: o prompt de sistema e, no `executar_agente`, a configuração MCP.
+Nos dois transportes, o `claude` roda com o mesmo comando, com a mensagem pelo stdin. Quando a mensagem do pedido começa com `/`, o provedor põe `Mensagem:` e uma quebra de linha antes dela, porque o `claude` trata uma mensagem que começa com barra como um comando dele e não chama o modelo. Cada chamada roda numa pasta nova, criada só para ela. A pasta tem só os arquivos da chamada: o prompt de sistema e, no `executar_agente`, a configuração MCP.
 
-As pastas de chamada ficam sob uma raiz configurável. O padrão da raiz fica fora do perfil do usuário e tem um caminho por sistema. No Windows, o padrão é `%PROGRAMDATA%\plataforma-chamadas`. Nos outros sistemas, é `/tmp/plataforma-chamadas`. O padrão não usa o `tempfile.gettempdir()`, porque no Windows ele devolve uma pasta sob o perfil do usuário (medido). O caminho inteiro da pasta entra no contexto do modelo: numa chamada de teste, o modelo citou na resposta o caminho completo da pasta (medido). Sob o perfil, a pasta-mãe traz o nome do usuário, como em `C:\Users\<usuário>\...`, e um nome neutro na pasta da chamada não o tira do caminho. Como o caminho do executável, a raiz vem da configuração do provedor no transporte `local` e de uma opção de linha de comando na ponte, nunca do pedido. [Proteção contra prompt injection](#proteção-contra-prompt-injection) explica o que mais entra no contexto.
+As pastas de chamada ficam sob uma raiz configurável. O padrão da raiz fica fora do perfil do usuário e tem um caminho por sistema. No Windows, o padrão é `%PROGRAMDATA%\plataforma-chamadas`. Nos outros sistemas, é `/tmp/plataforma-chamadas`. O padrão não usa o `tempfile.gettempdir()`, porque no Windows ele devolve uma pasta sob o perfil do usuário (medido). O caminho inteiro da pasta entra no contexto do modelo: numa chamada de teste, o modelo citou na resposta o caminho completo da pasta (medido). Sob o perfil, a pasta-mãe traz o nome do usuário, como em `C:\Users\<usuário>\...`, e um nome neutro na pasta da chamada não o tira do caminho. Como o caminho do executável, a raiz vem de `LLM_RAIZ` no transporte `local` e de uma opção de linha de comando na ponte, nunca do pedido. Com `LLM_RAIZ` vazia, o `local` usa o padrão. [Proteção contra prompt injection](#proteção-contra-prompt-injection) explica o que mais entra no contexto.
+
+A morte à força da plataforma ou da ponte deixa a pasta da chamada para trás. A cada chamada, antes de criar a pasta nova, os dois transportes apagam as sobras da raiz. Uma sobra é uma pasta com o nome `chamada-` seguido de 16 hexadecimais e com a última modificação de mais de 24 h. Uma pasta com outro nome fica, porque a raiz pode ser uma pasta do usuário.
 
 Fora do Windows, os dois transportes criam a raiz com modo `0700`. A chamada falha quando a raiz é de outro usuário, quando aceita escrita do grupo ou de outros, ou quando não é uma pasta de verdade (um link simbólico, por exemplo). A conferência existe porque o `/tmp` é compartilhado: sem ela, outro usuário poderia trocar a pasta da chamada.
 
@@ -227,7 +242,7 @@ Cada chamada acrescenta só estas opções, a partir do pedido:
 
 O `--max-budget-usd` é um corte entre turnos, não um limite duro. O `claude` confere o teto entre um turno e outro, e por isso a chamada estoura o teto por um turno. Nas medições, o gasto chegou a 13 vezes e a 1,3 vez o teto (medido). Como o `limite` é o espaço que resta no teto diário, o gasto do dia pode passar do teto diário pelo mesmo turno.
 
-Uma função só monta o comando inteiro e o conteúdo dos arquivos da pasta, com as opções fixas e as do pedido. Ela recebe o caminho do executável `claude`, fixa o nome do servidor MCP em `passo` e passa `--allowedTools mcp__passo`. Ela fica no módulo da ponte, `src/plataforma/modelo/ponte_claude.py`, que importa só a biblioteca padrão. O transporte `local` importa essa mesma função de `plataforma.modelo.ponte_claude`. Com uma função só, a ponte e o `local` não divergem. O gate da 8.0M tem um teste de que os dois transportes executam o mesmo comando, com os mesmos arquivos, para o mesmo pedido.
+Uma função só monta o comando inteiro e o conteúdo dos arquivos da pasta, com as opções fixas e as do pedido. Ela recebe o `claude` como um comando, uma sequência de argumentos que abre o comando final, fixa o nome do servidor MCP em `passo` e passa `--allowedTools mcp__passo`. A configuração dá o caminho do executável, e o comando é esse caminho. Ela fica no módulo da ponte, `src/plataforma/modelo/ponte_claude.py`, que importa só a biblioteca padrão. O transporte `local` importa essa mesma função de `plataforma.modelo.ponte_claude`. Com uma função só, a ponte e o `local` não divergem. O gate da 8.0M tem um teste de que os dois transportes executam o mesmo comando, com os mesmos arquivos, para o mesmo pedido.
 
 #### O provedor lê o `result` e trata as falhas
 
@@ -276,7 +291,7 @@ A ponte executa o `claude` a pedido da plataforma, com o [comando fixo](#o-coman
   A ponte manda um comentário SSE de keepalive a cada 15 s.
 - **Saúde.** `GET /saude` devolve a versão do `claude` do host (a saída de `claude --version`), o limite de chamadas simultâneas e o número de chamadas em uso. O endpoint exige o mesmo token dos dois `POST`. O `llm check` e, a partir da 8F, a tela **Configurações > Modelo** usam esse endpoint.
 - **Campos aceitos.** Do pedido, a ponte aceita só o prompt do sistema, a mensagem, o modelo e o esforço. No `responder_json`, ela aceita também o schema. No `executar_agente`, ela aceita também o `limite` e a URL e o token do servidor MCP do passo. A ponte aceita só URL de MCP em `http://127.0.0.1`. Nenhuma outra opção do CLI passa: a ponte recusa o pedido com um campo fora dessa lista ou com uma URL de MCP fora desse endereço. O campo `modelo` aceita só letras e dígitos ASCII e os caracteres `._:/@[]-`. O primeiro caractere precisa ser letra ou dígito. Com outro valor no `modelo`, a ponte responde 400.
-- **Token.** A ponte gera um token aleatório ao subir e mostra no terminal o token e o endereço em que escuta. O usuário põe a URL e o token na configuração do provedor: em variáveis de ambiente na 8.0M, e na tela **Configurações > Modelo** a partir da 8F. Um pedido sem o token certo recebe 401. O token existe porque quem chama a ponte gasta a cota do Claude do usuário.
+- **Token.** A ponte gera um token aleatório ao subir e mostra no terminal o token e o endereço em que escuta. O usuário põe a URL e o token na configuração do provedor: em `LLM_PONTE_URL` e `LLM_PONTE_TOKEN` na 8.0M, e na tela **Configurações > Modelo** a partir da 8F. Um pedido sem o token certo recebe 401. O token existe porque quem chama a ponte gasta a cota do Claude do usuário.
 - **Opções.** A linha de comando da ponte aceita `--endereco`, `--porta`, `--claude` (o caminho do executável), `--raiz` (a raiz das pastas de chamada), `--limite` e `--prazo`. A ponte recusa um `claude` com final `.cmd` ou `.bat`, porque o Windows passa esses arquivos pelo `cmd.exe`. O Windows tira os espaços e os pontos do fim do nome, e `claude.cmd.` vira `claude.cmd` (medido). Por isso a ponte confere o final depois de resolver o caminho absoluto. A ponte sai com erro de uso quando o `--limite` é menor que 1 ou quando o `--prazo` não é maior que zero, como `0` ou `nan`.
 - **Endereço de escuta.** A ponte escuta no endereço de `--endereco` e na porta de `--porta`. Os padrões são `127.0.0.1` e `8765`. A ponte recusa `0.0.0.0`, para não ficar exposta à rede local. Ela mostra no terminal o endereço em que escuta. Só com a biblioteca padrão, a ponte não sabe qual interface é a do WSL. A ordem dos IPs do host depende da chamada. Nesta máquina, `socket.gethostbyname` e `socket.getaddrinfo` devolvem primeiro o IP da rede local, e `socket.gethostbyname_ex` lista primeiro o IP da rede do WSL (medido).
   - No Docker Desktop, o padrão serve. O contêiner chega ao `127.0.0.1` do host por `host.docker.internal` (não medido).
@@ -390,7 +405,9 @@ A linha `2026-12-10T02:55:42Z` da fase `fase-8-provedores` registra essa divisã
 
 ### O `llm check`
 
-O `llm check` (`src/plataforma/cli/llm.py:98`) testa o provedor escolhido. Com o headless, o `llm check` que fecha a pendência da 8.0, no gate da 8.0M, e o run real do gate da 8B rodam numa máquina sem gateway. O `llm check` também mostra a versão do `claude` do headless. Pela ponte, ele lê a versão no `GET /saude`. No transporte `local`, ele roda `claude --version`.
+O `llm check` (`src/plataforma/cli/llm.py:98`) testa o provedor que o `LLM_PROVEDOR` escolhe, e confere os quatro valores. Com o headless, o `llm check` que fecha a pendência da 8.0, no gate da 8.0M, e o run real do gate da 8B rodam numa máquina sem gateway. O `llm check` também mostra a versão do `claude` do headless no destino que imprime. Pela ponte, ele lê a versão no `GET /saude`. No transporte `local`, ele roda `claude --version`. O headless não tem lista de modelos, e por isso o `llm check` não confere o modelo contra uma lista no `local` nem na `ponte`.
+
+Em 2026-12-12, no host, o `llm check` ficou verde no `local` e na `ponte`, com o Claude Code 2.1.346 e o modelo `haiku` (a linha `2026-12-12T23:05:30Z` da fase `fase-8-provedores-u6`). Pelo contêiner, ele ainda não rodou, e o gate da 8.0M pede essa conferência.
 
 ## Instalação standalone
 

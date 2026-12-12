@@ -102,6 +102,15 @@ def test_the_bridge_answers_the_headless_provider(roteiro, subir):
     assert espera(lambda: list(roteiro.raiz.iterdir()) == [])
 
 
+def test_the_bridge_keeps_the_key_the_user_set_on_the_host(roteiro, subir, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "chave-do-usuario")
+    roteiro.passos({"linhas": [result(texto="ok")]})
+
+    list(subir().transporte()(PEDIDO))
+
+    assert roteiro.chamadas()[0]["chave"] == "chave-do-usuario"
+
+
 def test_both_transports_run_the_same_command_with_the_same_files(roteiro, subir):
     passo = {"linhas": [INIT, result(texto="ok")], "codigo": 3}
     roteiro.passos(passo, passo)

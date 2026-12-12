@@ -1,6 +1,6 @@
 import json
-from collections.abc import Callable, Iterator, Mapping
-from typing import Any
+from collections.abc import Iterator, Mapping
+from typing import Any, Protocol
 
 from pydantic import BaseModel, ValidationError
 
@@ -11,7 +11,11 @@ from plataforma.modelo.medidor import registrar
 from plataforma.modelo.ponte_claude import Erro, Evento, Pedido, Resultado
 from plataforma.modelo.provedor import Answer, ErroDoProvedor, Formato, Reply, T, with_one_repair
 
-Transporte = Callable[[Pedido], Iterator[Evento]]
+
+class Transporte(Protocol):
+    def __call__(self, pedido: Pedido) -> Iterator[Evento]: ...
+
+    def destino(self) -> str: ...
 
 
 class _Uso(BaseModel):
@@ -76,6 +80,12 @@ class Headless:
             return self._modelos[alias]
         except KeyError as exc:
             raise ConfigError(f"o alias {alias!r} não está em [models.headless]") from exc
+
+    def destino(self) -> str:
+        return self._transporte.destino()
+
+    def listar(self) -> None:
+        return None
 
     def responder_json(
         self, system: str, message: str, formato: Formato[T], alias: str, effort: Effort | None

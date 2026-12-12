@@ -47,9 +47,18 @@ class FakeGateway:
     def __init__(self):
         self.requests: list[dict] = []
         self.replies: list[tuple[int, bytes, dict[str, str]]] = []
+        self.models: dict | str | None = None
         gateway = self
 
         class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                found = self.path == "/v1/models" and gateway.models is not None
+                payload = json.dumps(gateway.models).encode()
+                self.send_response(200 if found else 404)
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
                 gateway.requests.append(
@@ -305,6 +314,13 @@ BAD_URLS = [
 ]
 
 
+def test_a_url_with_a_credential_would_replace_the_key_and_is_refused():
+    with pytest.raises(ConfigError, match="LLM_BASE_URL") as caught:
+        openai_client({"LLM_BASE_URL": "https://ana:senha@gw", "LLM_API_KEY": "k"})
+
+    assert "senha" not in str(caught.value) and "ana" not in str(caught.value)
+
+
 @pytest.mark.parametrize("client", [openai_client, anthropic_client])
 @pytest.mark.parametrize("url", BAD_URLS)
 def test_a_bad_base_url_is_a_config_error_without_the_credential(client, url):
@@ -324,17 +340,6 @@ def test_no_connection_is_a_provider_error(fake):
     assert re.match(
         rf"sem conexão com {re.escape(fake.url)} \(ConnectError: .+\)", str(caught.value)
     )
-
-
-def test_the_connection_error_hides_the_credential_of_the_url(fake):
-    fake.server.shutdown()
-    fake.server.server_close()
-    url = fake.url.replace("http://", "http://u:senha@")
-
-    with pytest.raises(ErroDoProvedor, match="sem conexão") as caught:
-        evaluator(fake, {"LLM_BASE_URL": url}).evaluate(SNAP, MANDATES)
-
-    assert "senha" not in str(caught.value)
 
 
 def test_a_redirect_is_an_error_and_is_not_followed(fake):

@@ -3,7 +3,7 @@ from collections.abc import Mapping
 from plataforma.config import PlatformConfig
 from plataforma.evaluation.prompt import OutputError
 from plataforma.evaluation.types import Finding, IssueSnapshot, Mandate
-from plataforma.modelo.gateway import build_provedor
+from plataforma.modelo.escolha import build_provedor
 from plataforma.modelo.provedor import Pergunta, Refused, formato_json
 from plataforma.proposals.ports import ProposerOutputError, ProposerRefusedError
 from plataforma.proposals.prompt import (

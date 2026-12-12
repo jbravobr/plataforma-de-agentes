@@ -20,7 +20,7 @@ from plataforma.generation.ports import (
 )
 from plataforma.generation.types import Artifact, GenerationContext
 from plataforma.generators.prompt import prompt_version, system_prompt
-from plataforma.modelo.gateway import build_provedor
+from plataforma.modelo.escolha import build_provedor
 from plataforma.modelo.provedor import Formato, Pergunta, Refused
 
 Opt = TypeVar("Opt", bound=BaseModel)

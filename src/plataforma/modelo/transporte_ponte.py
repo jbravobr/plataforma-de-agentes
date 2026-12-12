@@ -6,6 +6,7 @@ import httpx
 
 from plataforma.modelo.conexao import cause_text, origin
 from plataforma.modelo.ponte_claude import Erro, Evento, Pedido, Progresso, Resultado
+from plataforma.modelo.provedor import ErroDoProvedor
 
 
 def _evento(nome: str, dados: str) -> Evento:
@@ -53,8 +54,24 @@ class TransportePonte:
                     return
                 yield from _eventos(resposta.iter_lines())
         except httpx.HTTPError as exc:
-            alvo = origin(self._http.base_url)
-            yield Erro(f"sem conexão com a ponte em {alvo} ({cause_text(exc)})")
+            yield Erro(self._sem_conexao(exc))
+
+    def _sem_conexao(self, exc: httpx.HTTPError) -> str:
+        return f"sem conexão com a ponte em {origin(self._http.base_url)} ({cause_text(exc)})"
+
+    def destino(self) -> str:
+        try:
+            resposta = self._http.get("/saude")
+        except httpx.HTTPError as exc:
+            raise ErroDoProvedor(f"{self._sem_conexao(exc)}; confira LLM_PONTE_URL") from exc
+        if resposta.status_code != 200:
+            dica = "; confira LLM_PONTE_TOKEN" if resposta.status_code == 401 else ""
+            raise ErroDoProvedor(f"{_recusa(resposta).texto}{dica}")
+        try:
+            versao = resposta.json()["versao"]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise ErroDoProvedor("a resposta da ponte não está no formato esperado") from exc
+        return f"ponte em {origin(self._http.base_url)}, {versao}"
 
 
 def ponte_client(url: str, token: str) -> httpx.Client:

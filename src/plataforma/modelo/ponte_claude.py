@@ -526,6 +526,17 @@ def achar_claude(claude: str) -> str:
     return caminho
 
 
+def versao_do_claude(claude: Sequence[str]) -> str:
+    saida = subprocess.run(
+        [*claude, "--version"],
+        capture_output=True,
+        stdin=subprocess.DEVNULL,
+        timeout=20,
+        check=True,
+    ).stdout
+    return saida.decode("utf-8", errors="replace").strip()
+
+
 @dataclass
 class Ponte:
     claude: Sequence[str]
@@ -670,17 +681,11 @@ class _Handler(BaseHTTPRequestHandler):
     def _saude(self) -> None:
         ponte = self.server.ponte
         try:
-            versao = subprocess.run(
-                [*ponte.claude, "--version"],
-                capture_output=True,
-                stdin=subprocess.DEVNULL,
-                timeout=20,
-                check=True,
-            ).stdout.decode("utf-8", errors="replace")
+            versao = versao_do_claude(ponte.claude)
         except (OSError, subprocess.SubprocessError) as exc:
             self._json(502, {"erro": f"o claude não informou a versão: {type(exc).__name__}"})
             return
-        self._json(200, {"versao": versao.strip(), "limite": ponte.limite, "em_uso": ponte.em_uso})
+        self._json(200, {"versao": versao, "limite": ponte.limite, "em_uso": ponte.em_uso})
 
     def _chamar(self, pedido: Pedido) -> None:
         ponte = self.server.ponte

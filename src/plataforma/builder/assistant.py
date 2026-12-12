@@ -13,7 +13,7 @@ from plataforma.config import ConfigError, PlatformConfig
 from plataforma.domain import DomainError, Frozen
 from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.prompt import OutputError, data_block
-from plataforma.modelo.gateway import build_provedor
+from plataforma.modelo.escolha import build_provedor
 from plataforma.modelo.provedor import Pergunta, Refused, formato_json
 from plataforma.skills import ROUTERS, SKILLS
 from plataforma.workflow import fields_of, type_name

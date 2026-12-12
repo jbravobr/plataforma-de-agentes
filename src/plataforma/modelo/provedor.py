@@ -63,6 +63,16 @@ class ProvedorDeModelo(Protocol):
     ) -> tuple[Answer[T], Usage]: ...
 
 
+class ProvedorConfigurado(ProvedorDeModelo, Protocol):
+    """O provedor montado da configuração, com o que o `llm check` mostra dele."""
+
+    def destino(self) -> str: ...
+
+    def listar(self) -> list[str] | None:
+        """Os modelos que o provedor oferece, ou None quando ele não tem lista."""
+        ...
+
+
 def _interpret(reply: Reply, validate: Validate[T]) -> Answer[T]:
     if reply.refused:
         return Refused()

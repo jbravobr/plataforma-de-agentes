@@ -9,7 +9,7 @@ from plataforma.config import ConfigError, Effort, ModelsConfig
 from plataforma.evaluation.ports import Usage
 from plataforma.modelo.conexao import cause_text, origin
 from plataforma.modelo.esquema import esquema_estrito
-from plataforma.modelo.gateway import gateway_url, resolve_model
+from plataforma.modelo.gateway import gateway_url, resolve_model, url_without_credential
 from plataforma.modelo.provedor import (
     Answer,
     ErroDoProvedor,
@@ -41,6 +41,14 @@ class _Choice(BaseModel):
 class _Completion(BaseModel):
     choices: list[_Choice] = Field(min_length=1)
     usage: _Usage
+
+
+class _Model(BaseModel):
+    id: str
+
+
+class _Models(BaseModel):
+    data: list[_Model]
 
 
 class _Error(BaseModel):
@@ -109,6 +117,20 @@ class GatewayOpenAI:
     def model(self, alias: str) -> str:
         return resolve_model(self._models, alias, self._env)
 
+    def destino(self) -> str:
+        return origin(self.http.base_url)
+
+    def listar(self) -> list[str]:
+        response = self._send("GET", "/v1/models")
+        if not response.is_success:
+            raise ErroDoProvedor(
+                f"o gateway respondeu {response.status_code}", status=response.status_code
+            )
+        try:
+            return [model.id for model in _Models.model_validate_json(response.content).data]
+        except ValidationError as exc:
+            raise ErroDoProvedor("a lista de modelos não está no formato openai") from exc
+
     def responder_json(
         self, system: str, message: str, formato: Formato[T], alias: str, effort: Effort | None
     ) -> tuple[Answer[T], Usage]:
@@ -125,13 +147,15 @@ class GatewayOpenAI:
 
         return with_one_repair(send, message, formato.validar, alias)
 
+    def _send(self, method: str, path: str, **extra: Any) -> httpx.Response:
+        try:
+            return self.http.request(method, path, **extra)
+        except httpx.HTTPError as exc:
+            raise ErroDoProvedor(f"sem conexão com {self.destino()} ({cause_text(exc)})") from exc
+
     def _post(self, body: dict[str, Any]) -> httpx.Response:
         for tentativa in range(TENTATIVAS):
-            try:
-                response = self.http.post("/v1/chat/completions", json=body)
-            except httpx.HTTPError as exc:
-                alvo = origin(self.http.base_url)
-                raise ErroDoProvedor(f"sem conexão com {alvo} ({cause_text(exc)})") from exc
+            response = self._send("POST", "/v1/chat/completions", json=body)
             status = response.status_code
             if response.is_success:
                 return response
@@ -144,6 +168,7 @@ class GatewayOpenAI:
 
 
 def openai_client(env: Mapping[str, str]) -> httpx.Client:
+    url_without_credential(env, "LLM_BASE_URL")
     base_url = gateway_url(env)
     api_key = env.get("LLM_API_KEY", "").strip()
     if not base_url or not api_key:

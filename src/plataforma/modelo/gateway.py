@@ -4,7 +4,7 @@ from typing import Any
 import anthropic
 import httpx2
 
-from plataforma.config import ConfigError, Effort, ModelsConfig, PlatformConfig
+from plataforma.config import ConfigError, Effort, ModelsConfig
 from plataforma.evaluation.ports import Usage
 from plataforma.modelo.conexao import cause_text, origin
 from plataforma.modelo.provedor import Answer, Formato, Reply, T, with_one_repair
@@ -45,6 +45,12 @@ class GatewayAnthropic:
     def model(self, alias: str) -> str:
         return resolve_model(self._models, alias, self._env)
 
+    def destino(self) -> str:
+        return origin(self.client.base_url)
+
+    def listar(self) -> list[str]:
+        return [model.id for model in self.client.models.list()]
+
     def responder_json(
         self, system: str, message: str, formato: Formato[T], alias: str, effort: Effort | None
     ) -> tuple[Answer[T], Usage]:
@@ -70,9 +76,10 @@ def connection_log_fields(exc: Exception) -> dict[str, str]:
     return {"cause": cause_text(exc.__cause__ or exc), "target": origin(exc.request.url)}
 
 
-def gateway_url(env: Mapping[str, str]) -> str:
-    """LLM_BASE_URL conferida, ou vazio. O erro não repete a URL, que pode trazer credencial."""
-    text = env.get("LLM_BASE_URL", "").strip()
+def http_url(env: Mapping[str, str], name: str) -> str:
+    """A URL da variável, conferida, ou vazio. O erro não repete a URL, que pode trazer
+    credencial."""
+    text = env.get(name, "").strip()
     if not text:
         return ""
     try:
@@ -80,10 +87,23 @@ def gateway_url(env: Mapping[str, str]) -> str:
     except httpx2.InvalidURL:
         url = httpx2.URL("")
     if url.scheme not in ("http", "https") or not url.host:
-        raise ConfigError("LLM_BASE_URL não é uma URL http ou https")
-    if url.path.rstrip("/").endswith("/v1"):
-        raise ConfigError("LLM_BASE_URL não pode terminar em /v1: a plataforma põe o /v1")
+        raise ConfigError(f"{name} não é uma URL http ou https")
     return text
+
+
+def url_without_credential(env: Mapping[str, str], name: str) -> str:
+    """O httpx troca o Bearer pela credencial da URL, e a chave não chegaria ao destino."""
+    url = http_url(env, name)
+    if httpx2.URL(url).userinfo:
+        raise ConfigError(f"{name} não pode trazer credencial")
+    return url
+
+
+def gateway_url(env: Mapping[str, str]) -> str:
+    url = http_url(env, "LLM_BASE_URL")
+    if httpx2.URL(url).path.rstrip("/").endswith("/v1"):
+        raise ConfigError("LLM_BASE_URL não pode terminar em /v1: a plataforma põe o /v1")
+    return url
 
 
 def anthropic_client(env: Mapping[str, str]) -> anthropic.Anthropic:
@@ -95,9 +115,3 @@ def anthropic_client(env: Mapping[str, str]) -> anthropic.Anthropic:
             "LLM_BASE_URL vazio; para rodar sem LLM, use --fake"
         )
     return anthropic.Anthropic(base_url=base_url or None, api_key=api_key)
-
-
-def build_provedor(config: PlatformConfig, env: Mapping[str, str]) -> GatewayAnthropic:
-    return GatewayAnthropic(
-        anthropic_client(env), config.models, env, max_tokens=config.models.max_tokens
-    )

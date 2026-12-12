@@ -14,6 +14,7 @@ def test_repo_platform_config_loads():
 
     assert config.models.evaluation == "avaliacao-padrao"
     assert config.models.direct["avaliacao-padrao"] == "claude-opus-5-5"
+    assert config.models.headless.keys() == config.models.direct.keys()
     assert config.models.effort == "medium"
     assert config.paths.database == Path("var/plataforma.db")
 

@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from plataforma.api.deps import Context
 from plataforma.config import PlatformConfig
 from plataforma.jira.access import ApiTokenAccess
+from plataforma.modelo.escolha import provedor_configurado
 from plataforma.settings import EvaluatorMode, JiraAccessMode, Settings
 
 router = APIRouter(prefix="/health", tags=["saúde"])
@@ -43,7 +44,7 @@ def integrations(
     }
     return Integrations(
         evaluator=settings.evaluator,
-        llm=present("LLM_API_KEY"),
+        llm="configured" if provedor_configurado(env) else "not_configured",
         jira_access=settings.jira_access,
         jira=jira[settings.jira_access],
         budget="provisional" if config.budget.provisional else "measured",

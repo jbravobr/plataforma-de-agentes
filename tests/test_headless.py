@@ -465,7 +465,9 @@ def test_the_local_claude_uses_the_host_login_and_not_the_platform_key(roteiro, 
 
 
 @pytest.mark.skipif(os.name != "posix", reason="o SIGCHLD só existe no POSIX")
-def test_the_local_transport_answers_with_sigchld_ignored(roteiro):
+def test_the_local_transport_answers_with_sigchld_ignored(roteiro, monkeypatch):
+    sinais = []
+    monkeypatch.setattr(ponte_claude.os, "killpg", lambda grupo, sinal: sinais.append(grupo))
     roteiro.passos({"linhas": [INIT, result(texto="ok")]})
     anterior = signal.signal(signal.SIGCHLD, signal.SIG_IGN)
     try:
@@ -474,6 +476,7 @@ def test_the_local_transport_answers_with_sigchld_ignored(roteiro):
         signal.signal(signal.SIGCHLD, anterior)
 
     assert eventos[-1] == Resultado(result(texto="ok"), 0)
+    assert sinais == []
 
 
 def test_the_local_transport_kills_a_call_past_the_deadline(roteiro):

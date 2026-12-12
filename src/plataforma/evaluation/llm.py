@@ -11,7 +11,7 @@ from plataforma.evaluation.prompt import (
     system_prompt,
 )
 from plataforma.evaluation.types import IssueSnapshot, Mandate
-from plataforma.modelo.gateway import build_provedor
+from plataforma.modelo.escolha import build_provedor
 from plataforma.modelo.provedor import Pergunta, Refused, formato_json
 
 SAIDA = formato_json(ModelOutput, lambda output: output.findings)
