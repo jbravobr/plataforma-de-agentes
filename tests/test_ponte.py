@@ -40,6 +40,7 @@ from plataforma.modelo.provedor import TEXTO, ErroDoProvedor
 from plataforma.modelo.transporte_ponte import TransportePonte, ponte_client
 
 PEDIDO = Pedido("Você é avaliador.", "Avalie o card ação.\n", "opus", "high", {"type": "object"})
+LOTADA = "a ponte respondeu 503: a ponte está no limite de chamadas simultâneas"
 CORPO = {"sistema": "s", "mensagem": "m", "modelo": "opus"}
 
 
@@ -234,7 +235,7 @@ def test_a_body_over_the_maximum_is_refused_with_413(subir):
 
     eventos = list(transporte(replace(PEDIDO, mensagem="m" * 10_000_000)))
 
-    assert eventos == [Erro("a ponte respondeu 413")]
+    assert eventos == [Erro("a ponte respondeu 413: corpo grande demais")]
 
 
 @pytest.mark.parametrize(
@@ -391,7 +392,7 @@ def test_calls_over_the_limit_are_refused_and_the_slot_comes_back(roteiro, subir
     primeira = subida.transporte()(PEDIDO)
     next(primeira)
 
-    assert list(subida.transporte()(PEDIDO)) == [Erro("a ponte respondeu 503")]
+    assert list(subida.transporte()(PEDIDO)) == [Erro(LOTADA)]
 
     primeira.close()
     assert espera(lambda: subida.ponte.em_uso == 0, 5)
@@ -403,8 +404,11 @@ def test_a_bridge_that_is_down_is_a_provider_error(subir):
     transporte = subida.transporte()
     subida.parar()
 
-    with pytest.raises(ErroDoProvedor, match="sem conexão com a ponte: Connect"):
+    with pytest.raises(ErroDoProvedor) as erro:
         ask(Headless(transporte, MODELOS, {}), formato=TEXTO)
+
+    texto = str(erro.value)
+    assert texto.startswith(f"sem conexão com a ponte em {subida.servidor.url} (Connect")
 
 
 @pytest.mark.parametrize(
@@ -438,7 +442,25 @@ def test_a_connection_cut_in_the_middle_is_an_error():
 
     cliente = httpx.Client(base_url="http://ponte", transport=httpx.MockTransport(cortar))
 
-    assert list(TransportePonte(cliente)(PEDIDO)) == [Erro("sem conexão com a ponte: ReadError")]
+    assert list(TransportePonte(cliente)(PEDIDO)) == [
+        Erro("sem conexão com a ponte em http://ponte (ReadError)")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("resposta", "texto"),
+    [
+        (httpx.Response(400, json={"erro": "effort fora da lista"}), "400: effort fora da lista"),
+        (httpx.Response(502, text="<html>"), "502"),
+        (httpx.Response(500, json=["erro"]), "500"),
+        (httpx.Response(500, json={"erro": {"a": 1}}), "500"),
+    ],
+)
+def test_a_refused_call_says_why(resposta, texto):
+    transporte = httpx.MockTransport(lambda pedido: resposta)
+    cliente = httpx.Client(base_url="http://ponte", transport=transporte)
+
+    assert list(TransportePonte(cliente)(PEDIDO)) == [Erro(f"a ponte respondeu {texto}")]
 
 
 def test_a_call_whose_thread_does_not_start_gives_the_slot_back(subir, monkeypatch):
@@ -781,7 +803,7 @@ def test_shutting_down_kills_the_calls_and_accepts_no_more(roteiro, subir):
 
     assert subida.ponte.em_uso == 0
     assert list(roteiro.raiz.iterdir()) == []
-    assert list(subida.transporte()(PEDIDO)) == [Erro("a ponte respondeu 503")]
+    assert list(subida.transporte()(PEDIDO)) == [Erro(LOTADA)]
 
 
 def test_an_idle_connection_does_not_hold_the_shutdown(subir):
@@ -972,3 +994,28 @@ def test_a_bridge_started_under_nohup_survives_the_hangup(tmp_path):
         processo.kill()
         processo.wait()
         processo.stdout.close()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="o SIGCHLD só existe no POSIX")
+def test_a_bridge_started_with_sigchld_ignored_still_answers(roteiro):
+    roteiro.passos({"linhas": [INIT, result(texto="ok")], "codigo": 3})
+    claude = roteiro.pasta / "claude"
+    claude.write_text(f'#!/bin/sh\nexec "{CLAUDE[0]}" "{CLAUDE[1]}" "$@"\n')
+    claude.chmod(0o755)
+    processo = subprocess.Popen(
+        [sys.executable, "-X", "utf8", ponte_claude.__file__, "--porta", "0"]
+        + ["--claude", str(claude), "--raiz", str(roteiro.raiz)],
+        stdout=subprocess.PIPE,
+        preexec_fn=lambda: signal.signal(signal.SIGCHLD, signal.SIG_IGN),
+    )
+    try:
+        endereco = processo.stdout.readline().decode().removeprefix("Endereço: ").strip()
+        token = processo.stdout.readline().decode().removeprefix("Token: ").strip()
+        with ponte_client(endereco, token) as cliente:
+            eventos = list(TransportePonte(cliente)(PEDIDO))
+    finally:
+        processo.kill()
+        processo.wait()
+        processo.stdout.close()
+
+    assert eventos[-1] == Resultado(result(texto="ok"), 3)

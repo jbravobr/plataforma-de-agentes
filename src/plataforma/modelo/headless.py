@@ -29,6 +29,7 @@ class _Result(BaseModel):
     structured_output: Any = None
     total_cost_usd: float | None = None
     api_error_status: int | None = None
+    errors: list[str] = []
     usage: _Uso
 
 
@@ -55,7 +56,9 @@ def _texto(result: _Result) -> str:
 
 def _mensagem(messages: list[dict[str, Any]]) -> str:
     if len(messages) == 1:
-        return messages[0]["content"]
+        texto = messages[0]["content"]
+        # O claude trata a mensagem que começa com barra como um comando dele e não chama o modelo.
+        return f"Mensagem:\n{texto}" if texto.lstrip().startswith("/") else texto
     original, anterior, reparo = (m["content"] for m in messages)
     return f"Mensagem original:\n{original}\n\nSua resposta anterior:\n{anterior}\n\n{reparo}"
 
@@ -97,7 +100,8 @@ class Headless:
         if result.is_error:
             registrar(alias, usage)
             status = f", status {result.api_error_status}" if result.api_error_status else ""
-            motivo = f": {result.result[:500]}" if result.result else ""
+            texto = (result.result or "").strip() or "; ".join(result.errors).strip()
+            motivo = f": {texto[:500]}" if texto else ""
             raise ErroDoProvedor(f"o claude terminou com erro ({result.subtype}{status}){motivo}")
         text = _texto(result)
         return Reply(text, result.stop_reason == "refusal", usage, text)

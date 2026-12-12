@@ -18,7 +18,6 @@ import socket
 import stat
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from collections.abc import Iterator, Sequence
@@ -31,6 +30,10 @@ PROMPT = "sistema.txt"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 CORPO_MAXIMO = 10_000_000
 ESPERA_DO_FIM = 5.0
+PRAZO = 600.0
+PASTA = "chamada-"
+IDADE_DA_SOBRA = 86_400.0
+NOME_DA_PASTA = re.compile(rf"{PASTA}[0-9a-f]{{16}}")
 NOME_DE_MODELO = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]*")
 AMBIENTE = {"CLAUDE_CODE_DISABLE_ATTACHMENTS": "1"}
 TODOS = "S-1-1-0"
@@ -152,7 +155,7 @@ def _linhas(stdout: Any) -> Iterator[Progresso | Resultado]:
     for linha in stdout:
         try:
             evento = json.loads(linha)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             continue
         if not isinstance(evento, dict):
             continue
@@ -377,6 +380,23 @@ def _preparar_raiz(raiz: Path) -> None:
             raise PermissionError(errno.EPERM, "outro usuário pode escrever na raiz das chamadas")
 
 
+def _apagar_sobras(raiz: Path) -> None:
+    """A morte à força deixa a pasta da chamada para trás. Só sai a pasta com o nome das
+    chamadas, porque a raiz pode ser uma pasta do usuário."""
+    limite = time.time() - IDADE_DA_SOBRA
+    for pasta in raiz.glob(f"{PASTA}*"):
+        with contextlib.suppress(OSError):
+            if NOME_DA_PASTA.fullmatch(pasta.name) and pasta.lstat().st_mtime < limite:
+                shutil.rmtree(pasta, ignore_errors=True)
+
+
+def _criar_pasta(raiz: Path) -> Path:
+    """O mkdtemp do Python 3.11 repete sem fim no Windows quando a raiz nega a criação."""
+    pasta = raiz / f"{PASTA}{secrets.token_hex(8)}"
+    pasta.mkdir(mode=0o700)
+    return pasta
+
+
 def _matar(processo: subprocess.Popen) -> None:
     if os.name == "posix":
         if processo.returncode is None:
@@ -391,7 +411,12 @@ def _matar(processo: subprocess.Popen) -> None:
 
 def _esperar_sem_recolher(processo: subprocess.Popen) -> None:
     if os.name == "posix" and hasattr(os, "waitid"):
-        os.waitid(os.P_PID, processo.pid, os.WEXITED | os.WNOWAIT)
+        try:
+            os.waitid(os.P_PID, processo.pid, os.WEXITED | os.WNOWAIT)
+        except ChildProcessError:
+            # Com o SIGCHLD ignorado, o sistema já recolheu o claude. O wait marca o fim, e o
+            # grupo não recebe sinal num PID que pode ser de outro processo.
+            processo.wait()
     else:
         processo.wait()
 
@@ -401,6 +426,10 @@ class Cancelamento:
         self._trava = threading.Lock()
         self._processo: subprocess.Popen | None = None
         self._cancelada = False
+
+    @property
+    def cancelada(self) -> bool:
+        return self._cancelada
 
     def iniciou(self, processo: subprocess.Popen) -> None:
         with self._trava:
@@ -426,17 +455,19 @@ def executar(
     raiz: Path,
     pedido: Pedido,
     cancelamento: Cancelamento | None = None,
+    fora_do_ambiente: Sequence[str] = (),
 ) -> Iterator[Evento]:
     cancelamento = cancelamento or Cancelamento()
     raiz = raiz.absolute()
+    ambiente = {k: v for k, v in os.environ.items() if k not in fora_do_ambiente}
     try:
         _preparar_raiz(raiz)
-        temporaria = tempfile.TemporaryDirectory(dir=raiz, ignore_cleanup_errors=True)
+        _apagar_sobras(raiz)
+        pasta = _criar_pasta(raiz)
     except OSError as exc:
         yield Erro(f"a pasta da chamada não foi criada: {_motivo(exc)}")
         return
-    with temporaria as nome:
-        pasta = Path(nome)
+    try:
         chamada = montar(claude, pasta, pedido)
         try:
             for arquivo, conteudo in chamada.arquivos.items():
@@ -444,7 +475,7 @@ def executar(
             processo = subprocess.Popen(
                 chamada.argv,
                 cwd=pasta,
-                env={**os.environ, **AMBIENTE},
+                env={**ambiente, **AMBIENTE},
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -478,6 +509,21 @@ def executar(
             yield Erro(f"o claude saiu com código {codigo} sem result: {_texto(stderr)}")
         else:
             yield Resultado(resultado.evento, codigo)
+    finally:
+        shutil.rmtree(pasta, ignore_errors=True)
+
+
+def passou_do_prazo(prazo: float) -> Erro:
+    return Erro(f"o claude passou do prazo de {prazo:g} s")
+
+
+def achar_claude(claude: str) -> str:
+    caminho = os.path.abspath(shutil.which(claude) or claude)
+    if caminho.lower().endswith((".cmd", ".bat")):
+        raise ValueError("o claude precisa ser um executável, não um script .cmd ou .bat")
+    if not os.path.isfile(caminho):
+        raise ValueError(f"não achei o claude em {caminho!r}")
+    return caminho
 
 
 @dataclass
@@ -697,7 +743,7 @@ class _Handler(BaseHTTPRequestHandler):
         while not self._cliente_fechou(vigia):
             agora = time.monotonic()
             if agora >= fim:
-                return Erro(f"o claude passou do prazo de {ponte.prazo:g} s")
+                return passou_do_prazo(ponte.prazo)
             if agora - escrita >= ponte.keepalive:
                 self.wfile.write(b": keepalive\n\n")
                 escrita = agora
@@ -743,17 +789,16 @@ def main(argumentos: Sequence[str] | None = None) -> None:
     parser.add_argument("--claude", default="claude", help="executável do claude")
     parser.add_argument("--raiz", type=Path, help="raiz das chamadas")
     parser.add_argument("--limite", type=int, default=4, help="chamadas simultâneas")
-    parser.add_argument("--prazo", type=float, default=600.0, help="segundos por chamada")
+    parser.add_argument("--prazo", type=float, default=PRAZO, help="segundos por chamada")
     opcoes = parser.parse_args(argumentos)
     if opcoes.limite < 1:
         parser.error("o limite precisa ser ao menos 1")
     if not opcoes.prazo > 0:
         parser.error("o prazo precisa ser um número de segundos maior que zero")
-    claude = os.path.abspath(shutil.which(opcoes.claude) or opcoes.claude)
-    if claude.lower().endswith((".cmd", ".bat")):
-        parser.error("o claude precisa ser um executável, não um script .cmd ou .bat")
-    if not os.path.isfile(claude):
-        parser.error(f"não achei o claude em {claude!r}; use --claude")
+    try:
+        claude = achar_claude(opcoes.claude)
+    except ValueError as exc:
+        parser.error(f"{exc}; use --claude")
     ponte = Ponte(
         claude=[claude],
         raiz=opcoes.raiz or raiz_padrao(),
@@ -769,6 +814,9 @@ def main(argumentos: Sequence[str] | None = None) -> None:
         sinal = getattr(signal, nome, None)
         if sinal and signal.getsignal(sinal) is not signal.SIG_IGN:
             signal.signal(sinal, _interromper)
+    if hasattr(signal, "SIGCHLD"):
+        # Com o SIGCHLD ignorado, o sistema recolhe o claude antes do waitid e o código se perde.
+        signal.signal(signal.SIGCHLD, signal.SIG_DFL)
     print(f"Endereço: {servidor.url}\nToken: {ponte.token}", flush=True)
     try:
         servidor.serve_forever()

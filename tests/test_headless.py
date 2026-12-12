@@ -2,8 +2,11 @@ import ast
 import functools
 import getpass
 import json
+import os
 import re
+import signal
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -28,12 +31,19 @@ from plataforma.modelo.ponte_claude import (
     raiz_padrao,
 )
 from plataforma.modelo.provedor import TEXTO, ErroDoProvedor, Refused, formato_json
+from plataforma.modelo.transporte_local import TransporteLocal
 
 INIT = {"type": "system", "subtype": "init", "mcp_servers": []}
 
 
 def result(
-    structured=None, texto=None, stop="tool_use", is_error=False, subtype="success", status=None
+    structured=None,
+    texto=None,
+    stop="tool_use",
+    is_error=False,
+    subtype="success",
+    status=None,
+    errors=None,
 ):
     return {
         "type": "result",
@@ -44,6 +54,7 @@ def result(
         "structured_output": structured,
         "total_cost_usd": 0.0125,
         "api_error_status": status,
+        **({"errors": errors} if errors is not None else {}),
         "usage": {
             "input_tokens": 2,
             "cache_creation_input_tokens": 1700,
@@ -340,6 +351,164 @@ def test_an_error_without_status_or_reason_shows_neither(roteiro):
         ask(roteiro.provedor(), formato=TEXTO)
 
     assert str(erro.value) == "o claude terminou com erro (error_during_execution)"
+
+
+@pytest.mark.parametrize(
+    ("texto", "errors", "motivo"),
+    [
+        (None, ["teto estourado", "fim"], ": teto estourado; fim"),
+        ("  \n", [" "], ""),
+        ("", ["só na lista"], ": só na lista"),
+        (" no texto ", ["na lista"], ": no texto"),
+    ],
+)
+def test_the_reason_comes_from_the_text_or_from_the_error_list(roteiro, texto, errors, motivo):
+    erro = result(is_error=True, subtype="error_max_budget_usd", texto=texto, errors=errors)
+    roteiro.passos({"linhas": [erro], "codigo": 1})
+
+    with pytest.raises(ErroDoProvedor) as caught:
+        ask(roteiro.provedor(), formato=TEXTO)
+
+    assert str(caught.value) == f"o claude terminou com erro (error_max_budget_usd){motivo}"
+
+
+@pytest.mark.parametrize("mensagem", ["/context", " \n/help x"])
+def test_a_message_that_looks_like_a_command_does_not_start_with_a_slash(roteiro, mensagem):
+    roteiro.passos({"linhas": [result(texto="ok")]})
+
+    ask(roteiro.provedor(), formato=TEXTO, message=mensagem)
+
+    assert roteiro.chamadas()[0]["stdin"] == f"Mensagem:\n{mensagem}"
+
+
+def test_the_attachments_stay_off_whatever_the_host_says(roteiro, monkeypatch):
+    monkeypatch.setenv("CLAUDE_CODE_DISABLE_ATTACHMENTS", "0")
+    roteiro.passos({"linhas": [result(texto="ok")]})
+
+    ask(roteiro.provedor(), formato=TEXTO)
+
+    assert roteiro.chamadas()[0]["sem_anexos"] == "1"
+
+
+@pytest.mark.parametrize("linha", ["[" * 200_000, '{"n": ' + "9" * 5000 + "}"])
+def test_a_line_the_json_reader_cannot_take_is_skipped(roteiro, linha):
+    roteiro.passos({"linhas": [linha, result(texto="ok")]})
+
+    answer, _ = ask(roteiro.provedor(), formato=TEXTO)
+
+    assert answer == "ok"
+
+
+def test_a_root_where_the_folder_cannot_be_created_fails_at_once(roteiro, monkeypatch):
+    real = os.mkdir
+    tentativas = []
+
+    def negar(caminho, *args, **opcoes):
+        if Path(caminho).parent != roteiro.raiz:
+            return real(caminho, *args, **opcoes)
+        tentativas.append(caminho)
+        assert len(tentativas) < 5, "tenta criar a pasta sem parar"
+        raise PermissionError(13, "acesso negado")
+
+    monkeypatch.setattr(os, "mkdir", negar)
+
+    eventos = list(executar(CLAUDE, roteiro.raiz, Pedido("s", "m", "opus")))
+
+    assert eventos == [Erro("a pasta da chamada não foi criada: PermissionError: acesso negado")]
+
+
+def test_a_call_removes_only_the_old_folders_of_other_calls(roteiro):
+    roteiro.passos({"linhas": [result(texto="ok")]}, {"linhas": [result(texto="ok")]})
+    pedido = Pedido("s", "m", "opus")
+    list(executar(CLAUDE, roteiro.raiz, pedido))
+    nome = Path(roteiro.chamadas()[0]["cwd"]).name
+    assert re.fullmatch("chamada-[0-9a-f]{16}", nome)
+    idades = {
+        "chamada-" + "a" * 16: 90_000,
+        "chamada-" + "b" * 16: 80_000,
+        "chamada-com-cliente": 90_000,
+        "chamada-" + "a" * 17: 90_000,
+        "minhas-notas": 90_000,
+    }
+    for pasta, idade in idades.items():
+        (roteiro.raiz / pasta).mkdir()
+        (roteiro.raiz / pasta / "sistema.txt").write_text("x", encoding="utf-8")
+        os.utime(roteiro.raiz / pasta, (time.time() - idade,) * 2)
+
+    list(executar(CLAUDE, roteiro.raiz, pedido))
+
+    ficaram = {pasta.name for pasta in roteiro.raiz.iterdir()}
+    assert ficaram == idades.keys() - {"chamada-" + "a" * 16}
+
+
+@pytest.mark.skipif(os.name != "posix", reason="o modo da pasta só vale no POSIX")
+def test_the_call_folder_is_private_even_under_a_readable_root(roteiro):
+    roteiro.passos({"linhas": [INIT, result(texto="ok")]})
+    roteiro.raiz.mkdir(mode=0o755)
+    eventos = executar(CLAUDE, roteiro.raiz, Pedido("s", "m", "opus"))
+    next(eventos)
+
+    (pasta,) = roteiro.raiz.iterdir()
+    modo = pasta.stat().st_mode & 0o777
+    eventos.close()
+
+    assert modo == 0o700
+
+
+def test_the_local_claude_uses_the_host_login_and_not_the_platform_key(roteiro, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "chave-do-litellm")
+    roteiro.passos({"linhas": [result(texto="ok")]})
+
+    list(TransporteLocal(CLAUDE, roteiro.raiz)(Pedido("s", "m", "opus")))
+
+    assert roteiro.chamadas()[0]["chave"] is None
+
+
+@pytest.mark.skipif(os.name != "posix", reason="o SIGCHLD só existe no POSIX")
+def test_the_local_transport_answers_with_sigchld_ignored(roteiro):
+    roteiro.passos({"linhas": [INIT, result(texto="ok")]})
+    anterior = signal.signal(signal.SIGCHLD, signal.SIG_IGN)
+    try:
+        eventos = list(TransporteLocal(CLAUDE, roteiro.raiz)(Pedido("s", "m", "opus")))
+    finally:
+        signal.signal(signal.SIGCHLD, anterior)
+
+    assert eventos[-1] == Resultado(result(texto="ok"), 0)
+
+
+def test_the_local_transport_kills_a_call_past_the_deadline(roteiro):
+    roteiro.passos({"linhas": [INIT], "dorme": 20, "filho": True})
+    inicio = time.monotonic()
+
+    with pytest.raises(ErroDoProvedor, match="passou do prazo de 1 s"):
+        ask(Headless(TransporteLocal(CLAUDE, roteiro.raiz, 1.0), MODELOS, {}), formato=TEXTO)
+
+    assert time.monotonic() - inicio < 6
+    assert list(roteiro.raiz.iterdir()) == []
+
+
+def test_the_local_transport_keeps_a_result_read_before_the_deadline(roteiro):
+    roteiro.passos({"linhas": [result(texto="ok")], "dorme": 20})
+
+    answer, usage = ask(
+        Headless(TransporteLocal(CLAUDE, roteiro.raiz, 1.0), MODELOS, {}), formato=TEXTO
+    )
+
+    assert answer == "ok"
+    assert usage.cost_usd == 0.0125
+
+
+def test_the_local_transport_leaves_no_timer_behind(roteiro):
+    roteiro.passos({"linhas": [result(texto="ok")]}, {"linhas": [], "stderr": "caiu", "codigo": 1})
+    transporte = TransporteLocal(CLAUDE, roteiro.raiz)
+    pedido = Pedido("s", "m", "opus")
+
+    assert isinstance(list(transporte(pedido))[-1], Resultado)
+    assert list(transporte(pedido)) == [Erro("o claude saiu com código 1 sem result: caiu")]
+
+    assert transporte.prazo == 600.0
+    relogios = [t for t in threading.enumerate() if isinstance(t, threading.Timer)]
+    assert all(relogio.finished.is_set() for relogio in relogios)
 
 
 def test_the_error_keeps_only_the_first_500_characters_of_the_reason(roteiro):

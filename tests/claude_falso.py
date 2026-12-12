@@ -29,6 +29,7 @@ pasta = Path.cwd()
         {
             "argv": sys.argv[1:],
             "cwd": str(pasta),
+            "chave": os.environ.get("ANTHROPIC_API_KEY"),
             "sem_anexos": os.environ.get("CLAUDE_CODE_DISABLE_ATTACHMENTS"),
             "stdin": sys.stdin.buffer.read().decode("utf-8"),
             "arquivos": {p.name: p.read_bytes().decode("utf-8") for p in pasta.iterdir()},
