@@ -1,9 +1,21 @@
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
 
+PULSO = """
+import os, sys, time
+open(sys.argv[1] + ".pid", "w").write(str(os.getpid()))
+for n in range(400):
+    open(sys.argv[1], "w").write(str(n))
+    time.sleep(0.05)
+"""
+
+if sys.argv[1:] == ["--version"]:
+    print("9.9.9 (Claude Falso)")
+    sys.exit()
 roteiro = Path(os.environ["CLAUDE_FALSO"])
 passos = json.loads((roteiro / "roteiro.json").read_text(encoding="utf-8"))
 n = len(list(roteiro.glob("chamada-*.json")))
@@ -17,6 +29,7 @@ pasta = Path.cwd()
         {
             "argv": sys.argv[1:],
             "cwd": str(pasta),
+            "sem_anexos": os.environ.get("CLAUDE_CODE_DISABLE_ATTACHMENTS"),
             "stdin": sys.stdin.buffer.read().decode("utf-8"),
             "arquivos": {p.name: p.read_bytes().decode("utf-8") for p in pasta.iterdir()},
         },
@@ -28,7 +41,14 @@ if passo.get("bytes_invalidos"):
     sys.stdout.buffer.write(b'{"type": "assistant", "texto": "\xff\xfe"}\n')
 for linha in passo.get("linhas", []):
     sys.stdout.write((linha if isinstance(linha, str) else json.dumps(linha)) + "\n")
-sys.stdout.flush()
+    sys.stdout.flush()
+    time.sleep(passo.get("intervalo", 0))
+if passo.get("filho"):
+    subprocess.Popen(
+        [sys.executable, "-c", PULSO, str(roteiro / "pulso")],
+        cwd=roteiro,
+        start_new_session=passo.get("solto", False),
+    )
 time.sleep(passo.get("dorme", 0))
 sys.stderr.write(passo.get("stderr", ""))
 sys.exit(passo.get("codigo", 0))

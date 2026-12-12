@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 import pytest
+from roteiro_claude import CLAUDE, MODELOS
 from test_llm_evaluator import VALID
 
 from plataforma.config import ConfigError
@@ -28,9 +29,6 @@ from plataforma.modelo.ponte_claude import (
 )
 from plataforma.modelo.provedor import TEXTO, ErroDoProvedor, Refused, formato_json
 
-FALSO = Path(__file__).with_name("claude_falso.py")
-CLAUDE = [sys.executable, str(FALSO)]
-MODELOS = {"avaliacao-padrao": "opus"}
 INIT = {"type": "system", "subtype": "init", "mcp_servers": []}
 
 
@@ -53,31 +51,6 @@ def result(
             "output_tokens": 159,
         },
     }
-
-
-class Roteiro:
-    def __init__(self, pasta: Path):
-        self.pasta = pasta
-        self.raiz = pasta / "raiz"
-
-    def passos(self, *passos):
-        (self.pasta / "roteiro.json").write_text(json.dumps(list(passos)), encoding="utf-8")
-
-    def chamadas(self):
-        return [
-            json.loads(p.read_text(encoding="utf-8"))
-            for p in sorted(self.pasta.glob("chamada-*.json"))
-        ]
-
-    def provedor(self, env=None):
-        transporte = functools.partial(executar, CLAUDE, self.raiz)
-        return Headless(transporte, MODELOS, env or {})
-
-
-@pytest.fixture
-def roteiro(tmp_path, monkeypatch):
-    monkeypatch.setenv("CLAUDE_FALSO", str(tmp_path))
-    return Roteiro(tmp_path)
 
 
 def ask(provedor, formato=None, message="Avalie o card.", effort="medium"):
@@ -116,6 +89,7 @@ def test_the_command_is_fixed_and_carries_model_effort_and_strict_schema(roteiro
     ]
     assert chamada["arquivos"] == {"sistema.txt": "Você é avaliador."}
     assert chamada["stdin"] == "Avalie o card ação."
+    assert chamada["sem_anexos"] == "1"
     assert ponte_claude.FIXAS == (
         "-p",
         "--verbose",
@@ -128,7 +102,7 @@ def test_the_command_is_fixed_and_carries_model_effort_and_strict_schema(roteiro
         "--setting-sources",
         "",
         "--settings",
-        '{"disableAllHooks":true}',
+        '{"disableAllHooks":true,"permissions":{"deny":["Read"]}}',
         "--disable-slash-commands",
     )
 
