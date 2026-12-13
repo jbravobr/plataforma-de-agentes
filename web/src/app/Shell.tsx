@@ -28,6 +28,18 @@ export function RequireSession() {
   }
 }
 
+/** A marca: três passos num trilho, o último ainda aberto, como os passos de um fluxo. */
+export function BrandMark() {
+  return (
+    <svg className="brand-mark" viewBox="0 0 16 24" aria-hidden="true">
+      <path d="M8 4v16" />
+      <circle cx="8" cy="4" r="3" />
+      <circle cx="8" cy="12" r="3" />
+      <circle cx="8" cy="20" r="3" />
+    </svg>
+  );
+}
+
 type NavItem = { to: string; label: string; end?: boolean };
 
 /** As áreas da navegação, na ordem do desenho da fase 8 (Início, Construir, Qualidade e
@@ -74,6 +86,7 @@ function Layout() {
       <header className="sidebar">
         <div className="sidebar-top">
           <Link to="/" className="brand">
+            <BrandMark />
             Plataforma de agentes
           </Link>
           <button

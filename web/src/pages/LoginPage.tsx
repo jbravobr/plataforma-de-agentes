@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
+import { BrandMark } from "../app/Shell";
 import { useSession } from "../app/context";
 import { OIDC_CLIENT_ID } from "../auth/oidc";
 import { TextField } from "../ui/fields";
@@ -15,8 +16,14 @@ export function LoginPage() {
   if (state.status === "signed_in") return <Navigate to={from} replace />;
   return (
     <main className="login" id="conteudo">
-      <h1>Plataforma de agentes</h1>
-      <p className="muted">Avaliação somente leitura de issues do Jira e curadoria de gabaritos.</p>
+      <h1 className="brand-title">
+        <BrandMark />
+        Plataforma de agentes
+      </h1>
+      <p className="muted">
+        Confira se um card do Jira está pronto, gere ADR, diagramas e plano de DR, e aprove o que vai para o
+        Confluence.
+      </p>
       {state.status === "loading" && <Loading label="Conectando à API…" />}
       {state.status === "unavailable" && <ErrorNotice title="A API não respondeu" error={state.error} />}
       {state.status === "signed_out" && (
