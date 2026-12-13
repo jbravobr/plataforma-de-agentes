@@ -2,7 +2,7 @@
 id = "issue_completa"
 version = "1.0.0"
 name = "Issue completa"
-description = "Da issue ao plano de DR: confere a Definition of Ready e, se a issue está pronta, avalia contra os Mandates de arquitetura, escreve o ADR, desenha os diagramas a partir do ADR e escreve o plano de DR a partir do ADR e dos diagramas. Cada artefato só chega ao Confluence com aprovação."
+description = "Da issue ao plano de DR: confere a Definition of Ready e, se a issue está pronta, avalia contra as regras de arquitetura, escreve o ADR, desenha os diagramas a partir do ADR e escreve o plano de DR a partir do ADR e dos diagramas. Cada artefato só chega ao Confluence com aprovação."
 
 [input]
 kind = "issue"

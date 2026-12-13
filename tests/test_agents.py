@@ -70,7 +70,7 @@ def test_registry_loads_solution_architect_with_the_same_name_and_description_as
         True,
     )
     assert agent.description == (
-        "Avalia uma issue do Jira contra os Mandates aplicáveis, sem escrever no Jira."
+        "Avalia uma issue do Jira contra as regras aplicáveis, sem escrever no Jira."
     )
     assert set(input_model(agent).model_fields) == {"issue_key"}
     with pytest.raises(AgentNotFoundError):

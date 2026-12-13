@@ -2,7 +2,7 @@
 id = "solution_architect"
 version = "1.0.0"
 name = "Arquiteto de Soluções"
-description = "Avalia uma issue do Jira contra os Mandates aplicáveis, sem escrever no Jira."
+description = "Avalia uma issue do Jira contra as regras aplicáveis, sem escrever no Jira."
 suite = "solution_architect-smoke"
 
 [permissions]

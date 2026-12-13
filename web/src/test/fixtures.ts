@@ -134,7 +134,7 @@ export const agents: S["AgentView"][] = [
     id: "solution_architect",
     version: "1.0.0",
     name: "Arquiteto de Soluções",
-    description: "Avalia uma issue do Jira contra os Mandates aplicáveis, sem escrever no Jira.",
+    description: "Avalia uma issue do Jira contra as regras aplicáveis, sem escrever no Jira.",
     flow: "evaluation",
     input_schema: {},
     sections: [],
@@ -527,7 +527,7 @@ export const skillCatalog: S["SkillCatalog"] = {
   skills: [
     ["confluence.page.propose_publish@1", "propose", false, ["read:confluence-content.all"], "Abre a proposta de publicar o artefato como página no destino do agente."],
     ["confluence.page.publish@1", "write", true, ["write:page:confluence", "write:jira-work"], "Publica a página aprovada e comenta o link na issue, com o acesso de quem aprovou."],
-    ["core.approval@1", "read", false, [], "Pausa o run até uma pessoa aprovar a proposta aberta antes."],
+    ["core.approval@1", "read", false, [], "Pausa a execução até uma pessoa aprovar a proposta aberta antes."],
     ["jira.issue.read@1", "read", false, ["read:jira-work"], "Lê a issue do Jira com o acesso de quem pediu."],
     ["mandates.evaluate@1", "read", false, [], "Pergunta ao avaliador do agente se a issue cumpre as regras aplicáveis."],
   ].map(([id, effect, approval, scopes, purpose]) => ({
