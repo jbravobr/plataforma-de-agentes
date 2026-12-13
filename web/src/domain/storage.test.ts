@@ -21,7 +21,7 @@ describe("parseStorage", () => {
     ]);
   });
 
-  it("tira script, imagem e atributos, e troca link por texto", () => {
+  it("tira script, imagem e atributos, e troca link por texto com o destino à vista", () => {
     const nodes = parseStorage(
       '<p onclick="x()">a<script>alert(1)</script><img src="https://fora/x.png"/><a href="https://fora">link</a></p>',
     );
@@ -31,9 +31,18 @@ describe("parseStorage", () => {
         tag: "p",
         children: [
           { kind: "text", text: "a" },
-          { kind: "text", text: "link" },
+          { kind: "link", href: "https://fora", children: [{ kind: "text", text: "link" }] },
         ],
       },
+    ]);
+  });
+
+  it("mostra o texto de uma macro de corpo rico, como info ou expandir", () => {
+    const body =
+      '<ac:structured-macro ac:name="info"><ac:parameter ac:name="title">Atenção</ac:parameter>' +
+      "<ac:rich-text-body><p>importante</p></ac:rich-text-body></ac:structured-macro>";
+    expect(parseStorage(body)).toEqual([
+      { kind: "box", name: "info", children: [{ kind: "element", tag: "p", children: [{ kind: "text", text: "importante" }] }] },
     ]);
   });
 

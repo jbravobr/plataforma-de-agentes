@@ -333,7 +333,7 @@ export const PROPOSAL_KIND: Record<ProposalKind, KindTerms> = {
     missingScope: "A sua conexão com o Jira só permite leitura, então você não pode aprovar.",
     reconnectFor: "com permissão de escrita",
     purged:
-      "Saiu o texto que o campo tinha quando a proposta foi aberta, por isso não há mais diferenças. Ficam o valor proposto, a versão do conteúdo e a decisão.",
+      "Saiu o texto que o campo tinha quando a proposta foi aberta, por isso não há mais diferenças. Ficam o valor proposto, o código do conteúdo e a decisão.",
   },
   page_publish: {
     label: "Publicação no Confluence",
@@ -367,7 +367,7 @@ export const PROPOSAL_KIND: Record<ProposalKind, KindTerms> = {
     missingScope: "A sua conexão com a Atlassian não permite publicar no Confluence, então você não pode aprovar.",
     reconnectFor: "com permissão de publicar no Confluence",
     purged:
-      "Saíram o texto que a página tinha quando a proposta foi aberta e os anexos. Ficam o texto proposto, os achados das regras, a versão do conteúdo e a decisão.",
+      "Saíram o texto que a página tinha quando a proposta foi aberta e os anexos. Ficam o texto proposto, os achados das regras, o código do conteúdo e a decisão.",
   },
 };
 

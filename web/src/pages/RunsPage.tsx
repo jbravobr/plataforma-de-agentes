@@ -4,6 +4,7 @@ import { useRunList } from "../api/queries";
 import type { RunStatus, RunSummary } from "../api/types";
 import { JOB_KIND, RUN_STATUS, RUN_STATUSES } from "../domain/vocab";
 import { SelectField } from "../ui/fields";
+import { StackTable, type Column } from "../ui/StackTable";
 import { LoadMore, PageHeader, Time, usePageTitle } from "../ui/layout";
 import { Badge, ErrorNotice, Loading, VerdictBadge } from "../ui/status";
 import { AgentNames } from "./RunAgentPage";
@@ -21,61 +22,41 @@ function RunVerdict({ run }: { run: RunSummary }) {
   return <>—</>;
 }
 
-export function RunTable({ runs }: { runs: RunSummary[] }) {
+function RunType({ run }: { run: RunSummary }) {
   return (
-    <div className="table-wrap">
-      <table className="stack-mobile">
-        <thead>
-          <tr>
-            <th scope="col">Issue</th>
-            <th scope="col">Agente</th>
-            <th scope="col">Tipo</th>
-            <th scope="col">Situação</th>
-            <th scope="col">Veredito</th>
-            <th scope="col">Pedida em</th>
-          </tr>
-        </thead>
-        <tbody>
-          {runs.map((run) => (
-            <tr key={run.id}>
-              <td data-label="Issue">
-                <Link to={`/execucoes/${run.id}`}>{run.issue_key}</Link>
-              </td>
-              <td data-label="Agente">{run.agent_id ? <AgentNames ids={[run.agent_id]} /> : "—"}</td>
-              <td data-label="Tipo">
-                {JOB_KIND[run.kind]}
-                {run.workflow_id && (
-                  <>
-                    {" "}
-                    · <WorkflowName id={run.workflow_id} />
-                  </>
-                )}
-                {run.mandate_id && ` · regra ${run.mandate_id}`}
-                {run.parent_run_id && (
-                  <>
-                    {" "}
-                    · passo {run.step_id} do{" "}
-                    <Link to={`/execucoes/${run.parent_run_id}`} aria-label={`Fluxo do passo ${run.step_id}`}>
-                      fluxo
-                    </Link>
-                  </>
-                )}
-              </td>
-              <td data-label="Situação">
-                <RunStatusBadge status={run.status} />
-              </td>
-              <td data-label="Veredito">
-                <RunVerdict run={run} />
-              </td>
-              <td data-label="Pedida em">
-                <Time value={run.created_at} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <>
+      {JOB_KIND[run.kind]}
+      {run.workflow_id && (
+        <>
+          {" "}
+          · <WorkflowName id={run.workflow_id} />
+        </>
+      )}
+      {run.mandate_id && ` · regra ${run.mandate_id}`}
+      {run.parent_run_id && (
+        <>
+          {" "}
+          · passo {run.step_id} do{" "}
+          <Link to={`/execucoes/${run.parent_run_id}`} aria-label={`Fluxo do passo ${run.step_id}`}>
+            fluxo
+          </Link>
+        </>
+      )}
+    </>
   );
+}
+
+const RUN_COLUMNS: Column<RunSummary>[] = [
+  { header: "Issue", cell: (run) => <Link to={`/execucoes/${run.id}`}>{run.issue_key}</Link> },
+  { header: "Agente", cell: (run) => (run.agent_id ? <AgentNames ids={[run.agent_id]} /> : "—") },
+  { header: "Tipo", cell: (run) => <RunType run={run} /> },
+  { header: "Situação", cell: (run) => <RunStatusBadge status={run.status} /> },
+  { header: "Veredito", cell: (run) => <RunVerdict run={run} /> },
+  { header: "Pedida em", cell: (run) => <Time value={run.created_at} /> },
+];
+
+export function RunTable({ runs }: { runs: RunSummary[] }) {
+  return <StackTable columns={RUN_COLUMNS} rows={runs} rowKey={(run) => run.id} />;
 }
 
 export function RunsPage() {
