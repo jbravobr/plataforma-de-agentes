@@ -1,15 +1,12 @@
-"""Quando o claude trava ou falha, a ponte e o transporte local registram o que aconteceu, e o
-erro que chega ao worker diz que o custo da chamada não foi informado por isso."""
+"""Quando o claude trava ou falha, a ponte registra o que aconteceu, e o erro que chega a quem
+chamou diz que o custo da chamada não foi informado por isso."""
 
 import re
-from datetime import UTC, datetime, timedelta
 
 import pytest
-from builders import sqlite_engine, user_id
 from roteiro_claude import CLAUDE, MODELOS
 from test_executar_agente import (
     CONECTADO,
-    CUSTO,
     ENTREGAR,
     FIM,
     ZERO,
@@ -17,18 +14,13 @@ from test_executar_agente import (
     porta_livre,
 )
 from test_headless import ask, result
-from test_ponte import PEDIDO, espera, subir  # noqa: F401
+from test_ponte import PEDIDO, espera
 
 from plataforma.modelo.headless import Headless
-from plataforma.modelo.medidor import cobrar
 from plataforma.modelo.ponte_claude import Cancelamento, Erro, Resultado
 from plataforma.modelo.ponte_claude import executar as executar_na_ponte
 from plataforma.modelo.provedor import TEXTO, Entregue, ErroDoProvedor
 from plataforma.modelo.servidor_mcp import Escuta
-from plataforma.modelo.transporte_local import TransporteLocal
-from plataforma.runs.queue import RunQueue
-from plataforma.runs.types import AgentRunInput
-from plataforma.runs.worker import Worker
 
 PRAZO = 1.0
 SEM_CUSTO = "por isso o custo da chamada não foi informado"
@@ -53,18 +45,12 @@ FALHAS = [
 ]
 
 
-@pytest.fixture(params=["local", "ponte"])
-def provedor(request, roteiro):
-    if request.param == "local":
-        return lambda **opcoes: Headless(
-            TransporteLocal(CLAUDE, roteiro.raiz, PRAZO), MODELOS, {}, **opcoes
-        )
-    subida = request.getfixturevalue("subir")
-
+@pytest.fixture
+def provedor(subir):
     def pela_ponte(**opcoes):
         porta = porta_livre()
-        transporte = subida(prazo=PRAZO, portas_mcp={porta}).transporte()
-        return Headless(transporte, MODELOS, {}, Escuta("127.0.0.1", porta), **opcoes)
+        transporte = subir(prazo=PRAZO, portas_mcp={porta}).transporte()
+        return Headless(transporte, MODELOS, Escuta("127.0.0.1", porta), **opcoes)
 
     return pela_ponte
 
@@ -87,52 +73,18 @@ def avisos(caplog, mensagem):
 
 @pytest.mark.parametrize(("passo", "frase", "lido"), CASOS)
 def test_the_bridge_logs_how_the_claude_ended(
-    roteiro, subir, capsys, passo, frase, lido  # noqa: F811
+    roteiro,
+    subir,
+    capsys,
+    passo,
+    frase,
+    lido,
 ):
     roteiro.passos(passo)
 
     list(subir(prazo=PRAZO).transporte()(PEDIDO))
 
     assert linha_da_ponte(capsys, f"responder_json: {frase}; result lido: {lido}")
-
-
-@pytest.mark.parametrize(("passo", "frase", "lido"), CASOS)
-def test_the_local_transport_logs_how_the_claude_ended(roteiro, caplog, passo, frase, lido):
-    roteiro.passos(passo)
-    caplog.set_level("WARNING")
-
-    list(TransporteLocal(CLAUDE, roteiro.raiz, PRAZO)(PEDIDO))
-
-    assert avisos(caplog, "o claude terminou fora do normal") == [
-        f"responder_json: {frase}; result lido: {lido}"
-    ]
-
-
-@pytest.mark.parametrize("modo", ["responder_json", "executar_agente"])
-@pytest.mark.parametrize(("passo", "motivo", "stderr"), FALHAS)
-def test_the_failed_run_says_the_claude_hung_or_failed_and_gave_no_cost(
-    roteiro, provedor, tmp_path, caplog, modo, passo, motivo, stderr
-):
-    roteiro.passos(passo)
-    headless = provedor()
-    engine = sqlite_engine(tmp_path / "fila.sqlite")
-    fila = RunQueue(
-        engine, clock=lambda: datetime.now(UTC), lease=timedelta(seconds=30), max_attempts=1
-    )
-    job = AgentRunInput(agent_id="solution_architect", issue_key="PSR-1")
-    run, _ = fila.enqueue(user_id(engine, "ana"), job, None)
-
-    def handler(claim):
-        cobrar("avaliacao-padrao")
-        ask(headless, formato=TEXTO) if modo == "responder_json" else executar(headless)
-
-    caplog.set_level("WARNING")
-    Worker(fila, {"agent_run": handler}, heartbeat_every=60).run_once()
-
-    falha = fila.events(run.id)[-1]
-    assert (falha.kind, falha.detail.get("reason")) == ("failed", motivo)
-    assert avisos(caplog, "execução falhou") == [motivo + stderr]
-    engine.dispose()
 
 
 @pytest.mark.parametrize(("passo", "motivo", "stderr"), FALHAS)
@@ -158,9 +110,7 @@ def test_the_error_from_the_provider_says_the_cost_was_not_reported(
         ),
     ],
 )
-def test_a_delivery_without_the_cost_is_logged_by_the_worker(
-    roteiro, provedor, caplog, depois, motivo
-):
+def test_a_delivery_without_the_cost_is_logged(roteiro, provedor, caplog, depois, motivo):
     roteiro.passos({"linhas": [CONECTADO, ENTREGAR], **depois})
     caplog.set_level("WARNING")
 
@@ -169,31 +119,20 @@ def test_a_delivery_without_the_cost_is_logged_by_the_worker(
 
 
 def test_a_result_read_by_the_bridge_after_the_delivery_is_logged_on_both_sides(
-    roteiro, subir, capsys, caplog  # noqa: F811
+    roteiro,
+    subir,
+    capsys,
+    caplog,
 ):
     roteiro.passos({"linhas": [CONECTADO, ENTREGAR, FIM], "dorme": 20})
     porta = porta_livre()
     transporte = subir(portas_mcp={porta}).transporte()
-    headless = Headless(transporte, MODELOS, {}, Escuta("127.0.0.1", porta), espera_do_result=1.0)
+    headless = Headless(transporte, MODELOS, Escuta("127.0.0.1", porta), espera_do_result=1.0)
     caplog.set_level("WARNING")
 
     assert executar(headless) == (Entregue("pronto"), ZERO)
     assert linha_da_ponte(capsys, f"executar_agente: {TRAVOU_DEPOIS}; result lido: sim")
     assert avisos(caplog, "passo entregue sem o custo da chamada") == [f"{PASSOU}; {SEM_CUSTO}"]
-
-
-def test_the_local_transport_keeps_the_cost_of_a_result_read_before_the_hang(roteiro, caplog):
-    roteiro.passos({"linhas": [CONECTADO, ENTREGAR, FIM], "dorme": 20})
-    headless = Headless(
-        TransporteLocal(CLAUDE, roteiro.raiz, 30.0), MODELOS, {}, espera_do_result=1.0
-    )
-    caplog.set_level("WARNING")
-
-    assert executar(headless) == (Entregue("pronto"), CUSTO)
-    assert avisos(caplog, "o claude terminou fora do normal") == [
-        f"executar_agente: {TRAVOU_DEPOIS}; result lido: sim"
-    ]
-    assert avisos(caplog, "passo entregue sem o custo da chamada") == []
 
 
 class _PrazoDepoisDoRecolher(Cancelamento):

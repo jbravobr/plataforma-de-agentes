@@ -6,8 +6,6 @@ from typing import Any, NamedTuple, TypeAlias
 
 from pydantic import ValidationError
 
-from plataforma.evaluation.ports import Usage
-from plataforma.evaluation.prompt import OutputError
 from plataforma.modelo.medidor import registrar
 from plataforma.modelo.ponte_claude import PRAZO
 from plataforma.modelo.provedor import (
@@ -20,6 +18,7 @@ from plataforma.modelo.provedor import (
     Reply,
     SemEntrega,
 )
+from plataforma.modelo.tipos import OutputError, Usage
 
 ACEITA = "Entrega aceita. O passo terminou. Responda só: fim."
 

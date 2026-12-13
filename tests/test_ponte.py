@@ -16,12 +16,10 @@ from typing import get_args
 
 import httpx
 import pytest
+from apoio import VALID
 from roteiro_claude import CLAUDE, MODELOS
 from test_headless import INIT, ask, result
-from test_llm_evaluator import VALID
 
-from plataforma.config import Effort
-from plataforma.evaluation.ports import Usage
 from plataforma.modelo import ponte_claude
 from plataforma.modelo.headless import Headless
 from plataforma.modelo.ponte_claude import (
@@ -37,6 +35,7 @@ from plataforma.modelo.ponte_claude import (
     main,
 )
 from plataforma.modelo.provedor import TEXTO, ErroDoProvedor
+from plataforma.modelo.tipos import Effort, Usage
 from plataforma.modelo.transporte_ponte import TransportePonte, ponte_client
 
 PEDIDO = Pedido("Você é avaliador.", "Avalie o card ação.\n", "opus", "high", {"type": "object"})
@@ -50,38 +49,6 @@ def passou(prazo):
         "por isso o custo da chamada não foi informado"
     )
     return Erro(motivo, motivo)
-
-
-class Subida:
-    def __init__(self, ponte):
-        self.ponte = ponte
-        self.servidor = ServidorDaPonte("127.0.0.1", 0, ponte)
-        threading.Thread(target=self.servidor.serve_forever, daemon=True).start()
-
-    def cliente(self, token=None):
-        return ponte_client(self.servidor.url, token or self.ponte.token)
-
-    def transporte(self):
-        return TransportePonte(self.cliente())
-
-    def parar(self):
-        self.ponte.encerrar()
-        self.servidor.shutdown()
-        self.servidor.server_close()
-
-
-@pytest.fixture
-def subir(roteiro):
-    subidas = []
-
-    def _subir(**opcoes):
-        base = Ponte(CLAUDE, roteiro.raiz, "segredo", limite=2, prazo=30.0)
-        subidas.append(Subida(replace(base, **opcoes)))
-        return subidas[-1]
-
-    yield _subir
-    for subida in subidas:
-        subida.parar()
 
 
 def ate_o_final(eventos):
@@ -104,7 +71,7 @@ def espera(condicao, segundos=10.0):
 def test_the_bridge_answers_the_headless_provider(roteiro, subir):
     roteiro.passos({"linhas": [INIT, result(structured=json.loads(VALID))]})
 
-    _, usage = ask(Headless(subir().transporte(), MODELOS, {}))
+    _, usage = ask(Headless(subir().transporte(), MODELOS))
 
     assert usage == Usage(input_tokens=2002, output_tokens=159, cost_usd=0.0125)
     assert espera(lambda: list(roteiro.raiz.iterdir()) == [])
@@ -168,7 +135,7 @@ def test_an_exit_without_result_reaches_the_provider_with_stderr(roteiro, subir)
     roteiro.passos({"linhas": [INIT], "stderr": "schema recusado", "codigo": 1})
 
     with pytest.raises(ErroDoProvedor, match="código 1 sem result; .* no stderr: schema recusado"):
-        ask(Headless(subir().transporte(), MODELOS, {}), formato=TEXTO)
+        ask(Headless(subir().transporte(), MODELOS), formato=TEXTO)
 
 
 @pytest.mark.parametrize("token", ["errado", "segredo2", "segred"])
@@ -422,7 +389,7 @@ def test_a_bridge_that_is_down_is_a_provider_error(subir):
     subida.parar()
 
     with pytest.raises(ErroDoProvedor) as erro:
-        ask(Headless(transporte, MODELOS, {}), formato=TEXTO)
+        ask(Headless(transporte, MODELOS), formato=TEXTO)
 
     texto = str(erro.value)
     assert texto.startswith(f"sem conexão com a ponte em {subida.servidor.url} (Connect")
@@ -505,7 +472,7 @@ def test_a_stream_cut_before_the_result_is_a_provider_error():
     cliente = httpx.Client(base_url="http://ponte", transport=transporte)
 
     with pytest.raises(ErroDoProvedor, match="sem result nem erro"):
-        ask(Headless(TransportePonte(cliente), MODELOS, {}), formato=TEXTO)
+        ask(Headless(TransportePonte(cliente), MODELOS), formato=TEXTO)
 
 
 def test_the_client_ignores_the_proxy_of_the_environment(roteiro, subir, monkeypatch):

@@ -5,11 +5,9 @@ from typing import Any
 import httpx
 from pydantic import BaseModel, Field, ValidationError
 
-from plataforma.config import ConfigError, Effort, ModelsConfig
-from plataforma.evaluation.ports import Usage
 from plataforma.modelo.conexao import cause_text, origin
 from plataforma.modelo.esquema import esquema_estrito
-from plataforma.modelo.gateway import gateway_url, resolve_model, url_without_credential
+from plataforma.modelo.gateway import chave_do_gateway, resolve_model, url_do_gateway
 from plataforma.modelo.passo import ChamadaDeFerramenta, Retornos, Turno, conduzir
 from plataforma.modelo.provedor import (
     Answer,
@@ -21,6 +19,7 @@ from plataforma.modelo.provedor import (
     T,
     with_one_repair,
 )
+from plataforma.modelo.tipos import Effort, Usage
 
 TENTATIVAS = 3
 PASSAGEIROS = {408, 409, 429}
@@ -142,16 +141,13 @@ def _response_format(formato: Formato[Any]) -> dict[str, Any]:
 
 
 class GatewayOpenAI:
-    def __init__(
-        self, http: httpx.Client, models: ModelsConfig, env: Mapping[str, str], *, max_tokens: int
-    ):
+    def __init__(self, http: httpx.Client, modelos: Mapping[str, str], *, max_tokens: int):
         self.http = http
-        self._models = models
-        self._env = dict(env)
+        self._modelos = dict(modelos)
         self._max_tokens = max_tokens
 
     def model(self, alias: str) -> str:
-        return resolve_model(self._models, alias, self._env)
+        return resolve_model(self._modelos, alias)
 
     def destino(self) -> str:
         return origin(self.http.base_url)
@@ -238,16 +234,9 @@ class GatewayOpenAI:
         )
 
 
-def openai_client(env: Mapping[str, str]) -> httpx.Client:
-    url_without_credential(env, "LLM_BASE_URL")
-    base_url = gateway_url(env)
-    api_key = env.get("LLM_API_KEY", "").strip()
-    if not base_url or not api_key:
-        raise ConfigError("o formato openai precisa de LLM_BASE_URL e de LLM_API_KEY")
-    if not (api_key.isascii() and api_key.isprintable()):
-        raise ConfigError("LLM_API_KEY tem caractere fora do ASCII imprimível")
+def openai_client(url: str, chave: str) -> httpx.Client:
     return httpx.Client(
-        base_url=base_url,
-        headers={"Authorization": f"Bearer {api_key}"},
+        base_url=url_do_gateway(url),
+        headers={"Authorization": f"Bearer {chave_do_gateway(chave)}"},
         timeout=httpx.Timeout(600.0, connect=5.0),
     )

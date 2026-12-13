@@ -1,5 +1,5 @@
 {
-  "teste": "uv run python scripts/pytest_podman.py && npm --prefix web test",
+  "teste": "uv run ruff check && uv run pytest",
   "risco": [
     "src/plataforma/auth.py",
     "src/plataforma/identity.py",

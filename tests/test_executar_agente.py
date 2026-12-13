@@ -12,25 +12,22 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from apoio import FakeClient
 from provedor_fake import USAGE, ProvedorFake
 from pydantic import BaseModel
 from roteiro_claude import CLAUDE, MODELOS
-from test_gateway_openai import fake, provedor  # noqa: F401
+from test_gateway_openai import provedor
 from test_headless import INIT, result
-from test_llm_evaluator import ALIAS_IS_THE_MODEL, FakeClient
-from test_ponte import espera, subir  # noqa: F401
+from test_ponte import espera
 
-from plataforma.config import ConfigError, ModelsConfig
-from plataforma.evaluation.ports import Usage
-from plataforma.evaluation.prompt import OutputError
 from plataforma.modelo import passo as modulo_passo
 from plataforma.modelo import ponte_claude
-from plataforma.modelo.escolha import _escuta
 from plataforma.modelo.gateway import GatewayAnthropic
 from plataforma.modelo.headless import ESPERA_DO_RESULT, Headless
 from plataforma.modelo.medidor import cobrar, medir, registrar
 from plataforma.modelo.passo import ACEITA, Passo, Retorno
 from plataforma.modelo.ponte_claude import PedidoDeAgente, montar, sem_desvio
+from plataforma.modelo.ponte_claude import executar as executar_claude
 from plataforma.modelo.provedor import (
     Entregue,
     ErroDoProvedor,
@@ -40,8 +37,7 @@ from plataforma.modelo.provedor import (
     SemEntrega,
 )
 from plataforma.modelo.servidor_mcp import SO_O_HOST, TEXTO_MAXIMO, Escuta, servir
-from plataforma.modelo.transporte_local import TransporteLocal
-from plataforma.runs.worker import error_code
+from plataforma.modelo.tipos import OutputError, Usage
 
 CONECTADO = {**INIT, "mcp_servers": [{"name": "passo", "status": "connected"}]}
 LER = {"chama": "ler", "argumentos": {"card": "PSR-1"}}
@@ -83,18 +79,12 @@ def porta_livre():
         return servidor.getsockname()[1]
 
 
-@pytest.fixture(params=["local", "ponte"])
-def headless(request, roteiro):
-    if request.param == "local":
-        return lambda **opcoes: Headless(
-            TransporteLocal(CLAUDE, roteiro.raiz), MODELOS, {}, **opcoes
-        )
-    subida = request.getfixturevalue("subir")
-
-    def pela_ponte(**opcoes):
+@pytest.fixture
+def headless(roteiro, subir):
+    def pela_ponte(prazo=30.0, **opcoes):
         porta = porta_livre()
-        transporte = subida(portas_mcp={porta}).transporte()
-        return Headless(transporte, MODELOS, {}, Escuta("127.0.0.1", porta), **opcoes)
+        transporte = subir(prazo=prazo, portas_mcp={porta}).transporte()
+        return Headless(transporte, MODELOS, Escuta("127.0.0.1", porta), **opcoes)
 
     return pela_ponte
 
@@ -364,12 +354,12 @@ def test_the_command_carries_the_step_server_and_keeps_the_fixed_options(roteiro
 
 def test_both_transports_run_the_same_agent_command_with_the_same_files(
     roteiro,
-    subir,  # noqa: F811
+    subir,
 ):
     roteiro.passos({"linhas": [FIM]}, {"linhas": [FIM]})
     pedido = PedidoDeAgente("s", "m", "opus", "http://127.0.0.1:9/mcp", "t", "high", 0.5)
 
-    local = list(TransporteLocal(CLAUDE, roteiro.raiz)(pedido))
+    local = list(executar_claude(CLAUDE, roteiro.raiz, pedido))
     pela_ponte = list(subir(portas_mcp={9}).transporte()(pedido))
 
     assert pela_ponte == local
@@ -396,11 +386,10 @@ def test_without_a_ceiling_the_call_has_no_budget(roteiro, headless):
 def test_without_room_in_the_ceiling_the_claude_does_not_run(roteiro, headless, limite):
     roteiro.passos({"linhas": [CONECTADO, ENTREGAR, FIM]})
 
-    with pytest.raises(LimiteEsgotado) as erro:
+    with pytest.raises(LimiteEsgotado):
         executar(headless(), limite=limite)
 
     assert roteiro.chamadas() == []
-    assert error_code(erro.value) == "budget_exceeded"
 
 
 def test_the_budget_cut_before_the_delivery_is_a_budget_failure_with_its_cost(roteiro, headless):
@@ -528,12 +517,11 @@ def test_an_exit_without_result_before_the_delivery_is_an_error(roteiro, headles
     assert medidor.gasto()["usage"] == USAGE
 
 
-def test_the_deadline_of_the_call_ends_the_step(roteiro):
+def test_the_deadline_of_the_call_ends_the_step(roteiro, headless):
     roteiro.passos({"linhas": [CONECTADO, LER], "dorme": 60})
-    transporte = TransporteLocal(CLAUDE, roteiro.raiz, 2.0)
 
     with pytest.raises(ErroDoProvedor, match="passou do prazo de 2 s"):
-        executar(Headless(transporte, MODELOS, {}))
+        executar(headless(prazo=2.0))
 
 
 def test_a_message_like_a_command_is_wrapped_in_the_agent_too(roteiro, headless):
@@ -606,7 +594,7 @@ AGENTE = {
 )
 def test_the_bridge_refuses_an_agent_request_outside_the_list(
     roteiro,
-    subir,  # noqa: F811
+    subir,
     troca,
 ):
     roteiro.passos({"linhas": [FIM]})
@@ -620,7 +608,7 @@ def test_the_bridge_refuses_an_agent_request_outside_the_list(
 
 def test_the_bridge_accepts_the_agent_request_and_each_path_has_its_fields(
     roteiro,
-    subir,  # noqa: F811
+    subir,
 ):
     roteiro.passos({"linhas": [FIM]})
     cliente = subir(portas_mcp={8766}).cliente()
@@ -632,7 +620,7 @@ def test_the_bridge_accepts_the_agent_request_and_each_path_has_its_fields(
 @pytest.mark.parametrize("portas", [set(), {8765, 8767}])
 def test_the_bridge_refuses_a_step_server_on_a_port_the_operator_did_not_give(
     roteiro,
-    subir,  # noqa: F811
+    subir,
     portas,
 ):
     roteiro.passos({"linhas": [FIM]})
@@ -646,11 +634,11 @@ def test_the_bridge_refuses_a_step_server_on_a_port_the_operator_did_not_give(
     assert cliente.post("/responder_json", json=corpo).status_code == 200
 
 
-def test_a_step_on_a_port_outside_the_bridge_says_what_to_fix(roteiro, subir):  # noqa: F811
+def test_a_step_on_a_port_outside_the_bridge_says_what_to_fix(roteiro, subir):
     roteiro.passos({"linhas": [FIM]})
 
     with pytest.raises(ErroDoProvedor, match="--porta-mcp"):
-        executar(Headless(subir().transporte(), MODELOS, {}))
+        executar(Headless(subir().transporte(), MODELOS))
     assert roteiro.chamadas() == []
 
 
@@ -773,16 +761,7 @@ def test_the_ceiling_reaches_the_command_as_a_plain_number(tmp_path):
     assert float(argv[argv.index("--max-budget-usd") + 1]) == 0.1 + 0.2
 
 
-def test_the_container_chooses_where_the_step_server_listens():
-    assert _escuta({}) == _escuta({"LLM_MCP_PORTA": " ", "LLM_MCP_ENDERECO": ""}) == SO_O_HOST
-    env = {"LLM_MCP_ENDERECO": " 0.0.0.0 ", "LLM_MCP_PORTA": " 8766 "}
-    assert _escuta(env) == Escuta("0.0.0.0", 8766)
-
-
-@pytest.mark.parametrize("porta", ["x", "-1", "65536", "８７６６"])
-def test_a_bad_step_port_names_the_variable(porta):
-    with pytest.raises(ConfigError, match="LLM_MCP_PORTA"):
-        _escuta({"LLM_MCP_PORTA": porta})
+MAPA = {"avaliacao-padrao": "avaliacao-padrao"}
 
 
 class Anthropico:
@@ -790,9 +769,7 @@ class Anthropico:
 
     def __init__(self, *turnos, stop="end_turn"):
         self.cliente = FakeClient(*(self._resposta(t, stop) for t in turnos))
-        self.provedor = GatewayAnthropic(
-            self.cliente, ModelsConfig(evaluation="m"), ALIAS_IS_THE_MODEL, max_tokens=1000
-        )
+        self.provedor = GatewayAnthropic(self.cliente, MAPA, max_tokens=1000)
 
     def _resposta(self, turno, stop):
         if isinstance(turno, str):
@@ -817,7 +794,7 @@ class OpenAI:
         self.gateway = gateway
         for turno in turnos:
             gateway.reply(body=self._resposta(turno, stop))
-        self.provedor = provedor(gateway)
+        self.provedor = provedor(gateway, MAPA)
 
     def _resposta(self, turno, stop):
         message = {"role": "assistant", "content": turno if isinstance(turno, str) else None}
@@ -962,7 +939,7 @@ def test_the_anthropic_turns_keep_the_content_and_answer_every_call():
     assert (ruim["tool_use_id"], ruim["is_error"]) == ("t1", True)
 
 
-def test_the_openai_turns_resend_the_calls_and_answer_each_one(fake):  # noqa: F811
+def test_the_openai_turns_resend_the_calls_and_answer_each_one(fake):
     modelo = OpenAI(fake, [L, ("ler", {})], [E])
 
     executar(modelo.provedor)
@@ -983,7 +960,7 @@ def test_the_openai_turns_resend_the_calls_and_answer_each_one(fake):  # noqa: F
     assert ruim["tool_call_id"] == "t1" and ruim["content"].startswith("Recusado: ")
 
 
-def test_the_wait_for_the_running_handler_survives_a_dead_claude(roteiro):
+def test_the_wait_for_the_running_handler_survives_a_dead_claude(roteiro, headless):
     roteiro.passos({"linhas": [CONECTADO, LER], "dorme": 60})
     estado = []
 
@@ -993,8 +970,7 @@ def test_the_wait_for_the_running_handler_survives_a_dead_claude(roteiro):
         estado.append("acabou")
         return "tarde"
 
-    provedor = Headless(TransporteLocal(CLAUDE, roteiro.raiz, 4.0), MODELOS, {})
     with pytest.raises(ErroDoProvedor, match="passou do prazo"):
-        executar(provedor, ferramentas(ler=ler))
+        executar(headless(prazo=4.0), ferramentas(ler=ler))
 
     assert estado == ["começou", "acabou"]

@@ -1,8 +1,6 @@
 from collections.abc import Sequence
 from typing import Any
 
-from plataforma.config import Effort
-from plataforma.evaluation.ports import Usage
 from plataforma.modelo.passo import ChamadaDeFerramenta, Retornos, Turno, conduzir
 from plataforma.modelo.provedor import (
     Answer,
@@ -14,6 +12,7 @@ from plataforma.modelo.provedor import (
     T,
     with_one_repair,
 )
+from plataforma.modelo.tipos import Effort, Usage
 
 USAGE = Usage(input_tokens=10, output_tokens=2)
 

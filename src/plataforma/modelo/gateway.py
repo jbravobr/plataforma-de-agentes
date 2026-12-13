@@ -4,8 +4,6 @@ from typing import Any
 import anthropic
 import httpx2
 
-from plataforma.config import ConfigError, Effort, ModelsConfig
-from plataforma.evaluation.ports import Usage
 from plataforma.modelo.conexao import cause_text, origin
 from plataforma.modelo.esquema import esquema_estrito
 from plataforma.modelo.passo import ChamadaDeFerramenta, Retornos, Turno, conduzir
@@ -19,19 +17,14 @@ from plataforma.modelo.provedor import (
     T,
     with_one_repair,
 )
+from plataforma.modelo.tipos import ConfigError, Effort, Usage
 
 
-def resolve_model(models: ModelsConfig, alias: str, env: Mapping[str, str]) -> str:
-    if model := env.get("LLM_MODEL", "").strip():
-        return model
-    if env.get("LLM_BASE_URL", "").strip():
-        return alias
+def resolve_model(modelos: Mapping[str, str], alias: str) -> str:
     try:
-        return models.direct[alias]
+        return modelos[alias]
     except KeyError as exc:
-        raise ConfigError(
-            f"LLM_BASE_URL vazio e o alias {alias!r} não está em [models.direct]"
-        ) from exc
+        raise ConfigError(f"o nível {alias!r} não está no mapa de modelos") from exc
 
 
 def _reply(response: Any) -> Reply:
@@ -58,16 +51,13 @@ def _resultados(retornos: Retornos) -> list[dict[str, Any]]:
 
 
 class GatewayAnthropic:
-    def __init__(
-        self, client: Any, models: ModelsConfig, env: Mapping[str, str], *, max_tokens: int
-    ):
+    def __init__(self, client: Any, modelos: Mapping[str, str], *, max_tokens: int):
         self.client = client
-        self._models = models
-        self._env = dict(env)
+        self._modelos = dict(modelos)
         self._max_tokens = max_tokens
 
     def model(self, alias: str) -> str:
-        return resolve_model(self._models, alias, self._env)
+        return resolve_model(self._modelos, alias)
 
     def destino(self) -> str:
         return origin(self.client.base_url)
@@ -139,42 +129,32 @@ def failure_log_fields(exc: Exception) -> dict[str, str]:
     return fields
 
 
-def http_url(env: Mapping[str, str], name: str) -> str:
-    """A URL da variável, conferida, ou vazio. O erro não repete a URL, que pode trazer
-    credencial."""
-    text = env.get(name, "").strip()
-    if not text:
-        return ""
+def url_do_gateway(texto: str) -> str:
+    """A URL conferida. O erro não repete a URL, que pode trazer credencial."""
+    texto = texto.strip()
     try:
-        url = httpx2.URL(text)
+        url = httpx2.URL(texto)
     except httpx2.InvalidURL:
         url = httpx2.URL("")
     if url.scheme not in ("http", "https") or not url.host:
-        raise ConfigError(f"{name} não é uma URL http ou https")
-    return text
+        raise ConfigError("a URL do gateway precisa começar com http:// ou https://")
+    if url.userinfo:
+        # O httpx troca o Bearer pela credencial da URL, e a chave não chegaria ao destino.
+        raise ConfigError("a URL do gateway não pode trazer usuário e senha")
+    if url.path.rstrip("/").endswith("/v1"):
+        raise ConfigError("tire o /v1 do fim da URL do gateway: a plataforma põe o /v1")
+    return texto
 
 
-def url_without_credential(env: Mapping[str, str], name: str) -> str:
-    """O httpx troca o Bearer pela credencial da URL, e a chave não chegaria ao destino."""
-    url = http_url(env, name)
-    if httpx2.URL(url).userinfo:
-        raise ConfigError(f"{name} não pode trazer credencial")
-    return url
+def chave_do_gateway(texto: str) -> str:
+    """A chave vai num cabeçalho HTTP, que só aceita ASCII imprimível."""
+    chave = texto.strip()
+    if not chave:
+        raise ConfigError("a chave do gateway está vazia")
+    if not (chave.isascii() and chave.isprintable()):
+        raise ConfigError("a chave do gateway tem caractere fora do ASCII imprimível")
+    return chave
 
 
-def gateway_url(env: Mapping[str, str]) -> str:
-    url = http_url(env, "LLM_BASE_URL")
-    if httpx2.URL(url).path.rstrip("/").endswith("/v1"):
-        raise ConfigError("LLM_BASE_URL não pode terminar em /v1: a plataforma põe o /v1")
-    return url
-
-
-def anthropic_client(env: Mapping[str, str]) -> anthropic.Anthropic:
-    base_url = gateway_url(env)
-    api_key = env.get("LLM_API_KEY", "").strip()
-    if not api_key:
-        raise ConfigError(
-            "LLM_API_KEY vazio: use a chave do LiteLLM, ou a da API Anthropic com "
-            "LLM_BASE_URL vazio; para rodar sem LLM, use --fake"
-        )
-    return anthropic.Anthropic(base_url=base_url or None, api_key=api_key)
+def anthropic_client(url: str, chave: str) -> anthropic.Anthropic:
+    return anthropic.Anthropic(base_url=url_do_gateway(url), api_key=chave_do_gateway(chave))
