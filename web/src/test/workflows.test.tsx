@@ -319,7 +319,7 @@ describe("execução de workflow", () => {
     },
   );
 
-  it("o passo pulado mostra o motivo, e os que não rodaram dizem onde o workflow parou", async () => {
+  it("o passo pulado mostra o motivo, e os que não rodaram dizem onde o fluxo parou", async () => {
     const api = withWorkflow();
     api.addWorkflowRun(
       "wf-1",
@@ -327,9 +327,9 @@ describe("execução de workflow", () => {
       [
         { status: "succeeded", run_id: "run-dor", overall: "fail" },
         { status: "skipped", reason: "step.dor.overall in [pass]: overall de dor é fail" },
-        { status: "not_run", reason: "o workflow parou no passo arquitetura" },
-        { status: "not_run", reason: "o workflow parou no passo arquitetura" },
-        { status: "not_run", reason: "o workflow parou no passo arquitetura" },
+        { status: "not_run", reason: "o fluxo parou no passo arquitetura" },
+        { status: "not_run", reason: "o fluxo parou no passo arquitetura" },
+        { status: "not_run", reason: "o fluxo parou no passo arquitetura" },
       ],
       { status: "succeeded", attempts: 1, finished_at: fx.T0 },
     );
@@ -343,7 +343,7 @@ describe("execução de workflow", () => {
       "Concluído · veredito Não atende",
     );
     expect(screen.getByRole("listitem", { name: "5. Passo dr · Planejador de DR" })).toHaveTextContent(
-      "Não rodouMotivo: o workflow parou no passo arquitetura",
+      "Não rodouMotivo: o fluxo parou no passo arquitetura",
     );
   });
 

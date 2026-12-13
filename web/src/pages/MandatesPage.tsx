@@ -73,7 +73,7 @@ export function MandatesPage() {
     <>
       <PageHeader
         title="Regras"
-        subtitle="Regras corporativas (Mandates). Cada versão passa por revisão e aprovação; a avaliação usa só a versão aprovada e vigente."
+        subtitle="Regras corporativas. Cada versão passa por revisão e aprovação; a avaliação usa só a versão aprovada e vigente."
         actions={
           <>
             <Link to="/regras/nova" className="button">
@@ -369,7 +369,7 @@ export function NotFoundPage() {
     <>
       <PageHeader title="Página não encontrada" />
       <p>
-        <Link to="/">Voltar ao painel</Link>
+        <Link to="/">Voltar ao início</Link>
       </p>
     </>
   );
