@@ -510,10 +510,17 @@ class Cancelamento:
         self._parar: Callable[[], object] | None = None
         self._cancelada = False
         self._prazo: float | None = None
+        self._cancelada_ao_recolher = False
 
     @property
     def cancelada(self) -> bool:
         return self._cancelada
+
+    @property
+    def cancelada_ao_recolher(self) -> bool:
+        """Se o cancelamento chegou antes do recolher. Um prazo que vence depois do fim natural
+        do claude não muda o motivo do fim."""
+        return self._cancelada_ao_recolher
 
     def iniciou(self, parar: Callable[[], object]) -> None:
         with self._trava:
@@ -537,6 +544,7 @@ class Cancelamento:
     def recolher(self, processo: subprocess.Popen) -> int:
         with self._trava:
             self._parar = None
+            self._cancelada_ao_recolher = self._cancelada
             _matar(processo)
             return processo.wait()
 
@@ -598,10 +606,10 @@ def executar(
         finally:
             codigo = cancelamento.recolher(processo)
         if resultado is not None:
-            if cancelamento.cancelada:
+            if cancelamento.cancelada_ao_recolher:
                 avisar(linha_do_fim(pedido, TravouDepoisDoResult()))
             yield Resultado(resultado.evento, codigo)
-        elif cancelamento.cancelada:
+        elif cancelamento.cancelada_ao_recolher:
             avisar(linha_do_fim(pedido, cancelamento.motivo()))
             yield falhou(cancelamento.motivo())
         else:

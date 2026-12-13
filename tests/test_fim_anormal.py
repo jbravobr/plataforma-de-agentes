@@ -21,6 +21,8 @@ from test_ponte import PEDIDO, espera, subir  # noqa: F401
 
 from plataforma.modelo.headless import Headless
 from plataforma.modelo.medidor import cobrar
+from plataforma.modelo.ponte_claude import Cancelamento, Erro, Resultado
+from plataforma.modelo.ponte_claude import executar as executar_na_ponte
 from plataforma.modelo.provedor import TEXTO, Entregue, ErroDoProvedor
 from plataforma.modelo.servidor_mcp import Escuta
 from plataforma.modelo.transporte_local import TransporteLocal
@@ -192,3 +194,37 @@ def test_the_local_transport_keeps_the_cost_of_a_result_read_before_the_hang(rot
         f"executar_agente: {TRAVOU_DEPOIS}; result lido: sim"
     ]
     assert avisos(caplog, "passo entregue sem o custo da chamada") == []
+
+
+class _PrazoDepoisDoRecolher(Cancelamento):
+    """O prazo vence logo depois do recolher: o claude já saiu sozinho e foi recolhido."""
+
+    def recolher(self, processo):
+        codigo = super().recolher(processo)
+        self.cancelar(5.0)
+        return codigo
+
+
+def test_a_late_deadline_does_not_rename_a_natural_exit_without_result(roteiro):
+    roteiro.passos({"linhas": [CONECTADO], "stderr": "caiu", "codigo": 1})
+    linhas = []
+    eventos = list(
+        executar_na_ponte(
+            CLAUDE, roteiro.raiz, PEDIDO, _PrazoDepoisDoRecolher(), avisar=linhas.append
+        )
+    )
+    assert isinstance(eventos[-1], Erro)
+    assert eventos[-1].motivo.startswith("o claude falhou: saiu com código 1 sem result")
+    assert "caiu" in eventos[-1].texto
+
+
+def test_a_late_deadline_does_not_log_a_natural_exit_with_result_as_a_hang(roteiro):
+    roteiro.passos({"linhas": [CONECTADO, result(texto="ok")]})
+    linhas = []
+    eventos = list(
+        executar_na_ponte(
+            CLAUDE, roteiro.raiz, PEDIDO, _PrazoDepoisDoRecolher(), avisar=linhas.append
+        )
+    )
+    assert isinstance(eventos[-1], Resultado)
+    assert linhas == []
