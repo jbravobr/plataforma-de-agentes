@@ -16,6 +16,7 @@ from plataforma.modelo.ponte_claude import (
     PedidoDeAgente,
     Progresso,
     Resultado,
+    falhou,
 )
 from plataforma.modelo.provedor import ErroDoProvedor
 
@@ -27,9 +28,9 @@ def _evento(nome: str, dados: str) -> Evento:
             return Progresso(corpo)
         if nome == "resultado":
             return Resultado(corpo["evento"], corpo["codigo"])
-        if nome == "erro":
-            return Erro(corpo["texto"])
-    except (ValueError, KeyError, TypeError):
+        if nome == "erro" and isinstance(corpo.get("motivo"), str | None):
+            return Erro(corpo["texto"], corpo.get("motivo"))
+    except (ValueError, KeyError, TypeError, AttributeError):
         pass
     return Erro("a resposta da ponte não está no formato esperado")
 
@@ -79,7 +80,12 @@ class TransportePonte:
                     return
                 yield from _eventos(resposta.iter_lines())
         except httpx.HTTPError as exc:
-            yield Erro(self._sem_conexao(exc))
+            if cancelamento is None or not cancelamento.cancelada:
+                yield Erro(self._sem_conexao(exc))
+                return
+        if cancelamento is not None and cancelamento.cancelada:
+            # Conforme o sistema, o corte da conexão encerra a leitura com um erro ou sem nenhum.
+            yield falhou(cancelamento.motivo())
 
     def _sem_conexao(self, exc: httpx.HTTPError) -> str:
         return f"sem conexão com a ponte em {origin(self._http.base_url)} ({cause_text(exc)})"

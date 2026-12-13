@@ -379,7 +379,7 @@ class RunQueue:
         falha não apaga o modelo e o uso que o run já tinha gravado."""
         before = None if row.usage is None else Usage.model_validate(row.usage)
         failed = isinstance(outcome, Failed)
-        values = outcome.model_dump(mode="json", exclude={"kind"}, exclude_none=failed)
+        values = outcome.model_dump(mode="json", exclude={"kind", "reason"}, exclude_none=failed)
         for column, value in values.items():
             setattr(row, column, value)
         spent = spent_since(before, getattr(outcome, "usage", None))
@@ -387,6 +387,8 @@ class RunQueue:
             at = self._clock()
             session.add(usage_row(row.agent_id, row.model_alias, spent, at, run_id=row.id))
         detail = {"error_code": row.error_code} if row.error_code else {}
+        if failed and outcome.reason:
+            detail["reason"] = outcome.reason
         self._apply(session, row, FINISH_OF[outcome.kind], **detail)
         if isinstance(outcome, Succeeded) and outcome.evaluation is not None:
             session.add_all(finding_audit(row, outcome.evaluation, row.finished_at))

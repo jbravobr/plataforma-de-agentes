@@ -44,6 +44,14 @@ LOTADA = "a ponte respondeu 503: a ponte está no limite de chamadas simultânea
 CORPO = {"sistema": "s", "mensagem": "m", "modelo": "opus"}
 
 
+def passou(prazo):
+    motivo = (
+        f"o claude travou: passou do prazo de {prazo} s e foi encerrado; "
+        "por isso o custo da chamada não foi informado"
+    )
+    return Erro(motivo, motivo)
+
+
 class Subida:
     def __init__(self, ponte):
         self.ponte = ponte
@@ -159,7 +167,7 @@ def test_a_progress_event_arrives_before_the_claude_ends(roteiro, subir):
 def test_an_exit_without_result_reaches_the_provider_with_stderr(roteiro, subir):
     roteiro.passos({"linhas": [INIT], "stderr": "schema recusado", "codigo": 1})
 
-    with pytest.raises(ErroDoProvedor, match="código 1 sem result: schema recusado"):
+    with pytest.raises(ErroDoProvedor, match="código 1 sem result; .* no stderr: schema recusado"):
         ask(Headless(subir().transporte(), MODELOS, {}), formato=TEXTO)
 
 
@@ -317,7 +325,7 @@ def test_a_call_past_the_deadline_is_an_error_and_is_killed(roteiro, subir):
     eventos = list(subida.transporte()(PEDIDO))
 
     assert time.monotonic() - inicio < 4
-    assert eventos[-1] == Erro("o claude passou do prazo de 1 s")
+    assert eventos[-1] == passou(1)
     assert subida.ponte.em_uso == 0
     parado = pulso.read_text()
     time.sleep(0.5)
@@ -330,7 +338,7 @@ def test_the_deadline_counts_from_the_start_of_the_call(roteiro, subir):
 
     eventos = list(subir(prazo=1.0).transporte()(PEDIDO))
 
-    assert eventos[-1] == Erro("o claude passou do prazo de 1 s")
+    assert eventos[-1] == passou(1)
     assert time.monotonic() - inicio < 2.5
 
 
@@ -352,7 +360,7 @@ def test_a_stuck_call_gives_the_slot_back(roteiro, subir, monkeypatch):
     transporte = subir(limite=1, prazo=1.0).transporte()
     inicio = time.monotonic()
     try:
-        assert ate_o_final(transporte(PEDIDO)) == Erro("o claude passou do prazo de 1 s")
+        assert ate_o_final(transporte(PEDIDO)) == passou(1)
         assert time.monotonic() - inicio < 4
         assert isinstance(ate_o_final(transporte(PEDIDO)), Resultado)
     finally:
@@ -380,7 +388,7 @@ def test_the_call_after_a_deadline_finds_the_slot_free(roteiro, subir):
     roteiro.passos({"linhas": [INIT], "dorme": 20}, {"linhas": [result(texto="ok")]})
     transporte = subir(limite=1, prazo=0.5).transporte()
 
-    assert ate_o_final(transporte(PEDIDO)) == Erro("o claude passou do prazo de 0.5 s")
+    assert ate_o_final(transporte(PEDIDO)) == passou(0.5)
     assert isinstance(ate_o_final(transporte(PEDIDO)), Resultado)
 
 
@@ -723,7 +731,7 @@ def test_the_root_handle_is_closed_on_windows(roteiro, monkeypatch):
 
 
 def test_a_call_finished_for_the_client_no_longer_holds_the_slot(subir, monkeypatch):
-    def lento_para_limpar(*args):
+    def lento_para_limpar(*args, **opcoes):
         yield Progresso({"tipo": "system"})
         yield Resultado({"type": "result"}, 0)
         time.sleep(0.3)
@@ -771,7 +779,7 @@ def test_the_group_is_never_signalled_after_the_claude_is_reaped(
     subida = subir(prazo=0.5)
 
     assert isinstance(list(subida.transporte()(PEDIDO))[-1], Resultado)
-    assert list(subida.transporte()(PEDIDO))[-1] == Erro("o claude passou do prazo de 0.5 s")
+    assert list(subida.transporte()(PEDIDO))[-1] == passou(0.5)
     assert sinais
     assert all(sinais)
 

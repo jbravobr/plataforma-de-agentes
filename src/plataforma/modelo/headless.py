@@ -1,5 +1,6 @@
 import contextlib
 import json
+import logging
 import threading
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any, Protocol
@@ -36,6 +37,8 @@ from plataforma.modelo.provedor import (
     with_one_repair,
 )
 from plataforma.modelo.servidor_mcp import SO_O_HOST, Escuta, servir
+
+logger = logging.getLogger(__name__)
 
 ESPERA_DO_RESULT = 30.0
 """Depois da entrega aceita, o claude ainda faz um turno de texto, e o custo só vem no result."""
@@ -154,7 +157,7 @@ class Headless:
             pedido = Pedido(system, _mensagem(messages), modelo, effort, schema)
             for evento in self._transporte(pedido):
                 if isinstance(evento, Erro):
-                    raise ErroDoProvedor(evento.texto)
+                    raise ErroDoProvedor(evento.texto, motivo=evento.motivo)
                 if isinstance(evento, Resultado):
                     return self._reply(_ler(evento.evento), alias)
             raise ErroDoProvedor("o transporte terminou sem result nem erro")
@@ -174,7 +177,8 @@ class Headless:
         modelo = self.model(alias)
         mensagem = _mensagem([{"role": "user", "content": message}])
         chamada = Cancelamento()
-        relogio = threading.Timer(self._espera_do_result, chamada.cancelar)
+        espera = self._espera_do_result
+        relogio = threading.Timer(espera, chamada.cancelar, (espera,))
         relogio.daemon = True
 
         def ao_terminar(fim: Fim) -> None:
@@ -209,7 +213,7 @@ class Headless:
         usage = Usage(input_tokens=0, output_tokens=0)
         result, erro = None, None
         if isinstance(final, Erro):
-            erro = ErroDoProvedor(final.texto)
+            erro = ErroDoProvedor(final.texto, motivo=final.motivo)
         else:
             try:
                 result = _ler(final.evento)
@@ -221,6 +225,8 @@ class Headless:
         if isinstance(fim, Falha):
             raise fim.causa
         if fim is not None:
+            if erro is not None:
+                logger.warning("passo entregue sem o custo da chamada", extra={"cause": str(erro)})
             return fim, usage
         if result is None:
             raise erro

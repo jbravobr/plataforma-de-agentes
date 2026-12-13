@@ -22,7 +22,7 @@ from plataforma.generation.ports import GeneratorOutputError, GeneratorRefusedEr
 from plataforma.jira.access import JiraError, JiraNotConnectedError, JiraReconnectRequiredError
 from plataforma.logs import bound
 from plataforma.modelo.gateway import failure_log_fields
-from plataforma.modelo.medidor import cobrar, medir
+from plataforma.modelo.medidor import Medidor, cobrar, medir
 from plataforma.modelo.provedor import ErroDoProvedor, LimiteEsgotado
 from plataforma.pinning import DefinitionChangedError, hold, of_agent
 from plataforma.ports import Ports, RunContext
@@ -71,6 +71,12 @@ def log_failure(exc: Exception) -> ErrorCode:
     else:
         logger.warning("execução falhou", extra=extra)
     return code
+
+
+def failed(exc: Exception, medidor: Medidor) -> Failed:
+    """O run que parou na exceção: o código, o motivo que o provedor deu e o que já gastou."""
+    reason = exc.motivo if isinstance(exc, ErroDoProvedor) else None
+    return Failed(error_code=log_failure(exc), reason=reason, **medidor.gasto())
 
 
 def record_nodes(
@@ -231,7 +237,7 @@ class Worker:
             try:
                 return self._handlers[claim.run.job.kind](claim)
             except Exception as exc:
-                return Failed(error_code=log_failure(exc), **medidor.gasto())
+                return failed(exc, medidor)
 
     def run_once(self) -> bool:
         """Devolve lease vencido à fila, encerra propostas vencidas ou cujo run terminou, aplica

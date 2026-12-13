@@ -168,12 +168,14 @@ class Succeeded(Frozen):
 
 class Failed(Frozen):
     """`model_alias` e `usage`: o que o run gastou antes de parar, quando parou no meio (o
-    gabarito que chegou ao teto do orçamento entre dois casos)."""
+    gabarito que chegou ao teto do orçamento entre dois casos). `reason`: o motivo que o
+    provedor deu, sem nada do pedido; vai para o evento de falha."""
 
     kind: Literal["failed"] = "failed"
     error_code: ErrorCode
     model_alias: str | None = None
     usage: Usage | None = None
+    reason: str | None = None
 
 
 class Waiting(Frozen):

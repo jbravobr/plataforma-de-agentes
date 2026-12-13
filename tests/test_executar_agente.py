@@ -520,7 +520,7 @@ def test_an_exit_without_result_before_the_delivery_is_an_error(roteiro, headles
 
     with (
         medir(USAGE) as medidor,
-        pytest.raises(ErroDoProvedor, match="código 1 sem result: caiu"),
+        pytest.raises(ErroDoProvedor, match="código 1 sem result; .* no stderr: caiu"),
     ):
         cobrar("avaliacao-padrao")
         executar(headless())
