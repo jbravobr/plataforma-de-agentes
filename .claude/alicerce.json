@@ -1,15 +1,10 @@
 {
-  "teste": "uv run ruff check && uv run pytest",
+  "teste": "npm --prefix web ci && npm --prefix web run build && uv run ruff check && uv run pytest",
   "risco": [
-    "src/plataforma/auth.py",
-    "src/plataforma/identity.py",
-    "src/plataforma/jira/oauth.py",
-    "src/plataforma/jira/access.py",
-    "src/plataforma/jira/connection.py",
-    "src/plataforma/proposals/writers.py",
-    "src/plataforma/proposals/writing.py",
-    "src/plataforma/generation/publishing.py",
     "src/plataforma/modelo/ponte_claude.py",
-    "src/plataforma/modelo/headless.py"
+    "src/plataforma/modelo/transporte_ponte.py",
+    "src/plataforma/modelo/headless.py",
+    "src/plataforma/banco.py",
+    "src/plataforma/configuracoes.py"
   ]
 }

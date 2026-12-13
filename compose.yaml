@@ -1,0 +1,12 @@
+services:
+  plataforma:
+    build: .
+    image: localhost/plataforma:latest
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - dados:/dados
+    restart: unless-stopped
+
+volumes:
+  dados:
