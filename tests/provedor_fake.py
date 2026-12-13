@@ -23,9 +23,6 @@ def _resultados(retornos: Retornos) -> list[dict[str, Any]]:
 
 
 class ProvedorFake:
-    """Uma resposta por turno. No `executar_agente`, uma lista de (ferramenta, argumentos) é um
-    turno que chama as ferramentas."""
-
     def __init__(self, *replies: str | Refused | list[tuple[str, dict[str, Any]]]):
         self._replies = list(replies)
         self.calls: list[dict[str, Any]] = []

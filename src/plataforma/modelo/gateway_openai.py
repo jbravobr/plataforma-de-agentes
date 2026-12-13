@@ -81,7 +81,6 @@ def _detalhe(body: bytes) -> str | None:
 
 
 def _espera(response: httpx.Response, tentativa: int) -> float:
-    """A mesma regra do SDK da Anthropic: o Retry-After de até 60 s ou a espera que dobra."""
     try:
         pedida = float(response.headers.get("Retry-After", ""))
     except ValueError:

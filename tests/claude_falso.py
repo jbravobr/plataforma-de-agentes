@@ -17,7 +17,6 @@ for n in range(400):
 
 
 def chamar_ferramenta(nome, argumentos):
-    """Um tools/call no servidor do --mcp-config, com a resposta guardada no roteiro."""
     config = json.loads(Path(sys.argv[sys.argv.index("--mcp-config") + 1]).read_text())
     servidor = config["mcpServers"]["passo"]
     corpo = {"jsonrpc": "2.0", "id": 1, "method": "tools/call"}

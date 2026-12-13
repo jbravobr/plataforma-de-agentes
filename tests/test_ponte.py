@@ -854,6 +854,7 @@ def test_the_options_reach_the_bridge(monkeypatch, tmp_path):
     monkeypatch.setattr(Ponte, "encerrar", lambda ponte: encerradas.append(ponte))
     argumentos = ["--endereco", "10.0.0.1", "--porta", "9", "--claude", sys.executable]
     argumentos += ["--raiz", str(tmp_path), "--limite", "7", "--prazo", "3.5"]
+    argumentos += ["--porta-mcp", "8766", "--porta-mcp", "8767"]
 
     main(argumentos)
     main(argumentos)
@@ -861,7 +862,7 @@ def test_the_options_reach_the_bridge(monkeypatch, tmp_path):
     endereco, porta, ponte = subidas[0]
     assert (endereco, porta) == ("10.0.0.1", 9)
     assert (ponte.claude, ponte.raiz) == ([os.path.abspath(sys.executable)], tmp_path)
-    assert (ponte.limite, ponte.prazo) == (7, 3.5)
+    assert (ponte.limite, ponte.prazo, ponte.portas_mcp) == (7, 3.5, {8766, 8767})
     assert ponte.token != subidas[1][2].token
     assert encerradas == [ponte, subidas[1][2]]
 
@@ -898,6 +899,7 @@ def test_without_options_the_defaults_and_the_claude_of_the_path_apply(monkeypat
     assert Path(achado).samefile(claude)
     assert (endereco, porta) == ("127.0.0.1", 8765)
     assert (ponte.limite, ponte.prazo, ponte.keepalive) == (4, 600.0, 15.0)
+    assert ponte.portas_mcp == set()
 
 
 def test_a_second_bridge_on_the_same_port_is_refused(subir):
@@ -925,6 +927,8 @@ def test_a_relative_root_works(roteiro, monkeypatch):
         ["--prazo", "nan"],
         ["--prazo", "0"],
         ["--limite", "0"],
+        ["--porta-mcp", "0"],
+        ["--porta-mcp", "65536"],
     ],
 )
 def test_a_bad_option_is_a_usage_error(argumentos, monkeypatch):

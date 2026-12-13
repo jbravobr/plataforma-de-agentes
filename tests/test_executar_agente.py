@@ -1,11 +1,12 @@
-"""O `executar_agente` em todos os provedores: o passo, o servidor MCP, o headless e os gateways."""
-
 import functools
 import http.client
 import json
+import socket
 import threading
 import time
+from contextlib import closing, contextmanager
 from contextvars import ContextVar
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import httpx
@@ -28,7 +29,7 @@ from plataforma.modelo.gateway import GatewayAnthropic
 from plataforma.modelo.headless import ESPERA_DO_RESULT, Headless
 from plataforma.modelo.medidor import cobrar, medir, registrar
 from plataforma.modelo.passo import ACEITA, Passo, Retorno
-from plataforma.modelo.ponte_claude import PedidoDeAgente, montar
+from plataforma.modelo.ponte_claude import PedidoDeAgente, montar, sem_desvio
 from plataforma.modelo.provedor import (
     Entregue,
     ErroDoProvedor,
@@ -76,18 +77,25 @@ def executar(provedor, lista=None, limite=None, mensagem="Resuma o card."):
     )
 
 
+def porta_livre():
+    with socket.create_server(("127.0.0.1", 0)) as servidor:
+        return servidor.getsockname()[1]
+
+
 @pytest.fixture(params=["local", "ponte"])
 def headless(request, roteiro):
-    """O provedor headless pelos dois transportes, com o claude falso."""
     if request.param == "local":
         return lambda **opcoes: Headless(
             TransporteLocal(CLAUDE, roteiro.raiz), MODELOS, {}, **opcoes
         )
     subida = request.getfixturevalue("subir")
-    return lambda **opcoes: Headless(subida().transporte(), MODELOS, {}, **opcoes)
 
+    def pela_ponte(**opcoes):
+        porta = porta_livre()
+        transporte = subida(portas_mcp={porta}).transporte()
+        return Headless(transporte, MODELOS, {}, Escuta("127.0.0.1", porta), **opcoes)
 
-# O passo
+    return pela_ponte
 
 
 def test_a_tool_outside_the_step_or_a_bad_argument_goes_back_to_the_model():
@@ -183,9 +191,6 @@ def test_a_handler_error_is_not_taken_for_a_bad_argument():
     passo = Passo(ferramentas(ler=ler))
 
     assert passo.chamar("ler", {"card": "x"}) == Retorno("O passo falhou.", True)
-
-
-# O servidor MCP
 
 
 @pytest.fixture
@@ -312,9 +317,6 @@ def test_the_claude_always_reaches_the_server_by_the_host_loopback():
         assert servidor.url == f"http://127.0.0.1:{servidor.server_address[1]}/mcp"
 
 
-# O headless
-
-
 def test_the_model_calls_the_platform_tools_until_the_delivery(roteiro, headless):
     roteiro.passos({"linhas": [CONECTADO, LER, ENTREGAR, FIM]})
     lidos = []
@@ -367,15 +369,18 @@ def test_both_transports_run_the_same_agent_command_with_the_same_files(
     pedido = PedidoDeAgente("s", "m", "opus", "http://127.0.0.1:9/mcp", "t", "high", 0.5)
 
     local = list(TransporteLocal(CLAUDE, roteiro.raiz)(pedido))
-    pela_ponte = list(subir().transporte()(pedido))
+    pela_ponte = list(subir(portas_mcp={9}).transporte()(pedido))
 
     assert pela_ponte == local
     primeira, segunda = (
         json.loads(json.dumps(c).replace(json.dumps(c["cwd"])[1:-1], "PASTA"))
         for c in roteiro.chamadas()
     )
+    do_worker, do_repasse = (json.loads(c["arquivos"].pop("mcp.json")) for c in (primeira, segunda))
     assert primeira == segunda
-    assert "mcp.json" in primeira["arquivos"]
+    assert do_worker["mcpServers"]["passo"].pop("url") == "http://127.0.0.1:9/mcp"
+    assert do_repasse["mcpServers"]["passo"].pop("url") != "http://127.0.0.1:9/mcp"
+    assert do_worker == do_repasse
 
 
 def test_without_a_ceiling_the_call_has_no_budget(roteiro, headless):
@@ -565,9 +570,6 @@ def test_the_step_leaves_no_thread_behind(roteiro, headless):
     assert espera(lambda: set(threading.enumerate()) <= antes, 5)
 
 
-# A ponte
-
-
 AGENTE = {
     "sistema": "s",
     "mensagem": "m",
@@ -609,7 +611,7 @@ def test_the_bridge_refuses_an_agent_request_outside_the_list(
     roteiro.passos({"linhas": [FIM]})
     corpo = json.dumps({**AGENTE, **troca})
 
-    resposta = subir().cliente().post("/executar_agente", content=corpo)
+    resposta = subir(portas_mcp={80, 8766}).cliente().post("/executar_agente", content=corpo)
 
     assert resposta.status_code == 400
     assert roteiro.chamadas() == []
@@ -620,10 +622,136 @@ def test_the_bridge_accepts_the_agent_request_and_each_path_has_its_fields(
     subir,  # noqa: F811
 ):
     roteiro.passos({"linhas": [FIM]})
-    cliente = subir().cliente()
+    cliente = subir(portas_mcp={8766}).cliente()
 
     assert cliente.post("/executar_agente", json={**AGENTE, "limite": 1}).status_code == 200
     assert cliente.post("/responder_json", json=AGENTE).status_code == 400
+
+
+@pytest.mark.parametrize("portas", [set(), {8765, 8767}])
+def test_the_bridge_refuses_a_step_server_on_a_port_the_operator_did_not_give(
+    roteiro,
+    subir,  # noqa: F811
+    portas,
+):
+    roteiro.passos({"linhas": [FIM]})
+    cliente = subir(portas_mcp=portas).cliente()
+
+    resposta = cliente.post("/executar_agente", json=AGENTE)
+
+    assert (resposta.status_code, "--porta-mcp" in resposta.json()["erro"]) == (400, True)
+    assert roteiro.chamadas() == []
+    corpo = {"sistema": "s", "mensagem": "m", "modelo": "opus"}
+    assert cliente.post("/responder_json", json=corpo).status_code == 200
+
+
+def test_a_step_on_a_port_outside_the_bridge_says_what_to_fix(roteiro, subir):  # noqa: F811
+    roteiro.passos({"linhas": [FIM]})
+
+    with pytest.raises(ErroDoProvedor, match="--porta-mcp"):
+        executar(Headless(subir().transporte(), MODELOS, {}))
+    assert roteiro.chamadas() == []
+
+
+@contextmanager
+def servidor_http(responder):
+    recebidos = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            corpo = self.rfile.read(int(self.headers["Content-Length"]))
+            recebidos.append((self.path, dict(self.headers), corpo))
+            responder(self)
+
+        do_GET = do_DELETE = lambda self: recebidos.append(self.path)
+
+        def log_message(self, *args):
+            pass
+
+    servidor = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=servidor.serve_forever, args=(0.05,), daemon=True).start()
+    try:
+        yield servidor.server_address[1], recebidos
+    finally:
+        servidor.shutdown()
+        servidor.server_close()
+
+
+def responde(status, corpo=b"", **cabecalhos):
+    def responder(pedido):
+        pedido.send_response(status)
+        for nome, valor in cabecalhos.items():
+            pedido.send_header(nome.replace("_", "-"), valor)
+        pedido.send_header("Content-Length", str(len(corpo)))
+        pedido.end_headers()
+        pedido.wfile.write(corpo)
+
+    return responder
+
+
+def pedido_para(porta):
+    return PedidoDeAgente("s", "m", "opus", f"http://127.0.0.1:{porta}/mcp", "t")
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+def test_a_redirect_of_the_step_server_does_not_reach_another_host_server(status):
+    with servidor_http(responde(200, b"segredo")) as (vitima, da_vitima):
+        desvio = responde(status, Location=f"http://127.0.0.1:{vitima}/outro")
+        with servidor_http(desvio) as (permitida, _), sem_desvio(pedido_para(permitida)) as pedido:
+            resposta = httpx.post(pedido.mcp_url, json={}, trust_env=False, follow_redirects=True)
+
+    assert (resposta.status_code, resposta.content, da_vitima) == (502, b"", [])
+    assert "Location" not in resposta.headers
+
+
+def test_the_relay_passes_only_the_mcp_post_and_drops_the_other_headers():
+    resposta_do_worker = responde(
+        401, b"{}", WWW_Authenticate='Bearer resource_metadata="http://127.0.0.1:1/x"'
+    )
+    with (
+        servidor_http(resposta_do_worker) as (porta, recebidos),
+        sem_desvio(pedido_para(porta)) as pedido,
+        httpx.Client(trust_env=False) as cliente,
+    ):
+        origem = pedido.mcp_url.removesuffix("/mcp")
+        assert cliente.get(f"{origem}/.well-known/oauth-protected-resource").status_code == 405
+        assert cliente.delete(pedido.mcp_url).status_code == 405
+        assert cliente.post(f"{origem}/outro", json={}).status_code == 404
+        assert recebidos == []
+        resposta = cliente.post(
+            pedido.mcp_url, content=b"[1]", headers={"Authorization": "Bearer t"}
+        )
+
+    assert (resposta.status_code, resposta.content) == (401, b"{}")
+    assert "WWW-Authenticate" not in resposta.headers
+    ((caminho, cabecalhos, corpo),) = recebidos
+    assert (caminho, cabecalhos["Authorization"], corpo) == ("/mcp", "Bearer t", b"[1]")
+
+
+def test_the_relay_answers_502_without_the_step_server_and_ends_with_the_call():
+    antes = set(threading.enumerate())
+    with sem_desvio(pedido_para(porta_livre())) as pedido:
+        assert httpx.post(pedido.mcp_url, json={}, trust_env=False).status_code == 502
+
+    with pytest.raises(httpx.ConnectError):
+        httpx.post(pedido.mcp_url, json={}, trust_env=False)
+    assert espera(lambda: set(threading.enumerate()) <= antes, 5)
+
+
+def test_the_relay_refuses_a_body_without_length_or_too_big():
+    with (
+        servidor_http(responde(200)) as (porta, recebidos),
+        sem_desvio(pedido_para(porta)) as pedido,
+    ):
+        destino = httpx.URL(pedido.mcp_url)
+        for tamanho, status in ((None, 411), ("x", 411), ("99999999", 413)):
+            with closing(http.client.HTTPConnection(destino.host, destino.port)) as conexao:
+                conexao.putrequest("POST", "/mcp")
+                if tamanho:
+                    conexao.putheader("Content-Length", tamanho)
+                conexao.endheaders()
+                assert conexao.getresponse().status == status
+    assert recebidos == []
 
 
 def test_the_ceiling_reaches_the_command_as_a_plain_number(tmp_path):
@@ -632,9 +760,6 @@ def test_the_ceiling_reaches_the_command_as_a_plain_number(tmp_path):
     argv = montar(["claude"], tmp_path, pedido).argv
 
     assert float(argv[argv.index("--max-budget-usd") + 1]) == 0.1 + 0.2
-
-
-# A configuração
 
 
 def test_the_container_chooses_where_the_step_server_listens():
@@ -649,12 +774,7 @@ def test_a_bad_step_port_names_the_variable(porta):
         _escuta({"LLM_MCP_PORTA": porta})
 
 
-# Os gateways
-
-
 class Anthropico:
-    """Uma lista de (ferramenta, argumentos) ou um texto por turno."""
-
     uso = Usage(input_tokens=100, output_tokens=20)
 
     def __init__(self, *turnos, stop="end_turn"):
@@ -853,7 +973,6 @@ def test_the_openai_turns_resend_the_calls_and_answer_each_one(fake):  # noqa: F
 
 
 def test_the_wait_for_the_running_handler_survives_a_dead_claude(roteiro):
-    """O claude morre no meio da ferramenta. O provedor só volta com o handler parado."""
     roteiro.passos({"linhas": [CONECTADO, LER], "dorme": 60})
     estado = []
 

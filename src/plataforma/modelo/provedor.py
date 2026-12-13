@@ -106,8 +106,6 @@ class ProvedorDeModelo(Protocol):
 
 
 class ProvedorConfigurado(ProvedorDeModelo, Protocol):
-    """O provedor montado da configuração, com o que o `llm check` mostra dele."""
-
     def destino(self) -> str: ...
 
     def listar(self) -> list[str] | None:

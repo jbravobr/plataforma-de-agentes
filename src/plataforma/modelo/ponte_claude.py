@@ -4,6 +4,7 @@ import ctypes
 import errno
 import functools
 import hmac
+import http.client
 import io
 import ipaddress
 import json
@@ -20,8 +21,8 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator, Sequence
-from dataclasses import MISSING, dataclass, field, fields
+from collections.abc import Callable, Collection, Iterator, Sequence
+from dataclasses import MISSING, dataclass, field, fields, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -39,8 +40,9 @@ PASTA = "chamada-"
 IDADE_DA_SOBRA = 86_400.0
 NOME_DA_PASTA = re.compile(rf"{PASTA}[0-9a-f]{{16}}")
 NOME_DE_MODELO = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]*")
-URL_DO_MCP = re.compile(r"http://127\.0\.0\.1:[0-9]{1,5}/mcp")
+URL_DO_MCP = re.compile(r"http://127\.0\.0\.1:([0-9]{1,5})/mcp")
 TOKEN_DO_MCP = re.compile(r"[A-Za-z0-9_-]+")
+REPASSADOS = ("Authorization", "Content-Type", "Accept", "MCP-Protocol-Version")
 AMBIENTE = {"CLAUDE_CODE_DISABLE_ATTACHMENTS": "1"}
 TODOS = "S-1-1-0"
 SIDS_CONFIAVEIS = frozenset({"S-1-5-18", "S-1-5-32-544", "S-1-3-0", "S-1-3-4"})
@@ -578,6 +580,7 @@ class Ponte:
     limite: int
     prazo: float
     keepalive: float = 15.0
+    portas_mcp: Collection[int] = frozenset()
     _ativas: set[Cancelamento] = field(default_factory=set)
     _trava: threading.Lock = field(default_factory=threading.Lock)
 
@@ -607,6 +610,82 @@ class Ponte:
             time.sleep(0.02)
 
 
+class _Repasse(BaseHTTPRequestHandler):
+    """Fica entre o claude e o servidor MCP do worker. O claude segue um redirecionamento 307 ou
+    308 para qualquer porta do host, e o worker pode mandar um."""
+
+    timeout = 30
+    server: "ServidorDeRepasse"
+
+    def do_GET(self) -> None:
+        self._responder(405)
+
+    do_DELETE = do_GET
+
+    def do_POST(self) -> None:
+        tamanho = self.headers.get("Content-Length", "")
+        if self.path != "/mcp":
+            self._responder(404)
+        elif not (tamanho.isascii() and tamanho.isdecimal()):
+            self._responder(411)
+        elif len(tamanho) > 9 or int(tamanho) > CORPO_MAXIMO:
+            self._responder(413)
+        else:
+            self._responder(*self._repassar(self.rfile.read(int(tamanho))))
+
+    def _repassar(self, corpo: bytes) -> tuple[int, bytes]:
+        cabecalhos = {nome: self.headers[nome] for nome in REPASSADOS if nome in self.headers}
+        prazo = PRAZO_DA_FERRAMENTA_MS / 1000
+        conexao = http.client.HTTPConnection("127.0.0.1", self.server.destino, timeout=prazo)
+        with contextlib.closing(conexao):
+            try:
+                conexao.request("POST", "/mcp", corpo, cabecalhos)
+                resposta = conexao.getresponse()
+                conteudo = resposta.read(CORPO_MAXIMO + 1)
+            except (OSError, http.client.HTTPException):
+                return 502, b""
+        desviou = not (200 <= resposta.status < 300 or 400 <= resposta.status < 600)
+        if desviou or len(conteudo) > CORPO_MAXIMO:
+            return 502, b""
+        return resposta.status, conteudo
+
+    def _responder(self, status: int, corpo: bytes = b"") -> None:
+        try:
+            self.send_response(status)
+            if corpo:
+                self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(corpo)))
+            self.end_headers()
+            self.wfile.write(corpo)
+        except OSError:
+            self.close_connection = True
+
+    def log_message(self, *args: Any) -> None:
+        pass
+
+
+class ServidorDeRepasse(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, destino: int):
+        self.destino = destino
+        super().__init__(("127.0.0.1", 0), _Repasse)
+
+
+@contextlib.contextmanager
+def sem_desvio(pedido: Pedido | PedidoDeAgente) -> Iterator[Pedido | PedidoDeAgente]:
+    if isinstance(pedido, Pedido):
+        yield pedido
+        return
+    servidor = ServidorDeRepasse(int(URL_DO_MCP.fullmatch(pedido.mcp_url)[1]))
+    threading.Thread(target=servidor.serve_forever, args=(0.05,), daemon=True).start()
+    try:
+        yield replace(pedido, mcp_url=f"http://127.0.0.1:{servidor.server_address[1]}/mcp")
+    finally:
+        servidor.shutdown()
+        servidor.server_close()
+
+
 class PedidoInvalido(ValueError):
     pass
 
@@ -617,9 +696,16 @@ CAMINHOS: dict[str, type[Pedido] | type[PedidoDeAgente]] = {
 }
 
 
-def _conferir_agente(dados: dict[str, Any]) -> None:
-    if not URL_DO_MCP.fullmatch(dados["mcp_url"]):
+def _conferir_agente(dados: dict[str, Any], portas_mcp: Collection[int]) -> None:
+    url = URL_DO_MCP.fullmatch(dados["mcp_url"])
+    if not url:
         raise PedidoInvalido("mcp_url precisa ser http://127.0.0.1:<porta>/mcp")
+    # Com qualquer porta, quem tem o token usaria o claude para chegar a outro servidor do host.
+    if int(url[1]) not in portas_mcp:
+        raise PedidoInvalido(
+            f"a ponte não aceita o servidor MCP na porta {int(url[1])}; "
+            "suba a ponte com --porta-mcp igual a LLM_MCP_PORTA"
+        )
     if not TOKEN_DO_MCP.fullmatch(dados["mcp_token"]):
         raise PedidoInvalido("mcp_token tem caractere fora da lista")
     limite = dados.get("limite")
@@ -628,7 +714,9 @@ def _conferir_agente(dados: dict[str, Any]) -> None:
 
 
 def ler_pedido(
-    corpo: bytes, tipo: type[Pedido] | type[PedidoDeAgente] = Pedido
+    corpo: bytes,
+    tipo: type[Pedido] | type[PedidoDeAgente] = Pedido,
+    portas_mcp: Collection[int] = frozenset(),
 ) -> Pedido | PedidoDeAgente:
     try:
         dados = json.loads(corpo)
@@ -649,7 +737,7 @@ def ler_pedido(
     if not isinstance(dados.get("json_schema"), dict | None):
         raise PedidoInvalido("json_schema precisa ser um objeto")
     if tipo is PedidoDeAgente:
-        _conferir_agente(dados)
+        _conferir_agente(dados, portas_mcp)
     return tipo(**dados)
 
 
@@ -705,7 +793,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(404, {"erro": "caminho desconhecido"})
         else:
             try:
-                pedido = ler_pedido(corpo, tipo)
+                pedido = ler_pedido(corpo, tipo, self.server.ponte.portas_mcp)
             except PedidoInvalido as exc:
                 self._json(400, {"erro": str(exc)})
             else:
@@ -751,11 +839,12 @@ class _Handler(BaseHTTPRequestHandler):
         def rodar() -> None:
             final: Evento | None = None
             try:
-                for evento in executar(ponte.claude, ponte.raiz, pedido, chamada):
-                    if isinstance(evento, Progresso):
-                        eventos.put(evento)
-                    else:
-                        final = evento
+                with sem_desvio(pedido) as protegido:
+                    for evento in executar(ponte.claude, ponte.raiz, protegido, chamada):
+                        if isinstance(evento, Progresso):
+                            eventos.put(evento)
+                        else:
+                            final = evento
             finally:
                 ponte.sair(chamada)
                 eventos.put(final)
@@ -848,11 +937,21 @@ def main(argumentos: Sequence[str] | None = None) -> None:
     parser.add_argument("--raiz", type=Path, help="raiz das chamadas")
     parser.add_argument("--limite", type=int, default=4, help="chamadas simultâneas")
     parser.add_argument("--prazo", type=float, default=PRAZO, help="segundos por chamada")
+    parser.add_argument(
+        "--porta-mcp",
+        type=int,
+        action="append",
+        default=[],
+        help="porta do servidor MCP do worker, igual a LLM_MCP_PORTA; repita para mais de uma. "
+        "Sem ela, a ponte recusa o executar_agente",
+    )
     opcoes = parser.parse_args(argumentos)
     if opcoes.limite < 1:
         parser.error("o limite precisa ser ao menos 1")
     if not opcoes.prazo > 0:
         parser.error("o prazo precisa ser um número de segundos maior que zero")
+    if not all(0 < porta <= 65535 for porta in opcoes.porta_mcp):
+        parser.error("a --porta-mcp precisa ser uma porta de 1 a 65535")
     try:
         claude = achar_claude(opcoes.claude)
     except ValueError as exc:
@@ -863,6 +962,7 @@ def main(argumentos: Sequence[str] | None = None) -> None:
         token=secrets.token_urlsafe(32),
         limite=opcoes.limite,
         prazo=opcoes.prazo,
+        portas_mcp=frozenset(opcoes.porta_mcp),
     )
     try:
         servidor = ServidorDaPonte(opcoes.endereco, opcoes.porta, ponte)

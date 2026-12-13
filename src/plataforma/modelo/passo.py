@@ -62,7 +62,6 @@ class Passo:
         return self._fim
 
     def chamar(self, nome: str, argumentos: dict[str, Any] | str) -> Retorno:
-        """`argumentos` é o objeto ou o JSON dele."""
         with self._trava:
             if self._fim is not None or self._encerrado:
                 return Retorno("O passo já terminou.", True)
@@ -122,7 +121,6 @@ def conduzir(
     alias: str,
     limite: float | None,
 ) -> tuple[Desfecho, Usage]:
-    """O laço de ferramentas dos gateways. `devolver` põe os retornos no formato do gateway."""
     exigir_espaco(limite)
     passo = Passo(ferramentas)
     mensagens = [{"role": "user", "content": mensagem}]

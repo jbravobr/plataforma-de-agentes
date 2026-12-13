@@ -38,8 +38,6 @@ def _local(config: PlatformConfig, env: Env) -> ProvedorConfigurado:
 
 
 def _escuta(env: Env) -> Escuta:
-    """Num contêiner, o servidor MCP do passo fica numa porta fixa, que o compose publica no
-    127.0.0.1 do host. Fora dele, o padrão serve."""
     porta = env.get("LLM_MCP_PORTA", "").strip() or str(SO_O_HOST.porta)
     if not (porta.isascii() and porta.isdecimal() and int(porta) <= 65535):
         raise ConfigError("LLM_MCP_PORTA precisa ser uma porta de 0 a 65535")
