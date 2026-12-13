@@ -272,7 +272,17 @@ Para chamar o modelo por um gateway (`anthropic` ou `openai`), use um gateway Li
 
 5. Reinicie a API e o worker. Os dois leem o `.env` só ao iniciar.
 
-Os provedores `anthropic` e `openai` ainda não rodaram com uma chave real. A fase 1B do [plano](docs/plano.md) cobre essa validação. Em 2026-12-12, o `llm check` ficou verde no host, com o `local` e com a `ponte`, usando o `claude` 2.1.346 e o modelo `haiku`. Ele ficou verde também num contêiner do Podman, pela `ponte`. No mesmo dia, o `executar_agente` rodou com o modelo real pelo `local` e pela `ponte`, no host, com duas ferramentas de teste. A [página de evidência](docs/evidencias/fase-8/provedores.md) traz o script e o resultado.
+Os provedores `anthropic` e `openai` nunca rodaram com uma chave real. Em 2026-12-13, o teste com gateway real e com LiteLLM saiu do escopo, porque não há como rodá-lo, e a fase 1B do [plano](docs/plano.md) foi descartada. O caminho do modelo real é o `claude` do host. Em 2026-12-12, o `llm check` ficou verde no host, com o `local` e com a `ponte`, usando o `claude` 2.1.346 e o modelo `haiku`. Ele ficou verde também num contêiner do Podman, pela `ponte`. No mesmo dia, o `executar_agente` rodou com o modelo real pelo `local` e pela `ponte`, no host, com duas ferramentas de teste. A [página de evidência](docs/evidencias/fase-8/provedores.md) traz o script e o resultado. Em 2026-12-13, o `executar_agente` rodou também pela `ponte` a partir de um contêiner do Podman, sem o worker. Os [comandos dessa rodada](docs/evidencias/fase-8/ponte-conteiner/comandos.txt) estão na pasta de evidências.
+
+#### Quando o `claude` trava ou falha
+
+Com o `local` e a `ponte`, o `claude` pode travar ou sair sem dar o `result`, a resposta final com o custo da chamada. A plataforma não recupera esse custo. Ela registra o que houve em três lugares:
+
+- A ponte escreve uma linha no terminal dela (stderr). A linha traz o tipo do pedido, o que aconteceu e se a ponte leu o `result`, como em `responder_json: o claude travou: passou do prazo de 600 s e foi encerrado; result lido: não`. No `local`, a mesma linha vai para o log da API e do worker, com a mensagem `o claude terminou fora do normal`.
+- A execução falha com `llm_error`. O evento `failed` grava `detail.reason`, e a linha do tempo da execução mostra `motivo: …`. O motivo diz que o `claude` travou ou falhou e termina com `por isso o custo da chamada não foi informado`. O stderr do `claude` não entra no motivo, só no log.
+- Um passo do `executar_agente` que já entregou segue com sucesso. O worker grava no log o aviso `passo entregue sem o custo da chamada`.
+
+As frases e os casos estão em [O fim anormal do `claude` fica registrado](docs/desenho/fase-8.md#o-fim-anormal-do-claude-fica-registrado).
 
 ## Estrutura de pastas
 
@@ -286,7 +296,7 @@ Os provedores `anthropic` e `openai` ainda não rodaram com uma chave real. A fa
 | `src/plataforma/` | O pacote Python: API, worker, CLI e domínio. |
 | `web/` | A web em React, TypeScript e Vite. |
 | `infra/` | O LiteLLM local: `docker-compose.yml` e `litellm.yaml`. |
-| `scripts/carga.py` | O teste de carga da API e do worker. |
+| `scripts/` | `carga.py`, o teste de carga da API e do worker. `e2e.py`, que sobe a plataforma num banco próprio e roda os testes de navegador de `web/e2e`. `pytest_podman.py`, que roda o pytest contra o Postgres de teste de um contêiner do Podman. |
 | `tests/` | Os testes pytest do backend. |
 | `docs/` | O plano, os desenhos das fases e as evidências das demos. |
 | `.audit/` | Os logs de verificação de cada execução de fase. |
@@ -309,6 +319,7 @@ Os pacotes principais de `src/plataforma/` são estes:
 | `workflows/` | Definição e execução dos fluxos de agentes. |
 | `builder/` | Construtor: rascunho, validação, diferenças, PR e issue no GitHub. |
 | `jira/` e `confluence/` | Acesso ao Jira e ao Confluence, OAuth 3LO e mapeamento de campos. |
+| `modelo/` | Provedores de modelo: os gateways, o `claude` em modo headless, a ponte e o servidor MCP do passo. |
 | `migrations/` | Migrações Alembic. |
 
 Para listar as entradas de novo, rode `git ls-tree --name-only HEAD` e `git ls-tree --name-only HEAD src/plataforma/`.
@@ -400,13 +411,13 @@ A revisão de segurança da fase 6 está em `docs/evidencias/fase-6/seguranca.md
 
 ## Estado do projeto e roadmap
 
-O código das fases 1 a 6 está em `main`. O [plano](docs/plano.md) dá o estado, as entregas, o gate e as pendências de cada fase.
+O `main` tem o código das fases 1 a 6, da 6D e das unidades 8.0 e 8.0M da fase 8. O [plano](docs/plano.md) dá o estado, as entregas, o gate e as pendências de cada fase.
 
 | Fase | Escopo | Estado |
 | --- | --- | --- |
 | 0 | Decisões de produto e de infraestrutura | Em andamento. Duas decisões continuam abertas. |
 | 1 | Núcleo de avaliação e gabaritos | Concluída |
-| 1B | Validação do LiteLLM e do modelo real | Planejada |
+| 1B | Validação do LiteLLM e do modelo real | Descartada em 2026-12-13. O teste com gateway real e com LiteLLM saiu do escopo, porque não há como rodá-lo. |
 | 2 | API, worker, OAuth do Jira e web | Concluída, com pendências |
 | 3 | Proposta, aprovação humana e escrita no Jira | Concluída, com pendências |
 | 4 | Gestão de regras e migração dos prompts Rovo | 4A e 4B concluídas. 4C bloqueada. |
@@ -414,16 +425,17 @@ O código das fases 1 a 6 está em `main`. O [plano](docs/plano.md) dá o estado
 | 5.5 | Agentes geradores: diagramas, ADR e plano de DR | Concluída, com pendências |
 | 5.6 | Fluxos de agentes, habilidades e Construtor | Concluída, com pendências |
 | 6 | Endurecimento | Concluída, com pendências |
-| 6D | Pendências menores | Concluída, fora do `main` |
+| 6D | Pendências menores | Concluída. Entrou no `main` pelo PR #4. |
 | 7 | Itens por demanda | Planejada |
+| 8 | Autoria pelo usuário, nova interface e instalação standalone | Em andamento. A 8.0 (linha de base), a 8.0M (provedores de modelo) e o redesenho da web estão no `main`. As unidades 8.1, 8.2 e 8A a 8H não têm entrega fechada. O redesenho da web adiantou parte da 8F. |
 
 Estas são as principais pendências:
 
-- **Modelo real.** Em 2026-12-12, uma avaliação de um card e uma chamada por schema de consumidor chamaram o modelo real, pelo `claude` do host. Nenhuma proposta ou geração rodou de ponta a ponta com o modelo real, e nenhum gateway rodou com ele. Os valores de `[budget]` e de `[prices]` são provisórios até a fase 1B medir o custo.
-- **Regras de exemplo.** Os 18 regras de `mandates/` são de exemplo e levam `example: true`. A unidade 4C espera os prompts Rovo reais do time. Para contar de novo, rode `grep -l "example: true" mandates/*.yaml | wc -l`.
+- **Modelo real.** Em 2026-12-12, uma avaliação de um card e uma chamada por schema de consumidor chamaram o modelo real, pelo `claude` do host. Nenhuma proposta ou geração rodou de ponta a ponta com o modelo real, e nenhum gateway rodou com ele. A fase 1B, que mediria o custo pelo gateway, foi descartada, e os valores de `[budget]` e de `[prices]` seguem provisórios.
+- **Regras de exemplo.** As 18 regras de `mandates/` são de exemplo e levam `example: true`. A unidade 4C espera os prompts Rovo reais do time. Para contar de novo, rode `grep -l "example: true" mandates/*.yaml | wc -l`.
 - **Identidade.** A autenticação OIDC nunca validou um token de um provedor real.
 - **Atlassian.** O OAuth, a leitura e a escrita no Jira e a publicação no Confluence rodaram num site de teste com uma conta só. Falta a aprovação por uma segunda pessoa.
-- **Infraestrutura.** `infra/docker-compose.yml` nunca subiu. A imagem do LiteLLM está fixada por digest e as Actions da CI por SHA. A imagem `postgres:17` da CI ainda usa tag.
+- **Infraestrutura.** `infra/docker-compose.yml` nunca subiu, e o teste com o LiteLLM saiu do escopo em 2026-12-13. A imagem do LiteLLM está fixada por digest e as Actions da CI por SHA. A imagem `postgres:17` da CI ainda usa tag.
 
 A fase 7 reúne os itens que entram só quando alguém pedir: perfis de modelo, busca vetorial na seleção de regras, preferências pessoais e um backend de tracing de LLM.
 
