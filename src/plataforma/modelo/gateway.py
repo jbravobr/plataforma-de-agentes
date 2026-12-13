@@ -12,6 +12,7 @@ from plataforma.modelo.passo import ChamadaDeFerramenta, Retornos, Turno, conduz
 from plataforma.modelo.provedor import (
     Answer,
     Desfecho,
+    ErroDoProvedor,
     Ferramenta,
     Formato,
     Reply,
@@ -128,6 +129,14 @@ def connection_log_fields(exc: Exception) -> dict[str, str]:
     if not isinstance(exc, anthropic.APIConnectionError):
         return {}
     return {"cause": cause_text(exc.__cause__ or exc), "target": origin(exc.request.url)}
+
+
+def failure_log_fields(exc: Exception) -> dict[str, str]:
+    """Só o texto do ErroDoProvedor entra no log: o do SDK pode trazer a resposta do gateway."""
+    fields = {"error": type(exc).__name__, **connection_log_fields(exc)}
+    if isinstance(exc, ErroDoProvedor):
+        fields["cause"] = str(exc)
+    return fields
 
 
 def http_url(env: Mapping[str, str], name: str) -> str:

@@ -446,8 +446,10 @@ def test_the_api_hides_the_provider_detail_and_the_log_keeps_it(erro, caplog):
     assert (resposta.status_code, corpo["code"]) == (502, "llm_error")
     assert corpo["message"] == "o modelo de linguagem não respondeu"
     assert "segredo" not in resposta.text
-    (registro,) = [r for r in caplog.records if "segredo" in r.getMessage()]
-    assert registro.request_id == corpo["request_id"]
+    (registro,) = [r for r in caplog.records if r.getMessage() == "o provedor de modelo falhou"]
+    assert (registro.request_id, registro.error) == (corpo["request_id"], type(erro).__name__)
+    detalhe = getattr(registro, "cause", "")
+    assert ("segredo" in detalhe) is isinstance(erro, ErroDoProvedor)
 
 
 class _Sub(BaseModel):

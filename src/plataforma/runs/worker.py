@@ -21,7 +21,7 @@ from plataforma.gabarito.service import GabaritoService
 from plataforma.generation.ports import GeneratorOutputError, GeneratorRefusedError
 from plataforma.jira.access import JiraError, JiraNotConnectedError, JiraReconnectRequiredError
 from plataforma.logs import bound
-from plataforma.modelo.gateway import connection_log_fields
+from plataforma.modelo.gateway import failure_log_fields
 from plataforma.modelo.medidor import cobrar, medir
 from plataforma.modelo.provedor import ErroDoProvedor, LimiteEsgotado
 from plataforma.pinning import DefinitionChangedError, hold, of_agent
@@ -65,9 +65,7 @@ def error_code(exc: Exception) -> ErrorCode:
 
 def log_failure(exc: Exception) -> ErrorCode:
     code = error_code(exc)
-    extra = {"error_code": code, "error": type(exc).__name__, **connection_log_fields(exc)}
-    if isinstance(exc, ErroDoProvedor):
-        extra["cause"] = str(exc)
+    extra = {"error_code": code, **failure_log_fields(exc)}
     if code == "internal_error":
         logger.error("execução falhou", exc_info=exc, extra=extra)
     else:

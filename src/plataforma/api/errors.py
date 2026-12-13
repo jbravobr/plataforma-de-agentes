@@ -35,6 +35,7 @@ from plataforma.mandates.rules import (
     UnknownAgentError,
     UnknownFieldError,
 )
+from plataforma.modelo.gateway import failure_log_fields
 from plataforma.modelo.provedor import ErroDoProvedor
 from plataforma.proposals.repository import PayloadMismatchError, ProposalExpiredError
 from plataforma.proposals.service import PublishScopeMissingError, WriteScopeMissingError
@@ -142,10 +143,10 @@ async def _known(request: Request, exc: Exception) -> JSONResponse:
     status, code = _status_and_code(exc)
     message = str(exc)
     if code == "llm_error":
-        # O texto do provedor traz o stderr do claude ou a resposta do gateway: fica no log.
+        # O texto do provedor traz o stderr do claude ou a resposta do gateway.
         request_id = getattr(request.state, "request_id", "-")
-        extra = {"error_code": code, "request_id": request_id}
-        logger.warning("o provedor de modelo falhou: %s", message, extra=extra)
+        extra = {"error_code": code, "request_id": request_id, **failure_log_fields(exc)}
+        logger.warning("o provedor de modelo falhou", extra=extra)
         message = "o modelo de linguagem não respondeu"
     response = error_response(request, status, code, message)
     if status == 401:
