@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plataforma de agentes — protótipo</title>
+<meta name="claude:search" content="Protótipo clicável de uma plataforma de agentes para arquitetos de soluções. O arquiteto configura o acesso ao modelo e ao Atlassian, cadastra mandates, skills, agentes e workflows, dispara um workflow a partir de um card do Jira e revisa o ADR e os diagramas antes de publicar no Confluence. Tela de produto em branco, preto e vermelho, com menu lateral e régua grossa no topo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#000,#f2f2f2);--gray:light-dark(#666,#9b9b9b);--line:light-dark(#dcdcdc,#2b2b2b);--edge:light-dark(#8c8c8c,#5c5c5c);--soft:light-dark(#f4f4f4,#171717);--red:light-dark(#e4002b,#ff4d64);--redbg:#e4002b;--f:'Archivo',system-ui,-apple-system,'Segoe UI',sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--f);overflow-x:clip;border-top:10px solid var(--ink)}
+h1,h2,h3,.marca,.num{font-weight:800;font-stretch:112%;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.4vw,52px);max-width:22ch}
+h2{font-size:22px;border-top:3px solid var(--ink);padding-top:12px;margin:48px 0 16px}
+h3{font-size:19px}
+h4{font-size:16px;font-weight:700;margin:20px 0 6px}
+p{margin:0 0 10px}
+a{color:inherit}
+button{font:inherit;color:inherit;cursor:pointer}
+pre,.scroll{overflow-x:auto}
+pre{font:13px/1.5 ui-monospace,Consolas,monospace;background:var(--soft);padding:16px;margin:0;max-height:460px;white-space:pre}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.app{display:grid;grid-template-columns:15.5rem minmax(0,1fr);min-height:calc(100vh - 10px)}
+.top{display:none}
+#menu{border-right:1px solid var(--line);padding:22px 14px 24px 22px;position:sticky;top:0;height:calc(100vh - 10px);overflow:auto;display:flex;flex-direction:column;gap:18px}
+.marca{font-size:21px;text-decoration:none;display:block;padding:0 10px 6px}
+.grupo p{margin:0 0 2px 10px;font-size:13px;color:var(--gray);font-weight:600}
+#menu .grupo a{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:0 10px;text-decoration:none;font-weight:500}
+#menu .grupo a:hover{background:var(--soft)}
+#menu .grupo a[aria-current=page]{font-weight:800;color:var(--red);box-shadow:inset 3px 0 var(--red)}
+.cont{font-size:13px;font-weight:700;background:var(--redbg);color:#fff;padding:1px 7px}
+.rodape{margin-top:auto;font-size:13px;color:var(--gray);padding:0 10px;display:grid;gap:4px}
+main{padding:36px clamp(16px,4vw,56px) 96px;max-width:1240px;width:100%}
+main:focus{outline:none}
+.cab{display:grid;gap:12px;margin-bottom:28px}
+.eyebrow{font-size:15px;color:var(--gray);margin:0;font-weight:500}
+.eyebrow a{color:var(--ink)}
+.lead{font-size:18px;color:var(--gray);max-width:66ch;margin:0}
+.acoes{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.b{font:600 16px/1.1 var(--f);min-height:44px;padding:0 18px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;border-radius:0;text-align:center}
+.b:hover{filter:brightness(1.25)}
+.b.red{background:var(--redbg);border-color:var(--redbg);color:#fff}
+.b.lin{background:transparent;color:var(--ink)}
+.b.lin:hover{background:var(--soft);filter:none}
+.b.sm{padding:0 13px;font-size:15px}
+.b.txt{border-color:transparent;background:transparent;color:var(--ink);text-decoration:underline;text-underline-offset:3px;padding:0 8px}
+.b:disabled{opacity:.45;cursor:not-allowed;filter:none}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:2px 8px;border:1.5px solid currentColor;line-height:1.3;white-space:nowrap;vertical-align:middle}
+.tag.r{background:var(--redbg);border-color:var(--redbg);color:#fff}
+.tag.k{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.tag.g{color:var(--gray)}
+.tag.ro{color:var(--red)}
+.dot::before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor;animation:pulso 1.1s ease-in-out infinite}
+@keyframes pulso{50%{opacity:.2}}
+.hint{font-size:14px;color:var(--gray);font-weight:400}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));border-top:3px solid var(--ink);margin-top:8px}
+.nums>div{padding:12px 16px 18px 0;border-bottom:1px solid var(--line)}
+.num{font-size:clamp(64px,8vw,112px);line-height:.92;display:block;font-variant-numeric:tabular-nums}
+.num.r{color:var(--red)}
+.nums p{margin:6px 0 0;font-weight:600}
+.lista{border-top:3px solid var(--ink)}
+.item{display:grid;grid-template-columns:6.5rem minmax(0,1fr) auto;gap:8px 20px;padding:16px 0;border-bottom:1px solid var(--line);align-items:start;text-decoration:none}
+a.item:hover,.item.sel{background:var(--soft)}
+.item .id{font-weight:800;font-stretch:112%;font-variant-numeric:tabular-nums}
+.item h3{margin-bottom:4px}
+.item p{margin:0}
+.barra{display:block;height:6px;background:var(--line);margin-top:10px;max-width:420px}
+.barra i{display:block;height:100%;background:var(--red)}
+.vazio{padding:20px 0;color:var(--gray);border-top:3px solid var(--ink)}
+h2+.lista,h2+.vazio,h2+table,h2+.diario,h2+.hist,h2+div>.q:first-child{border-top-width:1px}
+.q textarea{min-height:76px}
+.grande-vazio{border-top:3px solid var(--ink);padding:40px 0 48px;display:grid;gap:14px;max-width:62ch}
+.grande-vazio .num{color:var(--line)}
+label.f{display:grid;gap:6px;font-weight:600;font-size:15px}
+input[type=text],input[type=email],input[type=password],input[type=url],input[type=search],select,textarea{font:16px/1.45 var(--f);color:var(--ink);background:var(--bg);border:1.5px solid var(--edge);border-radius:0;padding:9px 12px;min-height:44px;width:100%}
+input:focus,select:focus,textarea:focus{border-color:var(--ink)}
+textarea{min-height:110px;resize:vertical}
+textarea.grande{min-height:340px}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:#e4002b;margin:0;flex:none}
+input[type=file]{font:15px var(--f);min-height:44px}
+.chk{display:flex;align-items:center;gap:12px;min-height:44px;font-weight:500;cursor:pointer}
+.chk.top{align-items:flex-start;padding:10px 0}
+.chk.top input{margin-top:3px}
+.chk small{display:block;color:var(--gray);font-size:14px}
+.sw{appearance:none;width:46px!important;height:26px!important;border:2px solid var(--ink);background:var(--bg);position:relative;cursor:pointer}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;background:var(--ink);transition:left .15s}
+.sw:checked{background:var(--redbg);border-color:var(--redbg)}
+.sw:checked::after{left:23px;background:#fff}
+.seg{display:inline-flex;flex-wrap:wrap;border:2px solid var(--ink)}
+.seg label{min-height:42px;padding:0 18px;display:flex;align-items:center;cursor:pointer;font-weight:600;position:relative}
+.seg input{position:absolute;opacity:0;width:1px;height:1px}
+.seg label:has(input:checked){background:var(--ink);color:var(--bg)}
+.seg label:has(input:focus-visible){outline:3px solid var(--red);outline-offset:2px}
+.form{display:grid;gap:0;border-top:3px solid var(--ink)}
+.campo{display:grid;grid-template-columns:15rem minmax(0,1fr);gap:8px 32px;padding:20px 0;border-bottom:1px solid var(--line)}
+.campo>.rot{font-weight:700;padding-top:10px}
+.campo>.rot .hint{display:block;font-weight:400;margin-top:4px}
+.campo .ctl{display:grid;gap:8px;max-width:760px;align-content:start}
+.sub{padding-left:32px;display:grid;gap:0}
+.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:0 20px}
+.erro{border:2px solid var(--red);color:var(--red);padding:10px 14px;font-weight:600}
+.ok{border:2px solid var(--ink);padding:12px 16px}
+.alerta{border-top:3px solid var(--red);background:var(--soft);padding:16px 18px;max-width:80ch}
+.alerta h3{color:var(--red);margin-bottom:6px}
+.duas{display:grid;grid-template-columns:minmax(280px,1fr) minmax(0,1.7fr);gap:40px;align-items:start}
+.tres{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:28px}
+.tres>section{border-top:3px solid var(--ink);padding-top:12px;display:grid;gap:12px;align-content:start}
+.busca{max-width:420px;margin-bottom:12px}
+table{border-collapse:collapse;width:100%;border-top:3px solid var(--ink)}
+th{font-size:13px;color:var(--gray);text-align:left;font-weight:600;padding:10px 12px 8px 0;border-bottom:1px solid var(--line)}
+td{padding:14px 12px 14px 0;border-bottom:1px solid var(--line);vertical-align:top}
+tr[data-id]{cursor:pointer}
+tr[data-id]:hover{background:var(--soft)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.chips button{min-height:44px;padding:0 14px;border:1.5px solid var(--edge);background:transparent;font-weight:600}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.trilho{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 14px}
+.fase{border-top:8px solid var(--line);padding:12px 0 16px;display:grid;gap:6px;align-content:start}
+.fase.feita{border-top-color:var(--ink)}
+.fase.rodando{border-top-color:var(--red)}
+.fase.parada{border-top-color:var(--red)}
+.fase .num{font-size:72px}
+.fase.rodando .num,.fase.parada .num{color:var(--red)}
+.fase.espera .num{color:var(--line)}
+.fase p{margin:0}
+.portao{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:700}
+.diario{list-style:none;margin:0;padding:0;border-top:3px solid var(--ink)}
+.diario li{display:grid;grid-template-columns:5.2rem minmax(0,1fr);gap:2px 16px;padding:10px 0;border-bottom:1px solid var(--line)}
+.diario time{color:var(--gray);font-variant-numeric:tabular-nums;font-size:14px;padding-top:2px}
+.diario b{display:block;font-size:14px}
+.diario .gate span,.diario .parada span{font-weight:600}
+.diario .parada span{color:var(--red)}
+.fontes h3{font-size:16px;margin:16px 0 6px}
+.fontes ul,.doc ul,.doc ol{margin:0;padding-left:20px}
+.fontes li{margin-bottom:8px}
+.sup{border-top:1px solid var(--line);padding:14px 0;display:grid;gap:6px}
+.sup p{margin:0}
+.perg{font-weight:700;font-size:17px}
+.duasd{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:40px;align-items:start}
+.q{border-top:1px solid var(--line);padding:18px 0;display:grid;gap:8px;max-width:86ch}
+.q:first-child{border-top:3px solid var(--ink)}
+.resp{background:var(--soft);padding:12px 16px}
+.rev{display:grid;grid-template-columns:16rem minmax(0,1fr);gap:32px;align-items:start}
+.abas-v{display:grid;border-top:3px solid var(--ink)}
+.abas-v button{display:grid;gap:4px;text-align:left;padding:12px 10px;border:0;border-bottom:1px solid var(--line);background:transparent;min-height:44px}
+.abas-v button[aria-selected=true]{background:var(--soft);box-shadow:inset 3px 0 var(--red)}
+.abas-v b{font-size:16px}
+.visor{border-top:3px solid var(--ink);padding-top:14px;display:grid;gap:16px}
+.abas{display:flex;gap:0;border-bottom:2px solid var(--ink);flex-wrap:wrap}
+.abas button{min-height:44px;padding:0 16px;border:0;background:transparent;font-weight:600;color:var(--gray)}
+.abas button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.diag{border:1px solid var(--line);padding:16px;overflow:auto;min-height:260px;display:grid;place-items:center}
+.diag svg{max-width:100%;height:auto}
+.doc{max-width:76ch;border:1px solid var(--line);padding:20px 24px}
+.doc h3{font-size:24px;margin:4px 0 8px}
+.doc h4:first-of-type{margin-top:14px}
+.qa dt{font-weight:600;margin-top:8px}
+.qa dd{margin:2px 0 0 0;padding-left:14px;border-left:2px solid var(--line)}
+del{color:var(--red);text-decoration-thickness:2px}
+ins{text-decoration:none;background:var(--ink);color:var(--bg);padding:0 2px}
+.chat{display:grid;gap:0;border-top:3px solid var(--ink);margin-bottom:20px}
+.msg{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:4px 24px;padding:18px 0;border-bottom:1px solid var(--line)}
+.msg .quem{font-weight:800;font-stretch:112%;margin:0}
+.msg.eu .quem{color:var(--gray)}
+.msg .corpo{max-width:78ch;display:grid;gap:10px}
+.msg .corpo>p{margin:0}
+.meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}
+.meta b{margin-right:4px}
+.art{border:2px solid var(--ink);padding:16px;display:grid;gap:12px}
+.art .doc{max-height:380px;overflow:auto}
+.sug{display:flex;flex-wrap:wrap;gap:8px}
+.sug button{min-height:44px;padding:0 12px;border:1.5px dashed var(--edge);background:transparent;font-size:15px;text-align:left}
+.prev{display:flex;flex-wrap:wrap;align-items:stretch;gap:0;border:2px solid var(--ink);margin-bottom:24px}
+.prev>div{padding:12px 16px;border-right:1px solid var(--line);display:grid;gap:2px;flex:1 1 150px}
+.prev>div:last-child{border-right:0}
+.prev .num{font-size:40px}
+.prev .gt{color:var(--red);font-weight:700;font-size:14px}
+.fasee{display:grid;grid-template-columns:5.5rem minmax(0,1fr) auto;gap:10px 20px;padding:18px 0;border-bottom:1px solid var(--line);align-items:start}
+.fasee .num{font-size:64px}
+.fasee .ctl{display:grid;gap:10px}
+.agc{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.agc .tag button{border:0;background:transparent;padding:0 0 0 4px;min-height:24px;min-width:24px;font-weight:800}
+.agc .tag{font-size:15px;padding:4px 4px 4px 10px}
+.ord{display:flex;gap:6px;flex-wrap:wrap}
+.ord .b{min-width:44px;padding:0 10px}
+.op{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.op label{border:2px solid var(--edge);padding:16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;cursor:pointer}
+.op label:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.op b{font-size:17px}
+.op small{grid-column:2;color:var(--gray);font-size:14px}
+.estado{display:flex;gap:10px;align-items:center;font-weight:700}
+.estado::before{content:'';width:12px;height:12px;border-radius:50%;background:var(--ink)}
+.estado.mal::before{background:var(--red)}
+.mapa{display:grid;grid-template-columns:7rem minmax(0,1fr);gap:10px 16px;align-items:center;max-width:560px}
+.suf{display:flex;align-items:stretch}
+.suf span{display:flex;align-items:center;padding:0 12px;border:1.5px solid var(--edge);border-left:0;color:var(--gray);white-space:nowrap}
+.olho{display:flex;gap:8px}
+.arquivos{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}
+.arquivos li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.arquivos li span:first-child{overflow-wrap:anywhere}
+dialog{border:0;border-top:10px solid var(--ink);padding:0;width:min(640px,calc(100vw - 24px));max-height:calc(100vh - 32px);overflow:auto;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0 / .55)}
+.dlg{padding:24px;display:grid;gap:16px}
+.dlg h2{margin:0;border:0;padding:0;font-size:28px}
+#avisos{position:fixed;left:16px;bottom:16px;display:grid;gap:8px;z-index:60;max-width:min(440px,calc(100vw - 32px))}
+.aviso{background:var(--ink);color:var(--bg);padding:12px 16px;font-weight:500;box-shadow:0 8px 24px rgb(0 0 0 / .25)}
+.passos{list-style:none;margin:0;padding:0;border-top:1px solid var(--line);max-height:300px;overflow:auto}
+.passos li{padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.passos b{display:block;font-size:13px;color:var(--gray)}
+.prot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:14px;color:var(--gray);margin-bottom:18px}
+.prot .seg label{min-height:40px;font-size:14px;padding:0 12px}
+.hist{list-style:none;padding:0;margin:0;border-top:3px solid var(--ink)}
+.hist>li{padding:12px 0;border-bottom:1px solid var(--line);display:grid;gap:6px}
+.hist .linha{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.texto-diff{background:var(--soft);padding:12px 14px;line-height:1.7}
+@media(max-width:1000px){.duas,.duasd,.rev{grid-template-columns:minmax(0,1fr)}.campo{grid-template-columns:minmax(0,1fr)}.campo>.rot{padding-top:0}}
+@media(max-width:720px){
+.app{grid-template-columns:minmax(0,1fr)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:40}
+.top .marca{font-size:18px;padding:0}
+#menu{display:none;position:fixed;inset:72px 0 0 0;height:auto;z-index:45;background:var(--bg);border:0;border-top:1px solid var(--line)}
+.aberto #menu{display:flex}
+#menu>.marca{display:none}
+.item{grid-template-columns:minmax(0,1fr)}
+.msg{grid-template-columns:minmax(0,1fr)}
+.fasee{grid-template-columns:minmax(0,1fr)}
+.sub{padding-left:0}
+table{font-size:15px}
+.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--gray);font-size:13px;padding-top:2px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="top"><a class="marca" href="#inicio">Plataforma de agentes</a><button class="b lin sm" id="menu-btn" type="button" aria-expanded="false" aria-controls="menu" data-act="menu">Menu</button></header>
+<nav id="menu" aria-label="Navegação principal">
+<a class="marca" href="#inicio">Plataforma<br>de agentes</a>
+<div class="grupo"><p>Trabalhar</p><a href="#inicio" data-g="inicio">Início</a><a href="#conversa" data-g="conversa">Conversa</a><a href="#execucoes" data-g="execucoes">Execuções <span class="cont" id="cont-ex" hidden></span></a></div>
+<div class="grupo"><p>Construir</p><a href="#agentes" data-g="agentes">Agentes</a><a href="#skills" data-g="skills">Skills</a><a href="#workflows" data-g="workflows">Workflows</a><a href="#mandates" data-g="mandates">Mandates</a></div>
+<div class="grupo"><p>Configurações</p><a href="#configuracoes-modelo" data-g="configuracoes-modelo">Modelo</a><a href="#configuracoes-atlassian" data-g="configuracoes-atlassian">Atlassian</a><a href="#pacotes" data-g="pacotes">Pacotes</a></div>
+<div class="rodape"><span id="st-modelo">Claude Code (headless) · ponte encontrada</span><span>Protótipo sem backend. Dados de exemplo.</span></div>
+</nav>
+<main id="tela" tabindex="-1"><p>Carregando a plataforma…</p></main>
+</div>
+<dialog id="dlg" aria-label="Diálogo"></dialog>
+<div id="avisos" role="status" aria-live="polite"></div>
+<script id="mmdjs" async src="https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js" integrity="sha384-z0cuOi4jvuyyFKlaE/uufTDT1IuX+FasUgwIYWcQpTQbzihEruzZs4waB7YMxREO" crossorigin="anonymous"></script>
+<script>
+{
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const hoje = () => new Date().toLocaleDateString('pt-BR');
+const hora = () => new Date().toLocaleTimeString('pt-BR');
+const pl = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+const crits = n => n ? pl(n, 'critério de aceite', 'critérios de aceite') : 'sem critérios de aceite';
+const pad = n => String(n).padStart(2, '0');
+// hora de hoje n minutos atrás, sem voltar para ontem
+const atras = n => { const d = new Date(Math.max(Date.now() - n * 60000, new Date().setHours(0, 5, 0, 0))); return [d.getHours(), d.getMinutes()] };
+const ul = a => a.length ? `<ul>${a.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p>Nenhum.</p>';
+const tag = (t, c = '') => `<span class="tag ${c}">${esc(t)}</span>`;
+
+// ---- domínio: vocabulário fixo ----
+const ARTS = { curadoria: 'Relatório de curadoria', adr: 'ADR', fluxo: 'Diagrama de fluxo', c4: 'Diagrama C4', seq: 'Diagrama de sequência' };
+const DIAGS = ['fluxo', 'c4', 'seq'];
+const NIVEIS = { rapido: 'Rápido', padrao: 'Padrão', forte: 'Forte' };
+const CATS = ['Integração', 'Dados', 'Segurança', 'Resiliência', 'Observabilidade', 'Plataforma'];
+const VEREDITO = { atende: 'Atende', ressalvas: 'Atende com ressalvas', nao: 'Não atende' };
+const ESTADO_EX = { andamento: ['Em andamento', 'dot'], revisao: ['Aguardando você', 'r'], parada: ['Parada', 'k'], entregue: ['Entregue', 'g'] };
+const ESTADO_FASE = { espera: 'Na fila', rodando: 'Rodando agora', feita: 'Concluída', parada: 'Parada' };
+const ESPACOS = [
+  { k: 'ARQ', nome: 'Arquitetura', paginas: ['Decisões de arquitetura', 'Padrões de mensageria', 'Catálogo de eventos de domínio'] },
+  { k: 'PAG', nome: 'Pagamentos', paginas: ['Decisões do domínio', 'Conciliação — visão atual', 'Runbook de fechamento do mês'] },
+  { k: 'PLAT', nome: 'Plataforma', paginas: ['Filas gerenciadas — RabbitMQ', 'Observabilidade padrão'] },
+  { k: 'SEG', nome: 'Segurança', paginas: ['Classificação de dados', 'Gestão de segredos'] },
+];
+const esp = k => ESPACOS.find(e => e.k === k);
+const VINC = { 'PSR-455': 'Timeout na conciliação de fim de mês', 'PSR-471': 'Painel de exceções lento com mais de 50 mil itens', 'ARQ-60': 'Adotar o Kafka corporativo para eventos de domínio' };
+
+// ---- cards do Jira que o protótipo conhece ----
+const BASE = {
+  tipo: 'História', vinc: [], auto: 'Checagem de mandates', autoPor: 'a proposta cruza domínios', paginas: {}, mandates: ['MAN-07', 'MAN-15'], vered: [], motivos: [],
+  crit: ['O serviço novo expõe métricas e trace desde o primeiro deploy.', 'A mudança não para o fluxo atual durante a migração.', 'O time dono assina a passagem para operação.'],
+  sups: [
+    { arte: 'curadoria', texto: 'Supus que o time dono do card mantém o serviço depois da entrega.', critica: 'O card não nomeia o time dono. Se for outro time, o ADR precisa registrar a passagem.', pergunta: 'Qual time fica dono do serviço depois da entrega?' },
+    { arte: 'adr', texto: 'Supus que não há requisito de latência além do que o card cita.', critica: 'Sem um número, os diagramas não mostram timeout nem nova tentativa.', pergunta: 'Qual latência máxima o fluxo aceita de ponta a ponta?' },
+  ],
+  decisoes: ['A mudança sai em um serviço novo, dono dos próprios dados.', 'A integração com outros domínios usa eventos no Kafka corporativo (MAN-07).', 'O serviço nasce com métricas RED e trace distribuído (MAN-15).'],
+  consequencias: ['O time dono passa a operar mais um serviço.', 'Os consumidores dos eventos precisam ser avisados antes do corte.'],
+};
+const CARDS = {
+  'PSR-482': {
+    titulo: 'Migrar a conciliação de pagamentos para processamento assíncrono com filas', adr: 'Conciliação de pagamentos assíncrona por filas', vinc: ['PSR-455'],
+    contexto: 'Hoje a conciliação roda em lote às 2h e lê cerca de 1,2 milhão de linhas do arquivo de liquidação dos adquirentes. No fim do mês o lote passa de 4 horas e estoura a janela (PSR-455). O card pede conciliar cada linha assim que o arquivo chega, por fila, e avisar Recebíveis de cada pagamento conciliado.',
+    crit: ['Cada linha do arquivo é conciliada em até 5 minutos depois da chegada.', 'Nenhuma linha é conciliada duas vezes, mesmo com reentrega.', 'As exceções aparecem para o Financeiro no mesmo dia.', 'O lote noturno é desligado depois de 2 fechamentos sem divergência.', 'Recebíveis recebe a confirmação de cada pagamento conciliado.'],
+    auto: 'Estimativa de volume', autoPor: 'o card cita 1,2 milhão de linhas e a janela de 4 horas',
+    paginas: { ARQ: 'Padrões de mensageria', PAG: 'Conciliação — visão atual', PLAT: 'Filas gerenciadas — RabbitMQ' },
+    mandates: ['MAN-07', 'MAN-12', 'MAN-03'],
+    vered: ['ressalvas', null, 'ressalvas'],
+    motivos: ['Os critérios de aceite são claros e testáveis. Falta o pico de volume do fim de mês.', '', 'O ADR respeita MAN-12 e MAN-03. O tópico de saída depende da resposta sobre Kafka ou RabbitMQ (MAN-07).'],
+    sups: [
+      { arte: 'curadoria', texto: 'Supus que o pico de fim de mês é de 1,2 milhão de linhas por arquivo, o número que o card cita.', critica: 'O card traz só a média de março. Em novembro, com a Black Friday, o volume pode chegar ao triplo, e o dimensionamento da fila muda.', pergunta: 'Qual pico a fila precisa aguentar: 1,2 milhão ou 3,6 milhões de linhas em 2 horas?' },
+      { arte: 'curadoria', texto: 'Supus que o painel de tratamento manual continua sendo a ferramenta do Financeiro para as exceções.', critica: 'O painel lê direto do banco da conciliação. Com a fila de exceções, ele fica sem dados até ser adaptado.', pergunta: 'Adaptar o painel de exceções entra no escopo deste card ou vira outro card?' },
+      { arte: 'adr', texto: 'Supus que um estorno pode chegar antes da venda original e que basta reprocessar a exceção depois.', critica: 'Se o reprocessamento não tiver prazo, a exceção fica aberta para sempre e o fechamento do mês não bate.', pergunta: 'Você aceita reprocessar a exceção a cada 15 minutos, por até 24 horas, antes de mandá-la ao painel?' },
+      { arte: 'adr', texto: 'Supus o RabbitMQ gerenciado para a fila de trabalho, como pede a página “Padrões de mensageria”.', critica: 'O MAN-07 exige o Kafka corporativo para eventos entre domínios. O PagamentoConciliado sai para Recebíveis e talvez precise ir para o Kafka.', pergunta: 'O evento PagamentoConciliado vai para o Kafka corporativo, ou Recebíveis pode ler do RabbitMQ?' },
+    ],
+    decisoes: ['Cada linha do arquivo de liquidação vira uma mensagem na fila conciliacao.liquidacoes, no RabbitMQ gerenciado.', 'O worker de conciliação é idempotente pela chave NSU + adquirente + data de liquidação, como pede o MAN-12.', 'O resultado sai como evento PagamentoConciliado. Recebíveis consome o evento e não chama a API da conciliação (MAN-07).', 'As exceções vão para a fila conciliacao.excecoes e são reprocessadas antes de chegar ao painel.'],
+    consequencias: ['A conciliação deixa de depender da janela noturna, e o fechamento do mês não estoura mais as 4 horas.', 'O time de Pagamentos passa a operar fila, DLQ e reprocessamento, com alertas próprios (MAN-15).', 'O painel de exceções precisa ler a fila de exceções.', 'Recebíveis troca a consulta noturna pelo consumo do evento PagamentoConciliado.'],
+  },
+  'PSR-490': {
+    titulo: 'Expor extrato consolidado de recebíveis por API para os lojistas', adr: 'Extrato de recebíveis por API com projeção de leitura',
+    contexto: 'Lojistas grandes pedem o extrato de recebíveis por API para integrar ao ERP. Hoje o extrato só sai em PDF no portal, montado a partir de três bancos diferentes. O card pede uma API de consulta com filtro por data e bandeira.',
+    crit: [], auto: 'Estimativa de volume', autoPor: 'o card fala de lojistas grandes, mas não diz quantas consultas',
+    paginas: { ARQ: 'Catálogo de eventos de domínio', PAG: 'Decisões do domínio' },
+    mandates: ['MAN-01', 'MAN-03', 'MAN-07'], vered: ['nao', null, 'atende'],
+    motivos: ['O card não tem critérios de aceite nem volume esperado de consultas.', '', 'A API passa pelo gateway (MAN-01) e a projeção não guarda dado de cartão (MAN-03).'],
+    sups: [
+      { arte: 'curadoria', texto: 'Supus que “lojistas grandes” são os 1.200 lojistas do segmento corporativo.', critica: 'O card não diz quem tem acesso. Se for qualquer lojista, o volume de consultas muda de ordem de grandeza.', pergunta: 'A API é só para o segmento corporativo ou para todos os lojistas?' },
+      { arte: 'adr', texto: 'Supus uma projeção de leitura alimentada por eventos, em vez de consultar os três bancos na hora.', critica: 'A projeção atrasa alguns segundos em relação ao razão. O lojista pode ver um recebível que já mudou.', pergunta: 'Um atraso de até 1 minuto no extrato é aceitável para o lojista?' },
+    ],
+    decisoes: ['A API sai pelo gateway de APIs, com OAuth de lojista (MAN-01).', 'O extrato lê uma projeção própria, alimentada pelos eventos RecebivelLiquidado e PagamentoConciliado (MAN-07).', 'A projeção guarda identificadores e valores, nunca dado de cartão (MAN-03).'],
+    consequencias: ['O PDF do portal pode passar a ler a mesma projeção.', 'A projeção precisa de reconstrução a partir do histórico de eventos.'],
+  },
+  'ARQ-77': { titulo: 'Padronizar o reprocessamento em consumidores Kafka', adr: 'Reprocessamento padrão em consumidores Kafka', contexto: 'Cada time trata a falha de consumo de um jeito: uns descartam a mensagem, outros param a partição. O card pede um padrão único de nova tentativa, DLQ e reprocessamento.', mandates: ['MAN-12', 'MAN-15'] },
+  'PSR-501': { titulo: 'Trocar o envio de comprovantes por e-mail por notificação no app', contexto: 'O comprovante de pagamento vai hoje por e-mail, com 30% de rejeição. O card pede notificação no app com link para o comprovante.', mandates: ['MAN-07', 'MAN-18'] },
+  'PLAT-310': { titulo: 'Separar o cadastro de lojistas do monólito de pagamentos', contexto: 'O cadastro de lojistas vive dentro do monólito de pagamentos e trava a evolução de onboarding. O card pede extrair o cadastro para um serviço próprio.', mandates: ['MAN-03', 'MAN-07', 'MAN-09'] },
+};
+const card = k => CARDS[k] && { ...BASE, adr: CARDS[k].titulo, ...CARDS[k], k };
+
+// ---- diagramas em Mermaid ----
+const DIAG = {
+  'PSR-482': {
+    fluxo: `flowchart TB
+  ADQ[Adquirentes] -->|arquivo de liquidação| ING[Ingestão de liquidação]
+  ING -->|1 mensagem por linha| FILA[(conciliacao.liquidacoes<br>RabbitMQ)]
+  FILA --> CON[Worker de conciliação]
+  CON --> CASOU{Casou com a transação?}
+  CASOU -->|sim| RAZ[(Razão de pagamentos)]
+  CASOU -->|não| EXC[(conciliacao.excecoes)]
+  EXC -->|a cada 15 min| CON
+  EXC -->|depois de 24 h| PAINEL[Painel de exceções]
+  RAZ -.->|PagamentoConciliado| KAFKA[(pagamentos.eventos<br>Kafka)]
+  KAFKA --> REC[Recebíveis]`,
+    c4: `C4Container
+  Person(fin, "Analista financeiro", "Trata as exceções")
+  System_Ext(adq, "Adquirentes", "Enviam o arquivo de liquidação")
+  System_Boundary(pag, "Domínio de Pagamentos") {
+    Container(ing, "Ingestão de liquidação", "Java, Spring", "Lê o arquivo e publica uma mensagem por linha")
+    ContainerQueue(fila, "conciliacao.liquidacoes", "RabbitMQ", "Fila de trabalho")
+    Container(con, "Worker de conciliação", "Java, Spring", "Casa liquidação e transação")
+    ContainerDb(raz, "Razão de pagamentos", "PostgreSQL")
+    Container(painel, "Painel de exceções", "React")
+  }
+  System_Ext(rec, "Recebíveis", "Consome PagamentoConciliado")
+  Rel(adq, ing, "Arquivo", "SFTP")
+  Rel(ing, fila, "Publica")
+  Rel(fila, con, "Entrega")
+  Rel(con, raz, "Lê e grava")
+  Rel(con, rec, "PagamentoConciliado", "Kafka")
+  Rel(fin, painel, "Usa")`,
+    seq: `sequenceDiagram
+  autonumber
+  participant ADQ as Adquirente
+  participant ING as Ingestão
+  participant FILA as Fila conciliacao
+  participant CON as Worker de conciliação
+  participant RAZ as Razão de pagamentos
+  participant REC as Recebíveis
+  ADQ->>ING: arquivo de liquidação (SFTP)
+  ING->>FILA: LiquidacaoRecebida, 1 por linha
+  ING-->>ADQ: recebido
+  FILA->>CON: entrega (pelo menos uma vez)
+  CON->>RAZ: busca a transação por NSU
+  alt casou
+    CON->>RAZ: marca conciliada (idempotente)
+    CON-)REC: PagamentoConciliado (Kafka)
+  else divergência
+    CON-)FILA: ExcecaoConciliacao
+  end`,
+  },
+  'PSR-490': {
+    fluxo: `flowchart LR
+  ERP[ERP do lojista] -->|OAuth| GW[Gateway de APIs]
+  GW --> API[API de extrato]
+  API --> PROJ[(Projeção do extrato)]
+  EVT[(pagamentos.eventos<br>Kafka)] -->|RecebivelLiquidado| ATU[Atualizador da projeção]
+  ATU --> PROJ`,
+    c4: `C4Container
+  Person(loj, "Lojista", "Integra o extrato ao ERP")
+  System_Boundary(pag, "Domínio de Pagamentos") {
+    Container(api, "API de extrato", "Kotlin", "Consulta por data e bandeira")
+    Container(atu, "Atualizador da projeção", "Kotlin", "Consome eventos")
+    ContainerDb(proj, "Projeção do extrato", "PostgreSQL")
+  }
+  System_Ext(gw, "Gateway de APIs", "OAuth e limite de requisições")
+  Rel(loj, gw, "Consulta", "HTTPS")
+  Rel(gw, api, "Encaminha")
+  Rel(api, proj, "Lê")
+  Rel(atu, proj, "Grava")`,
+    seq: `sequenceDiagram
+  autonumber
+  participant ERP as ERP do lojista
+  participant GW as Gateway de APIs
+  participant API as API de extrato
+  participant PROJ as Projeção
+  ERP->>GW: GET extrato (OAuth)
+  GW->>API: encaminha com o id do lojista
+  API->>PROJ: consulta por data e bandeira
+  PROJ-->>API: recebíveis
+  API-->>ERP: extrato paginado`,
+  },
+};
+const diagGen = k => ({
+  fluxo: `flowchart LR\n  ORI[Sistema de origem] -->|pedido| SVC[Serviço do ${k}]\n  SVC --> DB[(Banco do serviço)]\n  SVC -.->|evento| TOP[(Tópico do domínio<br>Kafka)]\n  TOP --> CONS[Consumidores]`,
+  c4: `C4Container\n  Person(usu, "Usuário", "Usa o fluxo")\n  System_Boundary(dom, "Domínio") {\n    Container(svc, "Serviço do ${k}", "Java", "Regra do card")\n    ContainerDb(db, "Banco do serviço", "PostgreSQL")\n  }\n  System_Ext(cons, "Consumidores", "Leem o evento")\n  Rel(usu, svc, "Usa", "HTTPS")\n  Rel(svc, db, "Grava")\n  Rel(svc, cons, "Evento", "Kafka")`,
+  seq: `sequenceDiagram\n  autonumber\n  participant ORI as Origem\n  participant SVC as Serviço do ${k}\n  participant TOP as Tópico\n  ORI->>SVC: pedido\n  SVC-->>ORI: aceito\n  SVC-)TOP: evento publicado`,
+});
+const diag = k => DIAG[k] || diagGen(k);
+
+// arquivo .drawio gerado a partir do fonte Mermaid
+function drawio(src) {
+  const nos = new Map(), ligs = [];
+  const no = (id, l) => { if (l || !nos.has(id)) nos.set(id, (l || nos.get(id) || id).replace(/<br>/g, ' ')) };
+  for (const l of src.split('\n')) {
+    let m;
+    for (const r of l.matchAll(/(\w+)(?:\[\(|\[|\{)([^\]})]+)(?:\)\]|\]|\})/g)) no(r[1], r[2]);
+    if ((m = l.match(/^\s*(\w+).*?\s-\.?->\s*(?:\|([^|]*)\|\s*)?(\w+)/))) { no(m[1]); no(m[3]); ligs.push([m[1], m[3], m[2] || '']) }
+    if ((m = l.match(/participant (\w+) as (.+)/))) no(m[1], m[2]);
+    if ((m = l.match(/^\s*(\w+)\s*-?-(?:>>|\)|>)\s*(\w+)\s*:\s*(.+)$/))) ligs.push([m[1], m[2], m[3]]);
+    if ((m = l.match(/(?:Person|System_Ext|Container\w*)\((\w+),\s*"([^"]+)"/))) no(m[1], m[2]);
+    if ((m = l.match(/Rel\((\w+),\s*(\w+),\s*"([^"]+)"/))) ligs.push([m[1], m[2], m[3]]);
+  }
+  const cel = [...nos].map(([id, l], i) => `    <mxCell id="${esc(id)}" value="${esc(l)}" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=#000000;fillColor=#ffffff;" vertex="1" parent="1">\n      <mxGeometry x="${40 + (i % 3) * 240}" y="${40 + Math.floor(i / 3) * 140}" width="180" height="64" as="geometry"/>\n    </mxCell>`);
+  const arc = ligs.map(([a, b, t], i) => `    <mxCell id="e${i}" value="${esc(t)}" style="endArrow=block;html=1;" edge="1" parent="1" source="${esc(a)}" target="${esc(b)}">\n      <mxGeometry relative="1" as="geometry"/>\n    </mxCell>`);
+  return `<mxfile host="plataforma-de-agentes">\n  <diagram name="Página-1">\n  <mxGraphModel>\n  <root>\n    <mxCell id="0"/>\n    <mxCell id="1" parent="0"/>\n${[...cel, ...arc].join('\n')}\n  </root>\n  </mxGraphModel>\n  </diagram>\n</mxfile>`;
+}
+
+// ---- dados iniciais ----
+const V = (n, data, titulo, cat, texto, nota) => ({ n, data, titulo, cat, texto, nota });
+const MAN07 = 'Domínios diferentes não chamam as APIs internas uns dos outros. A integração entre domínios usa eventos publicados no Kafka corporativo, com esquema registrado no Schema Registry.';
+const MAN12 = 'Todo consumidor de fila ou tópico processa a mesma mensagem mais de uma vez sem efeito duplicado.';
+const MANDATES = [
+  { id: 'MAN-01', vs: [V(1, '03/02/2025', 'Toda API exposta fora do domínio passa pelo gateway de APIs', 'Integração', 'Nenhum serviço expõe endpoint fora do próprio domínio sem passar pelo gateway corporativo. O gateway aplica autenticação, limite de requisições e registro de acesso.', 'Primeira versão'), V(2, '15/09/2025', 'Toda API exposta fora do domínio passa pelo gateway de APIs', 'Integração', 'Nenhum serviço expõe endpoint fora do próprio domínio sem passar pelo gateway corporativo. O gateway aplica autenticação, limite de requisições e registro de acesso. Rotas novas entram no gateway pelo catálogo de APIs, com dono e versão.', 'Rotas novas entram pelo catálogo de APIs')] },
+  { id: 'MAN-03', vs: [V(1, '03/02/2025', 'Dados de pagamento ficam no domínio de Pagamentos', 'Dados', 'Dados de cartão, conta e liquidação só são gravados em bancos do domínio de Pagamentos. Outros domínios recebem identificadores e valores, nunca o dado sensível.', 'Primeira versão')] },
+  { id: 'MAN-07', vs: [V(1, '10/03/2025', 'Comunicação entre domínios só por eventos', 'Integração', 'Domínios diferentes não chamam as APIs internas uns dos outros. A integração entre domínios usa eventos publicados no barramento corporativo.', 'Primeira versão'), V(2, '22/08/2025', 'Comunicação entre domínios só por eventos', 'Integração', MAN07, 'O Kafka corporativo substitui o barramento antigo'), V(3, '04/11/2026', 'Comunicação entre domínios só por eventos', 'Integração', MAN07 + ' Consultas síncronas entre domínios são aceitas só para leitura, pela API pública do domínio dono, com timeout de até 2 segundos.', 'Exceção para leitura síncrona')] },
+  { id: 'MAN-09', vs: [V(1, '18/03/2025', 'Segredos só no cofre corporativo', 'Segurança', 'Senhas, tokens e chaves ficam no cofre corporativo. Nenhum segredo em variável de ambiente versionada, em arquivo de configuração ou em código.', 'Primeira versão')] },
+  { id: 'MAN-12', vs: [V(1, '01/04/2025', 'Consumidores de fila são idempotentes', 'Resiliência', MAN12, 'Primeira versão'), V(2, '18/06/2026', 'Consumidores de fila e tópico são idempotentes', 'Resiliência', MAN12 + ' Cada consumidor declara a chave de idempotência e guarda as chaves processadas por pelo menos 7 dias. Mensagens que falham 3 vezes vão para a DLQ.', 'Chave declarada, retenção de 7 dias e DLQ')] },
+  { id: 'MAN-15', vs: [V(1, '02/05/2025', 'Todo serviço expõe métricas RED e trace distribuído', 'Observabilidade', 'Todo serviço publica taxa, erros e duração de cada operação, e propaga o contexto de trace em chamadas e mensagens.', 'Primeira versão')] },
+  { id: 'MAN-18', vs: [V(1, '20/01/2026', 'Log com dado pessoal fica no máximo 90 dias', 'Dados', 'Logs que contêm dado pessoal são apagados em até 90 dias. Logs de auditoria de pagamento seguem a retenção do Financeiro.', 'Primeira versão')] },
+];
+const SKILLS = [
+  { id: 's1', nome: 'Critérios de aceite INVEST', desc: 'Use quando precisar dizer se um card do Jira está pronto: verifica critérios de aceite, dependências e tamanho.', instr: 'Leia o card e os vínculos.\nPara cada critério de aceite, diga se é testável e o que falta.\nAponte dependências que o card não cita.\nTermine com: pronto, pronto com ressalvas ou não pronto.' },
+  { id: 's2', nome: 'ADR no formato da casa', desc: 'Use para redigir um ADR: contexto, direcionamentos, decisões, suposições, perguntas, pendências e consequências, em português.', instr: 'Escreva o ADR nas seções da casa, nesta ordem.\nCada decisão em uma frase, com o mandate que a sustenta.\nToda suposição vira uma pergunta ao arquiteto.' },
+  { id: 's3', nome: 'C4 em Mermaid', desc: 'Use para desenhar diagramas C4 de contexto e de contêiner em Mermaid, com os nomes de sistemas do catálogo.', instr: 'Use os nomes do catálogo de sistemas.\nMarque fronteiras de domínio.\nNas relações, diga o protocolo.' },
+  { id: 's4', nome: 'Sequência de mensageria', desc: 'Use quando o fluxo tiver filas ou eventos: desenha o diagrama de sequência marcando chamadas síncronas e assíncronas.', instr: 'Seta cheia para chamada síncrona, seta aberta para mensagem.\nMostre a nova tentativa e a DLQ quando existirem.' },
+  { id: 's5', nome: 'Checagem de mandates', desc: 'Use sempre que uma proposta cruzar domínios ou mexer em dados: compara a proposta com os mandates e cita os que se aplicam.', instr: 'Liste os mandates que se aplicam.\nPara cada um: atende, atende com ressalvas ou não atende, e por quê.' },
+  { id: 's6', nome: 'Estimativa de volume', desc: 'Use quando o card citar volume, pico ou SLA: calcula vazão, tamanho de fila e retenção a partir dos números do card.', instr: 'Extraia os números do card.\nCalcule a vazão no pico e o tamanho máximo da fila.\nDiga quais números faltam.' },
+];
+const AGENTES = [
+  { id: 'cur', nome: 'Curador de cards', desc: 'Lê o card do Jira e o que ele cita, diz se está pronto para virar solução e registra as dúvidas como suposições.', instr: 'Você é o curador de cards do time de arquitetura.\n\nLeia o card, os cards vinculados e as páginas do Confluence que ele cita. Diga se o card está pronto para virar solução.\n\nNão pare para perguntar. Quando faltar informação, assuma o mais provável, registre a suposição, critique a sua própria suposição e escreva a pergunta que o arquiteto precisa responder.\n\nEntregue o relatório de curadoria: o que o card pede, critérios de aceite, lacunas e mandates que se aplicam.', fontes: { mandates: true, jira: true, confluence: true }, espacos: ['ARQ', 'PAG'], skills: ['s1', 's5'], auto: true, arts: ['curadoria'], nivel: 'padrao' },
+  { id: 'red', nome: 'Redator de ADR', desc: 'Escreve o ADR da mudança no formato da casa: contexto, decisões, suposições, perguntas e consequências.', instr: 'Você redige ADRs.\n\nParta do relatório de curadoria e do direcionamento do arquiteto. Cada decisão cita o mandate que a sustenta.\n\nO ADR é o registro da atividade: inclua os direcionamentos, as suposições, as perguntas e as pendências.', fontes: { mandates: true, jira: true, confluence: true }, espacos: ['ARQ'], skills: ['s2'], auto: true, arts: ['adr'], nivel: 'forte' },
+  { id: 'des', nome: 'Desenhista de diagramas', desc: 'Desenha o fluxo, o C4 de contêiner e a sequência da solução proposta, em Mermaid e draw.io.', instr: 'Você desenha a solução descrita no ADR.\n\nUm diagrama de fluxo, um C4 de contêiner e um diagrama de sequência. Use os nomes do catálogo de sistemas e marque o que é síncrono e o que é assíncrono.', fontes: { mandates: false, jira: true, confluence: true }, espacos: ['ARQ', 'PLAT'], skills: ['s3', 's4'], auto: false, arts: ['fluxo', 'c4', 'seq'], nivel: 'padrao' },
+  { id: 'rev', nome: 'Revisor de mandates', desc: 'Confere os artefatos contra os mandates e dá o veredito do portão.', instr: 'Você confere o que as fases anteriores produziram contra os mandates vigentes.\n\nPara cada mandate que se aplica, diga se atende, atende com ressalvas ou não atende, e por quê.', fontes: { mandates: true, jira: false, confluence: true }, espacos: ['ARQ'], skills: ['s5'], auto: false, arts: [], nivel: 'rapido' },
+];
+const MODELO_WF = () => ({ nome: 'Curadoria → Artefatos → Revisão', desc: 'O caminho padrão: cura o card, produz ADR e diagramas e confere tudo contra os mandates.', fases: [{ nome: 'Curadoria', ags: ['cur'], portao: true, crit: 'O card tem objetivo, critérios de aceite e volume esperado.' }, { nome: 'Artefatos', ags: ['red', 'des'], portao: false, crit: '' }, { nome: 'Revisão', ags: ['rev'], portao: true, crit: 'Os artefatos respeitam os mandates que se aplicam.' }] });
+
+const S = {
+  man: { exemplo: MANDATES, vazio: [] }, manModo: 'exemplo',
+  skills: SKILLS, agentes: AGENTES,
+  wfs: [{ id: 'w1', ...MODELO_WF() }, { id: 'w2', nome: 'Só diagramas', desc: 'Para cards já curados: desenha a solução sem escrever ADR.', fases: [{ nome: 'Leitura do card', ags: ['cur'], portao: false, crit: '' }, { nome: 'Diagramas', ags: ['des'], portao: false, crit: '' }] }],
+  exs: [], seqEx: 143, seqAdr: 29, seqId: 10,
+  modelo: { modo: 'claude', ponte: { url: 'http://host.docker.internal:8765', token: 'ponte-7f3a91c2' }, gw: { url: 'https://llm.meridiano.corp', chave: 'sk-litellm-2c9e41', formato: 'anthropic', mapa: { rapido: 'claude-haiku', padrao: 'claude-sonnet', forte: 'claude-opus' } }, teste: null, ponteOk: true },
+  atl: { site: 'meridiano', email: 'arquitetura@meridiano.com.br', token: 'ATATT3xFfGF0-exemplo', teste: null },
+  sel: { ex: 'EX-0142', man: 'MAN-07' },
+  ui: { filtro: 'todas', busca: { skills: '', man: '' }, tab: {}, art: {}, ajuste: {}, diff: {}, pub: { esp: 'ARQ', pai: 'Decisões de arquitetura' }, exp: null, imp: null, erro: '' },
+  drafts: {}, chats: {}, chatAg: 'cur', agDraft: null, wfDraft: null, teste: null,
+};
+const mans = () => S.man[S.manModo];
+const cur = m => m.vs[m.vs.length - 1];
+const ag = id => S.agentes.find(a => a.id === id);
+const sk = id => S.skills.find(s => s.id === id);
+const wfPor = id => S.wfs.find(w => w.id === id);
+const exPor = id => S.exs.find(x => x.id === id);
+const novoId = p => p + (++S.seqId);
+
+// ---- execução: roteiro de eventos que os agentes produzem ----
+const FEZ = { curadoria: c => `Escreveu o relatório de curadoria: ${crits(c.crit.length)}, ${pl(c.sups.filter(s => s.arte === 'curadoria').length, 'lacuna', 'lacunas')}`, adr: c => `Redigiu o ADR: ${c.decisoes.length} decisões e ${c.consequencias.length} consequências`, fluxo: () => 'Desenhou o diagrama de fluxo, em Mermaid e draw.io', c4: () => 'Desenhou o C4 de contêiner', seq: () => 'Desenhou o diagrama de sequência' };
+const FEITO = { curadoria: 'Escrevi o relatório de curadoria', adr: 'Redigi o ADR', fluxo: 'Desenhei o diagrama de fluxo', c4: 'Desenhei o C4 de contêiner', seq: 'Desenhei o diagrama de sequência' };
+function passos(a, c) {
+  const ev = [], L = (txt, f = []) => ev.push({ t: 'log', ag: a.nome, txt, f });
+  if (a.fontes.jira) {
+    L(`Leu o card ${c.k}: ${c.tipo.toLowerCase()} ${c.crit.length ? 'com ' : ''}${crits(c.crit.length)}`, [['Jira', c.k, c.titulo]]);
+    c.vinc.forEach(v => L(`Seguiu o vínculo ${v}: ${VINC[v]}`, [['Jira', v, VINC[v]]]));
+  } else L(`Recebeu o resumo do card ${c.k} das fases anteriores; não lê o Jira`);
+  const fixas = a.skills.map(id => sk(id)?.nome).filter(Boolean);
+  if (fixas.length) L(`Carregou ${fixas.length === 1 ? 'a skill fixa' : 'as skills fixas'}: ${fixas.join(', ')}`);
+  if (a.auto) {
+    const outra = S.skills.some(s => s.nome === c.auto) && !fixas.includes(c.auto) ? c.auto : null;
+    L(outra ? `Avaliou ${S.skills.length} skills pela descrição e escolheu “${outra}”, porque ${c.autoPor}` : `Avaliou ${S.skills.length} skills pela descrição; nenhuma além das fixas serve a este card`);
+  }
+  if (a.fontes.confluence) a.espacos.forEach(e => { const p = c.paginas[e] || esp(e).paginas[1] || esp(e).paginas[0]; L(`Leu a página “${p}” no espaço ${e}`, [['Confluence', `${e} › ${p}`, '']]) });
+  if (a.fontes.mandates) {
+    const ms = mans(), ap = c.mandates.map(id => ms.find(m => m.id === id)).filter(Boolean);
+    L(ms.length ? `Leu ${ms.length} mandates; ${ap.length ? `${ap.length} se aplicam: ${ap.map(m => m.id).join(', ')}` : 'nenhum se aplica'}` : 'Procurou mandates: nenhum cadastrado. Seguiu sem as regras da casa e registrou isso', ap.map(m => ['Mandate', m.id, cur(m).titulo]));
+  }
+  c.sups.filter(s => a.arts.includes(s.arte)).forEach(s => ev.push({ t: 'sup', ag: a.nome, s }));
+  a.arts.forEach(t => L(FEZ[t](c)));
+  if (!a.arts.length) L('Conferiu o que as fases anteriores produziram contra os mandates');
+  return ev;
+}
+function roteiro(x) {
+  const c = card(x.card), ev = [{ t: 'log', ag: 'Plataforma', txt: `Buscou o card ${x.card} no Jira` }];
+  if (!c) return [...ev, { t: 'parada', txt: `O card ${x.card} não existe no Jira, ou o token não tem acesso a ele. Sem o card não há o que analisar.` }];
+  x.fases.forEach((f, i) => {
+    ev.push({ t: 'ini', i });
+    f.ids.forEach(id => { const a = ag(id); if (a) ev.push(...passos(a, c)) });
+    if (f.portao) { const v = c.vered[i] || 'atende'; ev.push({ t: 'gate', i, v, m: c.motivos[i] || (f.crit ? `Critério cumprido: ${f.crit}` : 'Nada a apontar.') }) }
+    ev.push({ t: 'fim', i });
+  });
+  return [...ev, { t: 'pronta' }];
+}
+function novaEx(id, k, wf, prompt, quando) {
+  const x = { id, card: k, wfNome: wf.nome, wf: wf.id, prompt, quando, status: 'andamento', motivo: '', diario: [], fontes: [], sups: [], arts: [], ajustes: [], adr: '', entrega: {}, pos: 0,
+    fases: wf.fases.map(f => ({ nome: f.nome, ids: [...f.ags], ags: f.ags.map(a => ag(a)?.nome).filter(Boolean), portao: f.portao, crit: f.crit, estado: 'espera', v: null, m: '' })) };
+  x.rot = roteiro(x);
+  return x;
+}
+const marcada = x => x.fases.some(f => f.v === 'nao');
+function passo(x, h) {
+  const e = x.rot[x.pos++]; if (!e) return;
+  const log = (ag, txt, tipo = '') => x.diario.push({ h, ag, txt, tipo });
+  if (e.t === 'log') {
+    log(e.ag, e.txt);
+    (e.f || []).forEach(([tipo, nome, d]) => { let f = x.fontes.find(o => o.tipo === tipo && o.nome === nome); if (!f) x.fontes.push(f = { tipo, nome, d, por: [] }); if (!f.por.includes(e.ag)) f.por.push(e.ag) });
+  } else if (e.t === 'sup') {
+    const s = { ...e.s, id: 'S' + (x.sups.length + 1), ag: e.ag, resp: '' };
+    x.sups.push(s); log(e.ag, `Registrou a suposição ${s.id}: ${s.texto}`, 'sup');
+  } else if (e.t === 'ini') { x.fases[e.i].estado = 'rodando'; log('Plataforma', `Começou a fase ${e.i + 1}, ${x.fases[e.i].nome}`) }
+  else if (e.t === 'gate') {
+    Object.assign(x.fases[e.i], { v: e.v, m: e.m });
+    log('Portão', `${x.fases[e.i].nome}: ${VEREDITO[e.v]}. ${e.m}${e.v === 'nao' ? ' A execução fica marcada e segue.' : ''}`, 'gate');
+  } else if (e.t === 'fim') x.fases[e.i].estado = 'feita';
+  else if (e.t === 'parada') { x.status = 'parada'; x.motivo = e.txt; x.fases[0].estado = 'parada'; log('Plataforma', e.txt, 'parada') }
+  else if (e.t === 'pronta') {
+    x.status = 'revisao'; x.adr = 'ADR-0' + (++S.seqAdr);
+    const tipos = Object.keys(ARTS).filter(t => x.fases.some(f => f.ids.some(id => ag(id)?.arts.includes(t))));
+    x.arts = tipos.map(t => ({ tipo: t, estado: null, versao: 1, nota: '', ag: x.fases.flatMap(f => f.ids).map(ag).find(a => a?.arts.includes(t))?.nome || '' }));
+    log('Plataforma', `Execução terminou: ${pl(x.arts.length, 'artefato', 'artefatos')} e ${pl(x.sups.filter(s => !s.resp).length, 'pergunta', 'perguntas')} esperam o arquiteto`);
+  }
+}
+function relogio(h, m) { let t = h * 3600 + m * 60; return () => { t += 7 + (t % 23); return [t / 3600, t / 60 % 60, t % 60].map(n => String(Math.floor(n)).padStart(2, '0')).join(':') } }
+function semear() {
+  const w = wfPor('w1');
+  const a = novaEx('EX-0138', 'ARQ-77', w, 'Proponha um padrão que sirva também para os consumidores do time de Recebíveis.', '10/12, 14:30');
+  let r = relogio(14, 30); while (a.pos < a.rot.length) passo(a, r());
+  a.sups.forEach(s => s.resp = 'Fica com o time de Plataforma, que já opera o Kafka.');
+  a.arts.forEach(t => t.estado = 'aceito'); a.status = 'entregue';
+  a.entrega = { conf: 'ARQ › Decisões de arquitetura', jira: true };
+  a.diario.push({ h: '15:02:10', ag: 'Arquiteto', txt: 'Publicou no Confluence em ARQ › Decisões de arquitetura e comentou no card ARQ-77', tipo: '' });
+  const b = novaEx('EX-0140', 'PSR-4821', w, 'Foque no custo da fila.', '11/12, 16:05');
+  r = relogio(16, 5); while (b.pos < b.rot.length) passo(b, r());
+  const t2 = atras(150), t3 = atras(4);
+  const c = novaEx('EX-0142', 'PSR-482', w, 'Priorize o RabbitMQ gerenciado que já temos em produção. O Financeiro precisa continuar vendo as exceções no painel atual.', `hoje, ${t2.map(pad).join(':')}`);
+  r = relogio(...t2); while (c.pos < c.rot.length) passo(c, r());
+  c.sups[1].resp = 'Fica para outro card: o PSR-471 já trata o painel de exceções. Aqui, só garanta que as exceções continuam no banco que o painel lê.';
+  c.arts[0].estado = 'aceito';
+  const d = novaEx('EX-0143', 'PSR-490', w, 'A API precisa caber no gateway que já existe. Nada de banco novo se der para evitar.', `hoje, ${t3.map(pad).join(':')}`);
+  r = relogio(...t3); const meio = d.rot.findIndex(e => e.t === 'ini' && e.i === 1) + 2; while (d.pos < meio) passo(d, r());
+  S.exs = [d, c, b, a];
+}
+
+// ---- conteúdo dos artefatos ----
+const manLinha = id => { const m = mans().find(o => o.id === id); return m && `${id} · ${cur(m).titulo}` };
+function relHtml(x) {
+  const c = card(x.card), g = x.fases?.[0];
+  return `<div class="doc"><p class="hint">Relatório de curadoria · ${esc(c.k)} · ${esc(c.tipo)}</p><h3>${esc(c.titulo)}</h3>
+  ${g?.v ? `<p><b>Portão ${esc(g.nome)}: ${esc(VEREDITO[g.v])}.</b> ${esc(g.m)}</p>` : ''}
+  <h4>O que o card pede</h4><p>${esc(c.contexto)}</p>
+  <h4>Critérios de aceite</h4>${c.crit.length ? ul(c.crit) : '<p>O card não tem critérios de aceite.</p>'}
+  <h4>Lacunas</h4>${ul(c.sups.filter(s => s.arte === 'curadoria').map(s => s.critica))}
+  <h4>Mandates que se aplicam</h4>${mans().length ? ul(c.mandates.map(manLinha).filter(Boolean)) : '<p>Nenhum mandate cadastrado nesta instalação.</p>'}</div>`;
+}
+function adrHtml(x) {
+  const c = card(x.card), pend = x.sups.filter(s => !s.resp), dir = [x.prompt && `No disparo: ${x.prompt}`, ...x.ajustes.map(a => `Ajuste pedido no ${ARTS[a.tipo].toLowerCase()}: ${a.txt}`)].filter(Boolean);
+  return `<div class="doc"><p class="hint">${esc(x.adr || 'ADR em rascunho')} · Proposto · ${esc(c.k)}</p><h3>${esc(c.adr)}</h3>
+  <h4>Contexto do card</h4><p>${esc(c.contexto)}</p>
+  <h4>Direcionamentos do arquiteto</h4>${ul(dir)}
+  <h4>Decisões</h4><ol>${c.decisoes.map(d => `<li>${esc(d)}</li>`).join('')}</ol>
+  <h4>Suposições do agente</h4>${ul(x.sups.map(s => `${s.id ? s.id + '. ' : ''}${s.texto}`))}
+  <h4>Perguntas e respostas</h4><dl class="qa">${x.sups.map(s => `<dt>${esc(s.pergunta)}</dt><dd>${s.resp ? esc(s.resp) : tag('Sem resposta', 'ro')}</dd>`).join('')}</dl>
+  <h4>Pendências</h4>${ul(pend.map(s => `Responder ${s.id || ''}: ${s.pergunta}`))}
+  <h4>Consequências</h4>${ul(c.consequencias)}</div>`;
+}
+function diagHtml(k, tipo) {
+  const id = `${k}:${tipo}`, aba = S.ui.tab[id] || 0, src = diag(k)[tipo];
+  return `<div class="abas" role="tablist" aria-label="Formato do diagrama">${['Desenho', 'Fonte Mermaid', 'draw.io'].map((n, i) => `<button type="button" role="tab" aria-selected="${aba === i}" data-act="aba" data-k="${esc(id)}" data-i="${i}">${n}</button>`).join('')}</div>
+  ${aba === 1 ? `<pre>${esc(src)}</pre>` : aba === 2 ? `<pre>${esc(drawio(src))}</pre><p class="hint">Arquivo ${esc(k.toLowerCase())}-${tipo}.drawio. Abre no draw.io (diagrams.net) para editar.</p>` : `<div class="diag" data-mmd="${esc(id)}"><p class="hint">Desenhando…</p></div>`}`;
+}
+const artHtml = (x, tipo) => DIAGS.includes(tipo) ? diagHtml(x.card, tipo) : tipo === 'adr' ? adrHtml(x) : relHtml(x);
+const slug = x => x.card.toLowerCase();
+function arquivos(x) {
+  return x.arts.flatMap(a => a.tipo === 'adr' ? [[`${x.adr.toLowerCase()}-${slug(x)}.md`, '14 KB']] : a.tipo === 'curadoria' ? [[`relatorio-curadoria-${slug(x)}.md`, '9 KB']] : [[`${slug(x)}-${a.tipo}.png`, '182 KB'], [`${slug(x)}-${a.tipo}.drawio`, '11 KB'], [`${slug(x)}-${a.tipo}.mmd`, '1 KB']]);
+}
+
+// ---- mermaid ----
+let tema = '', nmm = 0;
+const svgs = {};
+const escuro = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches };
+function prepMermaid() {
+  const d = escuro(), t = d ? 'd' : 'l'; if (tema === t) return; tema = t;
+  const ink = d ? '#f2f2f2' : '#000000', bg = d ? '#0e0e0e' : '#ffffff', soft = d ? '#1c1c1c' : '#f4f4f4', mid = d ? '#3a3a3a' : '#555555';
+  window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', fontFamily: 'Archivo, system-ui, sans-serif',
+    flowchart: { curve: 'linear', htmlLabels: true }, sequence: { mirrorActors: false, width: 118, actorMargin: 24, messageFontSize: 14, actorFontSize: 14 },
+    themeVariables: { darkMode: d, titleColor: ink, background: bg, fontFamily: 'Archivo, system-ui, sans-serif', fontSize: '15px', primaryColor: bg, primaryTextColor: ink, primaryBorderColor: ink, lineColor: ink, secondaryColor: soft, tertiaryColor: soft, textColor: ink, mainBkg: bg, nodeBorder: ink, clusterBkg: soft, clusterBorder: ink, edgeLabelBackground: bg, actorBkg: bg, actorBorder: ink, actorTextColor: ink, actorLineColor: mid, signalColor: ink, signalTextColor: ink, labelBoxBkgColor: soft, labelBoxBorderColor: ink, labelTextColor: ink, loopTextColor: ink, noteBkgColor: soft, noteTextColor: ink, noteBorderColor: ink, sequenceNumberColor: bg, activationBkgColor: soft, activationBorderColor: ink },
+    c4: { c4ShapeInRow: 3, c4BoundaryInRow: 1, diagramMarginX: 12, diagramMarginY: 8, c4ShapeMargin: 28, c4ShapePadding: 14, width: 190, height: 64, personFontSize: 15, containerFontSize: 15, boundaryFontSize: 15, messageFontSize: 14, person_bg_color: '#000000', person_border_color: ink, system_bg_color: '#1f1f1f', external_system_bg_color: '#767676', external_system_border_color: '#5c5c5c', container_bg_color: '#2b2b2b', container_border_color: ink, container_db_bg_color: '#2b2b2b', container_db_border_color: ink, container_queue_bg_color: '#2b2b2b', container_queue_border_color: ink, external_container_bg_color: '#767676' },
+  });
+}
+async function desenhar() {
+  const els = [...document.querySelectorAll('[data-mmd]:not([data-ok])')];
+  if (!els.length || !window.mermaid) return;
+  prepMermaid();
+  for (const el of els) {
+    el.dataset.ok = '1';
+    const id = el.dataset.mmd, k = id + tema, [c, t] = id.split(':');
+    try {
+      if (!svgs[k]) { const n = 'mm' + (++nmm); try { const svg = (await window.mermaid.render(n, diag(c)[t])).svg; svgs[k] = tema === 'd' ? svg.replaceAll('#444444', '#bdbdbd') : svg } finally { document.getElementById('d' + n)?.remove() } }
+      el.innerHTML = svgs[k];
+    } catch (e) { el.innerHTML = `<p class="hint">Não foi possível desenhar este diagrama. O fonte está na aba Fonte Mermaid.</p>` }
+  }
+}
+function mermaidPronto() { tema = ''; document.querySelectorAll('[data-mmd]').forEach(e => delete e.dataset.ok); desenhar() }
+const mjs = $('#mmdjs');
+if (window.mermaid) mermaidPronto(); else {
+  mjs.addEventListener('load', mermaidPronto);
+  mjs.addEventListener('error', () => document.querySelectorAll('[data-mmd]').forEach(e => e.innerHTML = '<p class="hint">Sem acesso ao Mermaid agora. O fonte está na aba Fonte Mermaid.</p>'));
+}
+
+// ---- peças de tela ----
+const cab = (eyebrow, titulo, lead = '', acoes = '') => `<header class="cab"><p class="eyebrow">${eyebrow}</p><h1>${esc(titulo)}</h1>${lead ? `<p class="lead">${lead}</p>` : ''}${acoes ? `<div class="acoes">${acoes}</div>` : ''}</header>`;
+const estTag = x => tag(...ESTADO_EX[x.status]) + (marcada(x) ? ' ' + tag('Com ressalvas: portão não atende', 'ro') : '');
+const vTag = v => tag(VEREDITO[v], { atende: 'k', ressalvas: '', nao: 'r' }[v]);
+const num = (n, rot, c = '') => `<div><span class="num ${c}">${n}</span><p>${esc(rot)}</p></div>`;
+const faseAtual = x => { const i = x.fases.findIndex(f => f.estado === 'rodando' || f.estado === 'parada'); return i < 0 ? (x.fases.every(f => f.estado === 'feita') ? 'Todas as fases concluídas' : 'Na fila') : `Fase ${i + 1} de ${x.fases.length}: ${x.fases[i].nome}` };
+const pend = x => x.sups.filter(s => !s.resp);
+const exLink = (x, txt, c = '') => `<a href="#execucao" class="${c}" data-act="ver-ex" data-id="${esc(x.id)}">${txt}</a>`;
+function linhaEx(x) {
+  const pct = Math.round(100 * x.pos / x.rot.length), c = card(x.card);
+  return `<a class="item" href="#execucao" data-act="ver-ex" data-id="${esc(x.id)}"><span class="id">${esc(x.id)}</span><span><b>${esc(x.card)}</b> ${esc(c?.titulo || 'Card não encontrado')}<br><span class="hint">${esc(x.wfNome)} · ${esc(faseAtual(x))}</span>${x.status === 'andamento' ? `<span class="barra" aria-label="${pct}% do roteiro"><i style="width:${pct}%"></i></span>` : ''}</span><span>${estTag(x)}</span></a>`;
+}
+const chk = (bind, val, rot, on, extra = '', dica = '') => `<label class="chk${dica ? ' top' : ''}"><input type="checkbox" data-arr="${bind}" value="${esc(val)}" ${on ? 'checked' : ''} ${extra}><span>${esc(rot)}${dica ? `<small>${esc(dica)}</small>` : ''}</span></label>`;
+const sw = (bind, on, rot, dica = '', rr = true) => `<label class="chk top"><input type="checkbox" class="sw" data-bind="${bind}" ${rr ? 'data-rr' : ''} ${on ? 'checked' : ''}><span><b>${esc(rot)}</b>${dica ? `<small>${esc(dica)}</small>` : ''}</span></label>`;
+const seg = (bind, opts, val, nome) => `<div class="seg" role="radiogroup" aria-label="${esc(nome)}">${Object.entries(opts).map(([k, t]) => `<label><input type="radio" name="${bind}" value="${k}" data-bind="${bind}" data-rr ${val === k ? 'checked' : ''}>${esc(t)}</label>`).join('')}</div>`;
+const campo = (rot, dica, ctl) => `<div class="campo"><div class="rot">${rot}${dica ? `<span class="hint">${dica}</span>` : ''}</div><div class="ctl">${ctl}</div></div>`;
+const nomeNivel = n => S.modelo.modo === 'claude' ? { rapido: 'haiku', padrao: 'sonnet', forte: 'opus' }[n] : S.modelo.gw.mapa[n];
+
+// ---- telas ----
+function inicio() {
+  const and = S.exs.filter(x => x.status === 'andamento'), rev = S.exs.filter(x => x.status === 'revisao'), par = S.exs.filter(x => x.status === 'parada');
+  const perg = rev.flatMap(x => pend(x).map(s => ({ x, s })));
+  const dia = cap(new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }));
+  return cab(esc(dia), 'Início', 'O que está rodando, o que espera por você e os atalhos do dia.', `<button type="button" class="b red" data-act="disparar">Disparar workflow</button><a class="b lin" href="#conversa">Conversar com agente</a>`)
+    + `<div class="nums">${num(and.length, 'em andamento')}${num(perg.length, perg.length === 1 ? 'pergunta esperando você' : 'perguntas esperando você', perg.length ? 'r' : '')}${num(rev.length, rev.length === 1 ? 'execução para revisar' : 'execuções para revisar')}${num(par.length, par.length === 1 ? 'parada' : 'paradas')}</div>`
+    + `<h2>Em andamento</h2>${and.length ? `<div class="lista">${and.map(linhaEx).join('')}</div>` : '<p class="vazio">Nada rodando agora. Dispare um workflow a partir de um card do Jira.</p>'}`
+    + `<h2>Perguntas esperando você</h2>${perg.length ? `<div class="lista">${perg.map(({ x, s }) => `<div class="item"><span class="id">${esc(s.id)}</span><div><p class="perg">${esc(s.pergunta)}</p><p class="hint">${esc(x.card)} · ${esc(x.id)} · suposição do ${esc(s.ag)}</p></div><a class="b lin sm" href="#revisao" data-act="ver-rev" data-id="${esc(x.id)}">Responder</a></div>`).join('')}</div>` : '<p class="vazio">Nenhuma pergunta pendente.</p>'}`
+    + (par.length ? `<h2>Paradas</h2><div class="lista">${par.map(linhaEx).join('')}</div>` : '');
+}
+function execucoes() {
+  const F = { todas: 'Todas', andamento: 'Em andamento', revisao: 'Aguardando você', parada: 'Paradas', entregue: 'Entregues' };
+  const lista = S.exs.filter(x => S.ui.filtro === 'todas' || x.status === S.ui.filtro);
+  return cab('Trabalhar', 'Execuções', 'Cada execução é um workflow rodando sobre um card do Jira. Os agentes seguem sozinhos até o fim; as dúvidas viram suposições para você responder na revisão.', `<button type="button" class="b red" data-act="disparar">Disparar workflow</button>`)
+    + `<div class="chips" role="group" aria-label="Filtrar execuções">${Object.entries(F).map(([k, t]) => `<button type="button" aria-pressed="${S.ui.filtro === k}" data-act="filtro" data-id="${k}">${t}</button>`).join('')}</div>`
+    + (lista.length ? `<table class="stack"><thead><tr><th>Execução</th><th>Card</th><th>Workflow</th><th>Fase</th><th>Estado</th><th>Início</th></tr></thead><tbody>${lista.map(x => `<tr data-id="${esc(x.id)}"><td data-l="Execução">${exLink(x, `<b>${esc(x.id)}</b>`)}</td><td data-l="Card"><b>${esc(x.card)}</b><br><span class="hint">${esc(card(x.card)?.titulo || 'Card não encontrado')}</span></td><td data-l="Workflow">${esc(x.wfNome)}</td><td data-l="Fase">${esc(faseAtual(x))}</td><td data-l="Estado">${estTag(x)}</td><td data-l="Início">${esc(x.quando)}</td></tr>`).join('')}</tbody></table>` : '<p class="vazio">Nenhuma execução neste filtro.</p>');
+}
+function execucao() {
+  const x = exPor(S.sel.ex) || S.exs[0], c = card(x.card), np = pend(x).length, na = x.arts.filter(a => a.estado !== 'aceito').length;
+  const grupos = ['Jira', 'Confluence', 'Mandate'].map(t => [t, x.fontes.filter(f => f.tipo === t)]).filter(([, l]) => l.length);
+  const acoes = x.status === 'revisao' ? `<a class="b red" href="#revisao" data-act="ver-rev" data-id="${esc(x.id)}">Revisar agora${np ? ` (${pl(np, 'pergunta', 'perguntas')})` : ''}</a>` : x.status === 'entregue' ? `<a class="b lin" href="#revisao" data-act="ver-rev" data-id="${esc(x.id)}">Ver a revisão e a entrega</a>` : x.status === 'parada' ? `<button type="button" class="b red" data-act="disparar" data-wf="${esc(x.wf)}">Disparar de novo</button>` : '';
+  return cab(`<a href="#execucoes">Execuções</a> · ${esc(x.id)} · ${esc(x.card)} · ${esc(x.wfNome)}`, c?.titulo || `Card ${x.card}`, `${estTag(x)} <span class="hint">Início ${esc(x.quando)}</span>`, acoes)
+    + (x.status === 'parada' ? `<div class="alerta" role="alert"><h3>A execução parou</h3><p>${esc(x.motivo)}</p><p class="hint">Os agentes só param quando é impossível seguir. Confira a chave do card e dispare de novo.</p></div>` : '')
+    + (x.prompt ? `<h2>Direcionamento do arquiteto</h2><p style="max-width:76ch">${esc(x.prompt)}</p>` : '')
+    + `<h2>Fases</h2><div class="trilho">${x.fases.map((f, i) => `<div class="fase ${f.estado}"><span class="num">${i + 1}</span><h3>${esc(f.nome)}</h3><p class="hint">${esc(f.ags.join(', '))}</p><p>${f.estado === 'rodando' ? tag(ESTADO_FASE[f.estado], 'dot') : esc(ESTADO_FASE[f.estado])}</p>${f.portao ? `<p class="portao">Portão ${f.v ? vTag(f.v) : '<span class="hint">veredito no fim da fase</span>'}</p>${f.m ? `<p class="hint">${esc(f.m)}</p>` : ''}` : ''}</div>`).join('')}</div>`
+    + `<div class="duasd"><section><h2>Diário da atividade</h2><ol class="diario">${x.diario.map(d => `<li class="${d.tipo}"><time>${esc(d.h)}</time><div><b>${esc(d.ag)}</b><span>${esc(d.txt)}</span></div></li>`).join('')}${x.status === 'andamento' ? `<li><time>agora</time><div>${tag('Trabalhando', 'dot')}</div></li>` : ''}</ol></section>
+    <section><h2>Fontes consultadas</h2><div class="fontes">${grupos.length ? grupos.map(([t, l]) => `<h3>${t === 'Mandate' ? 'Mandates' : t}</h3><ul>${l.map(f => `<li><b>${esc(f.nome)}</b> ${esc(f.d || '')}<br><span class="hint">lido por ${esc(f.por.join(', '))}</span></li>`).join('')}</ul>`).join('') : '<p class="hint">Nenhuma fonte lida ainda.</p>'}</div>
+    <h2>Suposições registradas</h2>${x.sups.length ? x.sups.map(s => `<div class="sup"><p>${tag(s.id)} <span class="hint">${esc(s.ag)}</span> ${s.resp ? tag('Respondida', 'k') : tag('Esperando você', 'ro')}</p><p>${esc(s.texto)}</p><p class="hint"><b>Crítica.</b> ${esc(s.critica)}</p><p><b>Pergunta ao arquiteto.</b> ${esc(s.pergunta)}</p></div>`).join('') : '<p class="hint">Nenhuma até agora.</p>'}
+    ${x.arts.length ? `<h2>Artefatos</h2><ul class="arquivos">${x.arts.map(a => `<li><span>${esc(ARTS[a.tipo])}</span><span>${a.estado === 'aceito' ? tag('Aceito', 'k') : tag('Para decidir')}</span></li>`).join('')}</ul>` : ''}</section></div>`;
+}
+function revisao() {
+  const x = exPor(S.sel.ex) || S.exs[0], c = card(x.card);
+  const cabeca = cab(`<a href="#execucoes">Execuções</a> · ${exLink(x, esc(x.id))} · Revisão`, c?.titulo || `Card ${x.card}`, 'Responda às perguntas e decida cada artefato. As respostas entram no ADR.');
+  if (x.status === 'andamento' || x.status === 'parada') return cabeca + `<div class="alerta"><h3>${x.status === 'parada' ? 'Esta execução parou' : 'Os agentes ainda estão trabalhando'}</h3><p>${x.status === 'parada' ? esc(x.motivo) : 'A revisão abre quando a última fase terminar. Acompanhe na execução.'}</p><p>${exLink(x, 'Ver a execução', 'b lin')}</p></div>`;
+  const sel = S.ui.art[x.id] && x.arts.some(a => a.tipo === S.ui.art[x.id]) ? S.ui.art[x.id] : x.arts.find(a => a.estado !== 'aceito')?.tipo || x.arts[0]?.tipo;
+  const a = x.arts.find(o => o.tipo === sel), np = pend(x).length, na = x.arts.filter(o => o.estado !== 'aceito');
+  const kA = `${x.id}:${sel}`, ajustando = S.ui.ajuste[kA];
+  const estArt = o => o.estado === 'aceito' ? tag('Aceito', 'k') : o.estado === 'refazendo' ? tag('Refazendo', 'dot') : tag(o.versao > 1 ? `v${o.versao} para decidir` : 'Para decidir');
+  return cabeca
+    + `<div class="nums">${num(np, np === 1 ? 'pergunta sem resposta' : 'perguntas sem resposta', np ? 'r' : '')}${num(na.length, na.length === 1 ? 'artefato para decidir' : 'artefatos para decidir')}${num(x.arts.length - na.length, 'aceitos')}</div>`
+    + `<h2>Perguntas ao arquiteto</h2><div>${x.sups.map(s => `<div class="q"><p>${tag(s.id)} <span class="hint">suposição do ${esc(s.ag)}</span></p><p><b>Suposição.</b> ${esc(s.texto)}</p><p class="hint"><b>Crítica.</b> ${esc(s.critica)}</p><p class="perg">${esc(s.pergunta)}</p>${s.resp && !S.ui.ajuste['r:' + x.id + s.id] ? `<div class="resp"><b>Sua resposta</b><p>${esc(s.resp)}</p><button type="button" class="b txt" data-act="editar-resp" data-id="${esc(s.id)}">Editar a resposta</button></div>` : `<form data-form="resp" data-id="${esc(s.id)}" class="ctl" style="display:grid;gap:10px"><label class="f">Sua resposta<textarea name="r" rows="2" data-draft="r:${esc(x.id + s.id)}" placeholder="Responda em uma ou duas frases. A resposta entra no ADR.">${esc(S.drafts['r:' + x.id + s.id] ?? s.resp)}</textarea></label><div class="acoes"><button class="b">Registrar resposta</button></div></form>`}</div>`).join('') || '<p class="vazio">Os agentes não registraram suposições.</p>'}</div>`
+    + `<h2>Artefatos</h2><div class="rev"><div class="abas-v" role="tablist" aria-label="Artefatos">${x.arts.map(o => `<button type="button" role="tab" aria-selected="${o.tipo === sel}" data-act="art" data-id="${o.tipo}"><b>${esc(ARTS[o.tipo])}</b><span>${estArt(o)}</span></button>`).join('')}</div>
+      ${a ? `<div class="visor"><div><h3>${esc(ARTS[a.tipo])}${a.tipo === 'adr' ? ' · ' + esc(x.adr) : ''}</h3><p class="hint">Versão ${a.versao} · ${esc(a.ag)}${a.nota ? ` · ajustado: “${esc(a.nota)}”` : ''}</p></div>${artHtml(x, a.tipo)}
+      <div class="acoes">${a.estado === 'aceito' ? `${tag('Aceito', 'k')} <button type="button" class="b txt" data-act="desfazer-aceite">Desfazer o aceite</button>` : a.estado === 'refazendo' ? `${tag(`${a.ag} está refazendo`, 'dot')}` : `<button type="button" class="b" data-act="aceitar">Aceitar</button><button type="button" class="b lin" data-act="pedir-ajuste" aria-expanded="${!!ajustando}">Pedir ajuste</button>`}</div>
+      ${ajustando && !a.estado ? `<form data-form="ajuste" style="display:grid;gap:10px;max-width:76ch"><label class="f">O que ajustar<textarea name="t" rows="3" data-draft="a:${esc(kA)}" placeholder="Ex.: mostre a DLQ no diagrama e troque o nome da fila para o padrão do catálogo." required>${esc(S.drafts['a:' + kA] || '')}</textarea></label><div class="acoes"><button class="b">Enviar o ajuste</button><button type="button" class="b txt" data-act="pedir-ajuste">Cancelar</button></div></form>` : ''}</div>` : ''}</div>`
+    + entrega(x, na);
+}
+function entrega(x, na) {
+  if (na.length) return `<h2>Entrega</h2><p class="vazio">A entrega abre quando todos os artefatos forem aceitos. Faltam: ${esc(na.map(o => ARTS[o.tipo]).join(', '))}.</p>`;
+  const e = x.entrega, p = S.ui.pub, ds = x.arts.filter(o => DIAGS.includes(o.tipo));
+  return `<h2>Entrega</h2><div class="tres">
+  <section><h3>Publicar no Confluence</h3>${e.conf ? `<p class="ok">Publicado em <b>${esc(e.conf)} › ${esc(x.adr)}</b>.</p>` : `<form data-form="publicar" style="display:grid;gap:12px"><label class="f">Espaço<select data-bind="ui.pub.esp" data-rr>${ESPACOS.map(s => `<option value="${s.k}" ${p.esp === s.k ? 'selected' : ''}>${s.k} · ${esc(s.nome)}</option>`).join('')}</select></label><label class="f">Página-pai<select data-bind="ui.pub.pai">${esp(p.esp).paginas.map(n => `<option ${p.pai === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+  <div><p><b>O que vai para a página</b></p><ul class="arquivos"><li><span>Página “${esc(x.adr)} · ${esc(card(x.card).adr)}” com o ADR${x.arts.some(o => o.tipo === 'curadoria') ? ' e o relatório de curadoria' : ''}</span></li>${ds.map(o => `<li><span>${esc(slug(x))}-${o.tipo}.png</span><span class="hint">imagem na página</span></li><li><span>${esc(slug(x))}-${o.tipo}.drawio</span><span class="hint">anexo</span></li><li><span>${esc(slug(x))}-${o.tipo}.mmd</span><span class="hint">anexo, texto Mermaid</span></li>`).join('')}</ul></div>
+  ${ds.length ? '<p class="hint">O Confluence da empresa não tem os apps de Mermaid nem de draw.io. Por isso cada diagrama vai como imagem PNG anexada e mostrada na página, com o .drawio e o texto Mermaid como anexos para quem quiser editar.</p>' : ''}<button class="b red">Publicar</button></form>`}</section>
+  <section><h3>Comentar no card do Jira</h3><div class="resp"><p>Execução ${esc(x.id)} concluída. ${esc(x.adr)} ${e.conf ? `publicado em ${esc(e.conf)}` : 'pronto para publicação'}. Artefatos: ${esc(x.arts.map(o => ARTS[o.tipo]).join(', '))}. Perguntas respondidas: ${x.sups.length - pend(x).length} de ${x.sups.length}.</p></div>${e.jira ? `<p class="ok">Comentário publicado em <b>${esc(x.card)}</b>.</p>` : `<button type="button" class="b" data-act="comentar">Comentar em ${esc(x.card)}</button>`}</section>
+  <section><h3>Baixar os arquivos</h3><ul class="arquivos">${arquivos(x).map(([n, t]) => `<li><span>${esc(n)}</span><span class="hint">${t}</span></li>`).join('')}</ul><button type="button" class="b lin" data-act="baixar">Baixar ${esc(slug(x))}-artefatos.zip</button>${e.zip ? '<p class="hint">O pacote foi montado. Neste protótipo o download fica bloqueado.</p>' : ''}</section></div>`;
+}
+function conversa() {
+  const a = ag(S.chatAg) || S.agentes[0], msgs = S.chats[a.id] || [];
+  const sug = ['O PSR-482 está pronto para a sprint?', 'Desenhe a sequência do PSR-482', 'Escreva o ADR do PSR-490', 'Leia a página “Padrões de mensageria” e diga o que vale para o PSR-501'];
+  return cab('Trabalhar', 'Conversa', 'Converse com um agente fora de um workflow. Cite um card, como PSR-482, ou uma página do Confluence entre aspas.')
+    + `<div class="campo" style="border-top:3px solid var(--ink)"><div class="rot">Agente<span class="hint">${esc(a.desc)}</span></div><div class="ctl"><select aria-label="Agente" data-bind="chatAg" data-rr>${S.agentes.map(o => `<option value="${o.id}" ${o.id === a.id ? 'selected' : ''}>${esc(o.nome)}</option>`).join('')}</select><p class="hint">Nível ${esc(NIVEIS[a.nivel].toLowerCase())} · ${a.auto ? 'escolhe skills sozinho' : 'só skills fixas'} · produz ${a.arts.length ? esc(a.arts.map(t => ARTS[t].toLowerCase()).join(', ')) : 'só respostas'}</p>${msgs.length ? '<div><button type="button" class="b txt" data-act="nova-conversa">Nova conversa</button></div>' : ''}</div></div>`
+    + `<div class="chat">${msgs.map((m, i) => m.de === 'eu' ? `<article class="msg eu"><p class="quem">Você</p><div class="corpo"><p>${esc(m.txt)}</p></div></article>` : `<article class="msg"><p class="quem">${esc(a.nome)}</p><div class="corpo">${m.pensando ? `<p>${tag('Lendo as fontes e escolhendo skills', 'dot')}</p>` : `${m.skills.length ? `<p class="meta"><b>Skills</b>${m.skills.map(s => tag(`${s.n} · ${s.como}`, s.como === 'fixa' ? '' : 'ro')).join('')}</p>` : ''}${m.fontes.length ? `<p class="meta"><b>Fontes lidas</b>${m.fontes.map(f => tag(f, 'g')).join('')}</p>` : ''}${m.txt.split('\n').map(p => `<p>${esc(p)}</p>`).join('')}${m.art ? `<div class="art"><p><b>${esc(ARTS[m.art.tipo])} · ${esc(m.art.card)}</b> <span class="hint">gerado nesta conversa</span></p>${artHtml(m.art, m.art.tipo)}<div class="acoes"><button type="button" class="b sm" data-act="pub-chat" data-i="${i}">Publicar no Confluence</button><button type="button" class="b lin sm" data-act="baixar-chat" data-i="${i}">Baixar</button></div></div>` : ''}`}</div></article>`).join('') || '<p class="vazio">Nenhuma mensagem ainda. Escreva abaixo ou use uma sugestão.</p>'}</div>`
+    + `<form data-form="chat" style="display:grid;gap:12px;max-width:900px"><label class="f">Mensagem para ${esc(a.nome)}<textarea name="m" rows="3" data-draft="chat" placeholder="Ex.: o PSR-482 está pronto para a sprint?">${esc(S.drafts.chat || '')}</textarea></label><div class="acoes"><button class="b red">Enviar</button><span class="hint">Ctrl+Enter também envia</span></div><div class="sug">${sug.map(t => `<button type="button" data-act="sugestao">${esc(t)}</button>`).join('')}</div></form>`;
+}
+function agentes() {
+  return cab('Construir', 'Agentes', 'Cada agente tem instruções, fontes que pode ler, skills, artefatos que produz e um nível de modelo.', `<a class="b red" href="#agente" data-act="novo-ag">Novo agente</a>`)
+    + `<div class="lista">${S.agentes.map((a, i) => { const f = [a.fontes.mandates && 'Mandates', a.fontes.jira && 'Jira', a.fontes.confluence && `Confluence (${a.espacos.join(', ') || 'nenhum espaço'})`].filter(Boolean); return `<div class="item"><span class="id">${i + 1}</span><div><h3>${esc(a.nome)}</h3><p>${esc(a.desc)}</p><p class="hint">Nível ${esc(NIVEIS[a.nivel].toLowerCase())} · lê ${esc(f.join(', ') || 'nada')} · ${pl(a.skills.length, 'skill fixa', 'skills fixas')}${a.auto ? ' e escolhe sozinho' : ''} · produz ${esc(a.arts.map(t => ARTS[t].toLowerCase()).join(', ') || 'só o veredito')}</p></div><div class="acoes"><a class="b sm" href="#conversa" data-act="conversar" data-id="${a.id}">Conversar</a><button type="button" class="b lin sm" data-act="testar" data-id="${a.id}">Testar</button><a class="b txt" href="#agente" data-act="editar-ag" data-id="${a.id}">Editar</a></div></div>` }).join('')}</div>`;
+}
+function agente() {
+  if (!S.agDraft) S.agDraft = { id: '', nome: '', desc: '', instr: '', fontes: { mandates: true, jira: true, confluence: false }, espacos: [], skills: [], auto: true, arts: [], nivel: 'padrao' };
+  const d = S.agDraft, novo = !d.id;
+  return cab(`<a href="#agentes">Agentes</a> · ${novo ? 'Novo' : 'Editar'}`, novo ? 'Novo agente' : d.nome || 'Agente sem nome', '', novo ? '' : `<a class="b sm" href="#conversa" data-act="conversar" data-id="${d.id}">Conversar</a><button type="button" class="b lin sm" data-act="testar" data-id="${d.id}">Testar</button>`)
+    + `<form data-form="agente" class="form">${S.ui.erro ? `<p class="erro" role="alert">${esc(S.ui.erro)}</p>` : ''}
+    ${campo('Nome', '', `<input type="text" data-bind="agDraft.nome" value="${esc(d.nome)}" aria-label="Nome" placeholder="Ex.: Curador de cards">`)}
+    ${campo('Descrição', 'Aparece na lista e ajuda a escolher o agente para cada fase.', `<textarea rows="2" data-bind="agDraft.desc" aria-label="Descrição">${esc(d.desc)}</textarea>`)}
+    ${campo('Instruções', 'O prompt de criação: papel, o que ler, o que produzir e como escrever.', `<textarea class="grande" data-bind="agDraft.instr" aria-label="Instruções">${esc(d.instr)}</textarea>`)}
+    ${campo('Fontes', 'O que o agente pode ler durante uma execução ou conversa.', sw('agDraft.fontes.mandates', d.fontes.mandates, 'Mandates', 'Todos os mandates vigentes desta instalação.') + sw('agDraft.fontes.jira', d.fontes.jira, 'Jira', 'O card da execução e os cards vinculados.') + sw('agDraft.fontes.confluence', d.fontes.confluence, 'Confluence', 'Só os espaços marcados abaixo.') + (d.fontes.confluence ? `<div class="sub grade" role="group" aria-label="Espaços do Confluence">${ESPACOS.map(e => chk('agDraft.espacos', e.k, `${e.k} · ${e.nome}`, d.espacos.includes(e.k))).join('')}</div>` : ''))}
+    ${campo('Skills', 'As fixas entram sempre. Com a escolha automática, o agente lê a descrição das outras e usa as que servem.', sw('agDraft.auto', d.auto, 'Escolher skills sozinho', `Além das fixas, avalia as ${S.skills.length} skills pela descrição a cada pedido.`) + `<p class="hint" style="margin-top:8px">Skills fixas</p><div class="grade">${S.skills.map(s => chk('agDraft.skills', s.id, s.nome, d.skills.includes(s.id), '', s.desc)).join('')}</div>`)}
+    ${campo('Artefatos', 'O que o agente produz. Sem artefato, ele só responde ou dá veredito de portão.', `<div class="grade">${Object.entries(ARTS).map(([k, t]) => chk('agDraft.arts', k, t, d.arts.includes(k))).join('')}</div>`)}
+    ${campo('Modelo', 'O nível define o custo e a profundidade.', seg('agDraft.nivel', NIVEIS, d.nivel, 'Nível do modelo') + `<p class="hint">${esc(NIVEIS[d.nivel])} usa “${esc(nomeNivel(d.nivel))}” em ${S.modelo.modo === 'claude' ? 'Claude Code (headless)' : 'Gateway corporativo (LiteLLM)'}.</p>`)}
+    <div class="acoes" style="padding-top:20px"><button class="b red">${novo ? 'Criar agente' : 'Salvar'}</button><a class="b lin" href="#agentes">Cancelar</a></div></form>`;
+}
+const listaSkills = () => { const q = S.ui.busca.skills.toLowerCase(), l = S.skills.filter(s => (s.nome + s.desc).toLowerCase().includes(q)); return l.length ? l.map(s => { const n = S.agentes.filter(a => a.skills.includes(s.id)).length; return `<div class="item"><span class="id">${esc(s.id.toUpperCase())}</span><div><h3>${esc(s.nome)}</h3><p>${esc(s.desc)}</p><p class="hint">${n ? `Fixa em ${pl(n, 'agente', 'agentes')}` : 'Nenhum agente a fixa'}</p></div><button type="button" class="b lin sm" data-act="editar-skill" data-id="${s.id}">Editar</button></div>` }).join('') : '<p class="vazio">Nenhuma skill encontrada.</p>' };
+function skills() {
+  return cab('Construir', 'Skills', 'Uma skill é um texto de instruções que o agente carrega. A descrição diz ao agente quando a skill serve.', `<button type="button" class="b red" data-act="editar-skill">Nova skill</button>`)
+    + `<div class="busca"><input type="search" aria-label="Buscar skills" placeholder="Buscar skills" data-busca="skills" value="${esc(S.ui.busca.skills)}"></div><div class="lista" id="lista-skills">${listaSkills()}</div>`;
+}
+function skillDlg(s) {
+  return `<form class="dlg" data-form="skill" data-id="${s?.id || ''}"><h2>${s ? 'Editar skill' : 'Nova skill'}</h2><label class="f">Nome<input type="text" name="nome" value="${esc(s?.nome)}" required></label><label class="f">Descrição<span class="hint">O agente lê esta descrição para decidir se a skill serve. Comece com “Use quando…”.</span><textarea name="desc" rows="3" required>${esc(s?.desc)}</textarea></label><label class="f">Instruções<textarea name="instr" rows="9" required>${esc(s?.instr)}</textarea></label><div class="acoes"><button class="b red">${s ? 'Salvar' : 'Criar skill'}</button><button type="button" class="b lin" data-act="fechar">Cancelar</button></div></form>`;
+}
+const listaMan = () => { const q = S.ui.busca.man.toLowerCase(), l = mans().filter(m => (m.id + cur(m).titulo + cur(m).cat + cur(m).texto).toLowerCase().includes(q)); return l.length ? l.map(m => `<a class="item${m.id === S.sel.man ? ' sel' : ''}" href="#mandates" data-act="ver-man" data-id="${m.id}" style="grid-template-columns:5.5rem minmax(0,1fr)"><span class="id">${m.id}</span><span><b>${esc(cur(m).titulo)}</b><br><span class="hint">${esc(cur(m).cat)} · versão ${cur(m).n} · ${esc(cur(m).data)}</span></span></a>`).join('') : '<p class="vazio">Nenhum mandate encontrado.</p>' };
+function mandates() {
+  const ms = mans(), novo = S.sel.man === 'novo', m = ms.find(o => o.id === S.sel.man) || (!novo && ms[0]);
+  const prot = `<div class="prot"><span>Protótipo: ver como</span><div class="seg" role="radiogroup" aria-label="Estado da instalação">${[['exemplo', 'Com exemplos'], ['vazio', 'Instalação nova']].map(([k, t]) => `<label><input type="radio" name="manModo" value="${k}" data-bind="manModo" data-rr ${S.manModo === k ? 'checked' : ''}>${t}</label>`).join('')}</div></div>`;
+  const topo = cab('Construir', 'Mandates', 'As regras de arquitetura da casa. Os agentes leem os mandates vigentes e citam os que se aplicam. Cada edição gera uma versão.', ms.length ? `<button type="button" class="b red" data-act="novo-man">Novo mandate</button>` : '') + prot;
+  if (!ms.length && !novo) return topo + `<div class="grande-vazio"><span class="num">0</span><h3>Nenhum mandate ainda</h3><p>Sem mandates, os agentes trabalham sem as regras da casa e avisam isso no relatório. Comece pelas regras que mais aparecem nas revisões, como integração entre domínios e dados sensíveis.</p><div class="acoes"><button type="button" class="b red" data-act="novo-man">Criar o primeiro mandate</button></div></div>`;
+  const v = m && !novo ? cur(m) : { titulo: '', cat: CATS[0], texto: '' };
+  return topo + `<div class="duas"><div><div class="busca"><input type="search" aria-label="Buscar mandates" placeholder="Buscar por título, categoria ou texto" data-busca="man" value="${esc(S.ui.busca.man)}"></div><div class="lista" id="lista-man">${listaMan()}</div></div>
+  <div><form data-form="mandate" class="form" style="border-top:3px solid var(--ink);padding-top:16px;display:grid;gap:16px"><h3>${novo ? 'Novo mandate' : `${m.id} · versão ${v.n}`}</h3>
+  <label class="f">Título<input type="text" name="titulo" value="${esc(v.titulo)}" required></label>
+  <label class="f">Categoria<select name="cat">${CATS.map(c => `<option ${c === v.cat ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+  <label class="f">Texto<textarea name="texto" rows="6" required>${esc(v.texto)}</textarea></label>
+  <label class="f">O que mudou <span class="hint">Uma linha para o histórico. Opcional.</span><input type="text" name="nota" value=""></label>
+  <div class="acoes"><button class="b red">${novo ? 'Criar mandate' : 'Salvar nova versão'}</button>${novo ? `<button type="button" class="b lin" data-act="ver-man" data-id="${ms[0]?.id || ''}">Cancelar</button>` : ''}</div></form>
+  ${!novo ? `<h2>Histórico de versões</h2><ol class="hist">${[...m.vs].reverse().map(h => { const ant = m.vs[h.n - 2], k = m.id + h.n, aberto = S.ui.diff[k]; return `<li><div class="linha"><span><b>Versão ${h.n}</b> · ${esc(h.data)} · ${esc(h.nota || 'Sem nota')}</span>${ant ? `<button type="button" class="b txt" data-act="diff" data-id="${k}" aria-expanded="${!!aberto}">${aberto ? 'Esconder' : 'Ver o que mudou'}</button>` : '<span class="hint">Primeira versão</span>'}</div>${aberto && ant ? `${ant.titulo !== h.titulo ? `<p><b>Título:</b> ${diff(ant.titulo, h.titulo)}</p>` : ''}${ant.cat !== h.cat ? `<p><b>Categoria:</b> <del>${esc(ant.cat)}</del> <ins>${esc(h.cat)}</ins></p>` : ''}<p class="texto-diff">${diff(ant.texto, h.texto)}</p>` : ''}</li>` }).join('')}</ol>` : ''}</div></div>`;
+}
+function diff(a, b) {
+  const x = a.split(/(\s+)/), y = b.split(/(\s+)/), n = x.length, m = y.length, L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  let i = 0, j = 0, o = '';
+  while (i < n && j < m) { if (x[i] === y[j]) { o += esc(x[i++]); j++ } else if (L[i + 1][j] >= L[i][j + 1]) o += `<del>${esc(x[i++])}</del>`; else o += `<ins>${esc(y[j++])}</ins>` }
+  while (i < n) o += `<del>${esc(x[i++])}</del>`; while (j < m) o += `<ins>${esc(y[j++])}</ins>`;
+  return o.replace(/<\/del><del>/g, '').replace(/<\/ins><ins>/g, '');
+}
+const trilhaWf = w => `<span class="hint">${w.fases.map((f, i) => `${i + 1} ${esc(f.nome)}${f.portao ? ' (portão)' : ''}`).join(' → ')}</span>`;
+function workflows() {
+  return cab('Construir', 'Workflows', 'Um workflow é uma sequência de fases livres. Cada fase tem um ou mais agentes e pode ser um portão.', `<a class="b red" href="#workflow" data-act="novo-wf" data-id="modelo">Novo a partir do modelo</a><a class="b lin" href="#workflow" data-act="novo-wf" data-id="vazio">Novo em branco</a>`)
+    + `<div class="alerta" style="border-top-color:var(--ink);margin-bottom:28px"><h3 style="color:inherit">Ponto de partida: Curadoria → Artefatos → Revisão</h3><p>Cura o card, produz o ADR e os diagramas e confere tudo contra os mandates. Curadoria e Revisão são portões.</p><a class="b sm" href="#workflow" data-act="novo-wf" data-id="modelo">Usar este modelo</a></div>`
+    + `<div class="lista">${S.wfs.map((w, i) => `<div class="item"><span class="id">${i + 1}</span><div><h3>${esc(w.nome)}</h3><p>${esc(w.desc)}</p><p>${trilhaWf(w)}</p></div><div class="acoes"><button type="button" class="b sm" data-act="disparar" data-wf="${w.id}">Disparar</button><a class="b lin sm" href="#workflow" data-act="editar-wf" data-id="${w.id}">Editar</a></div></div>`).join('')}</div>`;
+}
+const previa = d => `<div class="prev" aria-label="Prévia do workflow">${d.fases.map((f, i) => `<div><span class="num">${i + 1}</span><b>${esc(f.nome || 'Fase sem nome')}</b><span class="hint">${esc(f.ags.map(a => ag(a)?.nome).filter(Boolean).join(', ') || 'sem agente')}</span>${f.portao ? '<span class="gt">Portão</span>' : ''}</div>`).join('') || '<div><b>Nenhuma fase</b></div>'}</div>`;
+function workflow() {
+  if (!S.wfDraft) S.wfDraft = { id: '', ...MODELO_WF() };
+  const d = S.wfDraft, novo = !d.id;
+  return cab(`<a href="#workflows">Workflows</a> · ${novo ? 'Novo' : 'Editar'}`, novo ? 'Novo workflow' : d.nome || 'Workflow sem nome', 'Adicione, remova e reordene fases. Um portão dá um veredito no fim da fase: atende, atende com ressalvas ou não atende. Não atende marca a execução, que segue até o fim.')
+    + `<div id="previa">${previa(d)}</div><form data-form="workflow" class="form">${S.ui.erro ? `<p class="erro" role="alert">${esc(S.ui.erro)}</p>` : ''}
+    ${campo('Nome', '', `<input type="text" data-bind="wfDraft.nome" value="${esc(d.nome)}" aria-label="Nome do workflow">`)}
+    ${campo('Descrição', '', `<textarea rows="2" data-bind="wfDraft.desc" aria-label="Descrição do workflow">${esc(d.desc)}</textarea>`)}
+    <h2>Fases</h2>${d.fases.map((f, i) => `<div class="fasee"><span class="num">${i + 1}</span><div class="ctl">
+      <label class="f">Nome da fase<input type="text" data-bind="wfDraft.fases.${i}.nome" value="${esc(f.nome)}"></label>
+      <div><p class="hint" style="margin-bottom:6px">Agentes desta fase</p><div class="agc">${f.ags.map(a => `<span class="tag">${esc(ag(a)?.nome)}<button type="button" data-act="fase-ag-del" data-i="${i}" data-id="${a}" aria-label="Tirar ${esc(ag(a)?.nome)} da fase">×</button></span>`).join('')}
+      ${S.agentes.some(a => !f.ags.includes(a.id)) ? `<select aria-label="Adicionar agente à fase ${i + 1}" data-act-change="fase-ag-add" data-i="${i}" style="width:auto"><option value="">Adicionar agente…</option>${S.agentes.filter(a => !f.ags.includes(a.id)).map(a => `<option value="${a.id}">${esc(a.nome)}</option>`).join('')}</select>` : ''}</div></div>
+      ${sw(`wfDraft.fases.${i}.portao`, f.portao, 'Portão', 'No fim da fase, um veredito sobre o critério abaixo.')}
+      ${f.portao ? `<label class="f">Critério do portão<input type="text" data-bind="wfDraft.fases.${i}.crit" value="${esc(f.crit)}" placeholder="Ex.: o card tem critérios de aceite testáveis."></label>` : ''}</div>
+      <div class="ord"><button type="button" class="b lin" data-act="fase-mover" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir a fase ${i + 1}">↑</button><button type="button" class="b lin" data-act="fase-mover" data-i="${i}" data-d="1" ${i === d.fases.length - 1 ? 'disabled' : ''} aria-label="Descer a fase ${i + 1}">↓</button><button type="button" class="b txt" data-act="fase-del" data-i="${i}">Remover</button></div></div>`).join('')}
+    <div class="acoes" style="padding:18px 0;border-bottom:1px solid var(--line)"><button type="button" class="b lin" data-act="fase-add">Adicionar fase</button><button type="button" class="b txt" data-act="usar-modelo">Recomeçar do modelo</button></div>
+    <div class="acoes" style="padding-top:20px"><button class="b red">${novo ? 'Criar workflow' : 'Salvar'}</button><a class="b lin" href="#workflows">Cancelar</a>${novo ? '' : `<button type="button" class="b txt" data-act="disparar" data-wf="${d.id}">Disparar este workflow</button>`}</div></form>`;
+}
+const resultado = t => !t ? '' : t.estado === 'testando' ? `<p>${tag('Testando a conexão', 'dot')}</p>` : `<div class="${t.ok ? 'ok' : 'erro'}" role="status"><p><b>${esc(t.titulo)}</b></p>${t.linhas.map(l => `<p class="${t.ok ? '' : ''}" style="margin:4px 0 0">${esc(l)}</p>`).join('')}</div>`;
+const segredo = (id, bind, val, rot) => `<div class="olho"><input id="${id}" type="password" aria-label="${rot}" data-bind="${bind}" value="${esc(val)}" autocomplete="off"><button type="button" class="b lin sm" data-act="mostrar" data-id="${id}" aria-pressed="false">Mostrar</button></div>`;
+function cfgModelo() {
+  const m = S.modelo;
+  return cab('Configurações', 'Modelo', 'Como a plataforma chega ao LLM. Os agentes pedem um nível (rápido, padrão ou forte), e esta tela diz qual modelo atende cada nível.')
+    + `<div class="op" role="radiogroup" aria-label="Acesso ao modelo">${[['claude', 'Claude Code (headless)', 'Usa o Claude Code instalado na sua máquina, por uma ponte no host. Nenhuma chave de API fica na plataforma.'], ['gateway', 'Gateway corporativo (LiteLLM)', 'Usa o gateway da empresa, com URL, chave e um mapa de modelos.']].map(([k, t, d]) => `<label><input type="radio" name="modo" value="${k}" data-bind="modelo.modo" data-rr ${m.modo === k ? 'checked' : ''}><b>${t}</b><small>${d}</small></label>`).join('')}</div>`
+    + `<form data-form="modelo" class="form" style="margin-top:28px">${m.modo === 'claude' ? `
+      ${campo('Estado da ponte', '', `<p class="estado ${m.ponteOk ? '' : 'mal'}">${m.ponteOk ? 'Ponte encontrada' : 'Ponte não encontrada'}</p><p class="hint">${m.ponteOk ? `Claude Code 2.1 respondeu em ${esc(m.ponte.url)}. O contêiner fala com o host por essa URL.` : 'O contêiner não alcançou a ponte. Confira se o serviço da ponte está rodando no host.'}</p>`)}
+      ${campo('URL da ponte', 'Endereço do host visto de dentro do contêiner.', `<input type="url" data-bind="modelo.ponte.url" value="${esc(m.ponte.url)}" aria-label="URL da ponte">`)}
+      ${campo('Token da ponte', 'Gerado pela ponte na primeira vez que ela sobe.', segredo('tok-ponte', 'modelo.ponte.token', m.ponte.token, 'Token'))}
+      ${campo('Níveis', 'O Claude Code escolhe o modelo pelo nome do nível.', `<div class="mapa">${Object.entries(NIVEIS).map(([k, t]) => `<b>${t}</b><span>${nomeNivel(k)}</span>`).join('')}</div>`)}` : `
+      ${campo('URL do gateway', '', `<input type="url" data-bind="modelo.gw.url" value="${esc(m.gw.url)}" aria-label="URL do gateway">`)}
+      ${campo('Chave', 'A chave virtual que o time de plataforma liberou para você.', segredo('chave-gw', 'modelo.gw.chave', m.gw.chave, 'Chave'))}
+      ${campo('Formato', 'O formato de API que o gateway expõe.', seg('modelo.gw.formato', { anthropic: 'Anthropic', openai: 'OpenAI' }, m.gw.formato, 'Formato da API'))}
+      ${campo('Mapa de modelos', 'O nome de cada nível no gateway.', `<div class="mapa">${Object.entries(NIVEIS).map(([k, t]) => `<label for="mp-${k}"><b>${t}</b></label><input id="mp-${k}" type="text" data-bind="modelo.gw.mapa.${k}" value="${esc(m.gw.mapa[k])}">`).join('')}</div>`)}`}
+      <div class="acoes" style="padding-top:20px"><button type="button" class="b" data-act="testar-modelo">Testar conexão</button><button class="b red">Salvar</button></div><div id="res-modelo" style="margin-top:16px">${resultado(m.teste)}</div></form>`;
+}
+function cfgAtl() {
+  const a = S.atl;
+  return cab('Configurações', 'Atlassian Cloud', 'A plataforma lê cards do Jira e páginas do Confluence, comenta nos cards e publica páginas com anexos. Tudo com a sua conta.')
+    + `<form data-form="atlassian" class="form">
+    ${campo('Site', 'O endereço do Jira e do Confluence da empresa.', `<div class="suf"><input type="text" data-bind="atl.site" value="${esc(a.site)}" aria-label="Site" placeholder="empresa"><span>.atlassian.net</span></div>`)}
+    ${campo('E-mail', 'O e-mail da sua conta Atlassian.', `<input type="email" data-bind="atl.email" value="${esc(a.email)}" aria-label="E-mail">`)}
+    ${campo('API token', 'Crie em id.atlassian.com, em Segurança, Tokens de API.', segredo('tok-atl', 'atl.token', a.token, 'API token'))}
+    <div class="acoes" style="padding-top:20px"><button type="button" class="b" data-act="testar-atl">Testar</button><button class="b red">Salvar</button></div><div id="res-atl" style="margin-top:16px">${resultado(a.teste)}</div></form>`;
+}
+function pacotes() {
+  const e = S.ui.exp, im = S.ui.imp;
+  const grupo = (t, arr, k, nome) => `<fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;padding:0 0 4px">${t}</legend>${arr.map(o => `<label class="chk"><input type="checkbox" name="${k}" value="${o.id}" checked><span>${esc(o[nome])}</span></label>`).join('')}</fieldset>`;
+  return cab('Configurações', 'Pacotes', 'Leve agentes, skills e workflows para outra instalação, ou traga os de um colega. Mandates, configurações e tokens ficam fora do pacote.')
+    + `<h2>Exportar</h2><form data-form="exportar" style="display:grid;gap:16px"><div class="tres">${grupo('Agentes', S.agentes, 'ag', 'nome')}${grupo('Skills', S.skills, 'sk', 'nome')}${grupo('Workflows', S.wfs, 'wf', 'nome')}</div><div class="acoes"><button class="b red">Exportar pacote</button></div></form>
+    ${e ? `<div class="ok" style="margin-top:20px;max-width:80ch"><p><b>${esc(e.nome)}</b> · pronto</p><p>${pl(e.ag.length, 'agente', 'agentes')}, ${pl(e.sk.length, 'skill', 'skills')} e ${pl(e.wf.length, 'workflow', 'workflows')}.</p>${e.extra.length ? `<p class="hint">Entraram junto porque são usados: ${esc(e.extra.join(', '))}.</p>` : ''}<ul>${[...e.ag, ...e.sk, ...e.wf].map(n => `<li>${esc(n)}</li>`).join('')}</ul><p class="hint">No produto, o arquivo baixa. Neste protótipo o download fica bloqueado, então só o resumo aparece.</p></div>` : ''}
+    <h2>Importar</h2><div style="display:grid;gap:14px;max-width:640px"><label class="f">Arquivo do pacote<input type="file" accept=".zip" data-imp></label><div><button type="button" class="b lin" data-act="importar-ex">Usar o pacote de exemplo</button></div></div>
+    ${im ? `<form data-form="importar" style="margin-top:20px;display:grid;gap:12px"><p><b>${esc(im.nome)}</b> · ${pl(im.itens.length, 'item', 'itens')}</p><table class="stack"><thead><tr><th>Tipo</th><th>Nome</th><th>Situação</th><th>O que fazer</th></tr></thead><tbody>${im.itens.map((o, i) => `<tr><td data-l="Tipo">${o.tipo}</td><td data-l="Nome"><b>${esc(o.nome)}</b></td><td data-l="Situação">${o.existe ? tag('Já existe', 'ro') : tag('Novo', 'k')}</td><td data-l="O que fazer">${o.existe ? `<select name="c${i}" aria-label="O que fazer com ${esc(o.nome)}"><option value="pular">Pular</option><option value="substituir">Substituir</option><option value="dois">Manter os dois</option></select>` : 'Importar'}</td></tr>`).join('')}</tbody></table><div class="acoes"><button class="b red">Importar</button><button type="button" class="b txt" data-act="importar-cancelar">Cancelar</button></div></form>` : ''}`;
+}
+
+// ---- roteamento ----
+const VIEWS = { inicio, conversa, execucoes, execucao, revisao, agentes, agente, skills, mandates, workflows, workflow, 'configuracoes-modelo': cfgModelo, 'configuracoes-atlassian': cfgAtl, pacotes };
+const GRUPO = { agente: 'agentes', execucao: 'execucoes', revisao: 'execucoes', workflow: 'workflows' };
+let rota = '';
+const tela = $('#tela');
+function nav() {
+  const g = GRUPO[rota] || rota;
+  document.querySelectorAll('#menu [data-g]').forEach(a => a.dataset.g === g ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  const n = S.exs.filter(x => x.status === 'revisao').length, c = $('#cont-ex');
+  c.hidden = !n; c.textContent = n; c.title = `${n} aguardando você`;
+  $('#st-modelo').textContent = S.modelo.modo === 'claude' ? `Claude Code (headless) · ${S.modelo.ponteOk ? 'ponte encontrada' : 'ponte não encontrada'}` : `Gateway corporativo (LiteLLM) · ${S.modelo.gw.formato === 'anthropic' ? 'Anthropic' : 'OpenAI'}`;
+}
+// chave estável de um controle, para devolver o foco depois de redesenhar a tela
+const chave = e => [e.tagName, e.dataset.act, e.dataset.id, e.dataset.i, e.dataset.k, e.getAttribute('href'), e.dataset.bind, e.dataset.arr, e.value && e.type === 'radio' ? e.value : '', e.dataset.draft].join('|');
+function render() {
+  const r = location.hash.slice(1), nova = VIEWS[r] ? r : 'inicio', mudou = nova !== rota, a = document.activeElement;
+  const k = !mudou && a && a !== tela && tela.contains(a) ? chave(a) : null;
+  rota = nova;
+  tela.innerHTML = VIEWS[nova]();
+  nav();
+  if (mudou) { scrollTo(0, 0); tela.focus({ preventScroll: true }); fecharMenu() }
+  else if (k) { const el = [...tela.querySelectorAll(a.tagName)].find(e => chave(e) === k); if (el) { el.focus({ preventScroll: true }); if (/^(TEXTAREA|INPUT)$/.test(el.tagName) && /text|search|url|email|password|textarea/.test(el.type)) el.setSelectionRange(el.value.length, el.value.length) } }
+  desenhar();
+}
+const ir = r => { if (location.hash === '#' + r) render(); else location.hash = r };
+function fecharMenu() { document.body.classList.remove('aberto'); $('#menu-btn').setAttribute('aria-expanded', 'false') }
+const dlg = $('#dlg');
+function abrir(html) { dlg.innerHTML = html; dlg.setAttribute('aria-label', dlg.querySelector('h2')?.textContent || 'Diálogo'); if (!dlg.open) dlg.showModal(); dlg.querySelector('input:not([type=hidden]),select,textarea')?.focus() }
+function aviso(t) { const d = document.createElement('div'); d.className = 'aviso'; d.textContent = t; $('#avisos').append(d); setTimeout(() => d.remove(), 5200) }
+const setp = (p, v) => { const ks = p.split('.'); let o = S; ks.slice(0, -1).forEach(k => o = o[k]); o[ks[ks.length - 1]] = v };
+const getp = p => p.split('.').reduce((o, k) => o?.[k], S);
+
+// ---- simulações ----
+function disparoDlg(wf) {
+  return `<form class="dlg" data-form="disparar"><h2>Disparar workflow</h2><label class="f">Workflow<select name="wf">${S.wfs.map(w => `<option value="${w.id}" ${w.id === wf ? 'selected' : ''}>${esc(w.nome)}</option>`).join('')}</select></label><label class="f">Card do Jira<input type="text" name="card" placeholder="PSR-482" autocomplete="off" required><span class="hint">Cards conhecidos: ${Object.keys(CARDS).join(', ')}. Outra chave mostra o que acontece com um card que não existe.</span></label><label class="f">Direcionamento<span class="hint">O que os agentes devem priorizar ou evitar. Entra no ADR.</span><textarea name="prompt" rows="4" placeholder="Ex.: priorize o RabbitMQ que já temos; o time não opera Kafka em produção."></textarea></label><p class="erro" id="erro-disp" hidden></p><div class="acoes"><button class="b red">Disparar</button><button type="button" class="b lin" data-act="fechar">Cancelar</button></div></form>`;
+}
+function testeDlg() {
+  const t = S.teste, a = ag(t.ag);
+  return `<form class="dlg" data-form="teste"><h2>Testar ${esc(a.nome)}</h2><p class="hint">O teste roda o agente sozinho sobre um card, com o mesmo nível de modelo e as mesmas fontes. Nada é publicado.</p><label class="f">Card do Jira<input type="text" name="card" value="${esc(t.card)}" required></label><div class="acoes"><button class="b red" ${t.rodando ? 'disabled' : ''}>Rodar teste</button><button type="button" class="b lin" data-act="fechar">Fechar</button></div><div id="teste-saida">${testeSaida()}</div></form>`;
+}
+function testeSaida() {
+  const t = S.teste; if (!t.passos.length) return '';
+  return `<ol class="passos">${t.passos.map(e => `<li><b>${e.t === 'sup' ? 'Suposição' : 'Passo'}</b>${esc(e.t === 'sup' ? `${e.s.texto} Pergunta: ${e.s.pergunta}` : e.txt)}</li>`).join('')}</ol>${t.fim ? `<p class="${t.ok ? 'ok' : 'erro'}" style="margin-top:12px">${esc(t.fim)}</p>` : `<p style="margin-top:12px">${tag('Rodando', 'dot')}</p>`}`;
+}
+function responder(a, txt) {
+  const t = txt.toLowerCase(), k = (txt.toUpperCase().match(/\b[A-Z][A-Z0-9]+-\d+\b/) || [])[0], c = k && card(k);
+  const pag = (txt.match(/[“"]([^”"]{3,})[”"]/) || [])[1];
+  const quer = /sequ[eê]ncia/.test(t) ? 'seq' : /\bc4\b/.test(t) ? 'c4' : /fluxo|diagrama|desenh/.test(t) ? 'fluxo' : /\badr\b|decis/.test(t) ? 'adr' : /curadoria|pront|sprint|relat/.test(t) ? 'curadoria' : null;
+  const skills = a.skills.map(id => ({ n: sk(id)?.nome, como: 'fixa' })).filter(s => s.n);
+  if (a.auto) { const pista = [[/volume|pico|sla|milh/, 's6'], [/adr|decis/, 's2'], [/c4/, 's3'], [/sequ|fila|evento/, 's4'], [/mandate|regra|domín/, 's5'], [/pront|sprint|crit/, 's1']].find(([r, id]) => r.test(t) && !a.skills.includes(id) && sk(id)) || (c && [null, S.skills.find(s => s.nome === c.auto && !a.skills.includes(s.id))?.id]); if (pista?.[1]) skills.push({ n: sk(pista[1]).nome, como: 'escolhida pela descrição' }) }
+  const fontes = [];
+  if (k && a.fontes.jira) fontes.push(c ? `Jira · ${k}` : `Jira · ${k}, não encontrado`);
+  if (c && a.fontes.jira) c.vinc.forEach(v => fontes.push(`Jira · ${v}`));
+  if (pag) fontes.push(a.fontes.confluence ? `Confluence · ${pag}` : `Confluence · ${pag}, sem acesso`);
+  if (c && a.fontes.mandates && mans().length) fontes.push(`Mandates · ${c.mandates.filter(id => mans().some(m => m.id === id)).join(', ')}`);
+  const quem = quer && S.agentes.find(o => o.arts.includes(quer));
+  let r, art = null;
+  if (k && !a.fontes.jira) r = `Não tenho acesso ao Jira, então não li o ${k}. Ligue a fonte Jira no cadastro do agente ou cole o texto do card aqui.`;
+  else if (k && !c) r = `Não achei o card ${k} no Jira. Confira a chave, ou se o token tem acesso a esse projeto.`;
+  else if (quer && !a.arts.includes(quer) && quer !== 'curadoria') r = `Eu não produzo ${ARTS[quer].toLowerCase()}.${quem ? ` Quem produz é o ${quem.nome}. Converse com ele, ou ponha os dois no mesmo workflow.` : ''}`;
+  else if (quer && a.arts.includes(quer)) { const kk = c ? k : 'PSR-482', cc = card(kk); art = { tipo: quer, card: kk, adr: '', prompt: txt, ajustes: [], sups: cc.sups.map((s, i) => ({ ...s, id: 'S' + (i + 1), resp: '' })) }; r = `Pronto. ${FEITO[quer]} a partir do ${kk}${pag ? ` e da página “${pag}”` : ''}.${c ? '' : ' Você não citou um card, então usei o PSR-482.'} Revise abaixo antes de publicar.` }
+  else if (c) r = `O ${k} pede: ${c.titulo.toLowerCase()}. ${c.crit.length ? `Tem ${crits(c.crit.length)}` : 'Está sem critérios de aceite'}.\nO que eu levaria ao time:\n${c.sups.map((s, i) => `${i + 1}. ${s.pergunta}`).join('\n')}${c.mandates.length && a.fontes.mandates ? `\nMandates que se aplicam: ${c.mandates.join(', ')}.` : ''}`;
+  else if (pag) r = a.fontes.confluence ? `Li a página “${pag}”. Ela define o RabbitMQ gerenciado para filas de trabalho e o Kafka corporativo para eventos entre domínios. Cite um card para eu dizer o que vale para ele.` : `Não tenho acesso ao Confluence. Ligue a fonte no cadastro do agente.`;
+  else r = 'Posso ajudar com cards do Jira, páginas do Confluence e os mandates. Cite um card, como PSR-482, ou o nome de uma página entre aspas.';
+  return { de: 'ag', txt: r, skills, fontes, art };
+}
+function publicarDlg(titulo, anexos) {
+  const p = S.ui.pub;
+  return `<form class="dlg" data-form="pub-chat" data-t="${esc(titulo)}"><h2>Publicar no Confluence</h2><p>${esc(titulo)}</p><label class="f">Espaço<select name="esp">${ESPACOS.map(s => `<option value="${s.k}" ${p.esp === s.k ? 'selected' : ''}>${s.k} · ${esc(s.nome)}</option>`).join('')}</select></label><label class="f">Página-pai<select name="pai">${ESPACOS.flatMap(s => s.paginas.map(n => `<option value="${esc(n)}">${s.k} › ${esc(n)}</option>`)).join('')}</select></label>${anexos.length ? `<ul class="arquivos">${anexos.map(n => `<li><span>${esc(n)}</span></li>`).join('')}</ul><p class="hint">Sem os apps de Mermaid e draw.io no Confluence, o diagrama vai como PNG na página, com o .drawio e o texto Mermaid anexados.</p>` : ''}<div class="acoes"><button class="b red">Publicar</button><button type="button" class="b lin" data-act="fechar">Cancelar</button></div></form>`;
+}
+function testarConexao(alvo) {
+  const o = alvo === 'modelo' ? S.modelo : S.atl, box = alvo === 'modelo' ? '#res-modelo' : '#res-atl';
+  o.teste = { estado: 'testando' }; $(box) && ($(box).innerHTML = resultado(o.teste));
+  setTimeout(() => {
+    const m = S.modelo, a = S.atl, url = u => /^https?:\/\/[^\s/]+/.test(u);
+    if (alvo === 'modelo' && m.modo === 'claude') { m.ponteOk = url(m.ponte.url) && !!m.ponte.token.trim(); o.teste = m.ponteOk ? { ok: true, titulo: 'Ponte encontrada', linhas: [`Claude Code 2.1 respondeu em 38 ms.`, `Níveis disponíveis: rápido (haiku), padrão (sonnet), forte (opus).`] } : { ok: false, titulo: 'Ponte não encontrada', linhas: [url(m.ponte.url) ? 'O token está vazio.' : `“${m.ponte.url}” não é uma URL válida.`, 'Confira se a ponte está rodando no host e se a URL é a vista de dentro do contêiner.'] } }
+    else if (alvo === 'modelo') { const falta = Object.entries(m.gw.mapa).filter(([, v]) => !v.trim()).map(([k]) => NIVEIS[k].toLowerCase()); o.teste = url(m.gw.url) && m.gw.chave.trim() && !falta.length ? { ok: true, titulo: 'Conexão com o gateway funcionando', linhas: Object.entries(m.gw.mapa).map(([k, v], i) => `${NIVEIS[k]} → ${v}: respondeu em ${[640, 1180, 2410][i]} ms, formato ${m.gw.formato === 'anthropic' ? 'Anthropic' : 'OpenAI'}`) } : { ok: false, titulo: 'Não foi possível testar', linhas: [!url(m.gw.url) ? 'A URL do gateway não é válida.' : !m.gw.chave.trim() ? 'A chave está vazia.' : `Falta o nome no gateway para: ${falta.join(', ')}.`] } }
+    else { const ok = /^[a-z0-9-]+$/i.test(a.site) && /@/.test(a.email) && a.token.trim(); o.teste = ok ? { ok: true, titulo: `Conectado a ${a.site}.atlassian.net`, linhas: [`Conta: ${a.email}.`, 'Jira: projetos PSR, ARQ e PLAT visíveis.', 'Confluence: espaços ARQ, PAG, PLAT e SEG visíveis; pode publicar em ARQ e PAG.'] } : { ok: false, titulo: 'Falha na conexão', linhas: [!/^[a-z0-9-]+$/i.test(a.site) ? 'O site deve ter só letras, números e hífen, sem o .atlassian.net.' : !/@/.test(a.email) ? 'O e-mail não parece válido.' : 'O API token está vazio.'] } }
+    if (rota === (alvo === 'modelo' ? 'configuracoes-modelo' : 'configuracoes-atlassian')) { const el = $(box); if (el) el.innerHTML = resultado(o.teste); if (alvo === 'modelo') nav() }
+    if (alvo === 'modelo' && rota === 'configuracoes-modelo' && m.modo === 'claude') render();
+  }, 1100);
+}
+
+// ---- ações ----
+const exSel = () => exPor(S.sel.ex);
+const artSel = () => { const x = exSel(); return x.arts.find(a => a.tipo === (S.ui.art[x.id] && x.arts.some(o => o.tipo === S.ui.art[x.id]) ? S.ui.art[x.id] : x.arts.find(o => o.estado !== 'aceito')?.tipo || x.arts[0]?.tipo)) };
+const ACTS = {
+  menu: () => { const ab = document.body.classList.toggle('aberto'); $('#menu-btn').setAttribute('aria-expanded', ab) },
+  fechar: () => dlg.close(),
+  disparar: el => abrir(disparoDlg(el.dataset.wf || 'w1')),
+  'ver-ex': el => { S.sel.ex = el.dataset.id },
+  'ver-rev': el => { S.sel.ex = el.dataset.id },
+  filtro: el => { S.ui.filtro = el.dataset.id; render() },
+  aba: el => { S.ui.tab[el.dataset.k] = +el.dataset.i; render() },
+  art: el => { S.ui.art[S.sel.ex] = el.dataset.id; render() },
+  aceitar: () => { const x = exSel(), a = artSel(); a.estado = 'aceito'; x.diario.push({ h: hora(), ag: 'Arquiteto', txt: `Aceitou o ${ARTS[a.tipo].toLowerCase()} (versão ${a.versao})`, tipo: '' }); delete S.ui.art[x.id]; aviso(`${ARTS[a.tipo]} aceito.`); render() },
+  'desfazer-aceite': () => { artSel().estado = null; render() },
+  'pedir-ajuste': () => { const k = `${S.sel.ex}:${artSel().tipo}`; S.ui.ajuste[k] = !S.ui.ajuste[k]; render(); $('[data-form=ajuste] textarea')?.focus() },
+  'editar-resp': el => { S.ui.ajuste['r:' + S.sel.ex + el.dataset.id] = true; render() },
+  comentar: () => { const x = exSel(); x.entrega.jira = true; x.status = 'entregue'; x.diario.push({ h: hora(), ag: 'Arquiteto', txt: `Comentou no card ${x.card}`, tipo: '' }); aviso(`Comentário publicado em ${x.card} (simulado).`); render() },
+  baixar: () => { const x = exSel(); x.entrega.zip = true; aviso(`${slug(x)}-artefatos.zip montado com ${arquivos(x).length} arquivos. O download fica bloqueado neste protótipo.`); render() },
+  conversar: el => { S.chatAg = el.dataset.id },
+  testar: el => { S.teste = { ag: el.dataset.id, card: 'PSR-482', passos: [], fim: '', rodando: false }; abrir(testeDlg()) },
+  'novo-ag': () => { S.agDraft = null; S.ui.erro = '' },
+  'editar-ag': el => { S.agDraft = structuredClone(ag(el.dataset.id)); S.ui.erro = '' },
+  'editar-skill': el => abrir(skillDlg(sk(el.dataset.id))),
+  'novo-man': () => { S.sel.man = 'novo'; render() },
+  'ver-man': el => { S.sel.man = el.dataset.id; if (el.tagName === 'BUTTON') render() },
+  diff: el => { S.ui.diff[el.dataset.id] = !S.ui.diff[el.dataset.id]; render() },
+  'novo-wf': el => { S.wfDraft = el.dataset.id === 'modelo' ? { id: '', ...MODELO_WF(), nome: 'Curadoria → Artefatos → Revisão (cópia)' } : { id: '', nome: '', desc: '', fases: [{ nome: 'Fase 1', ags: [], portao: false, crit: '' }] }; S.ui.erro = '' },
+  'editar-wf': el => { S.wfDraft = structuredClone(wfPor(el.dataset.id)); S.ui.erro = '' },
+  'fase-add': () => { S.wfDraft.fases.push({ nome: `Fase ${S.wfDraft.fases.length + 1}`, ags: [], portao: false, crit: '' }); render() },
+  'fase-del': el => { S.wfDraft.fases.splice(+el.dataset.i, 1); render() },
+  'fase-mover': el => { const f = S.wfDraft.fases, i = +el.dataset.i, j = i + +el.dataset.d; [f[i], f[j]] = [f[j], f[i]]; render(); tela.querySelectorAll('.fasee')[j]?.querySelector(`[data-d="${el.dataset.d}"]:not(:disabled)`)?.focus() },
+  'fase-ag-del': el => { const f = S.wfDraft.fases[+el.dataset.i]; f.ags = f.ags.filter(a => a !== el.dataset.id); render() },
+  'usar-modelo': () => { Object.assign(S.wfDraft, { fases: MODELO_WF().fases }); render() },
+  mostrar: el => { const i = $('#' + el.dataset.id), v = i.type === 'password'; i.type = v ? 'text' : 'password'; el.textContent = v ? 'Esconder' : 'Mostrar'; el.setAttribute('aria-pressed', v) },
+  'testar-modelo': () => testarConexao('modelo'),
+  'testar-atl': () => testarConexao('atl'),
+  sugestao: el => { S.drafts.chat = el.textContent; const t = $('[data-form=chat] textarea'); t.value = el.textContent; t.focus() },
+  'nova-conversa': () => { S.chats[S.chatAg] = []; render() },
+  'pub-chat': el => { const m = S.chats[S.chatAg][+el.dataset.i], ds = DIAGS.includes(m.art.tipo); abrir(publicarDlg(`${ARTS[m.art.tipo]} · ${m.art.card}`, ds ? [`${m.art.card.toLowerCase()}-${m.art.tipo}.png`, `${m.art.card.toLowerCase()}-${m.art.tipo}.drawio`, `${m.art.card.toLowerCase()}-${m.art.tipo}.mmd`] : [])) },
+  'baixar-chat': el => { const m = S.chats[S.chatAg][+el.dataset.i]; aviso(`${ARTS[m.art.tipo]} do ${m.art.card} pronto para baixar. O download fica bloqueado neste protótipo.`) },
+  'importar-ex': () => { S.ui.imp = pacoteExemplo('pacote-time-recebiveis.zip'); render() },
+  'importar-cancelar': () => { S.ui.imp = null; render() },
+};
+const pacoteExemplo = nome => ({ nome, itens: [{ tipo: 'Agente', nome: 'Analista de custo de nuvem' }, { tipo: 'Agente', nome: 'Curador de cards' }, { tipo: 'Skill', nome: 'Custo AWS por serviço' }, { tipo: 'Skill', nome: 'Critérios de aceite INVEST' }, { tipo: 'Workflow', nome: 'Revisão de custo' }].map(o => ({ ...o, existe: (o.tipo === 'Agente' ? S.agentes : o.tipo === 'Skill' ? S.skills : S.wfs).some(e => e.nome === o.nome) })) });
+const FORMS = {
+  disparar: (f, d) => {
+    const k = String(d.get('card')).trim().toUpperCase(), w = wfPor(d.get('wf')), err = $('#erro-disp');
+    if (!/^[A-Z][A-Z0-9]+-\d+$/.test(k)) { err.hidden = false; err.textContent = 'Use a chave do card, como PSR-482.'; return }
+    if (!w.fases.length || w.fases.some(fa => !fa.ags.length)) { err.hidden = false; err.textContent = 'Este workflow tem fase sem agente. Ajuste o workflow antes de disparar.'; return }
+    const x = novaEx('EX-0' + (++S.seqEx), k, w, String(d.get('prompt')).trim(), `hoje, ${hora().slice(0, 5)}`);
+    S.exs.unshift(x); S.sel.ex = x.id; dlg.close(); passo(x, hora()); ir('execucao'); aviso(`${x.id} disparada sobre ${k}.`);
+  },
+  resp: (f, d) => {
+    const x = exSel(), s = x.sups.find(o => o.id === f.dataset.id), r = String(d.get('r')).trim(); if (!r) return;
+    s.resp = r; delete S.drafts['r:' + x.id + s.id]; delete S.ui.ajuste['r:' + x.id + s.id];
+    x.diario.push({ h: hora(), ag: 'Arquiteto', txt: `Respondeu ${s.id}: ${r}`, tipo: '' });
+    const adr = x.arts.find(a => a.tipo === 'adr');
+    if (adr?.estado === 'aceito') { adr.estado = null; aviso('Resposta registrada. O ADR mudou com ela: aceite de novo.') } else aviso(`Resposta registrada. Ela entra no ${x.adr}.`);
+    render();
+  },
+  ajuste: (f, d) => {
+    const x = exSel(), a = artSel(), t = String(d.get('t')).trim(); if (!t) return;
+    a.estado = 'refazendo'; x.ajustes.push({ tipo: a.tipo, txt: t }); delete S.drafts[`a:${x.id}:${a.tipo}`]; S.ui.ajuste[`${x.id}:${a.tipo}`] = false;
+    x.diario.push({ h: hora(), ag: 'Arquiteto', txt: `Pediu ajuste no ${ARTS[a.tipo].toLowerCase()}: ${t}`, tipo: '' });
+    render();
+    setTimeout(() => { a.estado = null; a.versao++; a.nota = t; x.diario.push({ h: hora(), ag: a.ag, txt: `Refez o ${ARTS[a.tipo].toLowerCase()} com o ajuste pedido (versão ${a.versao})`, tipo: '' }); aviso(`${a.ag} entregou a versão ${a.versao} do ${ARTS[a.tipo].toLowerCase()}.`); if (rota === 'revisao') render() }, 2600);
+  },
+  publicar: () => { const x = exSel(), p = S.ui.pub; x.entrega.conf = `${p.esp} › ${p.pai}`; x.status = 'entregue'; x.diario.push({ h: hora(), ag: 'Arquiteto', txt: `Publicou ${x.adr} no Confluence, em ${p.esp} › ${p.pai}`, tipo: '' }); aviso(`${x.adr} publicado em ${p.esp} › ${p.pai} (simulado).`); render() },
+  'pub-chat': (f, d) => { dlg.close(); aviso(`${f.dataset.t} publicado em ${d.get('esp')} › ${d.get('pai')} (simulado).`) },
+  chat: (f, d) => {
+    const txt = String(d.get('m')).trim(); if (!txt) return;
+    const a = ag(S.chatAg), l = S.chats[a.id] = S.chats[a.id] || [];
+    l.push({ de: 'eu', txt }); const m = { de: 'ag', pensando: true }; l.push(m); S.drafts.chat = ''; render();
+    setTimeout(() => { Object.assign(m, responder(a, txt), { pensando: false }); if (rota === 'conversa') { render(); tela.querySelectorAll('.msg')[l.indexOf(m)]?.scrollIntoView({ block: 'start' }) } }, 1300);
+  },
+  agente: () => {
+    const d = S.agDraft;
+    S.ui.erro = !d.nome.trim() ? 'Dê um nome ao agente.' : !d.desc.trim() ? 'Escreva a descrição: é por ela que você escolhe o agente numa fase.' : !d.instr.trim() ? 'Escreva as instruções do agente.' : d.fontes.confluence && !d.espacos.length ? 'Marque ao menos um espaço do Confluence, ou desligue a fonte.' : '';
+    if (S.ui.erro) return render();
+    if (d.id) S.agentes[S.agentes.findIndex(a => a.id === d.id)] = d; else { d.id = novoId('ag'); S.agentes.push(d) }
+    aviso(`Agente ${d.nome} salvo.`); S.agDraft = null; ir('agentes');
+  },
+  skill: (f, d) => {
+    const o = { nome: String(d.get('nome')).trim(), desc: String(d.get('desc')).trim(), instr: String(d.get('instr')) };
+    const s = sk(f.dataset.id); if (s) Object.assign(s, o); else S.skills.push({ id: novoId('s'), ...o });
+    dlg.close(); aviso(`Skill ${o.nome} salva.`); if (rota === 'skills') render();
+  },
+  mandate: (f, d) => {
+    const v = { titulo: String(d.get('titulo')).trim(), cat: d.get('cat'), texto: String(d.get('texto')).trim(), nota: String(d.get('nota')).trim() };
+    if (S.sel.man === 'novo') { const ms = mans(), n = Math.max(0, ...ms.map(m => +m.id.slice(4))) + 1, id = 'MAN-' + String(n).padStart(2, '0'); ms.push({ id, vs: [V(1, hoje(), v.titulo, v.cat, v.texto, v.nota || 'Primeira versão')] }); S.sel.man = id; aviso(`${id} criado.`) }
+    else { const m = mans().find(o => o.id === S.sel.man), c = cur(m); if (c.titulo === v.titulo && c.cat === v.cat && c.texto === v.texto) return aviso('Nada mudou, então nenhuma versão nova foi criada.'); m.vs.push(V(c.n + 1, hoje(), v.titulo, v.cat, v.texto, v.nota || 'Sem nota')); S.ui.diff[m.id + (c.n + 1)] = true; aviso(`${m.id} ganhou a versão ${c.n + 1}.`) }
+    render();
+  },
+  workflow: () => {
+    const d = S.wfDraft;
+    S.ui.erro = !d.nome.trim() ? 'Dê um nome ao workflow.' : !d.fases.length ? 'Adicione ao menos uma fase.' : d.fases.some(f => !f.nome.trim()) ? 'Toda fase precisa de nome.' : d.fases.some(f => !f.ags.length) ? `Ponha ao menos um agente na fase ${d.fases.findIndex(f => !f.ags.length) + 1}.` : '';
+    if (S.ui.erro) return render();
+    if (d.id) S.wfs[S.wfs.findIndex(w => w.id === d.id)] = d; else { d.id = novoId('w'); S.wfs.push(d) }
+    aviso(`Workflow ${d.nome} salvo.`); S.wfDraft = null; ir('workflows');
+  },
+  modelo: () => { aviso('Configuração de modelo salva.'); nav() },
+  atlassian: () => aviso('Conexão Atlassian salva.'),
+  teste: (f, d) => {
+    const t = S.teste, a = ag(t.ag), k = String(d.get('card')).trim().toUpperCase(), c = card(k);
+    Object.assign(t, { card: k, passos: [], fim: '', rodando: true });
+    const evs = c ? passos(a, c) : [{ t: 'log', txt: `Buscou o card ${k} no Jira` }];
+    dlg.innerHTML = testeDlg();
+    let i = 0; const timer = setInterval(() => {
+      if (i < evs.length) t.passos.push(evs[i++]);
+      else { clearInterval(timer); t.rodando = false; t.ok = !!c; t.fim = c ? `Teste concluído. ${pl(t.passos.filter(e => e.f?.length).length, 'fonte lida', 'fontes lidas')}, ${pl(t.passos.filter(e => e.t === 'sup').length, 'suposição', 'suposições')}. Produziria: ${a.arts.map(x => ARTS[x].toLowerCase()).join(', ') || 'só o veredito'}. Nada foi publicado.` : `O card ${k} não existe no Jira. Numa execução, isso para tudo.`; const b = dlg.querySelector('button.red'); if (b) b.disabled = false }
+      const s = $('#teste-saida'); if (s) s.innerHTML = testeSaida();
+    }, 380);
+  },
+  exportar: (f, d) => {
+    const wf = d.getAll('wf').map(wfPor), agIds = new Set(d.getAll('ag')), skIds = new Set(d.getAll('sk')), extra = [];
+    wf.forEach(w => w.fases.forEach(fa => fa.ags.forEach(id => { if (!agIds.has(id)) { agIds.add(id); extra.push(ag(id).nome) } })));
+    [...agIds].forEach(id => ag(id).skills.forEach(s => { if (!skIds.has(s)) { skIds.add(s); extra.push(sk(s).nome) } }));
+    S.ui.exp = { nome: `pacote-agentes-${hoje().replaceAll('/', '-')}.zip`, ag: [...agIds].map(id => ag(id).nome), sk: [...skIds].map(id => sk(id).nome), wf: wf.map(w => w.nome), extra };
+    render();
+  },
+  importar: (f, d) => {
+    const im = S.ui.imp; let n = 0;
+    im.itens.forEach((o, i) => {
+      const esc2 = o.existe ? d.get('c' + i) : 'novo'; if (esc2 === 'pular' || esc2 === 'substituir') { if (esc2 === 'substituir') n++; return }
+      const nome = esc2 === 'dois' ? `${o.nome} (importado)` : o.nome; n++;
+      if (o.tipo === 'Agente') S.agentes.push({ id: novoId('ag'), nome, desc: 'Estima o custo mensal de nuvem da solução proposta.', instr: 'Some o custo de cada componente da solução, por serviço.', fontes: { mandates: false, jira: true, confluence: true }, espacos: ['PLAT'], skills: [], auto: true, arts: ['curadoria'], nivel: 'rapido' });
+      else if (o.tipo === 'Skill') S.skills.push({ id: novoId('s'), nome, desc: 'Use quando o card pedir estimativa de custo na AWS.', instr: 'Liste os serviços AWS e o custo mensal de cada um.' });
+      else S.wfs.push({ id: novoId('w'), nome, desc: 'Cura o card e estima o custo da solução.', fases: [{ nome: 'Curadoria', ags: ['cur'], portao: true, crit: 'O card tem volume esperado.' }, { nome: 'Custo', ags: [S.agentes.find(a => a.nome.startsWith('Analista de custo'))?.id || 'cur'], portao: false, crit: '' }] });
+    });
+    aviso(`Pacote importado: ${pl(n, 'item', 'itens')}.`); S.ui.imp = null; render();
+  },
+};
+
+// ---- eventos ----
+document.addEventListener('click', e => {
+  if (e.target === dlg) return dlg.close();
+  const el = e.target.closest('[data-act]'); if (!el || el.tagName === 'SELECT') return;
+  ACTS[el.dataset.act]?.(el);
+  const h = el.getAttribute('href'); if (h && h === location.hash) { e.preventDefault(); render() }
+});
+document.addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr && !e.target.closest('a,button')) { S.sel.ex = tr.dataset.id; ir('execucao') } });
+document.addEventListener('submit', e => { e.preventDefault(); const f = e.target; FORMS[f.dataset.form]?.(f, new FormData(f)) });
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (el.dataset.draft) S.drafts[el.dataset.draft] = el.value;
+  if (el.dataset.bind && !['checkbox', 'radio'].includes(el.type) && el.tagName !== 'SELECT') { setp(el.dataset.bind, el.value); if (el.dataset.bind.startsWith('wfDraft')) $('#previa').innerHTML = previa(S.wfDraft) }
+  if (el.dataset.busca) { S.ui.busca[el.dataset.busca] = el.value; const l = $(el.dataset.busca === 'man' ? '#lista-man' : '#lista-skills'); l.innerHTML = el.dataset.busca === 'man' ? listaMan() : listaSkills() }
+});
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.bind && (['checkbox', 'radio'].includes(el.type) || el.tagName === 'SELECT')) {
+    setp(el.dataset.bind, el.type === 'checkbox' ? el.checked : el.value);
+    if (el.dataset.bind === 'ui.pub.esp') S.ui.pub.pai = esp(el.value).paginas[0];
+    if (el.dataset.bind === 'manModo') S.sel.man = mans()[0]?.id || '';
+    if ('rr' in el.dataset) render();
+  }
+  if (el.dataset.arr) { const l = getp(el.dataset.arr), i = l.indexOf(el.value); if (el.checked && i < 0) l.push(el.value); if (!el.checked && i >= 0) l.splice(i, 1) }
+  if (el.dataset.actChange === 'fase-ag-add' && el.value) { S.wfDraft.fases[+el.dataset.i].ags.push(el.value); render() }
+  if ('imp' in el.dataset && el.files?.[0]) { S.ui.imp = pacoteExemplo(el.files[0].name); render() }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.form && e.target.tagName === 'TEXTAREA') { e.preventDefault(); e.target.form.requestSubmit() }
+  if (e.key === 'Escape' && document.body.classList.contains('aberto')) { fecharMenu(); $('#menu-btn').focus() }
+});
+addEventListener('hashchange', render);
+new MutationObserver(() => { tema = ''; if (window.mermaid) render() }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { tema = ''; if (window.mermaid) render() });
+
+// ---- relógio das execuções ----
+setInterval(() => {
+  let mudou = false;
+  S.exs.forEach(x => { if (x.status !== 'andamento') return; const antes = x.status; passo(x, hora()); mudou = true; if (x.status !== antes) aviso(x.status === 'parada' ? `${x.id} parou: card ${x.card} não encontrado.` : `${x.id} terminou e espera você: ${pl(pend(x).length, 'pergunta', 'perguntas')}.`) });
+  if (!mudou) return;
+  if (['inicio', 'execucoes', 'execucao'].includes(rota) || (rota === 'revisao' && exSel()?.status !== 'revisao' && exSel()?.status !== 'entregue')) render(); else nav();
+}, 1400);
+
+// ---- início ----
+semear();
+S.chats.cur = [{ de: 'eu', txt: 'O PSR-482 está pronto para a sprint? Leia também a página “Conciliação — visão atual”.' }, { de: 'ag', skills: [{ n: 'Critérios de aceite INVEST', como: 'fixa' }, { n: 'Checagem de mandates', como: 'fixa' }, { n: 'Estimativa de volume', como: 'escolhida pela descrição' }], fontes: ['Jira · PSR-482', 'Jira · PSR-455', 'Confluence · Conciliação — visão atual', 'Mandates · MAN-07, MAN-12, MAN-03'], txt: 'Quase. O card tem 5 critérios de aceite testáveis e um objetivo claro: tirar a conciliação da janela noturna.\nFaltam duas coisas antes da sprint. Primeiro, o pico de volume: o card cita 1,2 milhão de linhas, que é a média de março, não o fim de mês. Segundo, o destino do painel de exceções: a página “Conciliação — visão atual” mostra que ele lê direto do banco que vai mudar.\nO MAN-07 pede o Kafka corporativo para o evento que sai para Recebíveis. Vale deixar isso escrito no card.', art: { tipo: 'curadoria', card: 'PSR-482', adr: '', prompt: '', ajustes: [], sups: [] } }];
+render();
+}
+</script>
+</body>
+</html>
