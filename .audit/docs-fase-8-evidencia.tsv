@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-12-12T23:59:45Z	fase-8-provedores-docs	Docs da fase 8 atualizados com o que o responder_json mediu: llm check verde no contêiner, CLAUDE.md de usuário fora da chamada, avaliação do PSR-501 e 11 schemas rodados	O texto dizia que o contêiner e o CLAUDE.md não foram medidos e que nenhum fluxo rodou com o modelo real	docs/desenho/fase-8.md:5,312,343,410,461-462,563,566-567; docs/plano.md:873,877,902; README.md:274,421; docs/evidencias/fase-8/provedores.md	feito; sem commit; decisions.tsv intocado
