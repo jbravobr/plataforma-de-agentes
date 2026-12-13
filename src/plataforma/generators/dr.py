@@ -2,7 +2,7 @@
 
 import re
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from typing import Annotated, Literal
 
 from pydantic import Field
@@ -18,12 +18,12 @@ from plataforma.diagrams.model import (
 )
 from plataforma.diagrams.text import to_text
 from plataforma.domain import Frozen
-from plataforma.evaluation.prompt import parse_json
 from plataforma.generation.figures import NO_SVGS, Svgs, figure_body
 from plataforma.generation.types import Artifact, GenerationContext
 from plataforma.generators.adr import LongText
 from plataforma.generators.prompt import request
 from plataforma.generators.spec import Ask, GeneratorSpec, NoOptions, without_problems
+from plataforma.modelo.provedor import Formato, formato_json
 
 Strategy = Literal["backup_restore", "pilot_light", "warm_standby", "multi_site_active"]
 STRATEGIES: dict[Strategy, str] = {
@@ -412,12 +412,12 @@ def dr_request(context: GenerationContext) -> str:
     return request(task, RULES, DrDraft.model_json_schema(), context)
 
 
-def dr_parser(context: GenerationContext) -> Callable[[str], DrPlan]:
-    return lambda text: without_problems(plan(parse_json(text, DrDraft), context))
+def dr_formato(context: GenerationContext) -> Formato[DrPlan]:
+    return formato_json(DrDraft, lambda draft: without_problems(plan(draft, context)))
 
 
 def write_dr(ask: Ask, context: GenerationContext, options: NoOptions) -> DrPlan:
-    return ask(dr_request(context), dr_parser(context))
+    return ask(dr_request(context), dr_formato(context))
 
 
 DR = GeneratorSpec(

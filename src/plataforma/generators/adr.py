@@ -1,7 +1,6 @@
 """Agente adr_writer: um ADR no formato MADR para a decisão que a issue pede."""
 
 from collections import Counter
-from collections.abc import Callable
 from datetime import date as Date
 from typing import Annotated, Literal
 
@@ -12,11 +11,11 @@ from plataforma.diagrams.examples import EXAMPLES
 from plataforma.diagrams.model import DIAGRAM_ADAPTER, DiagramModel, Text
 from plataforma.diagrams.text import to_text
 from plataforma.domain import Frozen
-from plataforma.evaluation.prompt import parse_json
 from plataforma.generation.figures import NO_SVGS, Svgs, figure_body
 from plataforma.generation.types import Artifact, GenerationContext
 from plataforma.generators.prompt import request
 from plataforma.generators.spec import Ask, GeneratorSpec, NoOptions, without_problems
+from plataforma.modelo.provedor import Formato, formato_json
 
 LongText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 
@@ -246,14 +245,12 @@ def adr_request(context: GenerationContext) -> str:
     return request(task, RULES, AdrDraft.model_json_schema(), context)
 
 
-def adr_parser(context: GenerationContext) -> Callable[[str], AdrDocument]:
-    """Esquema e regras do ADR (opção escolhida entre as consideradas, nomes únicos): o que
-    falhar volta ao modelo no reparo."""
-    return lambda text: without_problems(document(parse_json(text, AdrDraft), context))
+def adr_formato(context: GenerationContext) -> Formato[AdrDocument]:
+    return formato_json(AdrDraft, lambda draft: without_problems(document(draft, context)))
 
 
 def write_adr(ask: Ask, context: GenerationContext, options: NoOptions) -> AdrDocument:
-    return ask(adr_request(context), adr_parser(context))
+    return ask(adr_request(context), adr_formato(context))
 
 
 ADR = GeneratorSpec(

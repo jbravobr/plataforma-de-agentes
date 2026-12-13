@@ -13,12 +13,11 @@ from datetime import UTC, datetime
 
 import pytest
 from builders import mandate, snapshot
-from test_llm_evaluator import FakeClient, response
+from test_llm_evaluator import FakeClient, question, response
 
 from plataforma.builder.assistant import CLARIFY, SYSTEM, LlmAssistant, catalog_of
 from plataforma.builder.types import Message
 from plataforma.evaluation import prompt as evaluation
-from plataforma.evaluation.llm import JsonQuestion
 from plataforma.evaluation.prompt import data_block
 from plataforma.evaluation.types import Finding, Quote
 from plataforma.generation.types import ContextPage, GenerationContext
@@ -121,9 +120,10 @@ def context(text: str) -> GenerationContext:
 
 def builder_prompt(text: str) -> str:
     client = FakeClient(response(json.dumps(CLARIFY.model_dump(mode="json"))))
-    question = JsonQuestion(client, model="m", max_tokens=100, effort=None, system=SYSTEM)
     said = [Message(role="person", text=text, at=AT), Message(role="builder", text=text, at=AT)]
-    LlmAssistant(question, "a").reply(said, catalog_of({"agents/x.toml": text}))
+    LlmAssistant(question(client, system=SYSTEM, alias="a")).reply(
+        said, catalog_of({"agents/x.toml": text})
+    )
     return client.calls[0]["messages"][0]["content"]
 
 

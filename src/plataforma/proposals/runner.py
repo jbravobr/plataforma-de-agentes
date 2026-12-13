@@ -6,6 +6,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.types import Command
 
 from plataforma.agents import AgentRegistry
+from plataforma.modelo.medidor import cobrar
 from plataforma.ports import Ports, RunContext
 from plataforma.proposals.graph import build_proposal_graph
 from plataforma.proposals.repository import Proposals
@@ -74,6 +75,7 @@ class ProposalRunner:
         run = claim.run
         assert isinstance(run.job, ProposalInput)
         agent = self._agents.get(run.job.agent_id)
+        cobrar(self._ports.proposer.model_alias)
         context = RunContext(agent, run, self._ports, self._ports.clock().date())
         graph = build_proposal_graph(context, self._checkpointer)
         config = {"configurable": {"thread_id": str(run.thread_id)}}

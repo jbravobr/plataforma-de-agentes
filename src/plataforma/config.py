@@ -21,6 +21,7 @@ class ModelsConfig(Frozen):
     effort: Effort | None = None
     max_tokens: int = Field(default=16000, gt=0)
     direct: dict[str, str] = Field(default_factory=dict)
+    headless: dict[str, str] = Field(default_factory=dict)
 
 
 class PathsConfig(Frozen):

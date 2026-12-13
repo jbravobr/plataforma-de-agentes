@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from plataforma.config import ConfigError
 from plataforma.domain import DomainError
 from plataforma.jira.access import ApiTokenAccess, JiraClient, JiraError
+from plataforma.modelo.provedor import ErroDoProvedor
 
 EXIT_ERROR = 2
 
@@ -30,7 +31,14 @@ def boundary() -> Iterator[None]:
     """Erros esperados viram mensagem e exit code 2, sem traceback."""
     try:
         yield
-    except (ConfigError, DomainError, JiraError, ValidationError, anthropic.APIError) as exc:
+    except (
+        ConfigError,
+        DomainError,
+        JiraError,
+        ValidationError,
+        anthropic.APIError,
+        ErroDoProvedor,
+    ) as exc:
         typer.echo(f"erro: {exc}", err=True)
         raise typer.Exit(EXIT_ERROR) from exc
 

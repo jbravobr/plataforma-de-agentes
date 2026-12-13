@@ -2,7 +2,7 @@
 workflows/, sem chave desconhecida, segredo ou código Python; os mesmos checks de agents check e
 workflows check sobre o commit-base; diff contra o commit-base; e o hash que prende a aprovação
 ao diff e ao commit-base. Também o assistente fake (o pedido da demo e a Skill que falta) e o
-LLM atrás de JsonQuestion."""
+LLM atrás do provedor de modelo."""
 
 import json
 from datetime import UTC, datetime
@@ -10,7 +10,7 @@ from uuid import UUID
 
 import pytest
 from pydantic import ValidationError
-from test_llm_evaluator import FakeClient, response
+from test_llm_evaluator import FakeClient, question, response
 from workers import CONFIG, ROOT
 
 from plataforma.builder.assistant import (
@@ -32,7 +32,6 @@ from plataforma.builder.types import (
     payload_hash,
 )
 from plataforma.config import load_platform_config
-from plataforma.evaluation.llm import JsonQuestion
 
 DEMO = "quero um workflow que gere só ADR e diagramas para Epics"
 SLACK = "quero um agente que poste no Slack o resumo de cada Epic avaliada"
@@ -286,9 +285,8 @@ def test_the_approval_hash_covers_the_files_and_the_base_commit():
 def test_the_llm_assistant_reads_the_catalog_and_returns_the_reply():
     reply = demo_reply()
     client = FakeClient(response(json.dumps(reply.model_dump(mode="json"))))
-    question = JsonQuestion(client, model="m", max_tokens=100, effort=None, system=SYSTEM)
 
-    got, usage = LlmAssistant(question, "avaliacao-padrao").reply(
+    got, usage = LlmAssistant(question(client, system=SYSTEM, alias="avaliacao-padrao")).reply(
         said(DEMO), catalog_of({"a": "b"})
     )
 
@@ -306,8 +304,9 @@ def test_the_llm_assistant_raises_on_refusal_and_on_output_out_of_contract():
     broken = FakeClient(response("sem json"), response('{"recommendation": "x"}'))
 
     def ask(client):
-        question = JsonQuestion(client, model="m", max_tokens=100, effort=None, system=SYSTEM)
-        return LlmAssistant(question, "a").reply(said(DEMO), catalog_of({}))
+        return LlmAssistant(question(client, system=SYSTEM, alias="a")).reply(
+            said(DEMO), catalog_of({})
+        )
 
     with pytest.raises(AssistantRefusedError):
         ask(refused)

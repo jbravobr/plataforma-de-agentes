@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from plataforma.budget import Budget, cost_usd
 from plataforma.builder.store import BuilderRequestRow
 from plataforma.domain import Frozen
+from plataforma.evaluation.ports import Usage
 from plataforma.jira.connection import JiraConnectionRow
 from plataforma.proposals.store import ProposalRow
 from plataforma.runs.store import RunEventRow, RunRow
@@ -166,11 +167,15 @@ def collect(engine: Engine, budget: Budget, now: datetime) -> list[Sample]:
         samples.append(Sample(name="plataforma_lease_reaped_total", value=reaped))
 
     spent: dict[str, float] = {}
-    for (key, alias), usage in sorted(budget.usage_today().items()):
+    tokens_of: dict[tuple[str, str], Usage] = {}
+    for key, alias, usage in budget.usage_today():
+        previous = tokens_of.get((key, alias))
+        tokens_of[(key, alias)] = usage if previous is None else previous + usage
+        spent[key] = spent.get(key, 0.0) + cost_usd(budget.prices, alias, usage)
+    for (key, alias), usage in sorted(tokens_of.items()):
         for direction, tokens in (("input", usage.input_tokens), ("output", usage.output_tokens)):
             labels = {"agent": key, "model": alias, "direction": direction}
             samples.append(Sample(name="plataforma_llm_tokens", labels=labels, value=tokens))
-        spent[key] = spent.get(key, 0.0) + cost_usd(budget.prices, alias, usage)
     for key, cost in sorted(spent.items()):
         samples.append(Sample(name="plataforma_llm_cost_usd", labels={"agent": key}, value=cost))
     for key, limit in sorted(budget.limits.items()):

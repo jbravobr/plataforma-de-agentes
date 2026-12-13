@@ -35,6 +35,8 @@ from plataforma.mandates.rules import (
     UnknownAgentError,
     UnknownFieldError,
 )
+from plataforma.modelo.gateway import failure_log_fields
+from plataforma.modelo.provedor import ErroDoProvedor
 from plataforma.proposals.repository import PayloadMismatchError, ProposalExpiredError
 from plataforma.proposals.service import PublishScopeMissingError, WriteScopeMissingError
 from plataforma.runs.queue import IdempotencyConflictError
@@ -101,6 +103,7 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     GitHubError: (502, "github_error"),
     ConfluenceError: (502, "confluence_error"),
     anthropic.APIError: (502, "llm_error"),
+    ErroDoProvedor: (502, "llm_error"),
     DomainError: (409, "domain_rule"),
     ValidationError: (422, "validation_error"),
 }
@@ -138,7 +141,14 @@ def _status_and_code(exc: Exception) -> tuple[int, str]:
 
 async def _known(request: Request, exc: Exception) -> JSONResponse:
     status, code = _status_and_code(exc)
-    response = error_response(request, status, code, str(exc))
+    message = str(exc)
+    if code == "llm_error":
+        # O texto do provedor traz o stderr do claude ou a resposta do gateway.
+        request_id = getattr(request.state, "request_id", "-")
+        extra = {"error_code": code, "request_id": request_id, **failure_log_fields(exc)}
+        logger.warning("o provedor de modelo falhou", extra=extra)
+        message = "o modelo de linguagem não respondeu"
+    response = error_response(request, status, code, message)
     if status == 401:
         response.headers["WWW-Authenticate"] = "Bearer"
     return response

@@ -1,0 +1,15 @@
+{
+  "teste": "uv run python scripts/pytest_podman.py && npm --prefix web test",
+  "risco": [
+    "src/plataforma/auth.py",
+    "src/plataforma/identity.py",
+    "src/plataforma/jira/oauth.py",
+    "src/plataforma/jira/access.py",
+    "src/plataforma/jira/connection.py",
+    "src/plataforma/proposals/writers.py",
+    "src/plataforma/proposals/writing.py",
+    "src/plataforma/generation/publishing.py",
+    "src/plataforma/modelo/ponte_claude.py",
+    "src/plataforma/modelo/headless.py"
+  ]
+}

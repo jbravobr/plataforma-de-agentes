@@ -180,7 +180,7 @@ def check_agents(
     """Os agentes válidos de `directory` e os problemas, cada um com arquivo e campo."""
     if not directory.is_dir():
         return [], [f"{directory}: diretório de agentes não encontrado"]
-    aliases = {models.evaluation, models.proposal, *models.direct} - {None}
+    aliases = {models.evaluation, models.proposal, *models.direct, *models.headless} - {None}
     agents: list[AgentDefinition] = []
     problems: list[str] = []
     seen: dict[str, Path] = {}

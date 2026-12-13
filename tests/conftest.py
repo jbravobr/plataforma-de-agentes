@@ -4,6 +4,7 @@ from uuid import uuid4
 import pytest
 from builders import FETCHED
 from fastapi.testclient import TestClient
+from roteiro_claude import Roteiro
 from sqlalchemy import create_engine, text
 from workers import AGENT_IDS, CONFIG, worker_settings
 
@@ -92,3 +93,9 @@ def work(db_url, overlay_dir):
                 pass
 
     return drain
+
+
+@pytest.fixture
+def roteiro(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLAUDE_FALSO", str(tmp_path))
+    return Roteiro(tmp_path)

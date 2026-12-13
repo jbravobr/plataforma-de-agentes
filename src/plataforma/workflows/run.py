@@ -20,10 +20,11 @@ from langgraph.types import Command
 from plataforma.agents import JOBS, AgentDefinition, AgentRegistry
 from plataforma.domain import Frozen
 from plataforma.evaluation.types import FindingStatus
-from plataforma.factory import agent_input, build_agent_graph, run_result
+from plataforma.factory import agent_input, billed_alias, build_agent_graph, run_result
 from plataforma.generation.graph import artifact_id, page_title
 from plataforma.generation.types import ContextPage
 from plataforma.generators.catalog import agent_options
+from plataforma.modelo.medidor import cobrar, medir
 from plataforma.pinning import hold, of_workflow
 from plataforma.ports import Ports, RunContext
 from plataforma.proposals.types import PageProposal, ProposalStatus
@@ -277,14 +278,16 @@ class StepNode:
         given = [pages[source] for source in step.inputs if source in pages]
         run_context = RunContext(agent, child, context.ports, context.ports.clock().date())
         graph = build_agent_graph(agent, run_context, None)
-        try:
-            values = graph.invoke(agent_input(agent, issue_key, options, given))
-        except GraphBubbleUp:
-            raise
-        except Exception as exc:
-            code = log_failure(exc)
-            context.queue.finish_step(child.id, Failed(error_code=code))
-            return self._ended(StepRecord(status="failed", run_id=child.id, error_code=code))
+        with medir(child.usage) as medidor:
+            cobrar(billed_alias(agent, context.ports))
+            try:
+                values = graph.invoke(agent_input(agent, issue_key, options, given))
+            except GraphBubbleUp:
+                raise
+            except Exception as exc:
+                code = log_failure(exc)
+                context.queue.finish_step(child.id, Failed(error_code=code, **medidor.gasto()))
+                return self._ended(StepRecord(status="failed", run_id=child.id, error_code=code))
         return self._finished(child, values)
 
 

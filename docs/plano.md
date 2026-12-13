@@ -366,7 +366,7 @@ Depois do gate, a prova contra o Jira Cloud real cobriu estes itens, com a evid�
 Dois pontos do objetivo da fase ficam **Não verificados**:
 
 - A aprovação por uma segunda pessoa nunca rodou no Jira real, porque o site de teste tem uma conta só. O PUT com o token de outra pessoa só rodou contra `httpx.MockTransport`, em `tests/atlassian.py`.
-- O `LlmProposer` nunca chamou o modelo real, assim como o `LlmEvaluator`. Os testes e as demos usam proponentes fake.
+- O `LlmProposer` nunca chamou o modelo real, assim como o `LlmEvaluator`. Os testes e as demos usam proponentes fake. Atualização de 2026-12-12: na unidade 8.0M, uma avaliação real do card `PSR-501` e uma chamada real pelo schema do proponente rodaram pelo headless, como mostra [a evidência dos provedores](evidencias/fase-8/provedores.md).
 
 #### Demo local da fase 3
 
@@ -862,7 +862,7 @@ A fase reúne estes itens:
 - Preferências pessoais.
 - Um backend de tracing de LLM.
 
-Os perfis de modelo saíram desta lista e entraram na fase 8, na tela Configurações > LiteLLM. O Agent Builder até o PR e o catálogo de Skills na UI saíram desta lista e entraram na fase 5.6, como registra a linha `2026-11-27T20:43:06Z` do `decisions.tsv`.
+Os perfis de modelo saíram desta lista e entraram na fase 8. A revisão da unidade 8.0M os retirou do desenho: o agente continua com o `alias` e o `effort`, como na seção `[model]` dos TOML de `agents/`. A linha `2026-12-10T02:55:40Z` da fase `fase-8-provedores-painel` sobre o `alias` e o `effort` registra a retirada. O Agent Builder até o PR e o catálogo de Skills na UI saíram desta lista e entraram na fase 5.6, como registra a linha `2026-11-27T20:43:06Z` do `decisions.tsv`.
 
 ### Gate de saída da fase 7
 
@@ -870,15 +870,17 @@ Os perfis de modelo saíram desta lista e entraram na fase 8, na tela Configura�
 
 ## Fase 8: autoria pelo usuário e nova interface
 
-Estado: planejada. O desenho foi aprovado em 2026-12-09.
+Estado: planejada. O desenho foi aprovado em 2026-12-09, e a unidade 8.0M entrou nele no mesmo dia. A 8.0 mediu a linha de base na branch `fase-8/linha-de-base` e entrou no `main` pelo PR #6, com o `llm check` pendente, porque não há gateway nem chave de API. A 8.0M fechou a pendência: em 2026-12-12, o `llm check` ficou verde pelo Claude Code em modo headless, no host e num contêiner do Podman. A 8.0M foi rebaseada no `main` depois do merge da 8.0. O `executar_agente`, o servidor MCP do passo e os testes dele existem, e o `executar_agente` rodou com o modelo real em 2026-12-12. O gate da 8.0M tem todos os itens medidos, e a unidade espera a revisão e o merge na branch `fase-8/8.0m-provedores`.
 
 Objetivo: o arquiteto de soluções cria agentes, Skills, fontes e workflows por controles na web, sem Python, sem TOML e sem PR, e roda um pedido que passa pelos agentes na ordem que ele montou. A interface é refeita. A versão é standalone: um usuário só, instalado na máquina dele por compose.
 
-Dependências: um gateway LiteLLM que responda ao `llm check` com o modelo real, porque nenhum fluxo rodou com o modelo real até hoje.
+Dependências: um provedor de modelo que responda ao `llm check` com o modelo real, porque o modelo real só usou ferramentas de teste da plataforma. Pelo headless, ele já avaliou 1 card. Ele também devolveu o objeto de cada schema de consumidor, mas com um pedido fictício, e usou duas ferramentas de teste no `executar_agente` (`docs/evidencias/fase-8/provedores.md`). O provedor é um gateway no estilo do LiteLLM ou o Claude Code em modo headless. A 8.0M entrega os dois.
 
 ### Unidades da fase 8
 
-O desenho em `docs/desenho/fase-8.md` define as unidades 8.0 a 8.2 e 8A a 8H, cada uma com entrega, gate e branch própria `fase-8/<unidade>`.
+O desenho em `docs/desenho/fase-8.md` define as unidades 8.0, 8.0M, 8.1, 8.2 e 8A a 8H, cada uma com entrega, gate e branch própria `fase-8/<unidade>`.
+
+A 8.0M, Provedores de modelo, põe toda chamada ao modelo atrás da interface `ProvedorDeModelo`. A interface tem duas implementações: o gateway e o Claude Code em modo headless. O headless usa o login do Claude Code do host e tem dois transportes. No transporte `local`, a API e o worker rodam no host e executam o `claude` direto. No transporte `ponte`, a plataforma roda em contêiner e chama a ponte, um script Python no host que executa o `claude` e responde por SSE. A 8.0M vem depois da 8.0 e antes da 8B, que depende dela. Ela pode rodar em paralelo com a 8.2 e a 8A.
 
 ### Gate de saída da fase 8
 
@@ -897,7 +899,7 @@ Estes itens ficaram sem verificação ou sem correção:
 
 | Item | O que ficou de fora | Motivo | Fecha em |
 | --- | --- | --- | --- |
-| LLM real | Nenhuma avaliação, nenhuma proposta e nenhuma geração chamaram o modelo real. O `LlmEvaluator`, o `LlmProposer`, os geradores por LLM dos três agentes geradores, o reparo de JSON, a recusa e o `output_config` só rodaram com fakes. O papel (`role`) de `agents/definition_of_ready.toml` nunca chegou ao modelo. A prova no Confluence real usou o gerador fake. | Não há `ANTHROPIC_API_KEY`. | Fase 1B |
+| LLM real | Resolvido em parte em 2026-12-12. Uma avaliação real do card `PSR-501` e uma chamada real por schema de consumidor (11) rodaram pelo headless `local` (`docs/evidencias/fase-8/provedores.md`). O schema do proponente e os dos geradores rodaram com um pedido fictício, e por isso nenhuma proposta e nenhuma geração rodou como fluxo com o modelo real. O `LlmProposer`, os geradores por LLM dos três agentes geradores, o reparo de JSON, a recusa e o `output_config` só rodaram com fakes. O papel (`role`) de `agents/definition_of_ready.toml` nunca chegou ao modelo. A prova no Confluence real usou o gerador fake. | Não há `ANTHROPIC_API_KEY`. | Fase 1B. Em 2026-12-09, a pendência passou para a unidade 8.0M da fase 8, que fecha pelo provedor headless, com o modelo real, a parte das avaliações, das propostas e das gerações. As partes `responder_json` e `executar_agente` do gate da 8.0M rodaram em 2026-12-12. Elas cobriram a avaliação de 1 card, os schemas e um passo com duas ferramentas de teste. Continuam pendentes o fluxo de proposta e o de geração com o modelo real, os itens de "O que ficou fora" da página de evidência (o `executar_agente` pela ponte a partir de um contêiner, o reparo e a recusa, os gateways `openai` e `anthropic`, a qualidade do conteúdo e a captura do pedido), o `output_config` (só existe no gateway de formato `anthropic`) e a prova no Confluence real com gerador real. O headless usa o login do Claude Code do host e não precisa de `ANTHROPIC_API_KEY`. |
 | Jira real | Resolvido em parte em 2026-11-27, no site de teste `jbravobr.atlassian.net`. `ApiTokenAccess`, `plataforma jira-fields scan` e `plataforma jira-fields check` rodaram contra o Jira real, e a resposta do createmeta foi lida por `fields_of_type`. Os 36 campos lidos de 12 issues batem com os snapshots do gabarito. Falta rodar o `check` no Jira da organização. | O site de teste não é o Jira da organização. A prova está em `docs/evidencias/atlassian-real/README.md`. | Primeiro acesso ao Jira da organização |
 | Escrita no Jira Cloud real | Resolvido em parte em 2026-11-27. As suposições de `tests/atlassian.py` valem no site de teste: o formato do editmeta, o ADF em `description` e nos textarea, o ADF idêntico entre leituras com e sem escrita no meio, e as respostas 204, 400 e 404 do PUT. Uma proposta chegou a `applied` e outra a `stale`. Faltam o 403 do PUT e a aprovação por uma segunda pessoa, porque o site tem uma conta só. | Testar o 403 e a segunda pessoa precisa de outro usuário no site, sem permissão de edição para o 403. A prova está em `docs/evidencias/atlassian-real/README.md`. | Segundo usuário no site de teste |
 | Compose | `infra/docker-compose.yml` nunca subiu. | A máquina não tem Docker, e o `wslc` não suporta compose. | Fase 1B |

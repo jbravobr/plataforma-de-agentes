@@ -10065,6 +10065,17 @@
           "output_tokens": {
             "type": "integer",
             "title": "Output Tokens"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
           }
         },
         "additionalProperties": false,

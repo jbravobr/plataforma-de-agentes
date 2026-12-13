@@ -43,6 +43,12 @@ def agent_input(
     return {"issue_key": issue_key, "options": options or {}, GIVEN_PAGES: list(given_pages)}
 
 
+def billed_alias(agent: AgentDefinition, ports: Ports) -> str:
+    if agent.flow == "generation":
+        return ports.generators[agent.id].model_alias
+    return ports.evaluators[agent.id].model_alias
+
+
 def run_result(agent: AgentDefinition, ports: Ports, values: State) -> dict[str, Any]:
     """O que o run do agente grava do estado do grafo: o modelo, a versão do prompt e o uso de
     tokens e, na avaliação, a avaliação e o snapshot quando já existem."""

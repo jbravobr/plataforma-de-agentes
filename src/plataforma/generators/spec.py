@@ -10,7 +10,6 @@ from pydantic import BaseModel
 from plataforma.agents import AgentDefinition, IssueWithOptionsInput
 from plataforma.config import PlatformConfig
 from plataforma.domain import Frozen
-from plataforma.evaluation.llm import JsonQuestion, Refused, anthropic_client, resolve_model
 from plataforma.evaluation.ports import Usage
 from plataforma.evaluation.prompt import OutputError
 from plataforma.generation.ports import (
@@ -21,6 +20,8 @@ from plataforma.generation.ports import (
 )
 from plataforma.generation.types import Artifact, GenerationContext
 from plataforma.generators.prompt import prompt_version, system_prompt
+from plataforma.modelo.escolha import build_provedor
+from plataforma.modelo.provedor import Formato, Pergunta, Refused
 
 Opt = TypeVar("Opt", bound=BaseModel)
 T = TypeVar("T")
@@ -36,12 +37,12 @@ class Ask:
     """Faz as perguntas de uma geração ao modelo, somando o uso. Recusa e saída fora do
     formato depois do reparo viram os erros do gerador."""
 
-    def __init__(self, question: JsonQuestion):
+    def __init__(self, question: Pergunta):
         self._question = question
         self.usage = Usage(input_tokens=0, output_tokens=0)
 
-    def __call__(self, content: str, parse: Callable[[str], T]) -> T:
-        result, usage = self._question.ask(content, parse)
+    def __call__(self, content: str, formato: Formato[T]) -> T:
+        result, usage = self._question.ask(content, formato)
         self.usage += usage
         match result:
             case Refused():
@@ -90,12 +91,11 @@ class LlmGenerator:
     def __init__(
         self,
         spec: GeneratorSpec[Any],
-        question: JsonQuestion,
+        question: Pergunta,
         *,
-        model_alias: str,
         prompt_version: str,
     ):
-        self.model_alias = model_alias
+        self.model_alias = question.alias
         self.prompt_version = prompt_version
         self.artifact_type = spec.artifact_type
         self._spec = spec
@@ -112,15 +112,10 @@ def build_llm_generator(
 ) -> LlmGenerator:
     """Papel, alias e esforço do TOML do agente; sem alias ou esforço no TOML, os de [models]
     do platform.toml, como no avaliador."""
-    client, _ = anthropic_client(env)
-    alias = agent.model.alias or config.models.evaluation
-    question = JsonQuestion(
-        client,
-        model=resolve_model(config.models, alias, env),
-        max_tokens=config.models.max_tokens,
-        effort=agent.model.effort or config.models.effort,
+    question = Pergunta(
+        build_provedor(config, env),
         system=system_prompt(agent.prompt.role),
+        alias=agent.model.alias or config.models.evaluation,
+        effort=agent.model.effort or config.models.effort,
     )
-    return LlmGenerator(
-        spec, question, model_alias=alias, prompt_version=prompt_version(agent.id, spec.version)
-    )
+    return LlmGenerator(spec, question, prompt_version=prompt_version(agent.id, spec.version))

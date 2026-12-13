@@ -1,5 +1,5 @@
 from plataforma.domain import Frozen
-from plataforma.evaluation.prompt import data_block, parse_json
+from plataforma.evaluation.prompt import data_block
 from plataforma.evaluation.types import Finding, IssueSnapshot, LogicalField, Mandate
 from plataforma.proposals.types import MAX_VALUE_LENGTH
 
@@ -49,7 +49,3 @@ def build_user_message(snapshot: IssueSnapshot, mandate: Mandate, finding: Findi
             data_block("achado", found),
         ]
     )
-
-
-def parse_proposal(text: str) -> ProposalOutput:
-    return parse_json(text, ProposalOutput)

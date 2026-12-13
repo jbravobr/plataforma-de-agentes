@@ -9,15 +9,16 @@ from builders import evaluation_agent, mandate, snapshot
 from plataforma.agents import AgentDefinition, AgentRegistry
 from plataforma.builder.assistant import build_assistant
 from plataforma.config import ConfigError, ModelsConfig, load_platform_config
-from plataforma.evaluation.llm import LlmEvaluator, build_llm_evaluator, resolve_model
+from plataforma.evaluation.llm import SAIDA, LlmEvaluator, build_llm_evaluator
 from plataforma.evaluation.ports import Claims, EvaluatorFailure, Usage
 from plataforma.evaluation.prompt import (
     OutputError,
     build_user_message,
-    parse_output,
     system_prompt,
 )
 from plataforma.generators.catalog import build_generator
+from plataforma.modelo.gateway import GatewayAnthropic, resolve_model
+from plataforma.modelo.provedor import Pergunta
 from plataforma.proposals.llm import build_llm_proposer
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,15 +59,19 @@ class FakeClient:
         return self._responses.pop(0)
 
 
+ALIAS_IS_THE_MODEL = {"LLM_BASE_URL": "http://gw"}
+
+
+def question(client, *, system="sistema", alias="m", effort=None):
+    gateway = GatewayAnthropic(
+        client, ModelsConfig(evaluation=alias), ALIAS_IS_THE_MODEL, max_tokens=1000
+    )
+    return Pergunta(gateway, system=system, alias=alias, effort=effort)
+
+
 def evaluator(client, effort="medium"):
     return LlmEvaluator(
-        client,
-        model_alias="avaliacao-padrao",
-        model="m",
-        max_tokens=1000,
-        effort=effort,
-        system="Você revisa.",
-        prompt_version="teste@v1",
+        question(client, system="Você revisa.", effort=effort), prompt_version="teste@v1"
     )
 
 
@@ -154,9 +159,9 @@ def test_user_message_delimits_json_and_escapes_closing_tags():
 @pytest.mark.parametrize(
     "text", ["", "texto sem json", '{"findings": [{"mandate_id": "A", "status": "talvez"}]}']
 )
-def test_parse_output_rejects(text):
+def test_the_evaluation_format_rejects(text):
     with pytest.raises(OutputError):
-        parse_output(text)
+        SAIDA.validar(text)
 
 
 def test_resolve_model_uses_alias_with_gateway_and_direct_map_without():
@@ -234,7 +239,7 @@ def test_build_injects_role_alias_and_effort_of_the_agent():
     env = {"LLM_BASE_URL": "http://gw:4000", "LLM_API_KEY": "k"}
 
     built = build_llm_evaluator(config, env, agent)
-    built.question._client = client
+    built.question.provedor.client = client
     built.evaluate(SNAP, MANDATES)
 
     assert (built.model_alias, built.prompt_version) == ("outro", "revisor@avaliacao-v1")
@@ -242,3 +247,12 @@ def test_build_injects_role_alias_and_effort_of_the_agent():
     assert call["model"] == "outro"
     assert call["output_config"] == {"effort": "low"}
     assert call["system"].startswith("Você revisa Stories antes da sprint.\n\nSegurança:")
+
+
+def test_a_refusal_without_content_is_still_a_refusal():
+    refusal = response(stop_reason="refusal")
+    refusal.content = None
+
+    result = evaluator(FakeClient(refusal)).evaluate(SNAP, MANDATES)
+
+    assert isinstance(result, EvaluatorFailure) and result.reason == "llm_refusal"

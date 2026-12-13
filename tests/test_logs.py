@@ -1,7 +1,7 @@
 import json
 import logging
 
-from plataforma.logs import JsonFormatter, bound
+from plataforma.logs import JsonFormatter, bound, configure_logging
 
 
 def record(message: str, exc_info=None, **extra) -> logging.LogRecord:
@@ -35,3 +35,22 @@ def test_exception_logs_type_and_stack_but_never_the_message():
     assert payload["error"] == "ValueError"
     assert "test_logs.py" in payload["stack"]
     assert "secreta" not in line
+
+
+def test_the_http_clients_do_not_log_the_request_line_with_its_credential():
+    raiz = logging.getLogger()
+    antes = (raiz.handlers[:], raiz.level)
+    nomes = ("httpx", "httpx2", "httpcore")
+    niveis = {nome: logging.getLogger(nome).level for nome in nomes}
+    try:
+        configure_logging("INFO")
+
+        assert not logging.getLogger("httpx").isEnabledFor(logging.INFO)
+        assert not logging.getLogger("httpx2").isEnabledFor(logging.INFO)
+        assert logging.getLogger("httpx").isEnabledFor(logging.WARNING)
+        assert logging.getLogger("plataforma").isEnabledFor(logging.INFO)
+    finally:
+        raiz.handlers[:], nivel = antes
+        raiz.setLevel(nivel)
+        for nome, valor in niveis.items():
+            logging.getLogger(nome).setLevel(valor)

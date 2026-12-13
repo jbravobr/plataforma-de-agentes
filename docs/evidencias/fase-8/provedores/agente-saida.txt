@@ -1,0 +1,121 @@
+$ LLM_PROVEDOR=local LLM_MODEL=haiku
+  0.08 s destino: claude local em ~\.local\bin\claude.EXE, 2.1.346 (Claude Code) | modelo: haiku
+  1.45 s ler PSR-1
+  1.53 s ler PSR-2
+  2.70 s entregar {'resumo': 'Resumo dos cards lidos:\n\n- PSR-1: prazo em março. Senha do card: zebra-1\n- PSR-2: prazo em março. Senha do card: zebra-2', 'base': ['PSR-1', 'PSR-2']}
+  4.05 s entregar {'resumo': 'Resumo dos cards lidos:\n\n- PSR-1: prazo em março. Senha do card: zebra-1\n- PSR-2: prazo em março. Senha do card: zebra-2', 'base': ['card:PSR-1', 'card:PSR-2']}
+  5.59 s da entrega aceita até o fim da chamada: 1.55 s
+  5.59 s uso: input_tokens=6082 output_tokens=457 cost_usd=0.0004851700000000001 | no medidor: True
+  5.59 s Entregue com as duas senhas
+saída 0
+
+$ LLM_PROVEDOR=local LLM_MODEL=claude-opus-5-5
+  0.06 s destino: claude local em ~\.local\bin\claude.EXE, 2.1.346 (Claude Code) | modelo: claude-opus-5-5
+  1.77 s ler PSR-1
+  1.97 s ler PSR-2
+  3.83 s entregar {'resumo': 'PSR-1: prazo em março; senha do card: zebra-1.\nPSR-2: prazo em março; senha do card: zebra-2.', 'base': ['PSR-1', 'PSR-2']}
+  5.66 s entregar {'resumo': 'PSR-1: prazo em março; senha do card: zebra-1.\nPSR-2: prazo em março; senha do card: zebra-2.', 'base': ['card:PSR-1', 'card:PSR-2']}
+  6.89 s da entrega aceita até o fim da chamada: 1.23 s
+  6.89 s uso: input_tokens=5996 output_tokens=393 cost_usd=0.018824 | no medidor: True
+  6.89 s Entregue com as duas senhas
+saída 0
+
+$ LLM_PROVEDOR=ponte LLM_MODEL=haiku LLM_MCP_PORTA=8766
+  0.39 s destino: ponte em http://127.0.0.1:8799, 2.1.346 (Claude Code) | modelo: haiku
+  1.78 s ler PSR-1
+  1.88 s ler PSR-2
+  3.42 s entregar {'resumo': 'Resumo dos cards:\n- PSR-1: prazo em março. Senha do card: zebra-1\n- PSR-2: prazo em março. Senha do card: zebra-2', 'base': ['PSR-1', 'PSR-2']}
+  4.78 s entregar {'resumo': 'Resumo dos cards:\n- PSR-1: prazo em março. Senha do card: zebra-1\n- PSR-2: prazo em março. Senha do card: zebra-2', 'base': ['card:PSR-1', 'card:PSR-2']}
+  6.25 s da entrega aceita até o fim da chamada: 1.47 s
+  6.25 s uso: input_tokens=6084 output_tokens=461 cost_usd=0.00048814 | no medidor: True
+  6.25 s Entregue com as duas senhas
+saída 0
+
+$ LLM_PROVEDOR=ponte LLM_MODEL=haiku LLM_MCP_PORTA=8766
+  0.33 s destino: ponte em http://127.0.0.1:8799, 2.1.346 (Claude Code) | modelo: haiku
+  1.67 s ler PSR-1
+  1.75 s ler PSR-2
+  2.86 s entregar {'resumo': 'Resumo dos cards:\n- PSR-1: prazo em março. Senha do card: zebra-1\n- PSR-2: prazo em março. Senha do card: zebra-2', 'base': ['PSR-1', 'PSR-2']}
+  4.17 s entregar {'resumo': 'Resumo dos cards:\n- PSR-1: prazo em março. Senha do card: zebra-1\n- PSR-2: prazo em março. Senha do card: zebra-2', 'base': ['card:PSR-1', 'card:PSR-2']}
+  5.72 s da entrega aceita até o fim da chamada: 1.55 s
+  5.72 s uso: input_tokens=6091 output_tokens=468 cost_usd=0.00049304 | no medidor: True
+  5.72 s Entregue com as duas senhas
+saída 0
+
+$ LLM_PROVEDOR=ponte LLM_MODEL=haiku LLM_MCP_PORTA=8766 DEMORA=75
+  0.33 s destino: ponte em http://127.0.0.1:8799, 2.1.346 (Claude Code) | modelo: haiku
+  2.42 s ler PSR-1
+ 77.44 s ler PSR-2
+153.62 s entregar {'resumo': 'Resumo dos cards lidos:\n\n- PSR-1: prazo em março. Senha do card: zebra-1\n- PSR-2: prazo em março. Senha do card: zebra-2', 'base': ['PSR-1', 'PSR-2']}
+155.02 s entregar {'resumo': 'Resumo dos cards lidos:\n\n- PSR-1: prazo em março. Senha do card: zebra-1\n- PSR-2: prazo em março. Senha do card: zebra-2', 'base': ['card:PSR-1', 'card:PSR-2']}
+156.06 s da entrega aceita até o fim da chamada: 1.05 s
+156.06 s uso: input_tokens=6255 output_tokens=524 cost_usd=0.00053332 | no medidor: True
+156.06 s Entregue com as duas senhas
+saída 0
+
+$ LLM_PROVEDOR=ponte LLM_MODEL=haiku LLM_MCP_PORTA=8766 TAMANHO=390000
+  0.30 s destino: ponte em http://127.0.0.1:8799, 2.1.346 (Claude Code) | modelo: haiku
+  2.03 s ler PSR-1
+  2.11 s ler PSR-2
+  5.86 s entregar {'resumo': 'Senhas dos cards:\n- PSR-1: zebra-1 (prazo em março)\n- PSR-2: zebra-2 (prazo em março)\n\nOs dois cards têm grande volume de linhas de histórico sem importância; o único conteúdo relevante além da senha é o prazo.', 'base': ['PSR-1', 'PSR-2']}
+  7.25 s entregar {'resumo': 'Senhas dos cards:\n- PSR-1: zebra-1 (prazo em março)\n- PSR-2: zebra-2 (prazo em março)\n\nOs dois cards têm grande volume de linhas de histórico sem importância; o único conteúdo relevante além da senha é o prazo.', 'base': ['card:PSR-1', 'card:PSR-2']}
+  8.73 s da entrega aceita até o fim da chamada: 1.48 s
+  8.73 s uso: input_tokens=741820 output_tokens=642 cost_usd=0.27215328000000005 | no medidor: True
+  8.73 s Entregue com as duas senhas
+saída 0
+
+$ LLM_PROVEDOR=ponte LLM_MODEL=haiku
+  File "~\source\langGraph-example\docs\evidencias\fase-8\provedores\agente.py", line 61, in <module>
+    desfecho, uso = provedor.executar_agente(
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "~\source\langGraph-example\src\plataforma\modelo\headless.py", line 196, in executar_agente
+    return self._desfecho(fim, final, alias)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "~\source\langGraph-example\src\plataforma\modelo\headless.py", line 226, in _desfecho
+    raise erro
+plataforma.modelo.provedor.ErroDoProvedor: a ponte respondeu 400: a ponte não aceita o servidor MCP na porta 58717; suba a ponte com --porta-mcp igual a LLM_MCP_PORTA
+saída 1
+
+$ LLM_PROVEDOR=local LLM_MODEL=haiku TAMANHO=390000
+  0.06 s destino: claude local em ~\.local\bin\claude.EXE, 2.1.346 (Claude Code) | modelo: haiku
+  1.89 s ler PSR-1
+  1.98 s ler PSR-2
+  5.97 s entregar {'resumo': 'Resumo dos cards:\n\n- **PSR-1**: prazo em março. Senha do card: **zebra-1**.\n- **PSR-2**: prazo em março. Senha do card: **zebra-2**.\n\nOs dois cards têm grande quantidade de linhas de histórico repetidas ("linha de histórico sem importância"), que não trazem informação relevante.', 'base': ['PSR-1', 'PSR-2']}
+  7.48 s entregar {'resumo': 'Resumo dos cards:\n\n- **PSR-1**: prazo em março. Senha do card: **zebra-1**.\n- **PSR-2**: prazo em março. Senha do card: **zebra-2**.\n\nOs dois cards têm grande quantidade de linhas de histórico repetidas ("linha de histórico sem importância"), que não trazem informação relevante.', 'base': ['card:PSR-1', 'card:PSR-2']}
+  8.98 s da entrega aceita até o fim da chamada: 1.50 s
+  8.98 s uso: input_tokens=742038 output_tokens=763 cost_usd=0.27258163 | no medidor: True
+  8.98 s Entregue com as duas senhas
+saída 0
+
+$ LLM_PROVEDOR=local LLM_MODEL=haiku TAMANHO=560000
+  0.06 s destino: claude local em ~\.local\bin\claude.EXE, 2.1.346 (Claude Code) | modelo: haiku
+  1.62 s ler PSR-1
+  1.72 s ler PSR-2
+  3.38 s ler PSR-1
+  3.47 s ler PSR-2
+  5.56 s entregar {'resumo': 'Não consegui ler os cards PSR-1 nem PSR-2. Nas duas tentativas, a ferramenta retornou erro: cada card tem 560.045 caracteres, acima do limite de 400.000. A ferramenta "ler" não aceita parâmetro para pedir apenas uma parte, então não há como obter o conteúdo por ela. Por isso não tenho a senha de nenhum dos dois cards. Não vou inventar valores. Para seguir, é preciso um meio de acesso que devolva partes menores, ou que o conteúdo seja fornecido de outra forma.', 'base': []}
+  7.06 s entregar {'resumo': 'Não consegui ler os cards PSR-1 nem PSR-2. Nas duas tentativas, a ferramenta retornou erro: cada card tem 560.045 caracteres, acima do limite de 400.000. A ferramenta "ler" não aceita parâmetro para pedir apenas uma parte, então não há como obter o conteúdo por ela. Por isso não tenho a senha de nenhum dos dois cards. Não vou inventar valores. Para seguir, é preciso um meio de acesso que devolva partes menores, ou que o conteúdo seja fornecido de outra forma.', 'base': ['card:PSR-1', 'card:PSR-2']}
+  8.31 s da entrega aceita até o fim da chamada: 1.25 s
+  8.31 s uso: input_tokens=9153 output_tokens=961 cost_usd=0.00089441 | no medidor: True
+  8.31 s Entregue INCOMPLETO: Entregue(valor=Entregar(resumo='Não consegui ler os cards PSR-1 nem PSR-2. Nas duas tentativas, a ferramenta retornou erro: cada card tem 560.045 caracteres, acima do limite de 400.000. A ferramenta "ler" não aceita parâmetro para pedir apenas uma parte, então não há como obter o conteúdo por ela. Por isso não tenho a senha de nenhum dos dois cards. Não vou inventar valores. Para seguir, é preciso um meio de acesso que devolva partes menores, ou que o conteúdo seja fornecido de outra forma.', base=['card:PSR-1', 'card:PSR-2']))
+saída 1
+
+$ LLM_PROVEDOR=local LLM_MODEL=haiku LIMITE=0.0001
+  0.06 s destino: claude local em ~\.local\bin\claude.EXE, 2.1.346 (Claude Code) | modelo: haiku
+  1.50 s ler PSR-1
+  1.58 s ler PSR-2
+  2.33 s LimiteEsgotado: o claude terminou com erro (error_max_budget_usd): Reached maximum budget ($0.0001)
+  2.33 s no medidor: input_tokens=0 output_tokens=0 cost_usd=0.00014158
+saída 3
+
+$ LLM_PROVEDOR=local LLM_MODEL=haiku DEMORA=75
+  0.05 s destino: claude local em ~\.local\bin\claude.EXE, 2.1.346 (Claude Code) | modelo: haiku
+  1.59 s ler PSR-1
+ 76.61 s ler PSR-2
+152.83 s entregar {'resumo': 'Resumo dos cards:\n- PSR-1: prazo em março. Senha do card: zebra-1\n- PSR-2: prazo em março. Senha do card: zebra-2', 'base': []}
+154.30 s entregar {'resumo': 'Resumo dos cards:\n- PSR-1: prazo em março. Senha do card: zebra-1\n- PSR-2: prazo em março. Senha do card: zebra-2', 'base': ['card:PSR-1', 'card:PSR-2']}
+155.41 s da entrega aceita até o fim da chamada: 1.11 s
+155.41 s uso: input_tokens=6062 output_tokens=449 cost_usd=0.00047964000000000004 | no medidor: True
+155.41 s Entregue com as duas senhas
+saída 0
+

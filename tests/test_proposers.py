@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from builders import mandate, snapshot
-from test_llm_evaluator import FakeClient, response
+from test_llm_evaluator import FakeClient, question, response
 
 from plataforma.config import ConfigError, load_platform_config
 from plataforma.evaluation.ports import Usage
@@ -11,7 +11,7 @@ from plataforma.evaluation.types import Finding, Quote
 from plataforma.proposals.heuristic import HeuristicProposer
 from plataforma.proposals.llm import LlmProposer, build_llm_proposer
 from plataforma.proposals.ports import ProposerOutputError, ProposerRefusedError
-from plataforma.proposals.prompt import build_user_message
+from plataforma.proposals.prompt import SYSTEM_PROMPT, build_user_message
 from plataforma.proposals.types import Draft
 
 CONFIG = Path(__file__).resolve().parents[1] / "config" / "platform.toml"
@@ -39,7 +39,7 @@ VALID = json.dumps(
 
 
 def proposer(client, effort="medium"):
-    return LlmProposer(client, model_alias="proposta", model="m", max_tokens=1000, effort=effort)
+    return LlmProposer(question(client, system=SYSTEM_PROMPT, effort=effort))
 
 
 def test_valid_json_on_first_try_is_the_draft_with_usage():

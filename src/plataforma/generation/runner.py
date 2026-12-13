@@ -3,7 +3,8 @@ from typing import Any
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from plataforma.agents import AgentRegistry
-from plataforma.factory import build_agent_graph, run_result
+from plataforma.factory import billed_alias, build_agent_graph, run_result
+from plataforma.modelo.medidor import cobrar
 from plataforma.pinning import hold, of_agent
 from plataforma.ports import Ports, RunContext
 from plataforma.proposals.runner import drive_until_decision
@@ -34,6 +35,7 @@ class GenerationRunner:
         assert isinstance(run.job, GenerationInput)
         agent_id = run.job.agent_id
         agent = hold(self._queue, run, lambda: of_agent(self._agents, agent_id)).agents[agent_id]
+        cobrar(billed_alias(agent, self._ports))
         context = RunContext(agent, run, self._ports, self._ports.clock().date())
         graph = build_agent_graph(agent, context, self._checkpointer)
 

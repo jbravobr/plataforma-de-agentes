@@ -78,6 +78,8 @@ def test_collect_reads_every_series_from_the_database(db_url, tmp_path):
         usage = Usage(input_tokens=1_000_000, output_tokens=40_000)
         session.add(usage_row("solution_architect", "avaliacao-padrao", usage, clock.now))
         session.add(usage_row(BUILDER, "avaliacao-padrao", usage, clock.now))
+        informed = Usage(input_tokens=1_000, output_tokens=0, cost_usd=0.5)
+        session.add(usage_row("solution_architect", "avaliacao-padrao", informed, clock.now))
         session.add(
             usage_row("adr_writer", "avaliacao-padrao", usage, clock.now - timedelta(days=1))
         )
@@ -119,10 +121,10 @@ def test_collect_reads_every_series_from_the_database(db_url, tmp_path):
         'plataforma_run_errors_total{agent="solution_architect",kind="agent_run",'
         'error_code="llm_error"} 1.0',
         'plataforma_llm_tokens{agent="solution_architect",model="avaliacao-padrao",'
-        'direction="input"} 1000000.0',
+        'direction="input"} 1001000.0',
         'plataforma_llm_tokens{agent="builder",model="avaliacao-padrao",'
         'direction="output"} 40000.0',
-        'plataforma_llm_cost_usd{agent="solution_architect"} 6.0',
+        'plataforma_llm_cost_usd{agent="solution_architect"} 6.5',
         'plataforma_llm_cost_usd{agent="builder"} 6.0',
         'plataforma_budget_limit_usd{agent="builder"} 5.0',
         "plataforma_budget_provisional 1.0",

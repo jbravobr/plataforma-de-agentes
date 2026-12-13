@@ -3186,6 +3186,8 @@ export interface components {
             input_tokens: number;
             /** Output Tokens */
             output_tokens: number;
+            /** Cost Usd */
+            cost_usd?: number | null;
         };
         /** User */
         User: {

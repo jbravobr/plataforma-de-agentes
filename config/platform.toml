@@ -6,6 +6,10 @@ max_tokens = 16000
 [models.direct]
 avaliacao-padrao = "claude-opus-5-5"
 
+# O modelo de cada alias quando LLM_PROVEDOR é local ou ponte.
+[models.headless]
+avaliacao-padrao = "claude-opus-5-5"
+
 [approvals]
 ttl_hours = 24
 

@@ -99,7 +99,3 @@ def parse_json(text: str, shape: type[M]) -> M:
         return shape.model_validate_json(stripped[start : end + 1])
     except ValidationError as exc:
         raise OutputError(str(exc)) from exc
-
-
-def parse_output(text: str) -> list[ClaimedFinding]:
-    return parse_json(text, ModelOutput).findings

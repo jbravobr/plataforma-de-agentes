@@ -66,7 +66,7 @@ flowchart LR
 
 A web fala só com a API. A API grava cada pedido na fila de runs do Postgres. O worker pega o run da fila, roda o grafo LangGraph do agente ou do workflow e grava checkpoints no mesmo banco. Um run que abre uma proposta fica em `waiting` até uma pessoa decidir.
 
-Os agentes, o orçamento e os preços conhecem o modelo só pelo alias `avaliacao-padrao`. Com `LLM_BASE_URL`, a chamada passa pelo LiteLLM e leva o alias. Sem ela, a chamada vai direto para a API da Anthropic, e `[models.direct]` traduz o alias. Nos dois casos, `LLM_MODEL` troca o nome do modelo que a chamada leva.
+Os agentes, o orçamento e os preços conhecem o modelo só pelo alias `avaliacao-padrao`. `LLM_PROVEDOR` escolhe o caminho da chamada. No `anthropic`, o padrão, a chamada passa pelo LiteLLM quando `LLM_BASE_URL` existe e leva o alias. Sem `LLM_BASE_URL`, ela vai direto para a API da Anthropic, e `[models.direct]` traduz o alias. O `openai` passa por um gateway no formato OpenAI e leva o alias. O `local` e a `ponte` chamam o `claude` do host, e `[models.headless]` traduz o alias. Nos quatro, `LLM_MODEL` troca o nome do modelo que a chamada leva.
 
 Com `JIRA_ACCESS=oauth`, cada pessoa lê e escreve no Jira com o próprio token. Os YAML de `mandates/` são a semente do catálogo. Depois de `plataforma mandates load-yaml`, o banco é a fonte de verdade dos Mandates.
 
@@ -183,9 +183,14 @@ A configuração tem duas fontes. Endereços e segredos vêm do ambiente. O comp
 
 | Variável | Uso |
 | --- | --- |
-| `LLM_BASE_URL` | URL do gateway LiteLLM, como `http://localhost:4000`, sem `/v1` no fim. Vazia, a plataforma chama a API da Anthropic direto. |
-| `LLM_API_KEY` | Chave do LiteLLM. Sem LiteLLM, a chave da API da Anthropic. |
-| `LLM_MODEL` | Nome do modelo que a plataforma envia ao LiteLLM ou à API da Anthropic. Vazia, o LiteLLM recebe o alias `avaliacao-padrao`, e a API da Anthropic recebe o modelo de `[models.direct]`. |
+| `LLM_PROVEDOR` | Como a plataforma chama o modelo: `anthropic`, o padrão, `openai`, `local` ou `ponte`. Vazia vale `anthropic`. [Modelo real](#modelo-real) diz o que cada valor exige. |
+| `LLM_BASE_URL` | URL do gateway LiteLLM, como `http://localhost:4000`. Uma URL que não é http nem https, ou que termina em `/v1`, é erro de configuração. Vazia, o `anthropic` chama a API da Anthropic direto. Com `openai`, é obrigatória. |
+| `LLM_API_KEY` | Chave do LiteLLM. Sem LiteLLM, a chave da API da Anthropic. Obrigatória com `anthropic` e `openai`. |
+| `LLM_MODEL` | Nome do modelo que a plataforma envia, em qualquer `LLM_PROVEDOR`. Vazia, o gateway recebe o alias `avaliacao-padrao`, a API da Anthropic recebe o modelo de `[models.direct]`, e o `claude` recebe o modelo de `[models.headless]`. |
+| `LLM_CLAUDE` | Com `local`, o executável do `claude`. Vazia, a plataforma usa o `claude` do `PATH`. Um script `.cmd` ou `.bat` não serve. |
+| `LLM_RAIZ` | Com `local`, a raiz das pastas de chamada. Vazia, vale `%PROGRAMDATA%\plataforma-chamadas` no Windows e `/tmp/plataforma-chamadas` nos outros sistemas. |
+| `LLM_PONTE_URL`, `LLM_PONTE_TOKEN` | Com `ponte`, o endereço e o token que a ponte mostra no terminal ao subir. Obrigatórias com `ponte`. |
+| `LLM_MCP_ENDERECO`, `LLM_MCP_PORTA` | Com `ponte`, onde o worker abre o servidor MCP de cada passo do `executar_agente`. `LLM_MCP_PORTA` é obrigatória para o `executar_agente` e precisa ser igual à `--porta-mcp` da ponte. `LLM_MCP_ENDERECO` vazia vale `127.0.0.1`. Num contêiner, use `0.0.0.0` e publique a porta em `127.0.0.1` do host. Uma porta fora de 0 a 65535 é erro de configuração. |
 | `DATABASE_URL` | Postgres da API, do worker e da CLI. Vazia, a CLI usa o SQLite de `[paths] database`. A API e o worker exigem Postgres. |
 | `TEST_DATABASE_URL` | Servidor Postgres dos testes de integração. Os testes criam e apagam bancos `pt_*` nele. Vazia, os testes de Postgres pulam. |
 | `PLATAFORMA_ENV` | `local` libera o modo dev, o avaliador fake e os acessos `snapshot` e `api_token`. Vazia vale `production`. |
@@ -203,7 +208,7 @@ A configuração tem duas fontes. Endereços e segredos vêm do ambiente. O comp
 | `PLATAFORMA_WORKER_POLL_SECONDS` | Espera do worker entre buscas na fila, em segundos. Padrão: 1. |
 | `PLATAFORMA_USER` | Autor dos comandos da CLI que recebem `--author`, quando você não passa a opção. |
 | `PLATAFORMA_MAX_BODY_BYTES` | Teto do corpo de uma requisição, em bytes. Acima dele, a API responde 413 `payload_too_large`. Padrão: 1 MiB. O import de Mandates tem teto próprio, maior. |
-| `ANTHROPIC_API_KEY`, `LITELLM_MASTER_KEY` | Usadas só pelo LiteLLM local de `infra/`. |
+| `ANTHROPIC_API_KEY`, `LITELLM_MASTER_KEY` | Usadas só pelo LiteLLM local de `infra/`. O `local` não passa a `ANTHROPIC_API_KEY` ao `claude`, porque ela venceria o login dele no host. A `ponte` roda o `claude` com o ambiente de quem a sobe, e a variável passa se estiver nele. |
 
 Gere a chave Fernet com este comando:
 
@@ -226,7 +231,7 @@ A web tem as próprias variáveis em `web/.env.example`. `VITE_OIDC_CLIENT_ID` e
 
 | Seção | Uso |
 | --- | --- |
-| `[models]` | Alias do modelo de avaliação, esforço e `max_tokens`. `[models.direct]` traduz o alias quando `LLM_BASE_URL` e `LLM_MODEL` estão vazias. |
+| `[models]` | Alias do modelo de avaliação, esforço e `max_tokens`. `[models.direct]` traduz o alias no `anthropic` com `LLM_BASE_URL` e `LLM_MODEL` vazias. `[models.headless]` traduz o alias no `local` e na `ponte` com `LLM_MODEL` vazia. |
 | `[approvals]` | `ttl_hours`, o prazo para decidir uma proposta. |
 | `[generation]` | Quanto texto do Confluence entra no contexto e onde cada agente gerador publica, por espaço e página-pai. |
 | `[builder]` | Repositório e branch base dos PRs do Builder. O token nunca fica neste arquivo. |
@@ -240,13 +245,22 @@ A web tem as próprias variáveis em `web/.env.example`. `VITE_OIDC_CLIENT_ID` e
 
 ### Modelo real
 
-Para chamar o modelo real, use um gateway LiteLLM que já existe ou suba o de `infra/`. `infra/litellm.yaml` traz o comando com Docker e o comando sem Docker.
+`LLM_PROVEDOR` escolhe como a plataforma chama o modelo real. Vazia, ela vale `anthropic`.
 
-1. Preencha `LLM_BASE_URL` e `LLM_API_KEY` no `.env`. Não ponha `/v1` no fim de `LLM_BASE_URL`.
+Para chamar o modelo por um gateway (`anthropic` ou `openai`), use um gateway LiteLLM que já existe ou suba o de `infra/`. `infra/litellm.yaml` traz o comando com Docker e o comando sem Docker. O `local` e a `ponte` chamam o `claude` do host e dispensam o gateway.
 
-2. Se o gateway não tem o alias `avaliacao-padrao`, preencha `LLM_MODEL` com o nome de um modelo que o gateway lista. Esse modelo vale para todos os agentes, para as propostas e para o Builder.
+1. Preencha `LLM_PROVEDOR` no `.env` e, para o valor que você escolheu, estas variáveis:
 
-3. Se você trocou o modelo, ajuste o preço de `avaliacao-padrao` em `[prices]` de `config/platform.toml`. Sem o ajuste, o custo e o teto de gasto usam o preço antigo.
+	- `anthropic`: `LLM_API_KEY`. Com `LLM_BASE_URL`, a chamada passa pelo gateway. Sem ela, a chamada vai direto para a API da Anthropic.
+	- `openai`: `LLM_BASE_URL` e `LLM_API_KEY`, de um gateway no formato OpenAI.
+	- `local`: nenhuma. A plataforma roda o `claude` do `PATH`, ou o de `LLM_CLAUDE`, com o login dele no host. `LLM_RAIZ` troca a raiz das pastas de chamada. Use o `local` quando a API e o worker rodam no host.
+	- `ponte`: `LLM_PONTE_URL` e `LLM_PONTE_TOKEN`. Use a `ponte` quando a plataforma roda em contêiner. Suba a ponte no host com `python src/plataforma/modelo/ponte_claude.py`. Para os agentes com ferramentas, acrescente `--porta-mcp` com a porta de `LLM_MCP_PORTA`. Ela mostra o endereço e o token no terminal, e o token muda a cada vez que ela sobe. As opções dela estão em [A ponte no host responde por SSE](docs/desenho/fase-8.md#a-ponte-no-host-responde-por-sse).
+
+	Não ponha `/v1` no fim de `LLM_BASE_URL`.
+
+2. Se o gateway não tem o alias `avaliacao-padrao`, preencha `LLM_MODEL` com o nome de um modelo que o gateway lista. No `local` e na `ponte`, o `claude` usa o modelo de `[models.headless]`. Para trocá-lo, preencha `LLM_MODEL` com um nome que o `claude` aceita, como `haiku`. O modelo de `LLM_MODEL` vale para todos os agentes, para as propostas e para o Builder.
+
+3. Se você trocou o modelo do gateway, ajuste o preço de `avaliacao-padrao` em `[prices]` de `config/platform.toml`. Sem o ajuste, o custo e o teto de gasto usam o preço antigo. No `local` e na `ponte`, o custo vem do `claude`, e o ajuste não é preciso.
 
 4. Teste a configuração. O teste gasta alguns tokens.
 
@@ -254,11 +268,11 @@ Para chamar o modelo real, use um gateway LiteLLM que já existe ou suba o de `i
 	uv run --env-file .env plataforma llm check
 	```
 
-	O comando mostra o destino da chamada e confere se o gateway lista o modelo. Depois, ele faz uma chamada curta, igual à do worker. Se tudo passa, ele sai com código 0. Se algo falha, ele diz o que corrigir e sai com código 2.
+	O comando mostra o destino da chamada e confere se o gateway lista o modelo. No `local` e na `ponte`, o destino traz a versão do `claude`, e não há lista de modelos para conferir. Depois, ele faz uma chamada curta, igual à do worker. Se tudo passa, ele sai com código 0. Se algo falha, ele diz o que corrigir e sai com código 2.
 
 5. Reinicie a API e o worker. Os dois leem o `.env` só ao iniciar.
 
-Esse caminho ainda não rodou com uma chave real. A fase 1B do [plano](docs/plano.md) cobre essa validação.
+Os provedores `anthropic` e `openai` ainda não rodaram com uma chave real. A fase 1B do [plano](docs/plano.md) cobre essa validação. Em 2026-12-12, o `llm check` ficou verde no host, com o `local` e com a `ponte`, usando o `claude` 2.1.346 e o modelo `haiku`. Ele ficou verde também num contêiner do Podman, pela `ponte`. No mesmo dia, o `executar_agente` rodou com o modelo real pelo `local` e pela `ponte`, no host, com duas ferramentas de teste. A [página de evidência](docs/evidencias/fase-8/provedores.md) traz o script e o resultado.
 
 ## Estrutura de pastas
 
@@ -310,7 +324,7 @@ Rode cada comando com `uv run plataforma <comando>`. Para ver as opções, acres
 | `worker` | Sobe o worker da fila. `--once` esvazia a fila e sai. |
 | `openapi` | Grava o OpenAPI da API em `web/openapi.json`. |
 | `db upgrade` | Aplica as migrações em `DATABASE_URL`. |
-| `llm check` | Testa a configuração do modelo com uma chamada curta, que gasta alguns tokens. Sai com 2 se algo falha. |
+| `llm check` | Testa o provedor de `LLM_PROVEDOR` com uma chamada curta, que gasta alguns tokens. No `local` e na `ponte`, mostra a versão do `claude`. Sai com 2 se algo falha. |
 | `jira-fields scan` | Imprime um rascunho de `config/jira_fields.toml` a partir dos campos de um projeto. |
 | `jira-fields check` | Confere `config/jira_fields.toml` contra o Jira. Sai com 2 se algo não resolve. |
 | `gabarito` | Configura, incrementa, critica e mede gabaritos. Os subcomandos são `suite`, `case`, `label`, `critique`, `import`, `export`, `run`, `report` e `agreement`. |
@@ -405,7 +419,7 @@ O código das fases 1 a 6 está em `main`. O [plano](docs/plano.md) dá o estado
 
 Estas são as principais pendências:
 
-- **Modelo real.** Nenhuma avaliação, proposta ou geração chamou o modelo real. Os valores de `[budget]` e de `[prices]` são provisórios até a fase 1B medir o custo.
+- **Modelo real.** Em 2026-12-12, uma avaliação de um card e uma chamada por schema de consumidor chamaram o modelo real, pelo `claude` do host. Nenhuma proposta ou geração rodou como fluxo com o modelo real, e nenhum gateway rodou com ele. Os valores de `[budget]` e de `[prices]` são provisórios até a fase 1B medir o custo.
 - **Regras de exemplo.** Os 18 Mandates de `mandates/` são de exemplo e levam `example: true`. A unidade 4C espera os prompts Rovo reais do time. Para contar de novo, rode `grep -l "example: true" mandates/*.yaml | wc -l`.
 - **Identidade.** A autenticação OIDC nunca validou um token de um provedor real.
 - **Atlassian.** O OAuth, a leitura e a escrita no Jira e a publicação no Confluence rodaram num site de teste com uma conta só. Falta a aprovação por uma segunda pessoa.
