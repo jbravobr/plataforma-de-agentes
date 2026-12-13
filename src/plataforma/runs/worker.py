@@ -73,26 +73,21 @@ def log_failure(exc: Exception) -> ErrorCode:
     return code
 
 
-def run_graph(
-    graph: Any,
-    payload: Any,
-    config: dict,
-    queue: RunQueue,
-    claim: Claim,
-    steps: Callable[[str], UUID] | None = None,
-) -> None:
-    """Roda o grafo até o fim ou até um interrupt, gravando um evento por nó concluído. O nó
-    que devolve `event_detail` no estado põe esse detalhe (ids e contagens, nunca texto da
-    issue) no evento dele. Com `steps` (run de workflow), os nós do subgrafo de cada passo
-    também viram eventos, no run do passo: `steps` dá esse run pelo id do passo."""
+def record_nodes(
+    updates: Iterator[Any], queue: RunQueue, claim: Claim, target: UUID | None = None
+) -> dict[str, Any]:
+    """Grava um evento por nó concluído, em `target` ou no run do claim, e devolve o último
+    estado. `updates` é um stream de um nível com os modos updates e values: o LangGraph só
+    roda o nó seguinte depois que o evento do anterior está gravado. O nó que devolve
+    `event_detail` no estado põe esse detalhe (ids e contagens, nunca texto da issue) no
+    evento dele."""
     started = time.perf_counter()
-    updates = graph.stream(
-        payload, config, stream_mode="updates", durability="sync", subgraphs=steps is not None
-    )
-    for item in updates:
-        namespace, update = item if steps is not None else ((), item)
-        target = steps(namespace[0].split(":")[0]) if namespace else None
-        for node, values in update.items():
+    state: dict[str, Any] = {}
+    for mode, chunk in updates:
+        if mode == "values":
+            state = chunk
+            continue
+        for node, values in chunk.items():
             if node.startswith("__"):
                 continue
             finished = time.perf_counter()
@@ -101,6 +96,14 @@ def run_graph(
             queue.record_node(claim, node, duration_ms, target=target, **(detail or {}))
             logger.info("nó concluído", extra={"node": node, "duration_ms": duration_ms})
             started = finished
+    return state
+
+
+def run_graph(graph: Any, payload: Any, config: dict, queue: RunQueue, claim: Claim) -> None:
+    """Roda o grafo até o fim ou até um interrupt, gravando um evento por nó concluído. Num
+    run de workflow, o nó de cada passo grava os eventos do subgrafo dele (StepNode)."""
+    updates = graph.stream(payload, config, stream_mode=["updates", "values"], durability="sync")
+    record_nodes(updates, queue, claim)
 
 
 class AgentRunner:

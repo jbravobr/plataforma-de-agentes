@@ -40,7 +40,7 @@ from plataforma.runs.types import (
     Waiting,
     WorkflowRunInput,
 )
-from plataforma.runs.worker import log_failure, run_graph
+from plataforma.runs.worker import log_failure, record_nodes, run_graph
 from plataforma.workflows.definition import (
     Condition,
     Step,
@@ -177,13 +177,18 @@ def unmet(condition: Condition | None, steps: Mapping[str, StepRecord]) -> str |
 
 @dataclass(frozen=True)
 class WorkflowContext:
-    """O que os nós do grafo pai usam: o workflow, o run dele, os agentes, as portas e a fila."""
+    """O que os nós do grafo pai usam: o workflow, o claim do run dele, os agentes, as portas
+    e a fila."""
 
     workflow: WorkflowDefinition
-    run: Run
+    claim: Claim
     agents: AgentRegistry
     ports: Ports
     queue: RunQueue
+
+    @property
+    def run(self) -> Run:
+        return self.claim.run
 
     @property
     def job(self) -> WorkflowRunInput:
@@ -281,7 +286,11 @@ class StepNode:
         with medir(child.usage) as medidor:
             cobrar(billed_alias(agent, context.ports))
             try:
-                values = graph.invoke(agent_input(agent, issue_key, options, given))
+                updates = graph.stream(
+                    agent_input(agent, issue_key, options, given),
+                    stream_mode=["updates", "values"],
+                )
+                values = record_nodes(updates, context.queue, context.claim, target=child.id)
             except GraphBubbleUp:
                 raise
             except Exception as exc:
@@ -372,7 +381,7 @@ class WorkflowRunner:
         pinned = hold(
             self._queue, run, lambda: of_workflow(self._workflows, self._agents, workflow_id)
         )
-        context = WorkflowContext(pinned.workflow, run, self._agents, self._ports, self._queue)
+        context = WorkflowContext(pinned.workflow, claim, self._agents, self._ports, self._queue)
         graph = build_workflow_graph(context, self._checkpointer)
         config = {"configurable": {"thread_id": str(run.thread_id)}}
         step_run = self._steps(run)
@@ -389,4 +398,4 @@ class WorkflowRunner:
                 payload = None if state.next else {"issue_key": run.job.issue_key}
             else:
                 return outcome(state.values)
-            run_graph(graph, payload, config, self._queue, claim, step_run)
+            run_graph(graph, payload, config, self._queue, claim)

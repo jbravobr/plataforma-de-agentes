@@ -5,7 +5,8 @@ O processo condenado avisa por arquivo que chegou ao ponto e fica parado até se
 - `open`: depois de gravar a proposta, antes do checkpoint de open_proposal;
 - `write`: depois do PUT no overlay local, antes de gravar `applied`;
 - `architecture`: no nó evaluate do solution_architect (regras ARQ-*), com os workflows do
-  diretório dado; os outros agentes avaliam normalmente.
+  diretório dado; os outros agentes avaliam normalmente. Cada evento de nó demora 0,5 s para
+  ser gravado: o nó seguinte não pode começar antes de o evento do anterior estar no banco.
 """
 
 import sys
@@ -27,6 +28,7 @@ from plataforma.config import (
 from plataforma.evaluation.heuristic import HeuristicEvaluator
 from plataforma.proposals.repository import Proposals
 from plataforma.proposals.writers import SnapshotFieldWriter
+from plataforma.runs.queue import RunQueue
 from plataforma.runtime import agent_registry, open_worker
 from plataforma.settings import Settings
 
@@ -150,6 +152,14 @@ def main(
             hang(signal, stage)
 
         Proposals.open = open_then_hang
+    if stage == "architecture":
+        record_node = RunQueue.record_node
+
+        def slow_record_node(self, *args, **kwargs):
+            time.sleep(0.5)
+            return record_node(self, *args, **kwargs)
+
+        RunQueue.record_node = slow_record_node
     settings = worker_settings(database_url, **overrides)
     with open_worker(settings, config, {}, evaluator=evaluator) as worker:
         worker.run_forever(threading.Event(), poll_seconds=0.1)
