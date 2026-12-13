@@ -3,14 +3,13 @@ import { Link } from "react-router";
 import { caseQuery, critiqueQuery, useMe, usePendingProposals, useRecentRuns, useSuites } from "../api/queries";
 import { useApi } from "../app/context";
 import { isOwner } from "../domain/roles";
-import { CRITIQUE_KIND, CRITIQUE_TARGET } from "../domain/vocab";
+import { CRITIQUE_KIND, CRITIQUE_TARGET, PROPOSAL_KIND } from "../domain/vocab";
 import { PageHeader, Time, usePageTitle } from "../ui/layout";
 import { ErrorNotice, Loading } from "../ui/status";
-import { ProposalTable } from "./ProposalsPage";
 import { RunTable } from "./RunsPage";
 
 export function DashboardPage() {
-  usePageTitle("Painel");
+  usePageTitle("Início");
   const api = useApi();
   const me = useMe();
   const runs = useRecentRuns();
@@ -32,17 +31,61 @@ export function DashboardPage() {
   return (
     <>
       <PageHeader
-        title="Painel"
-        subtitle="Suas execuções, suas propostas pendentes e o que espera por você nos gabaritos."
+        title="Início"
+        subtitle="O que espera a sua decisão e as suas execuções recentes."
         actions={
-          <Link to="/executar" className="button">
-            Executar agente
-          </Link>
+          <>
+            <Link to="/executar-workflow" className="button">
+              Executar fluxo
+            </Link>
+            <Link to="/executar" className="button secondary">
+              Executar agente
+            </Link>
+          </>
         }
       />
 
+      <section aria-labelledby="esperando" className="section">
+        <h2 id="esperando">Esperando você</h2>
+        {pending.isPending && <Loading />}
+        {pending.isError && <ErrorNotice error={pending.error} />}
+        {pending.data &&
+          (pending.data.items.length ? (
+            <ul className="todo-list">
+              {pending.data.items.map((proposal) => (
+                <li key={proposal.id} className="todo">
+                  <div>
+                    <p className="todo-title">
+                      {proposal.kind === "page_publish" ? proposal.title : proposal.field_name}
+                    </p>
+                    <p className="muted small">
+                      {PROPOSAL_KIND[proposal.kind].label} na issue {proposal.issue_key}. Vence em{" "}
+                      <Time value={proposal.expires_at} />.
+                    </p>
+                  </div>
+                  <Link
+                    to={`/propostas/${proposal.id}`}
+                    className="button"
+                    aria-label={`Decidir a proposta da issue ${proposal.issue_key}`}
+                  >
+                    Decidir
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="empty">
+              <p>Nenhuma proposta espera a sua decisão agora.</p>
+              <p className="muted small">Quando um agente gerar uma página ou uma correção, ela aparece aqui.</p>
+            </div>
+          ))}
+        <p>
+          <Link to="/propostas">Ver todas as propostas</Link>
+        </p>
+      </section>
+
       <section aria-labelledby="recentes" className="section">
-        <h2 id="recentes">Minhas execuções recentes</h2>
+        <h2 id="recentes">Execuções recentes</h2>
         {runs.isPending && <Loading />}
         {runs.isError && <ErrorNotice error={runs.error} />}
         {runs.data &&
@@ -54,23 +97,16 @@ export function DashboardPage() {
               </p>
             </>
           ) : (
-            <p className="muted">Você ainda não executou nenhum agente.</p>
+            <div className="empty">
+              <p>Você ainda não executou nenhum agente.</p>
+              <p className="muted small">Comece por um card do Jira: o fluxo confere se ele está pronto e gera os artefatos.</p>
+              <p className="actions">
+                <Link to="/executar-workflow" className="button">
+                  Executar fluxo
+                </Link>
+              </p>
+            </div>
           ))}
-      </section>
-
-      <section aria-labelledby="propostas-pendentes" className="section">
-        <h2 id="propostas-pendentes">Propostas pendentes que eu pedi</h2>
-        {pending.isPending && <Loading />}
-        {pending.isError && <ErrorNotice error={pending.error} />}
-        {pending.data &&
-          (pending.data.items.length ? (
-            <ProposalTable proposals={pending.data.items} />
-          ) : (
-            <p className="muted">Nenhuma proposta esperando decisão.</p>
-          ))}
-        <p>
-          <Link to="/propostas">Ver todas as propostas</Link>
-        </p>
       </section>
 
       {suites.isError && <ErrorNotice error={suites.error} />}

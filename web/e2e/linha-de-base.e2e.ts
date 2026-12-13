@@ -9,7 +9,7 @@ const DIST = ambiente("E2E_DIST");
 
 const ROTAS = [
   ["/entrar", "Plataforma de agentes"],
-  ["/", "Painel"],
+  ["/", "Início"],
   ["/catalogo", "Catálogo"],
   ["/execucoes", "Execuções"],
 ] as const;

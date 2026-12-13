@@ -4,7 +4,7 @@ import { highlight } from "./highlight";
 import { labelTrails } from "./labels";
 import { eventLabel, safeHttpUrl } from "./mandates";
 import { backoff } from "./polling";
-import { eventDetails } from "./vocab";
+import { eventDetails, verdictCounts } from "./vocab";
 import { skipReason } from "./workflows";
 
 describe("highlight", () => {
@@ -133,5 +133,13 @@ describe("eventDetails", () => {
       "53 ms",
       "pages: 2",
     ]);
+  });
+});
+
+describe("verdictCounts", () => {
+  it("conta por veredito, no singular e no plural, e pula o que não aparece", () => {
+    expect(verdictCounts(["pass", "inconclusive", "pass", "pass"])).toBe("3 atendem, 1 inconclusivo");
+    expect(verdictCounts(["fail"])).toBe("1 não atende");
+    expect(verdictCounts([])).toBe("");
   });
 });

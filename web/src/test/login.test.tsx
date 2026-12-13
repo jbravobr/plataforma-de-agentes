@@ -20,7 +20,7 @@ describe("login dev", () => {
     const authenticated = api.requests.filter((request) => request.path !== "/api/v1/auth/config");
     expect(authenticated.length).toBeGreaterThan(1);
     for (const request of authenticated) expect(request.headers.get("X-Dev-User")).toBe("arquitetura");
-    expect(screen.getByText("arquitetura", { selector: ".user code" })).toBeInTheDocument();
+    expect(screen.getByText("arquitetura", { selector: ".user-name" })).toBeInTheDocument();
   });
 
   it("mostra a mensagem e o protocolo quando a API recusa o usuário", async () => {

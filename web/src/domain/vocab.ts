@@ -39,6 +39,20 @@ export const VERDICT: Record<Verdict, Term> = {
 };
 export const VERDICTS = Object.keys(VERDICT) as Verdict[];
 
+const VERDICT_COUNT: Record<Verdict, [string, string]> = {
+  pass: ["atende", "atendem"],
+  fail: ["não atende", "não atendem"],
+  inconclusive: ["inconclusivo", "inconclusivos"],
+};
+
+/** "3 atendem, 1 inconclusivo": a contagem dos achados por veredito, na ordem de VERDICTS. */
+export function verdictCounts(statuses: Verdict[]): string {
+  return VERDICTS.flatMap((verdict) => {
+    const count = statuses.filter((status) => status === verdict).length;
+    return count ? [`${count} ${VERDICT_COUNT[verdict][count === 1 ? 0 : 1]}`] : [];
+  }).join(", ");
+}
+
 /** O que a execução faz. */
 export const JOB_KIND: Record<JobKind, string> = {
   agent_run: "Avaliação",
