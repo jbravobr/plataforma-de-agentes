@@ -1074,10 +1074,26 @@ td > code:only-child {
   }
 }
 
-@media (max-width: 40rem) {
+/* A barra não passa de 45% da altura, e em tela estreita, baixa ou com zoom alto volta ao fluxo.
+ * O scroll-padding impede que o elemento focado pelo teclado fique escondido atrás dela. */
+.decision-bar {
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
+:root:has(.decision-bar) {
+  scroll-padding-bottom: 14rem;
+}
+
+@media (max-width: 40rem), (max-height: 36rem) {
   .decision-bar {
     position: static;
+    max-height: none;
     box-shadow: none;
+  }
+
+  :root:has(.decision-bar) {
+    scroll-padding-bottom: 0;
   }
 }
 
@@ -1100,4 +1116,12 @@ td > code:only-child {
 .brand-title .brand-mark {
   width: 1.2rem;
   height: 1.8rem;
+}
+
+.page-box {
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.9rem;
+  border-left: 3px solid var(--accent);
+  background: var(--bg);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }

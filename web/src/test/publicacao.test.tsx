@@ -54,7 +54,7 @@ describe("proposta de publicação no Confluence", () => {
     );
     expect(within(fact("Situação") as HTMLElement).getByText("Aguardando decisão")).toBeInTheDocument();
     expect(fact("Vence em")).toHaveTextContent("28/11/2026");
-    expect(within(fact("Versão do conteúdo") as HTMLElement).getByText(HASH.slice(0, 12))).toHaveAttribute("title", HASH);
+    expect(within(fact("Código do conteúdo") as HTMLElement).getByText(HASH.slice(0, 12))).toHaveAttribute("title", HASH);
     expect(screen.getByText(/Nada foi publicado. Revise a página/)).toBeInTheDocument();
     expect(section("Conteúdo novo da página")).toHaveTextContent("C4 nível 1 (contexto): Sistema de pedidos");
     expect(screen.queryByRole("heading", { name: "O que muda na página" })).not.toBeInTheDocument();
@@ -177,7 +177,7 @@ describe("proposta de publicação no Confluence", () => {
   it("mostra a página proposta formatada, com o texto puro recolhido", async () => {
     open(withPage());
 
-    const page = await screen.findByRole("article", { name: "Página proposta" });
+    const page = await screen.findByRole("article", { name: "Prévia da página proposta" });
     expect(within(page).getByRole("heading", { name: "C4 nível 1 (contexto)", level: 2 })).toBeInTheDocument();
     expect(within(page).getByText("Sistema de pedidos")).toBeInTheDocument();
     expect(screen.getByText("Ver como texto puro")).toBeInTheDocument();

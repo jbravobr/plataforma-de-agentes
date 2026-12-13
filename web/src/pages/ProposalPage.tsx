@@ -143,7 +143,7 @@ function StatusAndHash({ proposal }: { proposal: ProposalDetail }) {
       <dd>
         <Time value={proposal.expires_at} />
       </dd>
-      <dt>Versão do conteúdo</dt>
+      <dt>Código do conteúdo</dt>
       <dd>
         <code title={proposal.payload_hash}>{proposal.payload_hash.slice(0, SHORT_HASH)}</code>
       </dd>
@@ -265,7 +265,10 @@ function PageContent({ proposal }: { proposal: PageProposalDetail }) {
       )}
       <section aria-labelledby="conteudo" className="section">
         <h2 id="conteudo">Conteúdo novo da página</h2>
-        <StorageView body={proposal.payload.body} label="Página proposta" />
+        <p className="muted small">
+          Prévia aproximada: os links mostram o destino entre parênteses, e os diagramas ficam na seção abaixo.
+        </p>
+        <StorageView body={proposal.payload.body} label="Prévia da página proposta" />
         <details>
           <summary>Ver como texto puro</summary>
           <pre className="page-text prewrap">{proposal.new_text}</pre>
@@ -459,7 +462,7 @@ function Decision({
         </p>
       )}
       <p>
-        Aprovar vale só para o conteúdo acima (versão <code>{proposal.payload_hash.slice(0, SHORT_HASH)}</code>).{" "}
+        Aprovar vale só para o conteúdo acima (código <code>{proposal.payload_hash.slice(0, SHORT_HASH)}</code>).{" "}
         {terms.consequence}
       </p>
       {blocked && (

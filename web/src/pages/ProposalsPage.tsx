@@ -4,45 +4,25 @@ import { useProposalList } from "../api/queries";
 import type { ProposalStatus, ProposalSummary } from "../api/types";
 import { PROPOSAL_KIND, PROPOSAL_STATUS, PROPOSAL_STATUSES } from "../domain/vocab";
 import { SelectField } from "../ui/fields";
+import { StackTable, type Column } from "../ui/StackTable";
 import { LoadMore, PageHeader, Time, usePageTitle } from "../ui/layout";
 import { ErrorNotice, Loading } from "../ui/status";
 import { ProposalStatusBadge } from "./ProposalPage";
 
+const PROPOSAL_COLUMNS: Column<ProposalSummary>[] = [
+  { header: "Issue", cell: (proposal) => <Link to={`/propostas/${proposal.id}`}>{proposal.issue_key}</Link> },
+  { header: "Tipo", cell: (proposal) => PROPOSAL_KIND[proposal.kind].label },
+  {
+    header: "Campo ou página",
+    cell: (proposal) => (proposal.kind === "page_publish" ? proposal.title : proposal.field_name),
+  },
+  { header: "Regra", cell: (proposal) => proposal.mandate_id ?? "—" },
+  { header: "Situação", cell: (proposal) => <ProposalStatusBadge kind={proposal.kind} status={proposal.status} /> },
+  { header: "Vence em", cell: (proposal) => <Time value={proposal.expires_at} /> },
+];
+
 export function ProposalTable({ proposals }: { proposals: ProposalSummary[] }) {
-  return (
-    <div className="table-wrap">
-      <table className="stack-mobile">
-        <thead>
-          <tr>
-            <th scope="col">Issue</th>
-            <th scope="col">Tipo</th>
-            <th scope="col">Campo ou página</th>
-            <th scope="col">Regra</th>
-            <th scope="col">Situação</th>
-            <th scope="col">Vence em</th>
-          </tr>
-        </thead>
-        <tbody>
-          {proposals.map((proposal) => (
-            <tr key={proposal.id}>
-              <td data-label="Issue">
-                <Link to={`/propostas/${proposal.id}`}>{proposal.issue_key}</Link>
-              </td>
-              <td data-label="Tipo">{PROPOSAL_KIND[proposal.kind].label}</td>
-              <td data-label="Campo ou página">{proposal.kind === "page_publish" ? proposal.title : proposal.field_name}</td>
-              <td data-label="Regra">{proposal.mandate_id ?? "—"}</td>
-              <td data-label="Situação">
-                <ProposalStatusBadge kind={proposal.kind} status={proposal.status} />
-              </td>
-              <td data-label="Vence em">
-                <Time value={proposal.expires_at} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <StackTable columns={PROPOSAL_COLUMNS} rows={proposals} rowKey={(proposal) => proposal.id} />;
 }
 
 export function ProposalsPage() {

@@ -291,7 +291,7 @@ function DraftSections({ request, draft }: { request: BuilderRequestView; draft:
       {canApprove(request) && <Approval request={request} draft={draft} />}
       {request.approved_at && (
         <p className="small muted">
-          Aprovado em <Time value={request.approved_at} /> por {request.approved_by?.display_name}, versão{" "}
+          Aprovado em <Time value={request.approved_at} /> por {request.approved_by?.display_name}, código{" "}
           <code title={request.approved_hash ?? ""}>{request.approved_hash?.slice(0, SHORT)}</code>
         </p>
       )}
@@ -370,7 +370,7 @@ function Approval({ request, draft }: { request: BuilderRequestView; draft: Buil
     <section aria-labelledby="aprovacao" className="section card stack">
       <h2 id="aprovacao">Aprovação</h2>
       <p>
-        Aprovar vale só para {issue ? "esta solicitação" : "estas diferenças sobre este commit-base"} (versão{" "}
+        Aprovar vale só para {issue ? "esta solicitação" : "estas diferenças sobre este commit-base"} (código{" "}
         <code title={hash}>{hash.slice(0, SHORT)}</code>).{" "}
         {issue
           ? "A plataforma abre a solicitação de implementação (issue) no GitHub."

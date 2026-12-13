@@ -1,6 +1,7 @@
 // Corpo de página do Confluence (storage format, XHTML com as tags `ac:` e `ri:`) como árvore
-// fechada: só as tags da lista passam, sem atributos, e nada vira DOM vivo. Link vira texto,
-// imagem sai (os diagramas aparecem na seção própria) e a macro vira bloco de código.
+// fechada: só as tags da lista passam, sem atributos, e nada vira DOM vivo. Link vira texto com
+// o destino escrito ao lado, imagem sai (os diagramas aparecem na seção própria), macro de código
+// vira bloco de código e macro de corpo rico (info, nota, expandir) vira um quadro com o corpo.
 const TAGS = [
   "h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li", "table", "thead", "tbody", "tr",
   "th", "td", "strong", "b", "em", "i", "code", "pre", "br", "blockquote",
@@ -12,7 +13,9 @@ const DROPPED: ReadonlySet<string> = new Set(["script", "style", "img", "ac:imag
 export type StorageNode =
   | { kind: "text"; text: string }
   | { kind: "element"; tag: StorageTag; children: StorageNode[] }
-  | { kind: "macro"; name: string; code: string };
+  | { kind: "macro"; name: string; code: string }
+  | { kind: "box"; name: string; children: StorageNode[] }
+  | { kind: "link"; href: string; children: StorageNode[] };
 
 // O parser de HTML não conhece CDATA e o fecharia no primeiro `>`, que o código mermaid tem.
 function escapeCdata(body: string): string {
@@ -35,11 +38,14 @@ function convert(nodes: NodeListOf<ChildNode>): StorageNode[] {
     const element = node as Element;
     const tag = element.tagName.toLowerCase();
     if (DROPPED.has(tag)) return [];
-    if (tag === "ac:structured-macro") {
-      const code = macroCode(element);
-      return code ? [{ kind: "macro", name: element.getAttribute("ac:name") ?? "", code }] : [];
-    }
     const children = convert(element.childNodes);
+    if (tag === "ac:structured-macro") {
+      const name = element.getAttribute("ac:name") ?? "";
+      const code = macroCode(element);
+      if (code) return [{ kind: "macro", name, code }];
+      return children.length ? [{ kind: "box", name, children }] : [];
+    }
+    if (tag === "a") return [{ kind: "link", href: element.getAttribute("href") ?? "", children }];
     return ALLOWED.has(tag) ? [{ kind: "element", tag: tag as StorageTag, children }] : children;
   });
 }
