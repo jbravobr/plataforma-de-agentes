@@ -53,11 +53,11 @@ Os nomes deste manual são os que a web mostra. A [referência](referencia.md#no
 - [Avaliar uma issue e dar feedback](guias/avaliar-uma-issue-e-dar-feedback.md)
 - [Pedir e aprovar uma correção no Jira](guias/pedir-e-aprovar-uma-correcao-no-jira.md)
 - [Gerar e publicar ADR, diagramas e plano de DR no Confluence](guias/gerar-e-publicar-no-confluence.md)
-- [Executar um fluxo de agentes e decidir as propostas](guias/rodar-um-workflow.md)
+- [Executar um fluxo de agentes e decidir as propostas](guias/executar-um-fluxo-de-agentes.md)
 - [Gerenciar regras: criar, editar, aprovar e importar prompts Rovo](guias/gerenciar-regras.md)
-- [Curar gabaritos e executar o gabarito](guias/curar-gabaritos-e-rodar-o-eval.md)
+- [Curar gabaritos e executar o gabarito](guias/curar-gabaritos-e-executar-o-gabarito.md)
 - [Consultar o catálogo de habilidades, agentes e fluxos](guias/consultar-o-catalogo.md)
-- [Pedir ao Construtor um agente ou um fluxo](guias/pedir-ao-builder.md)
+- [Pedir ao Construtor um agente ou um fluxo](guias/pedir-ao-construtor.md)
 - [Lidar com orçamento esgotado e conteúdo expirado](guias/orcamento-e-conteudo-expirado.md)
 
 ## Consulta

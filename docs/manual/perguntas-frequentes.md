@@ -55,7 +55,7 @@ Porque a condição dele não valeu. No **Issue completa**, o passo arquitetura 
 
 ## Por que o catálogo não deixa editar um agente?
 
-Porque agentes e fluxos são definição do produto, revisada como código. Uma mudança feita direto na web não teria revisão nem histórico. O [Construtor](guias/pedir-ao-builder.md) escreve a mudança e abre o Pull Request, e uma pessoa revisa e faz o merge no GitHub.
+Porque agentes e fluxos são definição do produto, revisada como código. Uma mudança feita direto na web não teria revisão nem histórico. O [Construtor](guias/pedir-ao-construtor.md) escreve a mudança e abre o Pull Request, e uma pessoa revisa e faz o merge no GitHub.
 
 ## O Construtor pode fazer merge sozinho?
 

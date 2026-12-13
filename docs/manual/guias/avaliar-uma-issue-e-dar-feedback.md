@@ -43,7 +43,7 @@ O cartão passa a dizer **Você discordou deste achado**, com o veredito que voc
 
 O número do caso na imagem é de exemplo. Cada caso recebe o seu.
 
-Se a tela disser **Nenhum gabarito do agente cobre a regra**, peça a um responsável pelo gabarito para incluir a regra num gabarito do agente. O guia [Curar gabaritos e executar o gabarito](curar-gabaritos-e-rodar-o-eval.md) mostra o que o responsável faz com o caso.
+Se a tela disser **Nenhum gabarito do agente cobre a regra**, peça a um responsável pelo gabarito para incluir a regra num gabarito do agente. O guia [Curar gabaritos e executar o gabarito](curar-gabaritos-e-executar-o-gabarito.md) mostra o que o responsável faz com o caso.
 
 ## Se a execução falhar
 

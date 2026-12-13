@@ -1,6 +1,6 @@
 # Consultar o catálogo de habilidades, agentes e fluxos
 
-O **Catálogo** mostra o que a plataforma sabe fazer nesta instalação. Ele só mostra: habilidades, agentes e fluxos mudam por Pull Request revisado, não pela web. Para pedir uma mudança, use o [Construtor](pedir-ao-builder.md).
+O **Catálogo** mostra o que a plataforma sabe fazer nesta instalação. Ele só mostra: habilidades, agentes e fluxos mudam por Pull Request revisado, não pela web. Para pedir uma mudança, use o [Construtor](pedir-ao-construtor.md).
 
 Clique em **Catálogo** no menu, na área **Construir**. Os links **Habilidades**, **Agentes** e **Fluxos**, no alto, levam a cada seção. O botão **Executar fluxo**, no alto à direita, abre o formulário para executar um fluxo.
 
@@ -42,4 +42,4 @@ A seção **Fluxos** tem um cartão por fluxo. O código chama o fluxo de `workf
 
 ![Cartão do fluxo Issue completa com a descrição, a tabela dos passos dor, arquitetura, adr, diagramas e dr, e o link Executar Issue completa.](../imagens/catalogo-03-workflows.png)
 
-Clique em **Executar** seguido do nome do fluxo para abrir o formulário com ele escolhido. O guia [Executar um fluxo de agentes](rodar-um-workflow.md) segue daí.
+Clique em **Executar** seguido do nome do fluxo para abrir o formulário com ele escolhido. O guia [Executar um fluxo de agentes](executar-um-fluxo-de-agentes.md) segue daí.
