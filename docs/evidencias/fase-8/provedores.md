@@ -119,9 +119,10 @@ Nem o prompt nem a descrição de `entregar` dizem o prefixo `card:`. O modelo o
 | --- | --- | --- | --- | --- |
 | `local` | `haiku` | 5.59 s | 1.55 s | 0.0005 |
 | `local` | `claude-opus-5-5` | 6.89 s | 1.23 s | 0.0188 |
-| `ponte`, no host | `haiku` | 6.09 s | 1.44 s | 0.0005 |
+| `ponte`, no host | `haiku` | 6.25 s | 1.47 s | 0.0005 |
+| `ponte`, no host, de novo na mesma porta | `haiku` | 5.72 s | 1.55 s | 0.0005 |
 
-O tempo total e o tempo da entrega aceita até o fim da chamada são os que o script imprime. O custo é o `cost_usd` do `Usage` que o provedor devolve. O provedor espera o `result` por 30 s depois da entrega aceita, e os atrasos das rodadas desta seção foram de 1.11 s a 1.55 s.
+O tempo total e o tempo da entrega aceita até o fim da chamada são os que o script imprime. O custo é o `cost_usd` do `Usage` que o provedor devolve. O provedor espera o `result` por 30 s depois da entrega aceita, e os atrasos das rodadas desta seção foram de 1.05 s a 1.55 s.
 
 Estas variações rodaram pelo `local` com o `haiku` (medido):
 
@@ -131,6 +132,10 @@ Estas variações rodaram pelo `local` com o `haiku` (medido):
 | `TAMANHO=390000`: cada leitura devolve cerca de 390 mil caracteres | A entrega trouxe as duas senhas, por 0.2726 USD |
 | `TAMANHO=560000`: cada leitura devolve cerca de 560 mil caracteres | O servidor do passo recusou o resultado, porque ele passa de 400 mil caracteres. O modelo entregou sem as senhas, e o script saiu com 1, como esperado |
 | `LIMITE=0.0001`: teto de 0.0001 USD | O `claude` cortou a chamada com `error_max_budget_usd`. O gasto registrado foi 0.00014 USD, e o script saiu com 3, como esperado |
+
+A ponte subiu com `--porta-mcp 8766`, e o worker usou `LLM_MCP_PORTA=8766`. Sem `LLM_MCP_PORTA`, o worker usou uma porta livre, e a ponte recusou o pedido com 400, sem rodar o `claude` (medido). Pela `ponte`, com a porta certa, `DEMORA=75` terminou em 156.06 s, e `TAMANHO=390000` trouxe as duas senhas por 0.2722 USD.
+
+O `claude` 2.1.346 segue um redirecionamento 307 ou 308 do servidor MCP para outra porta do host, e chamou a ferramenta de um segundo servidor (medido). Com o repasse da ponte, o segundo servidor não recebeu nenhum pedido (medido). O script desta medição não está guardado. Os testes `test_a_redirect_of_the_step_server_does_not_reach_another_host_server` repetem o caso sem o `claude`.
 
 Duas medições explicam as escolhas do servidor MCP do passo (medido):
 
@@ -156,7 +161,7 @@ A pendência "LLM real" de [`docs/plano.md`](../../plano.md#pendências-conhecid
 | Item | Valor |
 | --- | --- |
 | Data | 2026-12-12 |
-| Branch e commit | `fase-8/8.0m-provedores`. O `llm check`, os schemas, a avaliação e o `CLAUDE.md` rodaram no commit `a76be4b`, sem mudança em `src/`, `tests/` e `config/`. O `executar_agente` rodou com o código de `src/` que entrou no commit `86c332c` |
+| Branch e commit | `fase-8/8.0m-provedores`. O `llm check`, os schemas, a avaliação e o `CLAUDE.md` rodaram no commit `a76be4b`, sem mudança em `src/`, `tests/` e `config/`. O `executar_agente` pelo `local` rodou com o código de `src/` que entrou no commit `86c332c`. Pela `ponte`, ele rodou com a `--porta-mcp`, que entrou no commit seguinte de `src/` |
 | Sistema operacional | Windows 11 |
 | Claude Code | 2.1.346 |
 | Podman | Numa máquina WSL |
@@ -220,10 +225,11 @@ LLM_PROVEDOR=local LLM_MODEL=haiku uv run python docs/evidencias/fase-8/provedor
 
 Para as variações, ponha `DEMORA=75`, `TAMANHO=390000` ou `LIMITE=0.0001` antes do comando. `DEMORA` é o tempo de cada leitura em segundos, e `TAMANHO` é o tamanho do texto de cada leitura em caracteres. `LIMITE` é o teto em USD, e o padrão é 1.
 
-O `executar_agente` pela `ponte`, com a ponte no host como no `llm check`:
+O `executar_agente` pela `ponte`, com a ponte no host. A `--porta-mcp` da ponte e a `LLM_MCP_PORTA` precisam ser iguais:
 
 ```sh
-LLM_PROVEDOR=ponte LLM_MODEL=haiku LLM_PONTE_URL=<URL da ponte> LLM_PONTE_TOKEN=<token> uv run python docs/evidencias/fase-8/provedores/agente.py
+python src/plataforma/modelo/ponte_claude.py --porta-mcp 8766
+LLM_PROVEDOR=ponte LLM_MODEL=haiku LLM_PONTE_URL=<URL da ponte> LLM_PONTE_TOKEN=<token> LLM_MCP_PORTA=8766 uv run python docs/evidencias/fase-8/provedores/agente.py
 ```
 
 Os testes do `executar_agente`, da ponte e do headless:

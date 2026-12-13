@@ -190,7 +190,7 @@ A configuração tem duas fontes. Endereços e segredos vêm do ambiente. O comp
 | `LLM_CLAUDE` | Com `local`, o executável do `claude`. Vazia, a plataforma usa o `claude` do `PATH`. Um script `.cmd` ou `.bat` não serve. |
 | `LLM_RAIZ` | Com `local`, a raiz das pastas de chamada. Vazia, vale `%PROGRAMDATA%\plataforma-chamadas` no Windows e `/tmp/plataforma-chamadas` nos outros sistemas. |
 | `LLM_PONTE_URL`, `LLM_PONTE_TOKEN` | Com `ponte`, o endereço e o token que a ponte mostra no terminal ao subir. Obrigatórias com `ponte`. |
-| `LLM_MCP_ENDERECO`, `LLM_MCP_PORTA` | Com `ponte`, onde o worker abre o servidor MCP de cada passo do `executar_agente`. Vazias, valem `127.0.0.1` e uma porta livre. Num contêiner, use `0.0.0.0` e uma porta fixa, publicada em `127.0.0.1` do host. Uma porta fora de 0 a 65535 é erro de configuração. |
+| `LLM_MCP_ENDERECO`, `LLM_MCP_PORTA` | Com `ponte`, onde o worker abre o servidor MCP de cada passo do `executar_agente`. `LLM_MCP_PORTA` é obrigatória para o `executar_agente` e precisa ser igual à `--porta-mcp` da ponte. `LLM_MCP_ENDERECO` vazia vale `127.0.0.1`. Num contêiner, use `0.0.0.0` e publique a porta em `127.0.0.1` do host. Uma porta fora de 0 a 65535 é erro de configuração. |
 | `DATABASE_URL` | Postgres da API, do worker e da CLI. Vazia, a CLI usa o SQLite de `[paths] database`. A API e o worker exigem Postgres. |
 | `TEST_DATABASE_URL` | Servidor Postgres dos testes de integração. Os testes criam e apagam bancos `pt_*` nele. Vazia, os testes de Postgres pulam. |
 | `PLATAFORMA_ENV` | `local` libera o modo dev, o avaliador fake e os acessos `snapshot` e `api_token`. Vazia vale `production`. |
@@ -254,7 +254,7 @@ Para chamar o modelo por um gateway (`anthropic` ou `openai`), use um gateway Li
 	- `anthropic`: `LLM_API_KEY`. Com `LLM_BASE_URL`, a chamada passa pelo gateway. Sem ela, a chamada vai direto para a API da Anthropic.
 	- `openai`: `LLM_BASE_URL` e `LLM_API_KEY`, de um gateway no formato OpenAI.
 	- `local`: nenhuma. A plataforma roda o `claude` do `PATH`, ou o de `LLM_CLAUDE`, com o login dele no host. `LLM_RAIZ` troca a raiz das pastas de chamada. Use o `local` quando a API e o worker rodam no host.
-	- `ponte`: `LLM_PONTE_URL` e `LLM_PONTE_TOKEN`. Use a `ponte` quando a plataforma roda em contêiner. Suba a ponte no host com `python src/plataforma/modelo/ponte_claude.py`. Ela mostra o endereço e o token no terminal, e o token muda a cada vez que ela sobe. As opções dela estão em [A ponte no host responde por SSE](docs/desenho/fase-8.md#a-ponte-no-host-responde-por-sse).
+	- `ponte`: `LLM_PONTE_URL` e `LLM_PONTE_TOKEN`. Use a `ponte` quando a plataforma roda em contêiner. Suba a ponte no host com `python src/plataforma/modelo/ponte_claude.py`. Para os agentes com ferramentas, acrescente `--porta-mcp` com a porta de `LLM_MCP_PORTA`. Ela mostra o endereço e o token no terminal, e o token muda a cada vez que ela sobe. As opções dela estão em [A ponte no host responde por SSE](docs/desenho/fase-8.md#a-ponte-no-host-responde-por-sse).
 
 	Não ponha `/v1` no fim de `LLM_BASE_URL`.
 
