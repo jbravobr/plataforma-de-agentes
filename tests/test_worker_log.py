@@ -105,11 +105,11 @@ def test_a_failed_workflow_step_logs_the_cause(caplog, monkeypatch):
     error = anthropic.APIConnectionError(request=httpx2.Request("POST", "https://gateway.interno"))
     error.__cause__ = httpx2.ConnectError("[Errno 11001] getaddrinfo failed")
 
-    def invoke(payload):
+    def stream(payload, **kwargs):
         raise error
 
     monkeypatch.setattr(
-        workflow_run, "build_agent_graph", lambda *args: SimpleNamespace(invoke=invoke)
+        workflow_run, "build_agent_graph", lambda *args: SimpleNamespace(stream=stream)
     )
     agent = SimpleNamespace(id="definition_of_ready", flow="evaluation")
     monkeypatch.setattr(workflow_run, "agent_options", lambda *args: {})
