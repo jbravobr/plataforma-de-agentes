@@ -1,25 +1,44 @@
 # Referência da tela
 
-Os nomes que a web mostra, os status de cada coisa e as mensagens de erro, com o que fazer. As tabelas seguem o vocabulário da web, em `web/src/domain/vocab.ts` e `web/src/domain/builder.ts`.
+Os nomes que a web mostra, as situações de cada coisa e as mensagens de erro, com o que fazer. As tabelas seguem o vocabulário da web, em `web/src/domain/vocab.ts` e `web/src/domain/builder.ts`.
 
 ## Páginas
 
-| Item do menu | Endereço | Título da página |
-| --- | --- | --- |
-| **Painel** | `/` | Painel |
-| **Executar agente** | `/executar` | Executar agente |
-| **Executar workflow** | `/executar-workflow` | Executar workflow |
-| **Execuções** | `/execucoes` | Minhas execuções |
-| **Propostas** | `/propostas` | Propostas |
-| **Gabaritos** | `/gabaritos` | Gabaritos |
-| **Regras** | `/regras` | Regras |
-| **Catálogo** | `/catalogo` | Catálogo |
-| **Builder** | `/builder` | Builder |
-| **Jira** | `/jira` | Conectar Jira |
+O menu tem quatro áreas. O grupo do alto não tem título.
+
+| Área | Item do menu | Endereço | Título da página |
+| --- | --- | --- | --- |
+| Início (grupo do alto) | **Início** | `/` | Início |
+| | **Executar agente** | `/executar` | Executar agente |
+| | **Executar fluxo** | `/executar-workflow` | Executar fluxo |
+| | **Execuções** | `/execucoes` | Minhas execuções |
+| Construir | **Catálogo** | `/catalogo` | Catálogo |
+| | **Construtor** | `/builder` | Construtor |
+| Qualidade | **Propostas** | `/propostas` | Propostas |
+| | **Regras** | `/regras` | Regras |
+| | **Gabaritos** | `/gabaritos` | Gabaritos |
+| Configurações | **Jira** | `/jira` | Conectar Jira |
+
+## Nomes no código
+
+A web, o código e os arquivos chamam algumas coisas de nomes diferentes. Este manual usa o nome da web.
+
+| Nome na web | Nome no código e nos arquivos |
+| --- | --- |
+| Regra | `Mandate`, `mandates/` |
+| Execução | `run`, `runs` |
+| Gabarito | `suite` |
+| Execução do gabarito | `eval` |
+| Fluxo | `workflow`, `workflows/` |
+| Habilidade | `Skill` |
+| Construtor | `builder` |
+| Responsável | `owner` |
+| Código do conteúdo | `hash`, `payload_hash` |
+| Diferenças | `diff` |
 
 ## Avisos e erros em qualquer tela
 
-Um aviso vermelho de erro tem um título, a mensagem e, no fim, `Código <código> · request_id <id>`. Mande o código e o `request_id` quando pedir ajuda.
+Um aviso vermelho de erro tem um título, a mensagem e, no fim, `Código do erro <código>, protocolo <id>`. Mande o código e o protocolo quando pedir ajuda. O aviso de uma execução que falhou traz só `Código <código>`. Nesse caso, mande o identificador da execução.
 
 Dois códigos têm o mesmo título em toda tela:
 
@@ -45,14 +64,14 @@ Alguns avisos trazem o link da tela que resolve o problema:
 | --- | --- |
 | Avaliação | Um agente de avaliação confere a issue contra as regras. |
 | Proposta de correção | O agente propõe um texto novo para o campo de um achado. |
-| Eval de gabarito | O agente roda sobre os casos aceitos de um gabarito. |
+| Teste de gabarito | O agente roda sobre os casos aceitos de um gabarito. |
 | Geração de artefato | Um agente gerador escreve o artefato e propõe publicá-lo. |
-| Workflow de agentes | Vários agentes rodam em sequência sobre a mesma issue. |
-| PR ou issue do Builder | A plataforma abre no GitHub o que o Builder propôs. |
+| Fluxo de agentes | Vários agentes rodam em sequência sobre a mesma issue. |
+| PR ou issue do Construtor | A plataforma abre no GitHub o que o Construtor propôs. |
 
-### Status da execução
+### Situação da execução
 
-| Status | Quer dizer | Muda sozinho |
+| Situação | Quer dizer | Muda sozinha |
 | --- | --- | --- |
 | Na fila | A execução espera o worker. | Sim |
 | Em andamento | O agente está rodando. | Sim |
@@ -61,7 +80,7 @@ Alguns avisos trazem o link da tela que resolve o problema:
 | Falhou | A execução terminou com erro. O aviso diz o motivo. | Não |
 | Cancelada | A execução foi cancelada, ou a proposta dela foi rejeitada ou venceu. | Não |
 
-O botão **Cancelar execução** só aparece enquanto a execução está **Na fila** e não tem proposta.
+O botão **Cancelar execução** só aparece enquanto a execução está **Na fila** e não tem proposta. Num fluxo, ele só aparece antes da primeira tentativa.
 
 ### Eventos da linha do tempo
 
@@ -70,12 +89,23 @@ O botão **Cancelar execução** só aparece enquanto a execução está **Na fi
 | Entrou na fila | A plataforma aceitou o pedido. |
 | Começou | O worker pegou a execução. |
 | Etapa concluída | Uma etapa terminou. O nome da etapa vem depois. |
-| Passo pulado | Num workflow, a condição do passo não valeu. |
+| Passo pulado | Num fluxo, a condição do passo não valeu. |
 | Aguardando decisão sobre a proposta | A execução parou numa proposta. |
 | Concluída | A execução terminou. |
 | Falhou | A execução terminou com erro. |
 | Voltou para a fila | O worker caiu, e a execução vai rodar de novo. |
 | Cancelada | A execução foi cancelada. |
+
+### Detalhes de um evento
+
+Depois do nome do evento, a linha do tempo pode trazer detalhes.
+
+| Detalhe | Quer dizer |
+| --- | --- |
+| tentativa N | A tentativa de execução em que o evento ocorreu. |
+| N ms | O tempo que a etapa levou, em milissegundos. |
+| passo X | O passo do fluxo a que o evento pertence. |
+| erro: … e código … | O motivo de uma falha. |
 
 ### Etapas
 
@@ -113,11 +143,11 @@ O aviso vermelho da execução que falhou tem um destes títulos, com o código 
 | Resposta do modelo inválida | `invalid_llm_output` | Peça de novo. |
 | Configuração incompleta | `config_error` | Avise quem opera a plataforma. |
 | Regra do domínio | `domain_rule` | Leia a mensagem: ela diz que regra o pedido quebrou. |
-| A definição mudou depois do início | `definition_changed` | Peça de novo. O agente ou o workflow mudou no deploy. |
+| A definição mudou depois do início | `definition_changed` | Peça de novo. O agente ou o fluxo mudou na instalação. |
 | O orçamento diário do agente acabou no meio da execução | `budget_exceeded` | Peça de novo depois da 0h UTC. |
 | Erro interno | `internal_error` | Mande o identificador da execução ao suporte. |
 
-### Recusas ao executar um workflow
+### Recusas ao executar um fluxo
 
 | Título do aviso | Código | O que fazer |
 | --- | --- | --- |
@@ -125,7 +155,7 @@ O aviso vermelho da execução que falhou tem um destes títulos, com o código 
 | A sua conexão com o Jira precisa ser refeita antes de executar. | `jira_reconnect_required` | Reconecte o Jira. |
 | A chave deste pedido já foi usada com outro conteúdo. Recarregue a página e peça de novo. | `idempotency_conflict` | Recarregue a página. |
 | A API recusou o pedido. Confira as opções dos passos. | `validation_error` | Confira as caixas de opção dos passos. |
-| Este workflow não existe mais no deploy. Recarregue a página. | `not_found` | Recarregue a página. |
+| Este fluxo não existe mais nesta instalação. Recarregue a página. | `not_found` | Recarregue a página. |
 
 A chave de issue fora do formato `PROJETO-número` aparece no próprio campo: **A API recusou a chave: use o formato PROJETO-número, como PSR-431.**
 
@@ -166,14 +196,14 @@ O **Veredito geral** é **Não atende** quando ao menos uma regra obrigatória n
 | --- | --- |
 | Você concordou com este achado. | Você clicou em **Concordo**. |
 | Você discordou deste achado (veredito correto: …). Caso proposto … no gabarito … | Você discordou. A issue virou um caso proposto no gabarito. |
-| Proposta de correção: <status> · Ver a proposta | O último pedido de proposta do achado já abriu a proposta. |
-| Pedido de proposta de correção: <status> · Ver a execução da proposta | O último pedido de proposta ainda prepara a proposta. |
+| Proposta de correção: <situação> · Ver a proposta | O último pedido de proposta do achado já abriu a proposta. |
+| Pedido de proposta de correção: <situação> · Ver a execução da proposta | O último pedido de proposta ainda prepara a proposta. |
 
-## Workflows
+## Fluxos
 
-### Status do passo
+### Situação do passo
 
-| Status | Quer dizer |
+| Situação | Quer dizer |
 | --- | --- |
 | Ainda não começou | O passo espera os anteriores. |
 | Em andamento | O agente do passo está rodando. |
@@ -182,22 +212,22 @@ O **Veredito geral** é **Não atende** quando ao menos uma regra obrigatória n
 | Falhou | O passo terminou com erro. |
 | Proposta não aplicada | A proposta do passo foi rejeitada, venceu, ficou desatualizada ou falhou. |
 | Pulado | A condição do passo não valeu. O **Motivo** diz qual. |
-| Não rodou | O workflow terminou antes do passo. |
+| Não rodou | O fluxo terminou antes do passo. |
 
 ### Colunas dos passos no catálogo
 
 | Coluna | Valores |
 | --- | --- |
 | Roda quando | **Sempre**, ou a condição sobre um passo anterior, como `step.dor.overall in [pass]`. |
-| Se não der certo | **Para o workflow** ou **Segue para o próximo passo**. Vale quando o passo é pulado, falha ou não tem a proposta aplicada. |
+| Se não der certo | **Para o fluxo** ou **Segue para o próximo passo**. Vale quando o passo é pulado, falha ou não tem a proposta aplicada. |
 | Contexto de | Os passos anteriores cujo artefato o agente do passo recebe. |
-| Opções | As opções que o workflow dá ao agente, ou **Padrão do agente**. |
+| Opções | As opções que o fluxo dá ao agente, ou **Padrão do agente**. |
 
 ## Geração de artefatos
 
 ### Tipos de diagrama
 
-Infraestrutura na nuvem, Infraestrutura on-premises, C4 nível 1 (contexto), C4 nível 2 (contêineres), Workflow numerado e Diagrama de sequência.
+Infraestrutura na nuvem, Infraestrutura on-premises, C4 nível 1 (contexto), C4 nível 2 (contêineres), Fluxo numerado e Diagrama de sequência.
 
 ### Páginas fora do contexto
 
@@ -219,9 +249,9 @@ Uma página usada também pode vir com **cortada pelo limite de texto**: só o c
 | Correção de campo | Um campo da issue no Jira. |
 | Publicação no Confluence | Uma página no Confluence e um comentário com o link na issue. |
 
-### Status da proposta
+### Situação da proposta
 
-| Status no filtro | Na correção de campo | Na publicação no Confluence | Quer dizer |
+| Situação no filtro | Na correção de campo | Na publicação no Confluence | Quer dizer |
 | --- | --- | --- | --- |
 | Aguardando decisão | Aguardando decisão | Aguardando decisão | Nada foi escrito. A proposta espera aprovação ou rejeição. |
 | Aprovada | Aprovada | Aprovada | Aprovada. A escrita sai em seguida, com o acesso de quem aprovou. |
@@ -253,20 +283,20 @@ Uma proposta vence 24 horas depois de aberta.
 
 | Título do aviso | Código |
 | --- | --- |
-| A proposta mudou desde que esta tela a mostrou. Revise o diff atualizado antes de aprovar. | `payload_mismatch` |
+| A proposta mudou desde que esta tela a mostrou. Revise as diferenças atualizadas antes de aprovar. | `payload_mismatch` |
 | A proposta venceu e não pode mais ser aprovada. | `proposal_expired` |
 | A sua conexão com o Jira não permite escrita. Reconecte o Jira para aprovar. | `jira_write_scope_missing` |
 | A sua conexão com a Atlassian não permite publicar no Confluence. Reconecte o Jira para aprovar. | `confluence_scope_missing` |
-| A proposta já foi decidida. Veja o status atualizado. | `invalid_transition` |
+| A proposta já foi decidida. Veja a situação atualizada. | `invalid_transition` |
 
 ## Regras
 
-### Status da versão
+### Situação da versão
 
-| Status | Quer dizer | Decisões oferecidas |
+| Situação | Quer dizer | Decisões oferecidas |
 | --- | --- | --- |
 | Rascunho | A versão está sendo escrita. | Enviar para revisão, Descartar rascunho, Editar rascunho |
-| Em revisão | A versão espera um owner. | Aprovar, Pedir mudança |
+| Em revisão | A versão espera um responsável. | Aprovar, Pedir mudança |
 | Aprovada | A versão vale a partir de **Válida desde**. | Aposentar, Criar nova versão |
 | Aposentada | A versão saiu das avaliações. | Nenhuma |
 | Descartada | O rascunho foi descartado. | Nenhuma |
@@ -276,15 +306,15 @@ Uma proposta vence 24 horas depois de aberta.
 | Decisão | Quem vê o botão | O que a tela pede |
 | --- | --- | --- |
 | Enviar para revisão | Qualquer pessoa | Nada |
-| Aprovar | Owners da regra. A plataforma recusa quem criou ou editou a versão. | Nada |
-| Pedir mudança | Owners da regra | Uma nota |
-| Aposentar | Owners da regra | Confirmação. Não tem volta. |
-| Descartar rascunho | Owners e quem criou a versão | Confirmação |
-| Editar rascunho | Owners e quem criou a versão | Nada |
+| Aprovar | Responsáveis pela regra. A plataforma recusa quem criou ou editou a versão. | Nada |
+| Pedir mudança | Responsáveis pela regra | Uma nota |
+| Aposentar | Responsáveis pela regra | Confirmação. Não tem volta. |
+| Descartar rascunho | Responsáveis e quem criou a versão | Confirmação |
+| Editar rascunho | Responsáveis e quem criou a versão | Nada |
 
 ### Campos da regra
 
-Título, Texto, Severidade, Escopo, Campos lógicos, Agentes, Válida desde, Válida até, Fonte, Área responsável, Exemplo da especificação e Owners. Para enviar à revisão, a regra precisa de severidade, escopo, campos lógicos, agentes, vigência, fonte e área responsável.
+Título, Texto, Severidade, Escopo, Campos lógicos, Agentes, Válida desde, Válida até, Fonte, Área responsável, Exemplo da especificação e Responsáveis. Para enviar à revisão, a regra precisa de severidade, escopo, campos lógicos, agentes, vigência, fonte e área responsável.
 
 ### Origem
 
@@ -301,8 +331,8 @@ Título, Texto, Severidade, Escopo, Campos lógicos, Agentes, Válida desde, Vá
 | Rascunho criado | A versão nasceu, pela criação da regra, pela importação ou por **Criar nova versão**. |
 | Rascunho editado | Alguém salvou o rascunho. |
 | Em revisão | Alguém enviou a versão para revisão. |
-| Mudança pedida, voltou para rascunho | Um owner pediu mudança. A nota vem ao lado. |
-| Aprovada | Um owner aprovou a versão. |
+| Mudança pedida, voltou para rascunho | Um responsável pediu mudança. A nota vem ao lado. |
+| Aprovada | Um responsável aprovou a versão. |
 | Aposentada | A versão saiu das avaliações. Quando uma versão nova é aprovada, a nota diz qual a substituiu. |
 | Descartada | O rascunho foi descartado. |
 
@@ -310,32 +340,32 @@ Título, Texto, Severidade, Escopo, Campos lógicos, Agentes, Válida desde, Vá
 
 | Título do aviso | Código |
 | --- | --- |
-| A versão mudou de status desde que esta tela a mostrou. Veja o status atualizado. | `invalid_transition` |
+| A versão mudou de situação desde que esta tela a mostrou. Veja a situação atualizada. | `invalid_transition` |
 | Falta conteúdo para enviar à revisão. Severidade, escopo, campos lógicos, agentes, vigência, fonte e área responsável são obrigatórios. | `incomplete_mandate` |
-| Um campo lógico da regra não é lido por um dos agentes marcados. | `unknown_field` |
+| Um campo lógico da regra não é lido por um dos agentes marcados: no de avaliação, ele precisa estar mapeado no Jira para os projetos do escopo; no gerador, precisa ser uma seção do artefato dele. | `unknown_field` |
 | Um agente da regra não existe na plataforma. Edite o rascunho e marque só agentes da lista. | `unknown_agent` |
 | Esta regra já tem uma versão aberta, em rascunho ou em revisão. Termine ou descarte essa versão antes. | `open_draft_exists` |
-| Você criou ou editou esta versão. Outro owner da regra precisa aprovar. | `same_editor_cannot_approve` |
+| Você criou ou editou esta versão. Outro responsável pela regra precisa aprovar. | `same_editor_cannot_approve` |
 | A versão mudou desde que esta tela a mostrou. Leia o texto atualizado antes de aprovar. | `mandate_changed` |
-| Só os owners da regra aprovam, pedem mudança, aposentam ou trocam os owners. | `not_owner` |
+| Só os responsáveis pela regra aprovam, pedem mudança, aposentam ou trocam os responsáveis. Editar e descartar o rascunho: responsáveis e quem criou a versão. | `not_owner` |
 
 ## Gabaritos
 
-### Status do gabarito
+### Situação do gabarito
 
-| Status | Quer dizer |
+| Situação | Quer dizer |
 | --- | --- |
 | Rascunho | O gabarito está sendo montado e não roda. |
 | Ativo | O gabarito roda. |
 | Arquivado | O gabarito não roda nem recebe casos. |
 
-### Status do caso
+### Situação do caso
 
-| Status | Quer dizer | Ações do owner |
+| Situação | Quer dizer | Ações do responsável |
 | --- | --- | --- |
 | Proposto | O caso espera o aceite. Ele não entra na métrica. | Aceitar caso, Rejeitar caso |
-| Aceito | O caso entra no eval. | Aposentar caso |
-| Aposentado | O caso saiu do eval. | Nenhuma |
+| Aceito | O caso entra na execução do gabarito. | Aposentar caso |
+| Aposentado | O caso saiu da execução do gabarito. | Nenhuma |
 | Rejeitado | O caso não entra. | Nenhuma |
 
 Só casos propostos ou aceitos recebem rótulo.
@@ -359,7 +389,7 @@ Só casos propostos ou aceitos recebem rótulo.
 
 ### Tipos de crítica
 
-| Tipo | Efeito quando o owner aceita |
+| Tipo | Efeito quando o responsável aceita |
 | --- | --- |
 | Rótulo errado | Com veredito proposto, cria um rótulo de quem resolve com esse veredito. |
 | Snapshot insuficiente | Devolve o caso para proposto. |
@@ -368,9 +398,9 @@ Só casos propostos ou aceitos recebem rótulo.
 | Meta errada | Só registra a crítica. |
 | Outro | Só registra a crítica. |
 
-O alvo da crítica é o **Gabarito**, um **Caso**, um **Rótulo** ou uma **Regra**. A crítica fica **Aberta** até o owner resolver. Depois, fica **Aceita** ou **Rejeitada**, com a nota.
+O alvo da crítica é o **Gabarito**, um **Caso**, um **Rótulo** ou uma **Regra**. A crítica fica **Aberta** até o responsável resolver. Depois, fica **Aceita** ou **Rejeitada**, com a nota.
 
-### Resultado de cada par de caso e regra no eval
+### Resultado de cada par de caso e regra na execução do gabarito
 
 | Resultado | Quer dizer |
 | --- | --- |
@@ -395,7 +425,7 @@ O gate **Passou** quando todas as metas são cumpridas. Um gabarito novo começa
 
 ## Conexão com o Jira
 
-| Status | Quer dizer |
+| Situação | Quer dizer |
 | --- | --- |
 | Não conectado | Você ainda não conectou, ou desconectou. |
 | Conectado | A conexão vale. **Escrita no Jira** e **Publicar no Confluence** dizem o que ela permite. |
@@ -403,13 +433,13 @@ O gate **Passou** quando todas as metas são cumpridas. Um gabarito novo começa
 
 As mensagens da volta da Atlassian estão em [Conectar o Jira](guias/conectar-o-jira.md#se-a-conexão-não-for-concluída).
 
-## Builder
+## Construtor
 
-### Status do pedido
+### Situação do pedido
 
-| Status | Quer dizer |
+| Situação | Quer dizer |
 | --- | --- |
-| Rascunho | Revise a recomendação, a validação e o diff. Nada sai da plataforma antes da aprovação. |
+| Rascunho | Revise a recomendação, a validação e as diferenças. Nada sai da plataforma antes da aprovação. |
 | Aprovado | O worker vai criar a branch e abrir o PR ou a issue. |
 | Abrindo no GitHub | O worker está criando a branch e abrindo o PR ou a issue. |
 | Aberto no GitHub | O PR ou a issue está aberto. A revisão e o merge são de uma pessoa, no GitHub. |
@@ -418,7 +448,7 @@ As mensagens da volta da Atlassian estão em [Conectar o Jira](guias/conectar-o-
 
 ### Recomendação
 
-Criar um workflow, Alterar um workflow, Criar um agente, Alterar um agente, Falta uma Skill: abrir solicitação de implementação, e O Builder precisa de mais detalhes.
+Criar um fluxo, Alterar um fluxo, Criar um agente, Alterar um agente, Falta uma habilidade: abrir solicitação de implementação, e O Construtor precisa de mais detalhes.
 
 ### Estado no GitHub
 
@@ -444,24 +474,24 @@ Criar um workflow, Alterar um workflow, Criar um agente, Alterar um agente, Falt
 
 | Título do aviso | Código |
 | --- | --- |
-| Tire o segredo da mensagem: o Builder não guarda nem envia token, chave ou senha. | `secret_in_message` |
+| Tire o segredo da mensagem: o Construtor não guarda nem envia token, chave ou senha. | `secret_in_message` |
 | O rascunho mudou desde que a página carregou. Recarregue e confira de novo antes de aprovar. | `diff_mismatch` |
 | Este rascunho não pode ser aprovado. | `not_approvable` |
 | O pedido já não aceita esta ação. Recarregue a página. | `invalid_transition` |
 | Outra mensagem entrou na conversa. Recarregue a página. | `conversation_changed` |
-| O Builder está indisponível neste ambiente. | `builder_unavailable` |
+| O Construtor está indisponível neste ambiente. | `builder_unavailable` |
 
 ## Catálogo
 
-| Efeito da Skill | Quer dizer |
+| Efeito da habilidade | Quer dizer |
 | --- | --- |
-| Leitura | A Skill só lê. |
-| Proposta | A Skill abre uma proposta. |
-| Escrita | A Skill escreve no Jira ou no Confluence, depois da aprovação. |
+| Leitura | A habilidade só lê. |
+| Proposta | A habilidade abre uma proposta. |
+| Escrita | A habilidade escreve no Jira ou no Confluence, depois da aprovação. |
 
 ## Prazos e limites
 
-Os valores são os da configuração atual do deploy, em `config/platform.toml`.
+Os valores são os da configuração atual da instalação, em `config/platform.toml`.
 
 | O quê | Valor |
 | --- | --- |
@@ -470,6 +500,6 @@ Os valores são os da configuração atual do deploy, em `config/platform.toml`.
 | Conteúdo das execuções e das propostas | 90 dias depois do fim |
 | Orçamento diário do Arquiteto de Soluções | US$ 20, provisório |
 | Orçamento diário de cada um dos outros agentes | US$ 10, provisório |
-| Orçamento diário do Builder | US$ 5, provisório |
+| Orçamento diário do Construtor | US$ 5, provisório |
 | Hora em que o orçamento zera | 0h UTC |
 | Casos por gabarito | 200 |

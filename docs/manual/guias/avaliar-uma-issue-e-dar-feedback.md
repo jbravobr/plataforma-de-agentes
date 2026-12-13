@@ -1,6 +1,6 @@
 # Avaliar uma issue e dar feedback
 
-Use este guia para rodar um agente de avaliação e dizer se você concorda com cada achado. Quando você discorda, a issue vira um caso proposto no gabarito do agente. Os owners do gabarito usam o caso para medir o agente.
+Use este guia para rodar um agente de avaliação e dizer se você concorda com cada achado. Quando você discorda, a issue vira um caso proposto no gabarito do agente. Os responsáveis pelo gabarito usam o caso para medir o agente.
 
 Na primeira vez, faça antes o tutorial [Sua primeira avaliação de uma issue](../tutorial-primeira-avaliacao.md).
 
@@ -12,7 +12,7 @@ Na primeira vez, faça antes o tutorial [Sua primeira avaliação de uma issue](
    - **Definition of Ready** confere se a Story está pronta para a sprint.
 3. Em **Issue do Jira**, digite a chave da issue, como `PSR-701`.
 4. Clique em **Executar**.
-5. Espere o **Status** chegar a **Concluída**. A página se atualiza sozinha.
+5. Espere a **Situação** chegar a **Concluída**. A página se atualiza sozinha.
 
 Os agentes **Redator de ADR**, **Diagramas de arquitetura** e **Planejador de DR** são geradores, não avaliadores. Para eles, siga [Gerar e publicar no Confluence](gerar-e-publicar-no-confluence.md).
 
@@ -43,13 +43,13 @@ O cartão passa a dizer **Você discordou deste achado**, com o veredito que voc
 
 O número do caso na imagem é de exemplo. Cada caso recebe o seu.
 
-Se a tela disser **Nenhum gabarito do agente cobre a regra**, peça a um owner de gabarito para incluir a regra num gabarito do agente. O guia [Curar gabaritos e rodar o eval](curar-gabaritos-e-rodar-o-eval.md) mostra o que o owner faz com o caso.
+Se a tela disser **Nenhum gabarito do agente cobre a regra**, peça a um responsável pelo gabarito para incluir a regra num gabarito do agente. O guia [Curar gabaritos e executar o gabarito](curar-gabaritos-e-executar-o-gabarito.md) mostra o que o responsável faz com o caso.
 
 ## Se a execução falhar
 
 A página da execução mostra um aviso vermelho com o motivo e o código. Na imagem, a issue PSR-799 não existe.
 
-![Página da execução da PSR-799 com Status Falhou e o aviso vermelho Issue não encontrada: a issue não existe ou você não tem permissão para lê-la. Código issue_not_found.](../imagens/referencia-issue-nao-encontrada.png)
+![Página da execução da PSR-799 com Situação Falhou e o aviso vermelho Issue não encontrada: a issue não existe ou você não tem permissão para lê-la. Código issue_not_found.](../imagens/referencia-issue-nao-encontrada.png)
 
 A [referência](../referencia.md#erros-de-execução) diz o que fazer para cada código.
 

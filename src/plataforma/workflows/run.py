@@ -139,7 +139,7 @@ def progress(
                 )
             )
         elif finished:
-            reason = f"o workflow parou no passo {stopped}" if stopped else None
+            reason = f"o fluxo parou no passo {stopped}" if stopped else None
             found.append(StepProgress(**base, status="not_run", reason=reason))
         else:
             found.append(StepProgress(**base, status="pending"))

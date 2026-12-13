@@ -1,19 +1,19 @@
 # Gerenciar regras: criar, editar, aprovar e importar prompts Rovo
 
-As regras são os Mandates da empresa: o que uma issue ou um artefato precisa ter. Cada versão de uma regra passa por rascunho, revisão e aprovação. Os agentes só usam a versão aprovada e em vigor.
+As regras são as exigências da empresa: o que uma issue ou um artefato precisa ter. O código chama cada regra de `Mandate`. Cada versão de uma regra passa por rascunho, revisão e aprovação. Os agentes só usam a versão aprovada e em vigor.
 
-Duas pessoas participam de cada aprovação. Quem criou ou editou a versão não a aprova. Outro owner da regra aprova.
+Duas pessoas participam de cada aprovação. Quem criou ou editou a versão não a aprova. Outro responsável pela regra aprova.
 
 ## Encontrar uma regra
 
 1. Clique em **Regras** no menu.
 2. Filtre a lista, se precisar:
-   - **Status da última versão**: **Rascunho**, **Em revisão**, **Aprovada**, **Aposentada** ou **Descartada**.
+   - **Situação da última versão**: **Rascunho**, **Em revisão**, **Aprovada**, **Aposentada** ou **Descartada**.
    - **Agente**: só as regras que valem para esse agente.
    - **Buscar por id ou título**: parte do id ou do título.
 3. Clique no id da regra.
 
-![Página Regras com os botões Nova regra e Importar prompts Rovo, os filtros destacados e a tabela com as colunas Regra, Título, Agentes, Última versão, Status, Em vigor, Severidade e Atualizada em.](../imagens/regras-01-lista.png)
+![Página Regras com os botões Nova regra e Importar prompts Rovo, os filtros destacados e a tabela com as colunas Regra, Título, Agentes, Última versão, Situação, Em vigor, Severidade e Atualizada em.](../imagens/regras-01-lista.png)
 
 A coluna **Em vigor** diz que versão os agentes usam hoje. **nenhuma** quer dizer que a regra ainda não entra em nenhuma avaliação.
 
@@ -23,10 +23,10 @@ A coluna **Em vigor** diz que versão os agentes usam hoje. **nenhuma** quer diz
 2. Em **Identificador**, digite o id, como `ARQ-030`. Use letras, números, `-` e `_`. O id não muda depois.
 3. Preencha **Título** e **Texto**. O texto é o que o agente lê como a exigência.
 4. Em **Agentes**, marque os agentes em que a regra vale. Marque pelo menos um.
-5. Em **Outros owners**, digite os usuários que também vão cuidar da regra, separados por vírgula. Você entra como primeiro owner.
+5. Em **Outros responsáveis**, digite os usuários que também vão cuidar da regra, separados por vírgula. Você entra como primeiro responsável.
 6. Clique em **Criar rascunho**.
 
-![Formulário Nova regra preenchido: Identificador ARQ-030, Título, Texto, o agente Arquiteto de Soluções marcado e Outros owners bia.](../imagens/regras-02-nova.png)
+![Formulário Nova regra preenchido: Identificador ARQ-030, Título, Texto, o agente Arquiteto de Soluções marcado e Outros responsáveis bia.](../imagens/regras-02-nova.png)
 
 A regra nasce como rascunho v1. Para mandá-la à revisão, complete o rascunho, como mostra a próxima seção.
 
@@ -41,13 +41,14 @@ A regra nasce como rascunho v1. Para mandá-la à revisão, complete o rascunho,
    - **Vigência**: **Válida desde** é obrigatória. **Válida até** vazia quer dizer sem fim.
    - **Fonte**: de onde a regra vem, como a página, o documento ou a decisão.
    - **Área responsável**: a área que responde pela regra, como `arquitetura`.
+   - **Responsáveis**: os usuários que aprovam, pedem mudança e aposentam versões.
 3. Clique em **Salvar rascunho**.
 
-![Formulário do rascunho v1 com Título, Texto, Severidade Obrigatória, Escopo PSR e Story, o campo lógico Descrição marcado, o agente Arquiteto de Soluções marcado, Vigência, Fonte, Área responsável arquitetura e Owners ana, bia.](../imagens/regras-03-editar-rascunho.png)
+![Formulário do rascunho v1 com Título, Texto, Severidade Obrigatória, Escopo PSR e Story, o campo lógico Descrição marcado, o agente Arquiteto de Soluções marcado, Vigência, Fonte, Área responsável arquitetura e Responsáveis ana, bia.](../imagens/regras-03-editar-rascunho.png)
 
 O rascunho aceita campos em branco. A revisão não.
 
-Só os owners e quem criou a versão editam ou descartam o rascunho. Só um owner troca a lista de **Owners**.
+Só os responsáveis e quem criou a versão editam ou descartam o rascunho. Só um responsável troca a lista de **Responsáveis**.
 
 ## Enviar para revisão
 
@@ -57,11 +58,11 @@ Clique em **Enviar para revisão**.
 
 Se faltar um campo, a tela mostra **Falta conteúdo para enviar à revisão** com a lista do que é obrigatório. Se um campo lógico não é lido por um agente marcado, a tela mostra o aviso do campo. Edite o rascunho e envie de novo.
 
-O status da versão passa a **Em revisão**.
+A situação da versão passa a **Em revisão**.
 
 ## Revisar e aprovar a versão de outra pessoa
 
-Faça estes passos como outro owner da regra, não como quem editou a versão.
+Faça estes passos como outro responsável pela regra, não como quem editou a versão.
 
 1. Abra a regra **Em revisão**.
 2. Leia o conteúdo na aba **Conteúdo**. Use a aba **Versões** para comparar com a versão anterior.
@@ -81,7 +82,7 @@ Com **Aprovar**, a versão passa a **Aprovada**. A partir da data de **Válida d
 
 Se você tentar aprovar uma versão que você criou ou editou, a tela recusa:
 
-![Aviso vermelho: Você criou ou editou esta versão. Outro owner da regra precisa aprovar. Código same_editor_cannot_approve.](../imagens/regras-05-mesma-pessoa.png)
+![Aviso vermelho: Você criou ou editou esta versão. Outro responsável pela regra precisa aprovar. Código same_editor_cannot_approve.](../imagens/regras-05-mesma-pessoa.png)
 
 ## Criar uma versão nova de uma regra aprovada
 
@@ -94,17 +95,17 @@ Uma regra tem no máximo uma versão aberta, em rascunho ou em revisão.
 
 ## Comparar versões e ver o histórico
 
-Na aba **Versões**, escolha as versões em **De** e **Para**. A tela lista os campos que mudaram. No **Texto**, ela mostra o diff linha a linha.
+Na aba **Versões**, escolha as versões em **De** e **Para**. A tela lista os campos que mudaram. No **Texto**, ela mostra as diferenças linha a linha.
 
 ![Aba Versões com a tabela v2 Aprovada e v1 Aposentada substituída pela v2, e o quadro Comparar versões de v1 para v2: 1 campo mudou, Texto, com uma linha adicionada.](../imagens/regras-09-versoes.png)
 
-A aba **Histórico** lista cada mudança de status e cada edição de rascunho, com quem fez e a nota.
+A aba **Histórico** lista cada mudança de situação e cada edição de rascunho, com quem fez e a nota.
 
 ![Aba Histórico com doze eventos da regra ARQ-030, cada um com data, versão e pessoa: na v1, Rascunho criado, Rascunho editado, Em revisão, Mudança pedida, voltou para rascunho com a nota de bia, Rascunho editado, Em revisão e Aprovada; na v2, Rascunho criado, Rascunho editado e Em revisão; a v1 Aposentada com a nota substituída pela v2; e a v2 Aprovada.](../imagens/regras-10-historico.png)
 
 ## Aposentar uma regra
 
-Faça isto como owner, numa versão **Aprovada**.
+Faça isto como responsável, numa versão **Aprovada**.
 
 1. Clique em **Aposentar**.
 2. Leia o aviso. Aposentar não tem volta.

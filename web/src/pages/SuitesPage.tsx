@@ -37,7 +37,7 @@ export function SuitesPage() {
                   <th scope="col">Situação</th>
                   <th scope="col">Agente</th>
                   <th scope="col">Regras</th>
-                  <th scope="col">Owners</th>
+                  <th scope="col">Responsáveis</th>
                 </tr>
               </thead>
               <tbody>

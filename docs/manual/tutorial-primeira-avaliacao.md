@@ -37,13 +37,13 @@ Abaixo do campo **Agente**, a tela descreve o agente escolhido. O subtítulo da 
 
 Depois do clique, a plataforma abre a página da execução. O título é **Execução · PSR-700**, com a chave que você digitou.
 
-O **Status** começa em **Na fila**, passa a **Em andamento** e termina em **Concluída**. Você não precisa recarregar a página: ela se atualiza sozinha enquanto a execução anda.
+A **Situação** começa em **Na fila**, passa a **Em andamento** e termina em **Concluída**. Você não precisa recarregar a página: ela se atualiza sozinha enquanto a execução anda.
 
 A **Linha do tempo** mostra cada etapa: a leitura da issue, a seleção das regras, a avaliação e a validação da evidência.
 
-![Página da execução da PSR-700 com o Status Concluída destacado e a Linha do tempo com sete eventos, de Entrou na fila até Concluída.](imagens/tutorial-03-execucao-concluida.png)
+![Página da execução da PSR-700 com a Situação Concluída destacada e a Linha do tempo com sete eventos, de Entrou na fila até Concluída.](imagens/tutorial-03-execucao-concluida.png)
 
-Se o status virar **Falhou**, a página mostra um aviso vermelho com o motivo. A [referência](referencia.md#erros-de-execução) diz o que fazer em cada caso.
+Se a situação virar **Falhou**, a página mostra um aviso vermelho com o motivo. A [referência](referencia.md#erros-de-execução) diz o que fazer em cada caso.
 
 ## Passo 4: leia o veredito geral
 
@@ -82,7 +82,7 @@ O seu feedback fica registrado na execução. Você dá feedback uma vez por ach
 
 Clique em **Execuções** no menu.
 
-A sua avaliação aparece no topo da tabela **Minhas execuções**, com a issue, o agente, o tipo **Avaliação**, o status e o veredito.
+A página **Minhas execuções** abre com a sua avaliação no topo da lista, com a issue, o agente, o tipo **Avaliação**, a situação e o veredito.
 
 ![Página Minhas execuções com a linha da PSR-700 destacada: Arquiteto de Soluções, Avaliação, Concluída, Não atende.](imagens/tutorial-07-lista-de-execucoes.png)
 

@@ -374,6 +374,17 @@ describe("painel", () => {
     expect(within(section).queryByRole("link", { name: /PSR-8/ })).not.toBeInTheDocument();
     expect(api.requestsTo("GET", "/api/v1/proposals")[0].query.get("status")).toBe("pending");
   });
+
+  it("mostra o nome legível do campo da proposta, não o nome lógico", async () => {
+    const api = new FakeApi();
+    const base = fx.proposal({ id: "prop-ana-7", status: "pending", requested_by: fx.person("ana") });
+    api.proposals.set(base.id, { ...base, field_name: "acceptance_criteria" });
+    renderApp("/", { user: "ana", api });
+
+    const section = (await screen.findByRole("heading", { name: "Esperando você" })).parentElement!;
+    expect(await within(section).findByText("Critérios de aceite")).toBeInTheDocument();
+    expect(within(section).queryByText("acceptance_criteria")).not.toBeInTheDocument();
+  });
 });
 
 describe("Jira e escrita", () => {

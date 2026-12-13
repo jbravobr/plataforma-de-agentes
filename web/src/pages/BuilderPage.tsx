@@ -59,7 +59,7 @@ function Opened({ link }: { link: GitHubLink }) {
 
 /** Pedir ao Builder e ver os pedidos anteriores. */
 export function BuilderPage() {
-  usePageTitle("Builder");
+  usePageTitle("Construtor");
   const info = useBuilderInfo();
   const requests = useBuilderRequests();
   const start = useStartBuilder();

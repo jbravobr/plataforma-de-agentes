@@ -89,8 +89,8 @@ def await_approval(_context: object) -> Node:
 
 APPROVAL = SkillSpec(
     id="core.approval@1",
-    purpose="Pausa o run até uma pessoa aprovar a proposta aberta antes; rejeição ou "
-    "expiração encerram o run sem passar daqui.",
+    purpose="Pausa a execução até uma pessoa aprovar a proposta aberta antes; rejeição ou "
+    "expiração encerram a execução sem passar daqui.",
     owner="plataforma",
     input=ProposalRef,
     output=NoFields,

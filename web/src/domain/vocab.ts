@@ -187,6 +187,7 @@ export const EVENT_DETAIL: Record<string, ((value: unknown) => string) | null> =
   error: (value) => `erro: ${String(value)}`,
   code: (value) => `código ${String(value)}`,
   step: (value) => `passo ${String(value)}`,
+  reason: (value) => `motivo: ${String(value)}`,
   job: null,
   parent_run_id: null,
 };

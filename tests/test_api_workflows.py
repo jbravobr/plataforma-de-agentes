@@ -77,7 +77,7 @@ def test_the_parent_run_shows_every_step_and_why_it_did_not_run(api, work):
     ]
     assert steps["dor"]["overall"] == "fail"
     assert steps["arquitetura"]["reason"] == "step.dor.overall in [pass]: overall de dor é fail"
-    assert steps["adr"]["reason"] == "o workflow parou no passo arquitetura"
+    assert steps["adr"]["reason"] == "o fluxo parou no passo arquitetura"
     child = api.get(f"/api/v1/runs/{steps['dor']['run_id']}", headers=ANA).json()
     assert (child["kind"], child["agent_id"], child["parent_run_id"], child["step_id"]) == (
         "agent_run",

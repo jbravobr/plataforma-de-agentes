@@ -20,13 +20,13 @@ Para aprovar, a sua conexão precisa permitir publicar no Confluence. Confira em
 
 ![Página Executar agente com o agente Diagramas de arquitetura, a issue PSR-710 e o grupo Tipos de diagrama destacado, com Infraestrutura na nuvem, C4 nível 1 (contexto) e C4 nível 2 (contêineres) marcados.](../imagens/geracao-01-executar-diagramas.png)
 
-Os tipos de diagrama são: **Infraestrutura na nuvem**, **Infraestrutura on-premises**, **C4 nível 1 (contexto)**, **C4 nível 2 (contêineres)**, **Workflow numerado** e **Diagrama de sequência**.
+Os tipos de diagrama são: **Infraestrutura na nuvem**, **Infraestrutura on-premises**, **C4 nível 1 (contexto)**, **C4 nível 2 (contêineres)**, **Fluxo numerado** e **Diagrama de sequência**.
 
 ## Conferir o contexto que o agente leu
 
 Espere a execução chegar a **Aguardando decisão**. A seção **Contexto lido** diz quantas páginas do Confluence o agente usou e quais ficaram de fora, com o motivo.
 
-![Página da execução da PSR-710: Geração de artefato, Status Aguardando decisão, o aviso O agente gerou o artefato e abriu uma proposta de publicação no Confluence, o link Ver a proposta e a seção Contexto lido destacada, com 1 página do Confluence usada.](../imagens/geracao-02-execucao.png)
+![Página da execução da PSR-710: Geração de artefato, Situação Aguardando decisão, o aviso O agente gerou o artefato e abriu uma proposta de publicação no Confluence, o link Ver a proposta e a seção Contexto lido destacada, com 1 página do Confluence usada.](../imagens/geracao-02-execucao.png)
 
 O agente encontra as páginas pelos links da issue e pelas URLs do Confluence escritas no texto dela. Uma página fica de fora quando:
 
@@ -41,13 +41,13 @@ Clique em **Ver a proposta**.
 
 O topo da proposta diz onde a página vai ficar e de onde o texto veio.
 
-![Topo da proposta da PSR-710: Publicação no Confluence; Issue; Agente Diagramas de arquitetura; Título da página entre colchetes PSR-710, seguido de Diagramas de arquitetura — Migrar o banco de pedidos para o Postgres 16; Espaço ARQ sob a página 426096; Página Nova: a publicação cria a página; Páginas lidas Visão do sistema de pedidos; Status Aguardando decisão; Vence em; Hash do conteúdo; e o aviso Nada foi publicado.](../imagens/geracao-03-proposta-topo.png)
+![Topo da proposta da PSR-710: Publicação no Confluence; Issue; Agente Diagramas de arquitetura; Título da página entre colchetes PSR-710, seguido de Diagramas de arquitetura — Migrar o banco de pedidos para o Postgres 16; Espaço ARQ sob a página 426096; Página Nova: a publicação cria a página; Páginas lidas Visão do sistema de pedidos; Situação Aguardando decisão; Vence em; Código do conteúdo; e o aviso Nada foi publicado.](../imagens/geracao-03-proposta-topo.png)
 
 O título da página segue sempre o mesmo formato: `[<issue>] <tipo do artefato> — <título da issue>`. O espaço e a página-pai são os do agente.
 
 Role a página e revise, nesta ordem:
 
-1. **Conteúdo novo da página**: o texto que vai para o Confluence. Abra **Texto da página proposta** se ele estiver fechado.
+1. **Conteúdo novo da página**: uma prévia do texto que vai para o Confluence. Clique em **Ver como texto puro** para ler o texto sem formatação.
 2. **Diagramas e anexos**: cada diagrama desenhado, o código Mermaid ao lado e os arquivos para baixar. Clique em **Ver em tamanho real** para ampliar o desenho.
 
    ![Cartão C4 nível 1 (contexto): o diagrama desenhado à esquerda, o código Mermaid à direita, o link Ver em tamanho real e os botões para baixar PSR-710-c4_context.mmd, .drawio e .svg.](../imagens/geracao-04-diagrama.png)
@@ -64,20 +64,20 @@ Nas imagens, os diagramas, o ADR e o plano de DR vêm do gerador de exemplo e tr
 
 ## Aprovar e publicar
 
-1. Na seção **Decisão**, confira o hash.
+1. Na seção **Decisão**, confira o código do conteúdo.
 2. Clique em **Aprovar**.
 
-![Seção Decisão da publicação, com o texto sobre o hash, a frase A plataforma publica a página no Confluence e comenta o link na issue com o seu acesso, e o botão Aprovar destacado.](../imagens/geracao-06-decisao.png)
+![Seção Decisão da publicação, com o resumo Regras: 3 atendem, 1 inconclusivo, o texto sobre o código do conteúdo, a frase A plataforma publica a página no Confluence e comenta o link na issue com o seu acesso, e o botão Aprovar destacado.](../imagens/geracao-06-decisao.png)
 
-O status passa por **Aprovada** e **Publicando no Confluence** e chega a **Publicada no Confluence**. A plataforma publica a página com o seu acesso e comenta o link na issue.
+A situação passa por **Aprovada** e **Publicando no Confluence** e chega a **Publicada no Confluence**. A plataforma publica a página com o seu acesso e comenta o link na issue.
 
-![Topo da proposta com Status Publicada no Confluence e o aviso verde A página está no Confluence e a issue tem um comentário com o link, com o link Ver a página publicada destacado.](../imagens/geracao-07-publicada.png)
+![Topo da proposta com Situação Publicada no Confluence e o aviso verde A página está no Confluence e a issue tem um comentário com o link, com o link Ver a página publicada destacado.](../imagens/geracao-07-publicada.png)
 
 Clique em **Ver a página publicada** para abrir a página no Confluence.
 
 ## Gerar de novo para uma página que já existe
 
-Quando a página do artefato já existe, a proposta diz **Existente, na versão N** e mostra a seção **O que muda na página**, com o diff do texto atual para o proposto. O link **Abrir a página atual** abre a página no Confluence.
+Quando a página do artefato já existe, a proposta diz **Existente, na versão N** e mostra a seção **O que muda na página**, com as diferenças entre o texto atual e o proposto. O link **Abrir a página atual** abre a página no Confluence.
 
 ![Topo da proposta com a linha Página destacada: Existente, na versão 1, Abrir a página atual. Abaixo, a seção O que muda na página com 2 linhas removidas e 0 linhas adicionadas.](../imagens/geracao-10-pagina-existente.png)
 

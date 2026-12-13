@@ -16,32 +16,36 @@ Siga esta ordem na primeira vez:
 
 1. Abra o endereço da plataforma no navegador.
 2. Clique em **Entrar com o provedor de identidade**.
-3. Faça o login da empresa. A plataforma volta para o **Painel**.
+3. Faça o login da empresa. A plataforma volta para a página **Início**.
 
 ![Tela de entrada com o título Plataforma de agentes, o quadro Entrar e o botão Entrar com o provedor de identidade.](imagens/inicio-entrar-oidc.png)
 
-Num ambiente de desenvolvimento, a tela pede só um **Usuário**, sem senha. É a tela das imagens deste manual.
+Num ambiente de desenvolvimento, o quadro se chama **Entrar no modo de desenvolvimento** e pede só um **Usuário**, sem senha. É a tela das imagens deste manual.
 
 ![Tela de entrada do modo de desenvolvimento, com o campo Usuário e o botão Entrar.](imagens/inicio-entrar-dev.png)
 
 ### O que tem em cada item do menu
 
-O menu fica no alto de toda página. O seu usuário e o link **Sair** ficam à direita.
+O menu fica na coluna à esquerda de toda página. O nome do seu usuário e o botão **Sair** ficam no fim da coluna. Numa tela estreita, a coluna vira uma barra no alto, e o botão **Menu** abre e fecha a lista.
 
-![Painel de ana, com o menu destacado no alto: Painel, Executar agente, Executar workflow, Execuções, Propostas, Gabaritos, Regras, Catálogo, Builder e Jira. Abaixo, as tabelas Minhas execuções recentes e Propostas pendentes que eu pedi.](imagens/inicio-painel.png)
+![Página Início de ana com o menu lateral destacado: Início, Executar agente, Executar fluxo e Execuções; em Construir, Catálogo e Construtor; em Qualidade, Propostas, Regras e Gabaritos; em Configurações, Jira. No alto, os botões Executar fluxo e Executar agente; abaixo, as seções Esperando você e Execuções recentes.](imagens/inicio-painel.png)
 
-| Item do menu | O que você faz lá |
-| --- | --- |
-| **Painel** | Vê as suas execuções recentes, as propostas que você pediu e ainda esperam decisão e, se você é owner de um gabarito, o que espera por você. |
-| **Executar agente** | Roda um agente sobre uma issue. |
-| **Executar workflow** | Roda uma sequência de agentes sobre a mesma issue. |
-| **Execuções** | Vê todas as suas execuções, com status e veredito. |
-| **Propostas** | Vê as propostas que você pediu ou decidiu: correções de campo no Jira e publicações no Confluence. |
-| **Gabaritos** | Cura os casos que medem a qualidade de cada agente e roda o eval. |
-| **Regras** | Cria, revisa e aprova as regras corporativas (Mandates). |
-| **Catálogo** | Consulta as Skills, os agentes e os workflows que a plataforma tem. |
-| **Builder** | Pede um agente ou um workflow novo, que vira um Pull Request no GitHub. |
-| **Jira** | Conecta, reconecta ou desconecta a sua conta da Atlassian. |
+O menu agrupa os itens em quatro áreas. O grupo do alto não tem título.
+
+| Área | Item do menu | O que você faz lá |
+| --- | --- | --- |
+| Início (grupo do alto, sem título) | **Início** | Vê o que espera a sua decisão, as suas execuções recentes e, se você é responsável por um gabarito, as críticas e os casos que esperam por você. |
+| | **Executar agente** | Executa um agente sobre uma issue. |
+| | **Executar fluxo** | Executa uma sequência de agentes sobre a mesma issue. |
+| | **Execuções** | Vê todas as suas execuções, com situação e veredito. |
+| Construir | **Catálogo** | Consulta as habilidades, os agentes e os fluxos que a plataforma tem. |
+| | **Construtor** | Pede um agente ou um fluxo novo, que vira um Pull Request no GitHub. |
+| Qualidade | **Propostas** | Vê as propostas que você pediu ou decidiu: correções de campo no Jira e publicações no Confluence. |
+| | **Regras** | Cria, revisa e aprova as regras corporativas. |
+| | **Gabaritos** | Cura os casos que medem a qualidade de cada agente e executa o gabarito. |
+| Configurações | **Jira** | Conecta, reconecta ou desconecta a sua conta da Atlassian. |
+
+Os nomes deste manual são os que a web mostra. A [referência](referencia.md#nomes-no-código) diz como o código e os arquivos chamam cada um.
 
 ## Guias por tarefa
 
@@ -49,24 +53,24 @@ O menu fica no alto de toda página. O seu usuário e o link **Sair** ficam à d
 - [Avaliar uma issue e dar feedback](guias/avaliar-uma-issue-e-dar-feedback.md)
 - [Pedir e aprovar uma correção no Jira](guias/pedir-e-aprovar-uma-correcao-no-jira.md)
 - [Gerar e publicar ADR, diagramas e plano de DR no Confluence](guias/gerar-e-publicar-no-confluence.md)
-- [Rodar um workflow de agentes e decidir as propostas](guias/rodar-um-workflow.md)
+- [Executar um fluxo de agentes e decidir as propostas](guias/executar-um-fluxo-de-agentes.md)
 - [Gerenciar regras: criar, editar, aprovar e importar prompts Rovo](guias/gerenciar-regras.md)
-- [Curar gabaritos e rodar o eval](guias/curar-gabaritos-e-rodar-o-eval.md)
-- [Consultar o catálogo de Skills, agentes e workflows](guias/consultar-o-catalogo.md)
-- [Pedir ao Builder um agente ou um workflow](guias/pedir-ao-builder.md)
+- [Curar gabaritos e executar o gabarito](guias/curar-gabaritos-e-executar-o-gabarito.md)
+- [Consultar o catálogo de habilidades, agentes e fluxos](guias/consultar-o-catalogo.md)
+- [Pedir ao Construtor um agente ou um fluxo](guias/pedir-ao-construtor.md)
 - [Lidar com orçamento esgotado e conteúdo expirado](guias/orcamento-e-conteudo-expirado.md)
 
 ## Consulta
 
-- [Referência da tela](referencia.md): os nomes da tela, os status de cada coisa e as mensagens de erro com o que fazer.
+- [Referência da tela](referencia.md): os nomes da tela, as situações de cada coisa e as mensagens de erro com o que fazer.
 - [Perguntas frequentes](perguntas-frequentes.md): por que a plataforma funciona como funciona.
 
 ## Sobre as imagens
 
-As imagens são telas reais da web, capturadas num ambiente local com dados de exemplo:
+As imagens são telas reais da web, capturadas num ambiente local com dados de exemplo.
 
 - As issues PSR-700 a PSR-740 e a página "Visão do sistema de pedidos" do Confluence são de exemplo.
-- As pessoas `ana`, `bia` e `arquitetura` são usuários de exemplo. `arquitetura` é owner do gabarito "Arquiteto de Soluções (smoke)" e das regras do catálogo.
+- As pessoas `ana`, `bia` e `arquitetura` são usuários de exemplo. `arquitetura` é responsável pelo gabarito "Arquiteto de Soluções (smoke)" e pelas regras do catálogo.
 - Os agentes rodaram com um avaliador e um gerador de exemplo, sem modelo de linguagem. As justificativas desse avaliador são curtas, como "termo vago". Os artefatos desse gerador trazem a marca "[exemplo]". Com o modelo, o texto muda, mas a tela é a mesma.
 - O Jira, o Confluence e o GitHub foram simulados. Nenhuma imagem mostra o Jira, o Confluence ou o GitHub reais.
 

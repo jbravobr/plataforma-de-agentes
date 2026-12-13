@@ -85,7 +85,7 @@ describe("skipReason", () => {
   });
 
   it.each([
-    "o workflow parou no passo arquitetura",
+    "o fluxo parou no passo arquitetura",
     "always",
     "step.dor.overall in [pass]",
     "step.dor.overall in [pass]: outra explicação",
@@ -132,6 +132,12 @@ describe("eventDetails", () => {
       "tentativa 1",
       "53 ms",
       "pages: 2",
+    ]);
+  });
+
+  it("mostra o motivo com o rótulo em português", () => {
+    expect(eventDetails({ reason: "o fluxo parou no passo arquitetura" })).toEqual([
+      "motivo: o fluxo parou no passo arquitetura",
     ]);
   });
 });

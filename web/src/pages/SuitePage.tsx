@@ -93,7 +93,7 @@ function SuiteConfig({ detail }: { detail: SuiteDetail }) {
       </h2>
       {suite.description && <p className="prewrap">{suite.description}</p>}
       <dl className="facts">
-        <dt>Owners</dt>
+        <dt>Responsáveis</dt>
         <dd>
           <Subjects values={suite.owners} />
         </dd>

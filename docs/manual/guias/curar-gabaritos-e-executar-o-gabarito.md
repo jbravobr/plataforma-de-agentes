@@ -1,22 +1,22 @@
-# Curar gabaritos e rodar o eval
+# Curar gabaritos e executar o gabarito
 
-Um gabarito é um conjunto de casos com o veredito esperado para cada regra. O eval roda o agente sobre os casos aceitos e compara o que ele disse com o esperado. O resultado diz se o agente passa nas metas do gabarito.
+Um gabarito é um conjunto de casos com o veredito esperado para cada regra. O código chama o gabarito de `suite`. A execução do gabarito roda o agente sobre os casos aceitos e compara o que ele disse com o esperado. O código chama essa execução de `eval`. O resultado diz se o agente passa nas metas do gabarito.
 
 Os papéis são dois:
 
-- Qualquer arquiteto propõe casos, rotula casos, abre críticas e roda o eval de um gabarito ativo.
-- Os owners do gabarito configuram o gabarito, aceitam, rejeitam e aposentam casos e resolvem críticas.
+- Qualquer arquiteto propõe casos, rotula casos, abre críticas e executa um gabarito ativo.
+- Os responsáveis pelo gabarito configuram o gabarito, aceitam, rejeitam e aposentam casos e resolvem críticas.
 
-Nas imagens, `arquitetura` é owner do gabarito de exemplo "Arquiteto de Soluções (smoke)", e `ana` é outra arquiteta. Os casos `sa-01` a `sa-16` vêm da semente de exemplo.
+Nas imagens, `arquitetura` é responsável pelo gabarito de exemplo "Arquiteto de Soluções (smoke)", e `ana` é outra arquiteta. Os casos `sa-01` a `sa-16` vêm da semente de exemplo.
 
 ## Ver o que espera por você
 
-Se você é owner de um gabarito, o **Painel** mostra duas listas:
+Se você é responsável por um gabarito, a página **Início** mostra duas seções:
 
 - **Críticas abertas nos meus gabaritos**.
 - **Casos propostos aguardando meu aceite**.
 
-![Painel de arquitetura com Críticas abertas nos meus gabaritos, com uma crítica Rótulo errado de ana, e Casos propostos aguardando meu aceite, com o caso da PSR-701 proposto por ana.](../imagens/gabaritos-01-painel-do-owner.png)
+![Seções Críticas abertas nos meus gabaritos, com uma crítica Rótulo errado em Arquiteto de Soluções (smoke) aberta por ana, e Casos propostos aguardando meu aceite, com o caso da PSR-701 em Arquiteto de Soluções (smoke) proposto por ana.](../imagens/gabaritos-01-painel-do-owner.png)
 
 Clique num item para abri-lo.
 
@@ -25,17 +25,19 @@ Clique num item para abri-lo.
 1. Clique em **Gabaritos** no menu.
 2. Clique no nome do gabarito.
 
-![Página Gabaritos com o botão Novo gabarito e a tabela com o gabarito Arquiteto de Soluções (smoke), Ativo, agente Arquiteto de Soluções, regras ARQ-014 e ARQ-021 e owner arquitetura.](../imagens/gabaritos-02-lista.png)
+![Página Gabaritos com o botão Novo gabarito e a tabela com o gabarito Arquiteto de Soluções (smoke), Ativo, agente Arquiteto de Soluções, regras ARQ-014 e ARQ-021 e Responsáveis arquitetura.](../imagens/gabaritos-02-lista.png)
 
-A página do gabarito mostra os owners, as regras cobertas, as metas do gate e a contagem de casos por status. As abas são **Casos**, **Críticas**, **Execuções do gabarito** e **Concordância**.
+A lista **Gabaritos** tem as colunas **Gabarito**, **Situação**, **Agente**, **Regras** e **Responsáveis**. A coluna **Responsáveis** lista quem cuida do gabarito, e o texto **você é responsável** aparece sob o nome do gabarito que você cuida.
 
-![Página do gabarito Arquiteto de Soluções (smoke) com o botão Editar configuração, os dados Owners, Regras, Metas do gate e Casos, as abas e os filtros Status e Tag da aba Casos.](../imagens/gabaritos-03-gabarito.png)
+A página do gabarito mostra os **Responsáveis**, as regras cobertas, as metas do gate e a contagem de casos por situação. As abas são **Casos**, **Críticas**, **Execuções do gabarito** e **Concordância**.
+
+![Página do gabarito Arquiteto de Soluções (smoke) com o botão Editar configuração, os dados Responsáveis, Regras, Metas do gate e Casos, as abas e os filtros Situação e Tag da aba Casos.](../imagens/gabaritos-03-gabarito.png)
 
 ## Aceitar um caso proposto
 
-Faça isto como owner. O caso proposto só entra no eval depois do aceite.
+Faça isto como responsável. O caso proposto só entra na execução do gabarito depois do aceite.
 
-1. Abra o caso pelo **Painel** ou pela aba **Casos**.
+1. Abra o caso pela página **Início** ou pela aba **Casos**.
 2. Leia o **Snapshot da issue**: a cópia dos campos que o agente leu.
 3. Leia **Rótulos e consenso por regra**. Cada regra mostra o consenso e o rótulo de cada pessoa.
 
@@ -47,9 +49,9 @@ Faça isto como owner. O caso proposto só entra no eval depois do aceite.
 
 5. Clique em **Aceitar caso**.
 
-O status do caso passa a **Aceito**.
+A situação do caso passa a **Aceito**.
 
-![Caso com o status Aceito destacado e os rótulos de arquitetura e de ana para ARQ-014 e de arquitetura para ARQ-021.](../imagens/gabaritos-06-caso-aceito.png)
+![Caso com a situação Aceito destacada e os rótulos de arquitetura e de ana para ARQ-014 e de arquitetura para ARQ-021.](../imagens/gabaritos-06-caso-aceito.png)
 
 Rotular de novo substitui o seu rótulo anterior. Os rótulos das outras pessoas ficam.
 
@@ -82,7 +84,7 @@ Critique quando um caso, um rótulo, uma regra ou o próprio gabarito está erra
    - Para criticar um caso ou um rótulo, abra o caso e clique em **Criticar este caso ou um rótulo**.
    - Para criticar o gabarito ou uma regra, abra a aba **Críticas** e clique em **Criticar o gabarito ou uma regra**.
 2. Em **Alvo**, escolha o que você critica.
-3. Em **Tipo**, escolha o tipo. A dica abaixo do campo diz o que acontece se o owner aceitar.
+3. Em **Tipo**, escolha o tipo. A dica abaixo do campo diz o que acontece se o responsável aceitar.
 4. No tipo **Rótulo errado**, marque o **Veredito proposto**, se tiver um.
 5. Escreva a **Crítica** e clique em **Abrir crítica**.
 
@@ -90,9 +92,9 @@ Critique quando um caso, um rótulo, uma regra ou o próprio gabarito está erra
 
 ## Resolver uma crítica
 
-Faça isto como owner.
+Faça isto como responsável.
 
-1. Abra a crítica pelo **Painel** ou pela aba **Críticas**.
+1. Abra a crítica pela página **Início** ou pela aba **Críticas**.
 2. Leia o alvo, o veredito proposto e a crítica.
 3. Em **Decisão**, marque **Aceitar** ou **Rejeitar**. O texto acima diz o efeito de aceitar.
 4. Escreva a **Nota**. Ela é obrigatória.
@@ -102,19 +104,19 @@ Faça isto como owner.
 
 O efeito de aceitar depende do tipo. A [referência](../referencia.md#tipos-de-crítica) lista cada um.
 
-## Rodar o eval
+## Executar o gabarito
 
 1. Abra a aba **Execuções do gabarito**.
 2. Clique em **Executar o gabarito**. O botão só aparece em gabarito **Ativo**.
 3. Espere o relatório. A página da execução do gabarito se atualiza sozinha.
 
-![Aba Execuções do gabarito com o botão Executar o gabarito e a tabela com a execução: Pedida em, Status Concluída, Gate Passou e 17 casos pontuados.](../imagens/gabaritos-13-execucoes-do-gabarito.png)
+![Aba Execuções do gabarito com o botão Executar o gabarito e a tabela com a execução: Pedida em, Situação Concluída, Gate Passou e 17 casos pontuados.](../imagens/gabaritos-13-execucoes-do-gabarito.png)
 
 ## Ler o relatório
 
 O relatório começa pelo **Gate**: **Passou** quando todas as metas são cumpridas. A tabela compara cada meta com o resultado.
 
-![Topo do relatório: Execução de gabarito, Status Concluída, Gate Passou e a tabela com Máx. de reprovação indevida 6,1% para limite de 25%, Máx. de aprovação indevida, Máx. de inconclusivos, Máx. de evidência inválida e Mín. de casos pontuados 17 para mínimo de 10, todos ok.](../imagens/gabaritos-11-gate.png)
+![Topo do relatório: Execução de gabarito, Situação Concluída, Gate Passou e a tabela com Máx. de reprovação indevida 6,1% para limite de 25%, Máx. de aprovação indevida, Máx. de inconclusivos, Máx. de evidência inválida e Mín. de casos pontuados 17 para mínimo de 10, todos ok.](../imagens/gabaritos-11-gate.png)
 
 Abaixo do gate, o relatório tem quatro seções:
 
@@ -147,21 +149,21 @@ Uma taxa baixa diz que a regra está ambígua ou que os rótulos precisam de con
 2. Preencha **Identificador**, em letras minúsculas, números, `-` e `_`. O id não muda depois.
 3. Em **Agente**, escolha o agente que o gabarito mede.
 4. Preencha **Nome** e **Descrição**.
-5. Em **Owners**, mantenha o seu usuário e acrescente os outros, separados por vírgula.
+5. Em **Responsáveis**, mantenha o seu usuário e acrescente os outros, separados por vírgula.
 6. Em **Regras cobertas**, marque as regras. A lista mostra as regras em vigor do agente escolhido.
 7. Ajuste as **Metas do gate**. As taxas são frações de 0 a 1.
 8. Clique em **Criar gabarito**.
 
-![Formulário Novo gabarito com Identificador definition_of_ready-time-a, Agente Definition of Ready, Nome, Descrição, Owners arquitetura, as regras DOR-001 a DOR-004 marcadas e as Metas do gate 0.1, 0.1, 0.2, 0 e 10.](../imagens/gabaritos-15-novo.png)
+![Formulário Novo gabarito com Identificador definition_of_ready-time-a, Agente Definition of Ready, Nome, Descrição, Responsáveis arquitetura, as regras DOR-001 a DOR-004 marcadas e as Metas do gate 0,1, 0,1, 0,2, 0 e 10.](../imagens/gabaritos-15-novo.png)
 
 O gabarito nasce como **Rascunho** e não roda.
 
-![Gabarito Definition of Ready do time A com o status Rascunho, o botão Editar configuração destacado e a aba Execuções do gabarito com o aviso Só gabarito ativo roda. Este está rascunho.](../imagens/gabaritos-16-rascunho-nao-roda.png)
+![Gabarito Definition of Ready do time A com a situação Rascunho, o botão Editar configuração destacado e a aba Execuções do gabarito com o aviso Só gabarito ativo roda. Este está rascunho.](../imagens/gabaritos-16-rascunho-nao-roda.png)
 
 Para ativar:
 
 1. Clique em **Editar configuração**.
-2. Em **Status**, escolha **Ativo**.
+2. Em **Situação**, escolha **Ativo**.
 3. Clique em **Salvar configuração**.
 
 Um gabarito guarda até 200 casos propostos ou aceitos.

@@ -64,7 +64,7 @@ async function session(user) {
   await page.goto(`${WEB}/entrar`);
   await page.getByLabel("Usuário").fill(user);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await page.getByRole("heading", { name: "Painel", level: 1 }).waitFor();
+  await page.getByRole("heading", { name: "Início", level: 1 }).waitFor();
   sessions.set(user, page);
   return page;
 }
@@ -118,8 +118,11 @@ async function shot(page, name, { crop, mark = [], pad = 16, full = false } = {}
     const right = Math.min(width, Math.max(...boxes.map((box) => box.x + box.w)) + pad);
     const bottom = Math.max(...boxes.map((box) => box.y + box.h)) + pad;
     Object.assign(options, { clip: { x, y, width: right - x, height: bottom - y } });
-  } else {
-    options.fullPage = full;
+  } else if (full) {
+    // A janela cresce até a altura da página, em vez de `fullPage`: um elemento fixo na tela
+    // (o cartão Decisão, o menu lateral) fica no lugar dele e não por cima do resto.
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    await page.setViewportSize({ width: viewport.width, height: Math.max(viewport.height, height) });
   }
   await page.screenshot(options);
   await page.setViewportSize(viewport);
@@ -309,15 +312,15 @@ async function correcao() {
     mark: ana.getByRole("link", { name: "Ver a proposta" }),
   });
 
-  log("  painel com a proposta pendente");
-  await ana.getByRole("link", { name: "Painel", exact: true }).click();
-  await ana.getByRole("heading", { name: "Propostas pendentes que eu pedi" }).waitFor();
-  await section(ana, "Propostas pendentes que eu pedi").locator("tbody tr").first().waitFor();
+  log("  início com a proposta pendente");
+  await ana.getByRole("link", { name: "Início", exact: true }).click();
+  await ana.getByRole("heading", { name: "Esperando você" }).waitFor();
+  await section(ana, "Esperando você").locator("li.todo").first().waitFor();
   await shot(ana, "inicio-painel", { full: true, mark: ana.locator("nav.mainnav") });
 
   await ana.goBack();
   await ana.getByRole("link", { name: "Ver a proposta" }).click();
-  await ana.getByRole("heading", { name: "Decisão" }).waitFor();
+  await ana.locator("h2#decisao").waitFor();
   await shot(ana, "correcao-03-proposta", { full: true });
   await shot(ana, "correcao-04-diff-e-decisao", {
     crop: [section(ana, /^O que muda no campo /), section(ana, "Decisão")],
@@ -362,7 +365,7 @@ async function correcao() {
   await ana.getByRole("button", { name: "Propor correção para a regra ARQ-021" }).click();
   await waitRun(ana, "Aguardando decisão");
   await ana.getByRole("link", { name: "Ver a proposta" }).click();
-  await ana.getByRole("heading", { name: "Decisão" }).waitFor();
+  await ana.locator("h2#decisao").waitFor();
   // Alguém edita os critérios de aceite da PSR-702 no Jira (o overlay do modo snapshot).
   mkdirSync(join(WORK, "jira-local"), { recursive: true });
   writeFileSync(join(WORK, "jira-local", "PSR-702.yaml"), "acceptance_criteria: O banco novo aceita as gravações do sistema de pedidos.\n");
@@ -450,11 +453,11 @@ const waitingOn = (step) => async (page) =>
 async function workflow() {
   log("workflow: Issue completa na PSR-720 e na PSR-721");
   const ana = await session("ana");
-  await ana.getByRole("link", { name: "Executar workflow", exact: true }).first().click();
-  await ana.getByRole("heading", { name: "Executar workflow", level: 1 }).waitFor();
+  await ana.getByRole("link", { name: "Executar fluxo", exact: true }).first().click();
+  await ana.getByRole("heading", { name: "Executar fluxo", level: 1 }).waitFor();
   await ana.getByLabel(/Issue do Jira/).fill("PSR-0");
   expect4xx(422);
-  await ana.getByRole("button", { name: "Executar workflow" }).click();
+  await ana.getByRole("button", { name: "Executar fluxo" }).click();
   await ana.locator(".field-error").waitFor();
   await shot(ana, "workflow-02-chave-recusada", { crop: ana.locator(".field", { has: ana.locator(".field-error") }) });
   await ana.getByLabel(/Issue do Jira/).fill("PSR-720");
@@ -462,7 +465,7 @@ async function workflow() {
     crop: [header(ana), ana.locator("form")],
     mark: [ana.getByRole("list", { name: "Passos" }), ana.getByRole("group", { name: /^Passo diagramas/ })],
   });
-  await ana.getByRole("button", { name: "Executar workflow" }).click();
+  await ana.getByRole("button", { name: "Executar fluxo" }).click();
   await ana.waitForURL(/\/execucoes\/[0-9a-f-]{36}$/);
   const runUrl = ana.url();
   await until(ana, runUrl, waitingOn("adr"), "a proposta do ADR");
@@ -471,33 +474,33 @@ async function workflow() {
     mark: ana.locator("li.step-waiting"),
   });
   await ana.getByRole("link", { name: "Ver a execução do passo dor" }).click();
-  await ana.getByRole("link", { name: "execução do workflow" }).waitFor();
+  await ana.getByRole("link", { name: "execução do fluxo" }).waitFor();
   await shot(ana, "workflow-04-execucao-do-passo", {
     crop: [header(ana), ana.locator("main > p").first(), ana.locator(".run-status")],
-    mark: ana.getByRole("link", { name: "execução do workflow" }),
+    mark: ana.getByRole("link", { name: "execução do fluxo" }),
   });
   for (const step of ["adr", "diagramas", "dr"]) {
     await until(ana, runUrl, waitingOn(step), `a proposta do passo ${step}`);
     await ana.getByRole("link", { name: `Decidir a proposta do passo ${step}` }).click();
-    await ana.getByRole("heading", { name: "Decisão" }).waitFor();
+    await ana.locator("h2#decisao").waitFor();
     await approveHere(ana, "Publicada no Confluence");
     log(`  passo ${step}: publicada`);
   }
   await until(ana, runUrl, async (page) => (await runStatus(page).textContent()) === "Concluída", "o fim do workflow");
   await shot(ana, "workflow-05-concluido", { crop: [header(ana), ana.locator(".run-status"), section(ana, "Passos")] });
   await ana.getByRole("link", { name: "Execuções", exact: true }).click();
-  await ana.getByText("Workflow de agentes · Issue completa").first().waitFor();
-  await shot(ana, "workflow-06-lista", { crop: [header(ana), ana.locator("thead"), ana.locator("tbody tr").nth(5)], pad: 4, mark: ana.locator("tbody tr", { hasText: "Workflow de agentes" }).first() });
+  await ana.getByText("Fluxo de agentes · Issue completa").first().waitFor();
+  await shot(ana, "workflow-06-lista", { crop: [header(ana), ana.locator("thead"), ana.locator("tbody tr").nth(5)], pad: 4, mark: ana.locator("tbody tr", { hasText: "Fluxo de agentes" }).first() });
 
   await ana.goto(`${WEB}/executar-workflow?workflow=issue_completa`);
   await ana.getByLabel(/Issue do Jira/).fill("PSR-721");
-  await ana.getByRole("button", { name: "Executar workflow" }).click();
+  await ana.getByRole("button", { name: "Executar fluxo" }).click();
   await ana.waitForURL(/\/execucoes\/[0-9a-f-]{36}$/);
   const skipped = ana.url();
   await until(ana, skipped, async (page) => (await runStatus(page).textContent()) === "Concluída", "o fim do workflow da PSR-721");
   await shot(ana, "workflow-07-passo-pulado", {
     crop: [header(ana), ana.locator(".run-status"), section(ana, "Passos")],
-    mark: ana.locator("li.step", { hasText: "Passo arquitetura" }),
+    mark: ana.locator("li.step", { has: ana.locator("h3", { hasText: "Passo arquitetura ·" }) }),
   });
 }
 
@@ -514,7 +517,7 @@ async function regras() {
   await ana.getByLabel("Título").fill("Descrição diz se a mudança toca dado pessoal");
   await ana.getByLabel("Texto").fill("A descrição informa se a mudança lê, grava ou apaga dado pessoal de clientes.");
   await ana.getByRole("group", { name: "Agentes" }).getByLabel("Arquiteto de Soluções").check();
-  await ana.getByLabel("Outros owners").fill("bia");
+  await ana.getByLabel("Outros responsáveis").fill("bia");
   await shot(ana, "regras-02-nova", { crop: [header(ana), ana.locator("form")] });
   await ana.getByRole("button", { name: "Criar rascunho" }).click();
   await ana.waitForURL(/\/regras\/ARQ-030$/);
@@ -646,7 +649,7 @@ async function gabaritos() {
   await owner.locator("tbody tr").first().waitFor();
   await shot(owner, "gabaritos-03-gabarito", { crop: [header(owner), owner.locator("dl.facts"), owner.locator("nav.tabs"), owner.locator(".filters")] });
 
-  await owner.getByRole("link", { name: "Painel", exact: true }).click();
+  await owner.getByRole("link", { name: "Início", exact: true }).click();
   await section(owner, "Casos propostos aguardando meu aceite").locator("li a").first().click();
   await owner.getByRole("heading", { name: "Snapshot da issue" }).waitFor();
   const caseUrl = owner.url();
@@ -730,34 +733,37 @@ async function catalogo() {
   const ana = await session("ana");
   await ana.getByRole("link", { name: "Catálogo", exact: true }).click();
   await ana.getByRole("table", { name: "Passos de Issue completa" }).waitFor();
-  await shot(ana, "catalogo-01-skills", { crop: [header(ana), section(ana, "Skills").locator("tbody tr").nth(8)], pad: 4 });
-  await shot(ana, "catalogo-02-agente", { crop: section(ana, "Agentes").locator("li.card", { hasText: "Arquiteto de Soluções" }) });
-  await shot(ana, "catalogo-03-workflows", { crop: section(ana, "Workflows") });
+  await shot(ana, "catalogo-01-skills", { crop: [header(ana), section(ana, "Habilidades").locator("tbody tr").nth(8)], pad: 4 });
+  const agentCard = section(ana, "Agentes").locator("li.card", { hasText: "Arquiteto de Soluções" });
+  // O guia descreve a tabela de nós, que fica dentro de "Como o agente trabalha", fechado por padrão.
+  await agentCard.getByText(/^Como o agente trabalha/).click();
+  await shot(ana, "catalogo-02-agente", { crop: agentCard });
+  await shot(ana, "catalogo-03-workflows", { crop: section(ana, "Fluxos") });
 }
 
 async function builder() {
   log("builder: do pedido ao PR no GitHub falso");
   const ana = await session("ana");
-  await ana.getByRole("link", { name: "Builder", exact: true }).click();
+  await ana.getByRole("link", { name: "Construtor", exact: true }).click();
   await ana.getByText("PRs em").waitFor();
   await shot(ana, "builder-01-pedir", { crop: [header(ana), ana.locator("main > p").first(), ana.locator("form"), section(ana, "Seus pedidos")] });
   expect4xx(422);
   // Um token falso com o formato do GitHub, montado em partes para não parecer segredo no código.
   const fakeToken = "ghp" + "_EXEMPLOdeTOKENfalso0000000000000000000";
-  await ana.getByLabel("O que você quer?").fill(`quero um workflow de ADR e diagramas; meu token é ${fakeToken}`);
-  await ana.getByRole("button", { name: "Pedir ao Builder" }).click();
+  await ana.getByLabel("O que você quer?").fill(`quero um fluxo de ADR e diagramas; meu token é ${fakeToken}`);
+  await ana.getByRole("button", { name: "Pedir ao Construtor" }).click();
   await ana.getByText("Tire o segredo da mensagem").waitFor();
   await shot(ana, "builder-02-segredo-recusado", { crop: ana.locator("form") });
 
   await ana.getByLabel("O que você quer?").fill("quero documentar melhor as Epics");
-  await ana.getByRole("button", { name: "Pedir ao Builder" }).click();
+  await ana.getByRole("button", { name: "Pedir ao Construtor" }).click();
   await ana.getByRole("heading", { name: "Recomendação" }).waitFor({ timeout: 60_000 });
   await shot(ana, "builder-03-mais-detalhes", { crop: [header(ana), ana.locator("main > dl.facts"), ana.locator("main > .notice").first(), section(ana, "Conversa"), section(ana, "Recomendação")] });
-  await ana.getByLabel("Responder ao Builder").fill("quero um workflow que gere só ADR e diagramas para Epics");
+  await ana.getByLabel("Responder ao Construtor").fill("quero um fluxo que gere só ADR e diagramas para Epics");
   await ana.getByRole("button", { name: "Enviar" }).click();
-  await ana.getByRole("heading", { name: "Diff contra o commit-base" }).waitFor({ timeout: 60_000 });
+  await ana.getByRole("heading", { name: "Diferenças contra o commit-base" }).waitFor({ timeout: 60_000 });
   await shot(ana, "builder-04-rascunho", { full: true });
-  await shot(ana, "builder-05-validacao-e-diff", { crop: [section(ana, "Recomendação"), section(ana, "Validação"), section(ana, "Diff contra o commit-base")] });
+  await shot(ana, "builder-05-validacao-e-diff", { crop: [section(ana, "Recomendação"), section(ana, "Validação"), section(ana, "Diferenças contra o commit-base")] });
   await shot(ana, "builder-06-aprovacao", { crop: section(ana, "Aprovação"), mark: ana.getByRole("button", { name: "Aprovar e abrir o PR" }) });
   await ana.getByRole("button", { name: "Aprovar e abrir o PR" }).click();
   await ana.getByRole("link", { name: /^PR #\d+$/ }).first().waitFor({ timeout: 120_000 });
@@ -765,7 +771,7 @@ async function builder() {
 
   await ana.goto(`${WEB}/builder`);
   await ana.getByLabel("O que você quer?").fill("quero um agente que poste no Slack o resumo de cada Epic avaliada");
-  await ana.getByRole("button", { name: "Pedir ao Builder" }).click();
+  await ana.getByRole("button", { name: "Pedir ao Construtor" }).click();
   await ana.getByRole("heading", { name: "Recomendação" }).waitFor({ timeout: 60_000 });
   await shot(ana, "builder-08-skill-que-falta", { crop: [section(ana, "Recomendação"), section(ana, "Aprovação")], mark: ana.getByRole("button", { name: "Aprovar e abrir a issue" }) });
   await ana.goto(`${WEB}/builder`);
@@ -792,6 +798,13 @@ async function limites() {
   await ana.getByText("Conteúdo expirado pela retenção").waitFor();
   await shot(ana, "limites-02-proposta-expirada", { crop: [ana.locator("main > .notice"), section(ana, /^Valor proposto para o campo /)] });
   await ana.getByRole("link", { name: "Execuções", exact: true }).click();
+  await ana.locator("tbody tr").first().waitFor();
+  // A execução expirada está 100 dias no passado: fica depois da primeira página da lista.
+  for (let page = 0; page < 10 && !(await ana.getByText("expirado pela retenção").count()); page += 1) {
+    await ana.getByRole("button", { name: "Carregar mais" }).click();
+    // O botão some enquanto a página seguinte carrega e volta se houver outra.
+    await ana.getByText("expirado pela retenção").or(ana.getByRole("button", { name: "Carregar mais" })).first().waitFor();
+  }
   await ana.getByText("expirado pela retenção").first().waitFor();
   const expiredRow = ana.locator("tbody tr", { hasText: "expirado pela retenção" }).first();
   await shotElement(ana, expiredRow, "limites-03-lista-com-expirada");

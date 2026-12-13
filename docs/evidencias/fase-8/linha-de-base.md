@@ -178,7 +178,7 @@ Os passos depois do rascunho não rodaram. A tabela conta passos, não ações. 
 
 | # | Passo | Onde | Fonte |
 | --- | --- | --- | --- |
-| 1 | Clicar em **Aprovar e abrir o PR** | Plataforma | [Guia do Builder, seção "Aprovar e abrir o PR"](../../manual/guias/pedir-ao-builder.md#aprovar-e-abrir-o-pr) |
+| 1 | Clicar em **Aprovar e abrir o PR** | Plataforma | [Guia do Builder, seção "Aprovar e abrir o PR"](../../manual/guias/pedir-ao-construtor.md#aprovar-e-abrir-o-pr) |
 | 2 | Revisar o PR e fazer o merge | GitHub | Guia do Builder: "A revisão e o merge ficam com uma pessoa, no GitHub." |
 | 3 | Atualizar o checkout do servidor com o merge | Servidor | [`docs/desenho/fase-5_6.md`](../../desenho/fase-5_6.md), item "Recarga": o registry lê os TOML novos no boot |
 | 4 | Reiniciar a API e o worker | Servidor | [`docs/desenho/fase-8.md`](../../desenho/fase-8.md): "O agente só existe depois do merge e do reinício." |
@@ -258,7 +258,7 @@ Os números desta página vêm de uma rodada sozinha na máquina. O Chrome preci
 
 ## O que ficou fora
 
-- **A criação de uma Skill.** Pelo [guia do Builder](../../manual/guias/pedir-ao-builder.md#pedir-uma-skill-que-não-existe), o Builder abre uma solicitação de implementação no GitHub, e uma pessoa desenvolvedora implementa a Skill. Nenhum passo desse caminho foi medido.
+- **A criação de uma Skill.** Pelo [guia do Builder](../../manual/guias/pedir-ao-construtor.md#pedir-uma-habilidade-que-não-existe), o Builder abre uma solicitação de implementação no GitHub, e uma pessoa desenvolvedora implementa a Skill. Nenhum passo desse caminho foi medido.
 - **O pedido de agente com o modelo real.** Ele espera o `llm check` com o modelo real.
 - **Os passos depois do rascunho.** Os 4 passos foram contados e não rodaram.
 - **O LCP na instalação do compose.** A meta da 8F vale nessa instalação, que a unidade 8.2 entrega.

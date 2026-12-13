@@ -58,7 +58,7 @@ As seções rodam nesta ordem, e cada uma usa o que as anteriores deixaram no ba
 O ambiente roda com `PLATAFORMA_ENV=local`, `PLATAFORMA_AUTH_MODE=dev`, `JIRA_ACCESS=snapshot` e `PLATAFORMA_EVALUATOR=fake`. Nada fala com Jira, Confluence, GitHub ou modelo de linguagem reais.
 
 - As issues PSR-700 a PSR-740 são arquivos YAML. A página "Visão do sistema de pedidos" fica no Confluence local.
-- O avaliador, o proponente, os geradores e o assistente do Builder são os fakes da plataforma.
+- O avaliador, o proponente, os geradores e o assistente do Construtor são os fakes da plataforma.
 - O GitHub é o de `tests/fake_github.py`, servido em `http://127.0.0.1:8765` com o token de teste dele. A API e o worker mandam para lá o que pediriam a `api.github.com`.
 - A tela de login com o provedor de identidade sai da API em modo dev. O roteiro troca só a resposta de `/api/v1/auth/config` para `mode: oidc`.
 - As conexões com o Jira da página **Jira** são linhas gravadas direto no banco, com conta e site de exemplo.

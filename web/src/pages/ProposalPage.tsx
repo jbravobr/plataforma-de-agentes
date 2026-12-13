@@ -15,7 +15,16 @@ import type {
 import { lineDiff } from "../domain/diff";
 import { artifactAgent, fileDataUrl, figures, type Figure } from "../domain/generation";
 import { cannotApprove } from "../domain/roles";
-import { ARTIFACT_FIELD, DECISION_CONFLICT, verdictCounts, PROPOSAL_KIND, REASON, proposalError, proposalStatus } from "../domain/vocab";
+import {
+  ARTIFACT_FIELD,
+  DECISION_CONFLICT,
+  fieldLabel,
+  verdictCounts,
+  PROPOSAL_KIND,
+  REASON,
+  proposalError,
+  proposalStatus,
+} from "../domain/vocab";
 import { Dialog } from "../ui/Dialog";
 import { DiffLines, diffCounts } from "../ui/DiffLines";
 import { MermaidDiagram } from "../ui/MermaidDiagram";
@@ -164,7 +173,7 @@ function FieldFacts({ proposal }: { proposal: FieldProposalDetail }) {
           {proposal.mandate && <span className="muted"> · {proposal.mandate.title}</span>}
         </dd>
         <dt>Campo</dt>
-        <dd>{proposal.field_name}</dd>
+        <dd>{fieldLabel(proposal.field_name)}</dd>
         <StatusAndHash proposal={proposal} />
       </dl>
     </>
@@ -238,14 +247,14 @@ function FieldContent({ proposal }: { proposal: FieldProposalDetail }) {
   if (proposal.payload_purged_at) {
     return (
       <section aria-labelledby="valor-proposto" className="section">
-        <h2 id="valor-proposto">Valor proposto para o campo {proposal.field_name}</h2>
+        <h2 id="valor-proposto">Valor proposto para o campo {fieldLabel(proposal.field_name)}</h2>
         <pre className="page-text prewrap">{proposal.payload.value}</pre>
       </section>
     );
   }
   return (
     <section aria-labelledby="diferencas" className="section">
-      <h2 id="diferencas">O que muda no campo {proposal.field_name}</h2>
+      <h2 id="diferencas">O que muda no campo {fieldLabel(proposal.field_name)}</h2>
       <DiffView before={proposal.base_text} after={proposal.payload.value} />
     </section>
   );
