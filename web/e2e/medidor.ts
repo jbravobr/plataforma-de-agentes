@@ -132,7 +132,7 @@ export async function aquecer(browser: Browser) {
     ["Executar fluxo", /Issue do Jira/],
     ["Construtor", "O que você quer?"],
   ] as const) {
-    await page.getByRole("link", { name: link }).click();
+    await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: link }).click();
     await page.getByLabel(campo).pressSequentially("aquecimento");
   }
   await page.getByRole("link", { name: "Catálogo" }).click();
