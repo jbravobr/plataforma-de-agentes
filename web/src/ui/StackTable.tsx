@@ -1,3 +1,6 @@
+/* eslint-disable jsx-a11y/no-redundant-roles, jsx-a11y/no-interactive-element-to-noninteractive-role --
+ * os papéis só parecem redundantes: o CSS do celular põe display: block na tabela, e o papel
+ * explícito é o que mantém a tabela visível ao leitor de tela. */
 import type { ReactNode } from "react";
 
 export type Column<T> = { header: string; cell: (row: T) => ReactNode };
