@@ -118,10 +118,58 @@ class Resultado:
 
 @dataclass(frozen=True)
 class Erro:
+    """O `motivo` diz por que o claude terminou sem dar o custo da chamada, sem nada do pedido
+    nem do stderr: é o texto que o run de quem chamou grava no evento de falha."""
+
     texto: str
+    motivo: str | None = None
 
 
 Evento = Progresso | Resultado | Erro
+
+
+@dataclass(frozen=True)
+class TravouDepoisDoResult:
+    frase = "o claude travou depois do result e foi encerrado"
+
+
+@dataclass(frozen=True)
+class PassouDoPrazo:
+    prazo: float
+
+    @property
+    def frase(self) -> str:
+        return f"o claude travou: passou do prazo de {self.prazo:g} s e foi encerrado"
+
+
+@dataclass(frozen=True)
+class EncerradoAntesDoResult:
+    frase = "o claude foi encerrado antes do result"
+
+
+@dataclass(frozen=True)
+class SaiuSemResult:
+    codigo: int
+
+    @property
+    def frase(self) -> str:
+        return f"o claude falhou: saiu com código {self.codigo} sem result"
+
+
+FimAnormal = TravouDepoisDoResult | PassouDoPrazo | EncerradoAntesDoResult | SaiuSemResult
+"""Como o claude terminou sem dar o custo da chamada a quem pediu, ou só depois de encerrado."""
+
+
+def falhou(fim: FimAnormal, stderr: str = "") -> Erro:
+    motivo = f"{fim.frase}; por isso o custo da chamada não foi informado"
+    return Erro(f"{motivo}. O claude escreveu no stderr: {stderr}" if stderr else motivo, motivo)
+
+
+def linha_do_fim(pedido: "Pedido | PedidoDeAgente", fim: FimAnormal) -> str:
+    """A linha de log de um fim anormal: o tipo do pedido, o que houve e se o result foi lido."""
+    tipo = "executar_agente" if isinstance(pedido, PedidoDeAgente) else "responder_json"
+    lido = "sim" if isinstance(fim, TravouDepoisDoResult) else "não"
+    return f"{tipo}: {fim.frase}; result lido: {lido}"
 
 
 def _config_mcp(pedido: PedidoDeAgente) -> str:
@@ -461,6 +509,7 @@ class Cancelamento:
         self._trava = threading.Lock()
         self._parar: Callable[[], object] | None = None
         self._cancelada = False
+        self._prazo: float | None = None
 
     @property
     def cancelada(self) -> bool:
@@ -472,11 +521,18 @@ class Cancelamento:
             if self._cancelada:
                 parar()
 
-    def cancelar(self) -> None:
+    def cancelar(self, prazo: float | None = None) -> None:
+        """`prazo`: os segundos do prazo que venceu, quando é ele que cancela."""
         with self._trava:
+            if not self._cancelada:
+                self._prazo = prazo
             self._cancelada = True
             if self._parar is not None:
                 self._parar()
+
+    def motivo(self) -> PassouDoPrazo | EncerradoAntesDoResult:
+        """Por que a chamada cancelada parou sem result."""
+        return EncerradoAntesDoResult() if self._prazo is None else PassouDoPrazo(self._prazo)
 
     def recolher(self, processo: subprocess.Popen) -> int:
         with self._trava:
@@ -491,7 +547,9 @@ def executar(
     pedido: Pedido | PedidoDeAgente,
     cancelamento: Cancelamento | None = None,
     fora_do_ambiente: Sequence[str] = (),
+    avisar: Callable[[str], object] = lambda linha: None,
 ) -> Iterator[Evento]:
+    """`avisar` recebe a linha de log de cada fim anormal do claude."""
     cancelamento = cancelamento or Cancelamento()
     raiz = raiz.absolute()
     ambiente = {k: v for k, v in os.environ.items() if k not in fora_do_ambiente}
@@ -539,17 +597,19 @@ def executar(
             _esperar_sem_recolher(processo)
         finally:
             codigo = cancelamento.recolher(processo)
-        if resultado is None:
-            leitor.join(ESPERA_DO_FIM)
-            yield Erro(f"o claude saiu com código {codigo} sem result: {_texto(stderr)}")
-        else:
+        if resultado is not None:
+            if cancelamento.cancelada:
+                avisar(linha_do_fim(pedido, TravouDepoisDoResult()))
             yield Resultado(resultado.evento, codigo)
+        elif cancelamento.cancelada:
+            avisar(linha_do_fim(pedido, cancelamento.motivo()))
+            yield falhou(cancelamento.motivo())
+        else:
+            avisar(linha_do_fim(pedido, SaiuSemResult(codigo)))
+            leitor.join(ESPERA_DO_FIM)
+            yield falhou(SaiuSemResult(codigo), _texto(stderr))
     finally:
         shutil.rmtree(pasta, ignore_errors=True)
-
-
-def passou_do_prazo(prazo: float) -> Erro:
-    return Erro(f"o claude passou do prazo de {prazo:g} s")
 
 
 def achar_claude(claude: str) -> str:
@@ -748,7 +808,7 @@ def _sse(evento: Evento) -> bytes:
     elif isinstance(evento, Resultado):
         nome, dados = "resultado", {"evento": evento.evento, "codigo": evento.codigo}
     else:
-        nome, dados = "erro", {"texto": evento.texto}
+        nome, dados = "erro", {"texto": evento.texto, "motivo": evento.motivo}
     return f"event: {nome}\ndata: {json.dumps(dados)}\n\n".encode("ascii")
 
 
@@ -839,9 +899,12 @@ class _Handler(BaseHTTPRequestHandler):
 
         def rodar() -> None:
             final: Evento | None = None
+            avisar = functools.partial(self.log_message, "%s")
             try:
                 with sem_desvio(pedido) as protegido:
-                    for evento in executar(ponte.claude, ponte.raiz, protegido, chamada):
+                    for evento in executar(
+                        ponte.claude, ponte.raiz, protegido, chamada, avisar=avisar
+                    ):
                         if isinstance(evento, Progresso):
                             eventos.put(evento)
                         else:
@@ -852,12 +915,13 @@ class _Handler(BaseHTTPRequestHandler):
                 eventos.put(None)
 
         execucao = threading.Thread(target=rodar, daemon=True)
+        final = None
         try:
             try:
                 execucao.start()
                 final = self._transmitir(eventos)
             finally:
-                chamada.cancelar()
+                chamada.cancelar(None if final is None else ponte.prazo)
                 if execucao.is_alive():
                     execucao.join(ESPERA_DO_FIM)
                 ponte.sair(chamada)
@@ -891,7 +955,7 @@ class _Handler(BaseHTTPRequestHandler):
         while not self._cliente_fechou(vigia):
             agora = time.monotonic()
             if agora >= fim:
-                return passou_do_prazo(ponte.prazo)
+                return falhou(PassouDoPrazo(ponte.prazo))
             if agora - escrita >= ponte.keepalive:
                 self.wfile.write(b": keepalive\n\n")
                 escrita = agora

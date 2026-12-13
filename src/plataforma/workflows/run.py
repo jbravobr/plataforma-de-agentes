@@ -40,7 +40,7 @@ from plataforma.runs.types import (
     Waiting,
     WorkflowRunInput,
 )
-from plataforma.runs.worker import log_failure, record_nodes, run_graph
+from plataforma.runs.worker import failed, record_nodes, run_graph
 from plataforma.workflows.definition import (
     Condition,
     Step,
@@ -294,9 +294,10 @@ class StepNode:
             except GraphBubbleUp:
                 raise
             except Exception as exc:
-                code = log_failure(exc)
-                context.queue.finish_step(child.id, Failed(error_code=code, **medidor.gasto()))
-                return self._ended(StepRecord(status="failed", run_id=child.id, error_code=code))
+                falha = failed(exc, medidor)
+                context.queue.finish_step(child.id, falha)
+                record = StepRecord(status="failed", run_id=child.id, error_code=falha.error_code)
+                return self._ended(record)
         return self._finished(child, values)
 
 

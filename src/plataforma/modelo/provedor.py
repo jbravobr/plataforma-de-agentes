@@ -17,12 +17,21 @@ class Refused:
 
 
 class ErroDoProvedor(Exception):
-    """O texto vai para o log. O `detalhe` pode citar o pedido e fica só para quem confere."""
+    """O texto vai para o log. O `detalhe` pode citar o pedido e fica só para quem confere. O
+    `motivo` não cita o pedido e vai também para o evento de falha do run."""
 
-    def __init__(self, texto: str, *, status: int | None = None, detalhe: str | None = None):
+    def __init__(
+        self,
+        texto: str,
+        *,
+        status: int | None = None,
+        detalhe: str | None = None,
+        motivo: str | None = None,
+    ):
         super().__init__(texto)
         self.status = status
         self.detalhe = detalhe
+        self.motivo = motivo
 
 
 class LimiteEsgotado(ErroDoProvedor):

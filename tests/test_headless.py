@@ -34,6 +34,13 @@ from plataforma.modelo.provedor import TEXTO, ErroDoProvedor, Refused, formato_j
 from plataforma.modelo.transporte_local import TransporteLocal
 
 INIT = {"type": "system", "subtype": "init", "mcp_servers": []}
+SAIU = (
+    "o claude falhou: saiu com código 1 sem result; por isso o custo da chamada não foi informado"
+)
+
+
+def saiu(stderr):
+    return Erro(f"{SAIU}. O claude escreveu no stderr: {stderr}", SAIU)
 
 
 def result(
@@ -166,7 +173,7 @@ def test_an_exit_without_result_is_a_provider_error_with_stderr(roteiro):
         {"linhas": [INIT], "stderr": 'strict mode: unknown keyword: "discriminator"', "codigo": 1}
     )
 
-    with pytest.raises(ErroDoProvedor, match="código 1 sem result: strict mode: unknown keyword"):
+    with pytest.raises(ErroDoProvedor, match="no stderr: strict mode: unknown keyword"):
         ask(roteiro.provedor())
 
 
@@ -507,7 +514,7 @@ def test_the_local_transport_leaves_no_timer_behind(roteiro):
     pedido = Pedido("s", "m", "opus")
 
     assert isinstance(list(transporte(pedido))[-1], Resultado)
-    assert list(transporte(pedido)) == [Erro("o claude saiu com código 1 sem result: caiu")]
+    assert list(transporte(pedido)) == [saiu("caiu")]
 
     assert transporte.prazo == 600.0
     relogios = [t for t in threading.enumerate() if isinstance(t, threading.Timer)]
@@ -547,7 +554,7 @@ def test_stderr_is_read_as_utf8_and_tolerates_invalid_bytes(
 
     (erro,) = list(executar(CLAUDE, roteiro.raiz, Pedido("s", "m", "opus")))
 
-    assert erro == Erro(f"o claude saiu com código 1 sem result: {esperado}")
+    assert erro == saiu(esperado)
 
 
 def test_structured_output_wins_over_the_result_text(roteiro):
