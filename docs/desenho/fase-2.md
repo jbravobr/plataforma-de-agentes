@@ -1,5 +1,7 @@
 # Desenho — Fase 2: API, worker, OAuth Jira e web (inclui curadoria de gabaritos)
 
+Este desenho usa os nomes que a interface mostra. O código chama a regra de `Mandate`, a execução de `run`, o gabarito de `suite`, o fluxo de `workflow` e o responsável de `owner`. A tabela completa está em [Nomes no código](../manual/referencia.md#nomes-no-código).
+
 Objetivo: pessoas usam a avaliação read-only e a curadoria de gabaritos pelo navegador. Execuções sobrevivem a reinício. Cada pessoa lê o Jira com a própria permissão. Discordar de um achado vira caso proposto no gabarito. Sem escrita no Jira (fase 3).
 
 Base: fase 1 na branch `fase-1/nucleo-avaliacao` (desenho em `desenho-fase-1.md`, mesma pasta). A fase 2 EMBRULHA a camada de serviço da fase 1: nenhuma regra de domínio é reimplementada na API nem na web.
@@ -9,13 +11,13 @@ Base: fase 1 na branch `fase-1/nucleo-avaliacao` (desenho em `desenho-fase-1.md`
 - Uma organização. Sem tenant.
 - Backend: FastAPI, Pydantic v2, SQLAlchemy 2.0 + **Alembic** (primeira migração cria TUDO, incluindo as tabelas de gabarito da fase 1; `init_db`/`create_all` sai do caminho de produção e fica só nos testes se necessário).
 - Banco: PostgreSQL em produção. Nesta máquina não há Docker nem Postgres: usar o pacote `pgserver` (Postgres embutido via pip) para testes de integração e dev. Se `pgserver` não funcionar no Windows, testes de integração Postgres ficam marcados `@pytest.mark.postgres` e pulam com motivo explícito, e SQLite continua nos testes unitários. Relatar qual caminho funcionou.
-- Fila: tabela `runs` é a fila. Worker separado (`plataforma worker`) faz claim com `SELECT ... FOR UPDATE SKIP LOCKED`, lease (`lease_until`) e heartbeat; runs `running` com lease vencido voltam para `queued` (até `max_attempts`, depois `failed`/`worker_lost`). Nada de `BackgroundTasks`.
-- Checkpointer LangGraph: `langgraph-checkpoint-postgres` em Postgres (o grafo da fase 1 recebe `thread_id` = UUID do servidor ligado ao run). Prepara a fase 3 (interrupt).
+- Fila: tabela `runs` é a fila. Worker separado (`plataforma worker`) faz claim com `SELECT ... FOR UPDATE SKIP LOCKED`, lease (`lease_until`) e heartbeat; execuções `running` com lease vencido voltam para `queued` (até `max_attempts`, depois `failed`/`worker_lost`). Nada de `BackgroundTasks`.
+- Checkpointer LangGraph: `langgraph-checkpoint-postgres` em Postgres (o grafo da fase 1 recebe `thread_id` = UUID do servidor ligado à execução). Prepara a fase 3 (interrupt).
 - Autenticação: OIDC. A API valida JWT (assinatura via JWKS, `iss`, `aud`, `exp`). Config: `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL`. Modo dev (`PLATAFORMA_AUTH_MODE=dev`) aceita um usuário fixo por header SÓ se `PLATAFORMA_ENV=local`; a aplicação RECUSA subir com modo dev em outro ambiente (teste disso obrigatório).
 - Identidade: tabela `users` (subject OIDC, nome, e-mail) criada no primeiro acesso. O `author`/`actor` dos gabaritos passa a ser o `subject`/nome do usuário autenticado — nunca um campo do corpo da requisição.
-- Jira: `JiraAccess` ganha a implementação `UserOAuthAccess` (Atlassian OAuth 2.0 3LO, escopos `read:jira-work offline_access`; `write:jira-work` fica para a fase 3). Fluxo: `GET /api/v1/jira/connect` (redirect com `state` assinado + PKCE se suportado), `GET /api/v1/jira/callback`, `DELETE /api/v1/jira/connection`, `GET /api/v1/jira/connection` (status). Refresh token guardado cifrado (Fernet, chave `PLATAFORMA_SECRET_KEY`), rotação a cada refresh gravada atomicamente; refresh inválido → conexão marcada `needs_reconnect` e o run falha com código `jira_reconnect_required`. `cloudid` via `accessible-resources`, fixo em config (`JIRA_CLOUD_ID`) quando informado. Seleção da implementação por config (`JIRA_ACCESS=oauth|api_token`); `api_token` continua só para dev/CLI.
+- Jira: `JiraAccess` ganha a implementação `UserOAuthAccess` (Atlassian OAuth 2.0 3LO, escopos `read:jira-work offline_access`; `write:jira-work` fica para a fase 3). Fluxo: `GET /api/v1/jira/connect` (redirect com `state` assinado + PKCE se suportado), `GET /api/v1/jira/callback`, `DELETE /api/v1/jira/connection`, `GET /api/v1/jira/connection` (status). Refresh token guardado cifrado (Fernet, chave `PLATAFORMA_SECRET_KEY`), rotação a cada refresh gravada atomicamente; refresh inválido → conexão marcada `needs_reconnect` e a execução falha com código `jira_reconnect_required`. `cloudid` via `accessible-resources`, fixo em config (`JIRA_CLOUD_ID`) quando informado. Seleção da implementação por config (`JIRA_ACCESS=oauth|api_token`); `api_token` continua só para dev/CLI.
   - Mudança na integração (commit `34616ee`): o fluxo do callback acima mudou. `GET /api/v1/jira/callback` só repassa `code` e `state` para a página `/jira/retorno` da web, sem gravar nada. A web conclui a conexão com `POST /api/v1/jira/callback` e o token da pessoa, que precisa ser a dona do `state`.
-- LLM: inalterado (alias via LiteLLM). Uso de tokens da resposta gravado no run.
+- LLM: inalterado (alias via LiteLLM). Uso de tokens da resposta gravado na execução.
 - Observabilidade: logs JSON estruturados com `request_id`, `run_id`, `thread_id`, nó, duração, resultado, código de erro. Sem conteúdo de issue nem prompt nos logs. Backend de tracing de LLM fica em aberto (não implementar agora).
 - Web: React + TypeScript + Vite em `web/`. React Router, TanStack Query, `openapi-typescript` gerando tipos do OpenAPI do backend (script `npm run gen:api`; CI verifica que os tipos estão em dia). OIDC no navegador com `oidc-client-ts` (Authorization Code + PKCE), token em memória (nunca `localStorage`). Modo dev: tela de login dev só quando a API reporta modo dev. Texto de Jira renderizado como texto (nunca `dangerouslySetInnerHTML`). Acessível por teclado, labels, foco visível. Vocabulário da seção 27 do PDF ("execução", "regra", "proposta").
 
@@ -34,9 +36,9 @@ FindingFeedback: id, run_id, mandate_id, user_id, agree: bool, comment, suite_id
 ```
 
 Regras:
-- `POST /runs` com mesmo (usuário, idempotency_key) e mesmo `request_hash` → devolve o run existente (200); hash diferente → 409.
-- Visibilidade: um run só é visível para quem pediu (dados vieram do token Jira daquela pessoa). Snapshots em casos de gabarito são visíveis a todo arquiteto autenticado: propor um caso a partir de um run é um ato explícito de compartilhamento, e a UI avisa isso antes de enviar.
-- Feedback "discordo" com `suite_id` → chama `propose_case_from_run` da fase 1 (snapshot do run, autor = usuário, veredito proposto, comentário como rationale) e grava `case_id` no feedback. "Concordo" só grava o feedback.
+- `POST /runs` com mesmo (usuário, idempotency_key) e mesmo `request_hash` → devolve a execução existente (200); hash diferente → 409.
+- Visibilidade: uma execução só é visível para quem pediu (dados vieram do token Jira daquela pessoa). Snapshots em casos de gabarito são visíveis a todo arquiteto autenticado: propor um caso a partir de uma execução é um ato explícito de compartilhamento, e a UI avisa isso antes de enviar.
+- Feedback "discordo" com `suite_id` → chama `propose_case_from_run` da fase 1 (snapshot da execução, autor = usuário, veredito proposto, comentário como rationale) e grava `case_id` no feedback. "Concordo" só grava o feedback.
 - Erros da API: `{code, message, request_id}` com código estável; nada de stack trace.
 
 ## API (`/api/v1`, OpenAPI gerado)
@@ -64,25 +66,25 @@ GET  /suites/{id}/eval-runs ; GET /eval-runs/{id}   (métricas, gate, regressõe
 GET  /mandates                                 (leitura do catálogo YAML, para a UI)
 GET  /health/live ; GET /health/ready          (ready checa banco; LiteLLM e Jira aparecem como "configurado/não configurado", sem chamar)
 ```
-Eval runs também vão pela fila (`kind` no job), não no request HTTP.
+As execuções de gabarito também vão pela fila (`kind` no job), não no request HTTP.
 
 ## Telas (web/)
 
-Entrar · Painel (minhas execuções recentes, críticas abertas nos meus gabaritos, casos propostos aguardando meu aceite) · Conectar Jira (status, conectar, reconectar) · Executar agente (issue, envia com idempotency_key gerada no cliente) · Execução (status com polling e backoff, timeline, achados com regra/versão/evidência destacada, botões Concordo/Discordo; Discordo abre diálogo: gabarito, veredito correto, comentário, aviso de compartilhamento) · Gabaritos (lista) · Gabarito (configuração editável só por owner: nome, descrição, owners, regras, metas, status; abas Casos / Críticas / Execuções do gabarito / Concordância) · Caso (snapshot campo a campo, rótulos por arquiteto com histórico, consenso, rotular, criticar; ações de owner: aceitar/rejeitar/aposentar) · Crítica (detalhe, resolver com nota se owner) · Execução de gabarito (tabela por regra, gate com cada meta, regressões, pendências, erros por caso com link) · Regras (lista somente leitura).
+Entrar · Início (minhas execuções recentes, críticas abertas nos meus gabaritos, casos propostos aguardando meu aceite) · Conectar Jira (situação, conectar, reconectar) · Executar agente (issue, envia com idempotency_key gerada no cliente) · Execução (situação com polling e backoff, linha do tempo, achados com regra/versão/evidência destacada, botões Concordo/Discordo; Discordo abre diálogo: gabarito, veredito correto, comentário, aviso de compartilhamento) · Gabaritos (lista) · Gabarito (configuração editável só por responsável: nome, descrição, responsáveis, regras, metas, situação; abas Casos / Críticas / Execuções do gabarito / Concordância) · Caso (snapshot campo a campo, rótulos por arquiteto com histórico, consenso, rotular, criticar; ações de responsável: aceitar/rejeitar/aposentar) · Crítica (detalhe, resolver com nota se responsável) · Execução de gabarito (tabela por regra, gate com cada meta, regressões, pendências, erros por caso com link) · Regras (lista somente leitura).
 
 Ações indisponíveis por papel ficam ocultas, mas o backend revalida tudo.
 
 ## Unidades e ordem
 
-- 2A (bloqueante, backend): Alembic + modelos novos; users + auth OIDC/dev; runs + fila + worker + checkpointer; rotas de runs, feedback, gabaritos, mandates, health; logs JSON; rotas `/jira/*` como contrato com `UserOAuthAccess` STUB (501) para a web desenvolver em paralelo; OpenAPI exportado em `web/openapi.json` por comando `plataforma openapi`.
+- 2A (bloqueante, backend): Alembic + modelos novos; users + auth OIDC/dev; execuções + fila + worker + checkpointer; rotas de execuções, feedback, gabaritos, regras, health; logs JSON; rotas `/jira/*` como contrato com `UserOAuthAccess` STUB (501) para a web desenvolver em paralelo; OpenAPI exportado em `web/openapi.json` por comando `plataforma openapi`.
 - 2B (backend, depois de 2A): `UserOAuthAccess` real + rotas `/jira/*` reais + cifra + rotação + `needs_reconnect`. Testes com `httpx.MockTransport` imitando o servidor de auth da Atlassian.
 - 2C (web, depois de 2A, em paralelo com 2B): todo `web/`. Testes com Vitest + Testing Library das telas de execução e de curadoria contra API mockada (MSW). `npm run build`, `npm run lint`, `npm run typecheck`, `npm test` verdes.
 
 ## Critérios de sucesso
 
 - `uv run pytest` e `uv run ruff check` verdes; testes de integração Postgres rodando (ou pulados com motivo relatado).
-- Prova de durabilidade: teste que enfileira um run, mata o worker no meio (lease vence), sobe outro worker e o run termina `succeeded` uma vez só.
+- Prova de durabilidade: teste que enfileira uma execução, mata o worker no meio (lease vence), sobe outro worker e a execução termina `succeeded` uma vez só.
 - Teste: modo dev recusado fora de `PLATAFORMA_ENV=local`.
 - Teste: autor dos gabaritos vem do token, nunca do corpo.
-- Teste: run de um usuário não é visível a outro (404).
-- Demo local real: API + worker + web em modo dev com avaliador fake, executar um run de snapshot, discordar de um achado, ver o caso proposto no gabarito, aceitá-lo como owner, rodar o eval do gabarito e ver o relatório.
+- Teste: execução de um usuário não é visível a outro (404).
+- Demo local real: API + worker + web em modo dev com avaliador fake, executar uma execução de snapshot, discordar de um achado, ver o caso proposto no gabarito, aceitá-lo como responsável, executar o gabarito e ver o relatório.

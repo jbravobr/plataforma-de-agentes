@@ -4,19 +4,19 @@ A plataforma lê as issues e as páginas do Confluence com a sua permissão na A
 
 ## Conectar pela primeira vez
 
-1. Clique em **Jira** no menu.
-2. Confira que o **Status** diz **Não conectado**.
+1. Clique em **Jira** no menu, na área **Configurações**.
+2. Confira que a **Situação** diz **Não conectado**.
 3. Clique em **Conectar o Jira**.
 
-   ![Página Conectar Jira com o Status Não conectado e o botão Conectar o Jira destacado.](../imagens/jira-01-nao-conectado.png)
+   ![Página Conectar Jira com a Situação Não conectado e o botão Conectar o Jira destacado.](../imagens/jira-01-nao-conectado.png)
 
 4. Na página da Atlassian, entre com a sua conta, se ela pedir.
 5. Leia as permissões que a Atlassian lista e aceite. As permissões incluem ler e editar issues e ler e publicar páginas do Confluence.
 6. Espere a volta para a página **Conectar Jira**.
 
-A página mostra o aviso **Jira conectado. As próximas execuções leem as issues com a sua permissão.** O **Status** passa a **Conectado**.
+A página mostra o aviso **Jira conectado. As próximas execuções leem as issues com a sua permissão.** A **Situação** passa a **Conectado**.
 
-![Página Conectar Jira com o aviso verde Jira conectado e o quadro com Status Conectado, Conta Atlassian, Site (cloud id), Escrita no Jira Permitida, Publicar no Confluence Permitido, Atualizada em e o botão Desconectar.](../imagens/jira-02-conectado.png)
+![Página Conectar Jira com o aviso verde Jira conectado e o quadro com Situação Conectado, Conta Atlassian, Site (cloud id), Escrita no Jira Permitida, Publicar no Confluence Permitido, Atualizada em e o botão Desconectar.](../imagens/jira-02-conectado.png)
 
 Na imagem, a conta e o site são de exemplo. A tela da Atlassian não aparece neste manual, porque as imagens vêm de um ambiente sem Atlassian.
 
@@ -29,13 +29,13 @@ O quadro diz o que a conexão permite:
 
 Se a sua conexão só permite leitura, a página mostra um aviso amarelo e o botão **Reconectar o Jira**.
 
-![Quadro da conexão com Status Conectado, dois avisos amarelos sobre leitura apenas e sobre publicar no Confluence, Escrita no Jira Não permitida, Publicar no Confluence Não permitido e o botão Reconectar o Jira destacado.](../imagens/jira-03-somente-leitura.png)
+![Quadro da conexão com Situação Conectado, dois avisos amarelos sobre leitura apenas e sobre publicar no Confluence, Escrita no Jira Não permitida, Publicar no Confluence Não permitido e o botão Reconectar o Jira destacado.](../imagens/jira-03-somente-leitura.png)
 
 1. Clique em **Reconectar o Jira**.
 2. Na página da Atlassian, aceite as permissões que ela pedir.
 3. Na volta, confira que **Escrita no Jira** diz **Permitida** e **Publicar no Confluence** diz **Permitido**.
 
-Reconecte também quando o **Status** for **Precisa reconectar**. Esse status aparece quando o Jira recusa renovar o seu acesso.
+Reconecte também quando a **Situação** for **Precisa reconectar**. Essa situação aparece quando o Jira recusa renovar o seu acesso.
 
 ## Desconectar
 
