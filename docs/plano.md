@@ -366,7 +366,7 @@ Depois do gate, a prova contra o Jira Cloud real cobriu estes itens, com a evid�
 Dois pontos do objetivo da fase ficam **Não verificados**:
 
 - A aprovação por uma segunda pessoa nunca rodou no Jira real, porque o site de teste tem uma conta só. O PUT com o token de outra pessoa só rodou contra `httpx.MockTransport`, em `tests/atlassian.py`.
-- O `LlmProposer` nunca chamou o modelo real, assim como o `LlmEvaluator`. Os testes e as demos usam proponentes fake.
+- O `LlmProposer` nunca chamou o modelo real, assim como o `LlmEvaluator`. Os testes e as demos usam proponentes fake. Atualização de 2026-12-12: na unidade 8.0M, uma avaliação real do card `PSR-501` e uma chamada real pelo schema do proponente rodaram pelo headless, como mostra [a evidência dos provedores](evidencias/fase-8/provedores.md).
 
 #### Demo local da fase 3
 
