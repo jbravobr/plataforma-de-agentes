@@ -190,6 +190,7 @@ A configuração tem duas fontes. Endereços e segredos vêm do ambiente. O comp
 | `LLM_CLAUDE` | Com `local`, o executável do `claude`. Vazia, a plataforma usa o `claude` do `PATH`. Um script `.cmd` ou `.bat` não serve. |
 | `LLM_RAIZ` | Com `local`, a raiz das pastas de chamada. Vazia, vale `%PROGRAMDATA%\plataforma-chamadas` no Windows e `/tmp/plataforma-chamadas` nos outros sistemas. |
 | `LLM_PONTE_URL`, `LLM_PONTE_TOKEN` | Com `ponte`, o endereço e o token que a ponte mostra no terminal ao subir. Obrigatórias com `ponte`. |
+| `LLM_MCP_ENDERECO`, `LLM_MCP_PORTA` | Com `ponte`, onde o worker abre o servidor MCP de cada passo do `executar_agente`. Vazias, valem `127.0.0.1` e uma porta livre. Num contêiner, use `0.0.0.0` e uma porta fixa, publicada em `127.0.0.1` do host. Uma porta fora de 0 a 65535 é erro de configuração. |
 | `DATABASE_URL` | Postgres da API, do worker e da CLI. Vazia, a CLI usa o SQLite de `[paths] database`. A API e o worker exigem Postgres. |
 | `TEST_DATABASE_URL` | Servidor Postgres dos testes de integração. Os testes criam e apagam bancos `pt_*` nele. Vazia, os testes de Postgres pulam. |
 | `PLATAFORMA_ENV` | `local` libera o modo dev, o avaliador fake e os acessos `snapshot` e `api_token`. Vazia vale `production`. |
@@ -271,7 +272,7 @@ Para chamar o modelo por um gateway (`anthropic` ou `openai`), use um gateway Li
 
 5. Reinicie a API e o worker. Os dois leem o `.env` só ao iniciar.
 
-Os provedores `anthropic` e `openai` ainda não rodaram com uma chave real. A fase 1B do [plano](docs/plano.md) cobre essa validação. Em 2026-12-12, o `llm check` ficou verde no host, com o `local` e com a `ponte`, usando o `claude` 2.1.346 e o modelo `haiku`. Ele ficou verde também num contêiner do Podman, pela `ponte`. A [página de evidência](docs/evidencias/fase-8/provedores.md) traz o script e o resultado.
+Os provedores `anthropic` e `openai` ainda não rodaram com uma chave real. A fase 1B do [plano](docs/plano.md) cobre essa validação. Em 2026-12-12, o `llm check` ficou verde no host, com o `local` e com a `ponte`, usando o `claude` 2.1.346 e o modelo `haiku`. Ele ficou verde também num contêiner do Podman, pela `ponte`. No mesmo dia, o `executar_agente` rodou com o modelo real pelo `local` e pela `ponte`, no host, com duas ferramentas de teste. A [página de evidência](docs/evidencias/fase-8/provedores.md) traz o script e o resultado.
 
 ## Estrutura de pastas
 

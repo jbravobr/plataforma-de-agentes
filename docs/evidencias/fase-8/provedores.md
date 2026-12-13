@@ -1,8 +1,8 @@
 # Evidência: provedores de modelo com o modelo real (unidade 8.0M)
 
-Esta página registra a parte `responder_json` do gate da unidade 8.0M, medida em 2026-12-12 na branch `fase-8/8.0m-provedores`. A página atende a frase "Os resultados ficam em `docs/evidencias/fase-8/`" da linha da 8.0M em [`docs/desenho/fase-8.md`](../../desenho/fase-8.md#unidades-e-ordem). As linhas da fase `fase-8-provedores-gate` de `decisions.tsv` registram a rodada.
+Esta página registra o gate da unidade 8.0M, medido em 2026-12-12 na branch `fase-8/8.0m-provedores`: a parte `responder_json` e o `executar_agente`. O gate tem todos os itens medidos, e a unidade espera a revisão e o merge. A página atende a frase "Os resultados ficam em `docs/evidencias/fase-8/`" da linha da 8.0M em [`docs/desenho/fase-8.md`](../../desenho/fase-8.md#unidades-e-ordem). As linhas da fase `fase-8-provedores-gate` de `decisions.tsv` registram a rodada do `responder_json`. As linhas da fase `fase-8-provedores-mcp` registram a rodada do `executar_agente`.
 
-Os scripts e a saída da avaliação estão em [`provedores/`](provedores/). Os números estão como os scripts imprimem, com ponto decimal.
+Os scripts, a saída da avaliação e a do `executar_agente` estão em [`provedores/`](provedores/). Os números estão como os scripts imprimem, com ponto decimal.
 
 Cada valor tem um de três rótulos:
 
@@ -10,7 +10,7 @@ Cada valor tem um de três rótulos:
 - **Inferido.** O valor sai de valores medidos, por soma.
 - **Relato do modelo.** O valor é o que o modelo respondeu sobre o próprio contexto. Não é uma captura do pedido.
 
-## O gate cobre o `llm check`, os schemas e uma avaliação
+## O gate cobre o `llm check`, os schemas, uma avaliação e o `executar_agente`
 
 | Item do gate | Estado |
 | --- | --- |
@@ -19,7 +19,7 @@ Cada valor tem um de três rótulos:
 | Uma avaliação real de um card pelo headless | Feita, com 1 card. Veja [a avaliação do PSR-501](#a-avaliação-do-psr-501-bate-com-os-rótulos-do-gabarito) |
 | A conferência do `CLAUDE.md` de usuário do host | Feita. Veja [o `CLAUDE.md` de usuário](#o-claudemd-de-usuário-do-host-não-entra-na-chamada-da-plataforma) |
 | A conferência do que o Claude Code põe na chamada além do prompt | Feita, por relato do modelo. Veja [o relato do modelo](#o-que-o-modelo-diz-ver-além-do-prompt) |
-| Um `executar_agente` real com o servidor MCP do passo, e os testes dele | Falta |
+| Um `executar_agente` real com o servidor MCP do passo, e os testes dele | Feito, pelo `local` e pela `ponte` no host. Os testes passaram no host e num contêiner Linux. Veja [o `executar_agente`](#o-executar_agente-entrega-pelo-local-e-pela-ponte-com-o-modelo-real) |
 
 ## O `llm check` fica verde no host e pelo contêiner
 
@@ -106,11 +106,46 @@ Na chamada da plataforma, o modelo listou o que recebeu além da mensagem e da i
 
 O relato não é uma captura do pedido. O modelo pode omitir um item ou descrever um item que o pedido não leva.
 
+## O `executar_agente` entrega pelo `local` e pela ponte com o modelo real
+
+O script [`agente.py`](provedores/agente.py) roda um `executar_agente` pelo provedor de `LLM_PROVEDOR`, com o esforço `low` e o `limite` de 1.0 USD. A mensagem pede para ler `PSR-1` e `PSR-2` e entregar um resumo com a senha de cada card. O passo tem duas ferramentas de teste da plataforma:
+
+- `ler` devolve o texto de um card, com a senha no fim: `zebra-1` para o `PSR-1` e `zebra-2` para o `PSR-2`.
+- `entregar` recebe o resumo e a lista `base`. Ele recusa a entrega com um `OutputError` quando a `base` não cita cada card lido com o prefixo `card:`. Com a `base` certa, ele aceita e encerra o passo.
+
+Nem o prompt nem a descrição de `entregar` dizem o prefixo `card:`. O modelo o aprende na mensagem da recusa. Em cada rodada da tabela, o modelo leu os dois cards, a base recusou a primeira entrega, e a segunda foi aceita. A saída trouxe as duas senhas, e o script saiu com 0 (medido).
+
+| Transporte | Modelo | Tempo total | Da entrega ao fim | Custo em USD |
+| --- | --- | --- | --- | --- |
+| `local` | `haiku` | 5.59 s | 1.55 s | 0.0005 |
+| `local` | `claude-opus-5-5` | 6.89 s | 1.23 s | 0.0188 |
+| `ponte`, no host | `haiku` | 6.09 s | 1.44 s | 0.0005 |
+
+O tempo total e o tempo da entrega aceita até o fim da chamada são os que o script imprime. O custo é o `cost_usd` do `Usage` que o provedor devolve. O provedor espera o `result` por 30 s depois da entrega aceita, e os atrasos das rodadas desta seção foram de 1.11 s a 1.55 s.
+
+Estas variações rodaram pelo `local` com o `haiku` (medido):
+
+| Variação | Resultado |
+| --- | --- |
+| `DEMORA=75`: cada leitura espera 75 s | Terminou em 155.41 s |
+| `TAMANHO=390000`: cada leitura devolve cerca de 390 mil caracteres | A entrega trouxe as duas senhas, por 0.2726 USD |
+| `TAMANHO=560000`: cada leitura devolve cerca de 560 mil caracteres | O servidor do passo recusou o resultado, porque ele passa de 400 mil caracteres. O modelo entregou sem as senhas, e o script saiu com 1, como esperado |
+| `LIMITE=0.0001`: teto de 0.0001 USD | O `claude` cortou a chamada com `error_max_budget_usd`. O gasto registrado foi 0.00014 USD, e o script saiu com 3, como esperado |
+
+Duas medições explicam as escolhas do servidor MCP do passo (medido):
+
+- Sem o `timeout` no `mcp.json`, o `claude` desiste de uma ferramenta em 60 s, e o modelo a chama de novo. Com o `timeout` de 600000 ms, duas leituras de 75 s passaram. A linha `2026-12-13T00:12:24Z` da fase `fase-8-provedores-mcp` de `decisions.tsv` registra a medição, que é do protótipo. A rodada `DEMORA=75` acima também passou com duas leituras de 75 s.
+- Sem a anotação `anthropic/maxResultSizeChars`, um resultado de 150 mil caracteres não chegou ao modelo, que relatou que o texto foi salvo em arquivo. Com a anotação, resultados de 390 mil e de 480 mil caracteres chegaram. O servidor do passo recusa o resultado acima de 400 mil caracteres.
+
+Os testes de `tests/test_executar_agente.py`, `tests/test_headless.py` e `tests/test_ponte.py` passaram no host e num contêiner Linux (medido).
+
+A saída das rodadas das duas tabelas está em [`agente-saida.txt`](provedores/agente-saida.txt). As medições sem a anotação e a de 480 mil caracteres não têm arquivo guardado. Para medir de novo, siga [Como regenerar](#como-regenerar).
+
 ## O que ficou fora
 
-- **O `executar_agente` real.** Falta o `executar_agente` real, com o servidor MCP do passo, e os testes dele. O gate da 8.0M continua aberto por esse item.
+- **O `executar_agente` pela ponte, a partir de um contêiner.** Não rodou com o modelo real. O gate da 8B roda o passo pela ponte, a partir de um contêiner, com a porta do servidor MCP publicada pelo worker.
 - **A recusa e o reparo com o modelo real.** Não rodaram.
-- **O gateway `openai` e o `anthropic` com o modelo real.** Não rodaram. Nenhuma chamada desta página passou por gateway.
+- **O gateway `openai` e o `anthropic` com o modelo real.** Não rodaram, nem no `responder_json` nem no `executar_agente`. Nenhuma chamada desta página passou por gateway.
 - **A qualidade do conteúdo.** As chamadas por schema usam um pedido fictício, e a avaliação cobre 1 card.
 - **A captura do pedido.** O que o Claude Code põe na chamada vem do relato do modelo.
 
@@ -121,12 +156,13 @@ A pendência "LLM real" de [`docs/plano.md`](../../plano.md#pendências-conhecid
 | Item | Valor |
 | --- | --- |
 | Data | 2026-12-12 |
-| Branch e commit | `fase-8/8.0m-provedores`, no commit `a76be4b`, sem mudança em `src/`, `tests/` e `config/` |
+| Branch e commit | `fase-8/8.0m-provedores`. O `llm check`, os schemas, a avaliação e o `CLAUDE.md` rodaram no commit `a76be4b`, sem mudança em `src/`, `tests/` e `config/`. O `executar_agente` rodou com o código de `src/` que entrou no commit `86c332c` |
 | Sistema operacional | Windows 11 |
 | Claude Code | 2.1.346 |
 | Podman | Numa máquina WSL |
-| Modelos | `haiku` no `llm check` e nas chamadas por schema. `claude-opus-5-5` na avaliação |
-| Esforço | `medium` no `llm check`. `low` nas chamadas por schema |
+| Modelos | `haiku` no `llm check`, nas chamadas por schema e no `executar_agente`. `claude-opus-5-5` na avaliação e num `executar_agente` |
+| Esforço | `medium` no `llm check`. `low` nas chamadas por schema e no `executar_agente` |
+| Limite do `executar_agente` | 1.0 USD, o padrão de `agente.py`. A variação do corte por teto usou 0.0001 USD |
 | Acesso ao modelo | O login do Claude Code do host. Nenhuma chamada passou por gateway |
 
 ## Como regenerar
@@ -174,4 +210,24 @@ A conferência do `CLAUDE.md` de usuário. O script cria e remove o `~/.claude/C
 
 ```sh
 LLM_PROVEDOR=local LLM_MODEL=haiku uv run python docs/evidencias/fase-8/provedores/contexto.py
+```
+
+O `executar_agente`, pelo `local`. O script sai com 0 quando a entrega traz as duas senhas, com 1 quando não traz e com 3 quando o teto corta a chamada.
+
+```sh
+LLM_PROVEDOR=local LLM_MODEL=haiku uv run python docs/evidencias/fase-8/provedores/agente.py
+```
+
+Para as variações, ponha `DEMORA=75`, `TAMANHO=390000` ou `LIMITE=0.0001` antes do comando. `DEMORA` é o tempo de cada leitura em segundos, e `TAMANHO` é o tamanho do texto de cada leitura em caracteres. `LIMITE` é o teto em USD, e o padrão é 1.
+
+O `executar_agente` pela `ponte`, com a ponte no host como no `llm check`:
+
+```sh
+LLM_PROVEDOR=ponte LLM_MODEL=haiku LLM_PONTE_URL=<URL da ponte> LLM_PONTE_TOKEN=<token> uv run python docs/evidencias/fase-8/provedores/agente.py
+```
+
+Os testes do `executar_agente`, da ponte e do headless:
+
+```sh
+uv run pytest tests/test_executar_agente.py tests/test_headless.py tests/test_ponte.py
 ```
