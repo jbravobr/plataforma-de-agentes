@@ -10,7 +10,7 @@ Quando o pedido precisa de uma capacidade que nenhuma habilidade tem, o Construt
 2. Em **O que você quer?**, descreva o agente ou o fluxo. Diga que artefatos ele gera e em que issues roda.
 3. Clique em **Pedir ao Construtor**.
 
-![Página Construtor com a frase PRs em jbravobr/plataforma-de-agentes sobre fase-5_6/workflows, o campo O que você quer? com o exemplo, o botão Pedir ao Construtor e a seção Seus pedidos vazia.](../imagens/builder-01-pedir.png)
+![Página Construtor com a frase PRs em jbravobr/plataforma-de-agentes sobre main, o campo O que você quer? com o exemplo, o botão Pedir ao Construtor e a seção Seus pedidos vazia.](../imagens/builder-01-pedir.png)
 
 > **Cuidado:** não escreva token, chave nem senha na mensagem. O Construtor recusa a mensagem que tem um segredo e não guarda nada dela.
 

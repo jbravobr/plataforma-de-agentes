@@ -24,7 +24,7 @@ Atualize o estado de uma fase no mesmo commit que muda esse estado.
 | --- | --- | --- | --- |
 | 0 | Decisões | Em andamento | nenhuma |
 | 1 | Núcleo de avaliação read-only e gabaritos | Concluída | `fase-1/nucleo-avaliacao` |
-| 1B | Validação do LiteLLM e do modelo real | Planejada | nenhuma |
+| 1B | Validação do LiteLLM e do modelo real | Descartada em 2026-12-13 | nenhuma |
 | 2 | API, worker, OAuth Jira e web | Concluída, com pendências | `fase-2/api-worker-web` |
 | 3 | Proposta, aprovação humana e escrita no Jira | Concluída, com pendências | `fase-3/proposta-aprovacao` |
 | 4 | Gestão de regras e migração dos prompts Rovo | Em andamento: 4A e 4B concluídas; 4C bloqueada | `fase-4/mandates` |
@@ -32,11 +32,13 @@ Atualize o estado de uma fase no mesmo commit que muda esse estado.
 | 5.5 | Agentes geradores: diagramas, ADR e plano de DR | Concluída, com pendências | `fase-5_5/agentes-geradores` |
 | 5.6 | Fluxos de agentes, habilidades e Construtor | Concluída, com pendências | `fase-5_6/workflows` |
 | 6 | Endurecimento | Concluída, com pendências | `fase-6/endurecimento-v2` |
-| 6D | Pendências menores | Concluída, fora do `main` | `fase-6d/pendencias` |
+| 6D | Pendências menores | Concluída, no `main` pelo PR #4 | `fase-6d/pendencias` |
 | 7 | Itens por demanda | Planejada, sem ordem entre os itens | nenhuma |
-| 8 | Autoria pelo usuário, nova interface e instalação standalone | Planejada: desenho aprovado em 2026-12-09 | `fase-8/plano` |
+| 8 | Autoria pelo usuário, nova interface e instalação standalone | Em andamento: desenho aprovado em 2026-12-09. A 8.0, a 8.0M e o redesenho da web estão no `main`. | `fase-8/<unidade>` |
 
-Em 2026-11-28, o PR #3 levou ao `main` tudo o que as branches das fases 1 a 6 tinham, no merge commit `ed328db`. A 6D parte desse commit e ainda não entrou no `main`.
+Em 2026-11-28, o PR #3 levou ao `main` tudo o que as branches das fases 1 a 6 tinham, no merge commit `ed328db`. No mesmo dia, o PR #4 levou a 6D, no merge commit `bad8ff9`. Os PRs #6 a #15 levaram a fase 8 até hoje, e a seção [Fase 8](#fase-8-autoria-pelo-usuário-e-nova-interface) os lista.
+
+Em 2026-12-13, as branches da coluna Branch foram apagadas depois de entrarem no `main`. Hoje só existe o `main`. Por isso os comandos `git log` desta página usam SHAs no lugar dos nomes das branches. Os SHAs dos comandos são os atuais. Cada comando diz de quais SHAs antigos vêm os SHAs atuais, e o mapa da reescrita, em `docs/evidencias/mapa-sha-reescrita.tsv`, liga os dois.
 
 ## Princípios de entrega
 
@@ -80,7 +82,7 @@ Dependências: nenhuma.
 
 ## Fase 1: núcleo de avaliação read-only e gabaritos
 
-Estado: concluída na branch `fase-1/nucleo-avaliacao`, no commit `f1be8df`, com 221 testes. Para contar de novo, rode `uv run pytest` nessa branch.
+Estado: concluída na branch `fase-1/nucleo-avaliacao`, no commit `f1be8df`, com 221 testes. O PR #3 levou a branch ao `main`. Para contar de novo, faça o checkout do commit `2bef868`, o `f1be8df` do mapa da reescrita, e rode `uv run pytest`.
 
 Objetivo: avaliar uma issue do Jira contra as regras aplicáveis e medir a qualidade dessa avaliação contra gabaritos. O servidor calcula o veredito e confere a evidência. A fase não escreve no Jira e não tem web. A superfície é uma CLI sobre uma camada de serviço que a fase 2 embrulha.
 
@@ -136,7 +138,7 @@ O gate foi cumprido no commit `f1be8df`:
 
 ## Fase 1B: validação do LiteLLM e do modelo real
 
-Estado: planejada.
+Estado: descartada em 2026-12-13. O usuário não tem gateway real nem LiteLLM para rodar o teste, e tirou os dois do escopo (linha `2026-12-13T16:19:19Z`, fase `gateways`, do `decisions.tsv`). O caminho do modelo real é o `claude` em modo headless, da unidade 8.0M. A baseline do gabarito com o modelo real não rodou. As pendências que citam a fase 1B em "Fecha em" ficam sem fase. O texto abaixo guarda o escopo original.
 
 Objetivo: provar que a avaliação funciona pelo LiteLLM com o modelo real, e registrar a primeira baseline do gabarito `solution_architect-smoke`.
 
@@ -185,7 +187,7 @@ A primeira execução real do gabarito roda com `uv run plataforma gabarito run 
 
 ## Fase 2: API, worker, OAuth Jira e web
 
-Estado: concluída, com pendências, na branch `fase-2/api-worker-web`. O último commit de código é `34616ee`. Nesse commit, o backend passa 376 testes contra o Postgres 17 de `TEST_DATABASE_URL`, e a web passa 35 testes. Para contar de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida. Para contar os testes da web, rode `npm test` em `web/`.
+Estado: concluída, com pendências, na branch `fase-2/api-worker-web`. A branch entrou no `main` pelo PR #3. O último commit de código é `34616ee`. Nesse commit, o backend passa 376 testes contra o Postgres 17 de `TEST_DATABASE_URL`, e a web passa 35 testes. Para contar de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida. Para contar os testes da web, rode `npm test` em `web/`.
 
 O gate escrito passou inteiro. Em 2026-11-27, o OAuth da Atlassian rodou contra o site de teste `jbravobr.atlassian.net`, com uma conta só. A autenticação OIDC nunca falou com um provedor real. As lacunas estão em [Pendências conhecidas](#pendências-conhecidas).
 
@@ -248,7 +250,7 @@ O 503 `jira_oauth_not_configured` continua igual, fora desse enum.
 
 Em dev, o callback cadastrado no app OAuth é `http://localhost:5173/api/v1/jira/callback`, na porta do Vite, e não na porta 8000 da API. A API redireciona o callback para a página `/jira/retorno` da web. Essa página precisa do usuário dev, que fica no `sessionStorage` da origem 5173. O Vite repassa `/api` para a API.
 
-Para listar os commits atuais da fase, rode `git log --oneline fase-1/nucleo-avaliacao..fase-2/api-worker-web`.
+Para listar os commits atuais da fase, rode `git log --oneline 2bef868..150baae`. Os dois SHAs são os de `f1be8df` e `34616ee` no mapa da reescrita.
 
 ### Gate de saída da fase 2
 
@@ -290,7 +292,7 @@ A linha `demo` de `.audit/fase-2-integracao.tsv` registra o roteiro e os screens
 
 ## Fase 3: proposta, aprovação humana e escrita no Jira
 
-Estado: concluída, com pendências, na branch `fase-3/proposta-aprovacao`. O último commit de código é `6aebc9b`. Nesse commit, o backend passa 596 testes contra o Postgres 17 de `TEST_DATABASE_URL`, e a web passa 63 testes em 9 arquivos. Para contar de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida. Para contar os testes da web, rode `npm test` em `web/`.
+Estado: concluída, com pendências, na branch `fase-3/proposta-aprovacao`. A branch entrou no `main` pelo PR #3. O último commit de código é `6aebc9b`. Nesse commit, o backend passa 596 testes contra o Postgres 17 de `TEST_DATABASE_URL`, e a web passa 63 testes em 9 arquivos. Para contar de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida. Para contar os testes da web, rode `npm test` em `web/`.
 
 O gate escrito passou inteiro. Em 2026-11-27, o fluxo da fase rodou contra o site Jira Cloud de teste `jbravobr.atlassian.net`, com uma conta só. A aprovação por uma segunda pessoa não rodou no Jira real, e o `LlmProposer` nunca chamou o modelo real. As lacunas estão em [Pendências conhecidas](#pendências-conhecidas).
 
@@ -331,7 +333,7 @@ Depois do merge `68bb5fe`, com 584 testes no backend e 58 na web, a rodada de in
 
 Em cada commit que mudou a API, `uv run plataforma openapi` e `npm run gen:api` rodaram, e `npm run check:api` passou.
 
-Para listar os commits atuais da fase, rode `git log --oneline fase-2/api-worker-web..fase-3/proposta-aprovacao`.
+Para listar os commits atuais da fase, rode `git log --oneline 150baae..6b243af`. Os dois SHAs são os de `34616ee` e `ef4057c` no mapa da reescrita.
 
 ### Gate de saída da fase 3
 
@@ -387,7 +389,7 @@ O console do navegador não mostrou erro. Os screenshots vão de `docs/evidencia
 
 ## Fase 4: gestão de regras e migração dos prompts Rovo
 
-Estado: em andamento, na branch `fase-4/mandates`. As unidades 4A e 4B estão concluídas. A unidade 4C está bloqueada pelos prompts Rovo reais e pela baseline da fase 1B.
+Estado: em andamento, na branch `fase-4/mandates`. A branch entrou no `main` pelo PR #3. As unidades 4A e 4B estão concluídas. A unidade 4C está bloqueada pelos prompts Rovo reais e pela baseline da fase 1B. A fase 1B foi descartada em 2026-12-13, e a baseline não rodou.
 
 O gate da parte desbloqueada passou inteiro. O item da execução do gabarito com as regras migradas fica para a unidade 4C. As lacunas estão em [Pendências conhecidas](#pendências-conhecidas).
 
@@ -437,7 +439,7 @@ A unidade se afasta de `docs/desenho/fase-4.md` nestes pontos:
 
 ### Unidade 4B
 
-A unidade 4B tem os commits `188a57c`, `6ef5704`, `75f65d3`, `a21150f`, `fbfcf62`, `4684460` e `95f18c9`. O commit `95f18c9` só acrescenta as evidências da demo, e o código dele é o de `4684460`. No commit `95f18c9`, o backend passa 675 testes contra o Postgres de `TEST_DATABASE_URL`, e a web passa 83 testes em 10 arquivos. Na base da unidade, o commit `77e1d4d`, o backend passava 673 testes, e a web passava 64. Para listar os commits, rode `git log --oneline 77e1d4d..fase-4/mandates`. Para contar os testes de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida e `npm test` em `web/`.
+A unidade 4B tem os commits `188a57c`, `6ef5704`, `75f65d3`, `a21150f`, `fbfcf62`, `4684460` e `95f18c9`. O commit `95f18c9` só acrescenta as evidências da demo, e o código dele é o de `4684460`. No commit `95f18c9`, o backend passa 675 testes contra o Postgres de `TEST_DATABASE_URL`, e a web passa 83 testes em 10 arquivos. Na base da unidade, o commit `77e1d4d`, o backend passava 673 testes, e a web passava 64. Para listar os commits, rode `git log --oneline c82427d..36cb119`. Os dois SHAs são os de `77e1d4d` e `95f18c9` no mapa da reescrita. Para contar os testes de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida e `npm test` em `web/`.
 
 A unidade entregou estas peças:
 
@@ -523,7 +525,7 @@ O gate da parte desbloqueada foi cumprido no commit `95f18c9`. Os itens são os 
 | Uma aprovação vale no worker sem reinício. | **Passou** | `tests/test_worker.py::test_an_approval_after_the_worker_started_enters_the_next_evaluation`. Na demo, ROVO-1 v1 e ARQ-014 v4 entraram nas avaliações seguintes sem reiniciar o worker. |
 | Um rótulo de versão antiga não conta como esperado para a versão nova. | **Passou** | `tests/test_gabarito_metrics.py::test_label_for_an_old_version_is_not_expected_for_the_new_one` |
 | Uma demo no navegador importa dois prompts Rovo de exemplo, estrutura um, envia para revisão e aprova com outra pessoa. A regra nova entra numa avaliação. Depois, a demo cria uma versão nova de uma regra e vê a anterior aposentada. | **Passou** | Em 2026-11-27, com o roteiro de [Demo local da fase 4](#demo-local-da-fase-4). A versão nova foi a v4 de ARQ-014, e a v3 ficou aposentada. |
-| A execução do gabarito roda com as regras migradas, e o relatório compara o resultado com a baseline da fase 1B. | **Bloqueado** | Unidade 4C. Faltam os prompts Rovo reais, uma decisão aberta da fase 0, e a baseline da fase 1B. |
+| A execução do gabarito roda com as regras migradas, e o relatório compara o resultado com a baseline da fase 1B. | **Bloqueado** | Unidade 4C. Faltam os prompts Rovo reais, uma decisão aberta da fase 0, e a baseline da fase 1B, que foi descartada em 2026-12-13. |
 
 #### Demo local da fase 4
 
@@ -545,9 +547,9 @@ Os screenshots vão de `docs/evidencias/fase-4/01-importacao-rovo.png` a `docs/e
 
 ## Fase 5: segundo agente
 
-Estado: concluída, com pendências, na branch `fase-5/segundo-agente`. O último commit de código é `13a3dae`. No commit `8fb14fa`, o backend passa 710 testes contra o Postgres 17 de `TEST_DATABASE_URL`. Depois desse commit, o backend não mudou. No commit `13a3dae`, a web passa 91 testes em 11 arquivos. Para contar de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida e `npm test` em `web/`. Para listar os commits da fase, rode `git log --oneline 9cf10f6^..fase-5/segundo-agente`.
+Estado: concluída, com pendências, na branch `fase-5/segundo-agente`. A branch entrou no `main` pelo PR #3. O último commit de código é `13a3dae`. No commit `8fb14fa`, o backend passa 710 testes contra o Postgres 17 de `TEST_DATABASE_URL`. Depois desse commit, o backend não mudou. No commit `13a3dae`, a web passa 91 testes em 11 arquivos. Para contar de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida e `npm test` em `web/`. Para listar os commits da fase, rode `git log --oneline bd1fd56^..428a26d`. Os dois SHAs são os de `9cf10f6` e `13a3dae` no mapa da reescrita.
 
-O gate de `docs/desenho/fase-5.md` passou, menos um item: o fluxo de trabalho do GitHub Actions nunca rodou, porque o repositório não tem remoto. As regras e o gabarito do Definition of Ready são de exemplo, e o time ainda não os validou. As lacunas estão em [Pendências conhecidas](#pendências-conhecidas).
+O gate de `docs/desenho/fase-5.md` passou, menos um item: o fluxo de trabalho do GitHub Actions nunca rodou, porque o repositório não tinha remoto. Esse item fechou em 2026-11-28: o fluxo rodou no GitHub e passou (execução 46136906219, sobre `ed328db`). As regras e o gabarito do Definition of Ready são de exemplo, e o time ainda não os validou. As lacunas estão em [Pendências conhecidas](#pendências-conhecidas).
 
 Objetivo: a plataforma roda mais de um agente. Um TOML define cada agente, um registry carrega os TOML, e uma factory monta o grafo de cada agente. O segundo agente, `definition_of_ready`, avalia se uma Story está pronta para entrar na sprint, com regras e gabarito próprios.
 
@@ -560,14 +562,14 @@ A fase entregou estas peças:
 - O TOML de agente, em `agents/<id>.toml`. O modelo Pydantic `AgentDefinition`, em `src/plataforma/agents.py`, valida o TOML. O formato é fechado: `flow` só aceita `evaluation`, e `input` só aceita `issue`. Os dois agentes são `agents/solution_architect.toml` e `agents/definition_of_ready.toml`.
 - O registry, `AgentRegistry`, que `GET /agents` e o worker leem.
 - A factory, `build_agent_graph`, em `src/plataforma/factory.py`. Ela escolhe o template pela tabela `FLOWS` e monta o avaliador com o papel, o alias e o effort do TOML.
-- A CLI `plataforma agents check`, que valida os TOML. O fluxo de trabalho `.github/workflows/ci.yml`, do GitHub Actions, roda a CLI, mas nunca rodou no GitHub.
+- A CLI `plataforma agents check`, que valida os TOML. O fluxo de trabalho `.github/workflows/ci.yml`, do GitHub Actions, roda a CLI. Ele nunca rodou no GitHub até 2026-11-28.
 - A ligação entre regra e agente. Cada regra lista em `agents` os agentes em que vale. A avaliação de um agente só usa as regras que o listam.
 - O segundo agente, `definition_of_ready`, com as regras de exemplo DOR-001 a DOR-004 e o gabarito de exemplo `definition_of_ready-smoke`.
 - A web com mais de um agente. A execução, as regras e os gabaritos mostram o agente. As regras e os gabaritos também escolhem o agente.
 
 ### Unidade 5A
 
-A unidade 5A tem os commits `e5e8964`, `9905a30`, `e21c3ba`, `f67caee`, `9956947`, `851ed53`, `13793db` e `464c13b`. O commit `e5019c8` só registra o fechamento da unidade no log. No commit `464c13b`, o backend passa 710 testes contra o Postgres de `TEST_DATABASE_URL`, `uv run ruff check` não acha problema, e `uv run plataforma agents check` sai com código 0. A web passa 83 testes, como na base. A base da fase, o commit `9cf10f6`, tem o código de `95f18c9`: o backend passava 675 testes, e a web passava 83. Para listar os commits, rode `git log --oneline 9cf10f6..e5019c8`.
+A unidade 5A tem os commits `e5e8964`, `9905a30`, `e21c3ba`, `f67caee`, `9956947`, `851ed53`, `13793db` e `464c13b`. O commit `e5019c8` só registra o fechamento da unidade no log. No commit `464c13b`, o backend passa 710 testes contra o Postgres de `TEST_DATABASE_URL`, `uv run ruff check` não acha problema, e `uv run plataforma agents check` sai com código 0. A web passa 83 testes, como na base. A base da fase, o commit `9cf10f6`, tem o código de `95f18c9`: o backend passava 675 testes, e a web passava 83. Para listar os commits, rode `git log --oneline bd1fd56..7a0328a`. Os dois SHAs são os de `9cf10f6` e `e5019c8` no mapa da reescrita.
 
 A unidade entregou estas peças:
 
@@ -596,7 +598,7 @@ A unidade se afasta de `docs/desenho/fase-5.md` nestes pontos:
 
 ### Unidade 5B
 
-A unidade 5B tem os commits `d914dd9`, `4f6882d`, `8fb14fa` e `13a3dae`. O commit `2022721` só acrescenta as evidências da demo. A unidade só mudou `web/`, porque a API da unidade 5A já tinha o que as telas usam: o agente na execução e no gabarito, `agents` na regra, `?agent=` na lista e na importação, e `proposals` e `suite` em `AgentView`. No commit `8fb14fa`, o backend passa 710 testes contra o Postgres 17 de `TEST_DATABASE_URL`, `uv run ruff check` não acha problema, e `uv run plataforma agents check` sai com código 0, com os dois agentes ok. No commit `13a3dae`, a web passa 91 testes em 11 arquivos. Na base da unidade, o commit `e5019c8`, a web passava 83 testes. Para listar os commits, rode `git log --oneline e5019c8..fase-5/segundo-agente`.
+A unidade 5B tem os commits `d914dd9`, `4f6882d`, `8fb14fa` e `13a3dae`. O commit `2022721` só acrescenta as evidências da demo. A unidade só mudou `web/`, porque a API da unidade 5A já tinha o que as telas usam: o agente na execução e no gabarito, `agents` na regra, `?agent=` na lista e na importação, e `proposals` e `suite` em `AgentView`. No commit `8fb14fa`, o backend passa 710 testes contra o Postgres 17 de `TEST_DATABASE_URL`, `uv run ruff check` não acha problema, e `uv run plataforma agents check` sai com código 0, com os dois agentes ok. No commit `13a3dae`, a web passa 91 testes em 11 arquivos. Na base da unidade, o commit `e5019c8`, a web passava 83 testes. Para listar os commits, rode `git log --oneline 7a0328a..428a26d`. Os dois SHAs são os de `e5019c8` e `13a3dae` no mapa da reescrita.
 
 A unidade entregou estas peças:
 
@@ -641,7 +643,7 @@ O gate de `docs/desenho/fase-5.md` passou, menos o item do CI. Os itens são os 
 | `plataforma agents check` recusa um TOML inválido com uma mensagem que aponta o arquivo e o campo. | **Passou** | `tests/test_agents.py::test_check_refuses_invalid_toml_naming_file_and_field`, nos casos `[campo-desconhecido]`, `[flow-desconhecido]`, `[id-diferente]`, `[id-duplicado]` e `[alias]` |
 | O gate do gabarito `definition_of_ready-smoke` passa com o avaliador fake. | **Passou** | `tests/test_seed.py::test_dor_seed_gate_passes_with_the_fake_evaluator` e `tests/test_gabarito_cli.py::test_dor_seed_gate_passes_from_the_cli_with_the_fake`. Na demo: o passo 4. |
 | O avaliador fake distingue duas regras no mesmo campo. | **Passou** | `tests/test_heuristic_and_cli.py::test_fake_gives_two_rules_on_the_same_field_their_own_verdict` |
-| A CLI de validação roda no CI. | **Pendente** | `.github/workflows/ci.yml` está escrito, e `tests/test_agents.py::test_ci_runs_the_agents_check_before_lint_and_tests` confere os passos dele. O repositório não tem remoto, e o fluxo de trabalho nunca rodou no GitHub. Por causa deste item, a fase fica concluída com pendências. |
+| A CLI de validação roda no CI. | **Pendente no gate. Resolvido em 2026-11-28.** | `.github/workflows/ci.yml` está escrito, e `tests/test_agents.py::test_ci_runs_the_agents_check_before_lint_and_tests` confere os passos dele. O repositório não tinha remoto, e o fluxo de trabalho nunca rodou no GitHub. Em 2026-11-28, a execução 46136906219 do fluxo, sobre `ed328db`, passou nos jobs `backend` e `web`. A fase segue com pendências, que estão em [Pendências conhecidas](#pendências-conhecidas). |
 | Na web, a execução, as regras e os gabaritos escolhem e mostram o agente. | **Passou** | Os 8 testes de [Testes da web da unidade 5B](#testes-da-web-da-unidade-5b). Cada um falha com as telas da base da unidade. |
 | Uma demo no navegador executa o `definition_of_ready` numa Story, mostra os achados DOR-*, propõe a correção de um e a aprova. Depois, ela executa os dois gabaritos e mostra os dois relatórios. Por fim, cria uma regra nova para o Definition of Ready e a vê entrar só na avaliação dele. | **Passou** | Em 2026-11-27, com o roteiro de [Demo local da fase 5](#demo-local-da-fase-5). |
 
@@ -667,7 +669,7 @@ Os screenshots vão de `docs/evidencias/fase-5/01-dor-avaliacao-psr-603.png` a `
 
 ## Fase 5.5: agentes geradores
 
-Estado: concluída, com pendências, na branch `fase-5_5/agentes-geradores`. O último commit de código do backend é `254c5ec`, e o da web é `c33744e`. O commit `ac714ea` só acrescenta as evidências da demo. No HEAD da unidade G4, o backend passa 1019 testes contra o Postgres de `TEST_DATABASE_URL`, e a web passa 111 testes em 13 arquivos. Para contar de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida e `npm test` em `web/`. Para listar os commits da fase, rode `git log --oneline 0cb2d98^..fase-5_5/agentes-geradores`.
+Estado: concluída, com pendências, na branch `fase-5_5/agentes-geradores`. A branch entrou no `main` pelo PR #3. O último commit de código do backend é `254c5ec`, e o da web é `c33744e`. O commit `ac714ea` só acrescenta as evidências da demo. No HEAD da unidade G4, o backend passa 1019 testes contra o Postgres de `TEST_DATABASE_URL`, e a web passa 111 testes em 13 arquivos. Para contar de novo, rode `uv run pytest` com `TEST_DATABASE_URL` definida e `npm test` em `web/`. Para listar os commits da fase, rode `git log --oneline 9936b5b^..324b2ea`. Os dois SHAs são os de `0cb2d98` e `ac714ea` no mapa da reescrita.
 
 O gate de `docs/desenho/fase-5_5.md` passou inteiro, inclusive a prova no Confluence real da unidade G5. A aprovação por uma segunda pessoa não rodou no Confluence real, e os geradores por LLM nunca chamaram o modelo. As lacunas estão em [Pendências conhecidas](#pendências-conhecidas).
 
@@ -778,7 +780,7 @@ Dependências: a fase 5.5. O usuário decidiu que as definições vivem no Git e
 | --- | --- | --- | --- |
 | W1 | As habilidades, com registry e contratos, e o agente declarativo com `nodes` e `edges`. Os 5 agentes atuais são reescritos sem mudar o comportamento. | Concluída | `.audit/fase-5_6-w1.tsv` |
 | W2 | Os fluxos de agentes: o TOML, `workflows check`, a execução com uma execução pai e execuções filhas, a pausa na proposta, e a web para disparar e acompanhar. | Concluída | `.audit/fase-5_6-w2.tsv` |
-| W3 | O Construtor: conversa, geração de TOML, diferenças, aprovação, branch e PR. | Concluída. O PR #1, que o Construtor abriu, continua aberto e sem merge. | `.audit/fase-5_6-w3.tsv` |
+| W3 | O Construtor: conversa, geração de TOML, diferenças, aprovação, branch e PR. | Concluída. O PR #1, que o Construtor abriu, foi fechado sem merge em 2026-12-13. | `.audit/fase-5_6-w3.tsv` |
 | W4 | A web do catálogo, com habilidades, agentes, fluxos e Construtor, e a demo. | Concluída sem o Construtor. A tela do Construtor, `web/src/pages/BuilderPage.tsx`, entrou com a W3. | `.audit/fase-5_6-w4.tsv` |
 
 O gate de saída está em `docs/desenho/fase-5_6.md`.
@@ -815,14 +817,14 @@ O gate que vale é o de **Critérios de sucesso (gate)**, em `docs/desenho/fase-
 - A revisão de segurança termina sem HIGH aberto. Os 4 MEDIUM estão corrigidos. O relatório está em `docs/evidencias/fase-6/seguranca.md`.
 - O teste de carga atingiu a meta de 200 execuções, zero erro e zero duplicado. Os números estão em `docs/evidencias/fase-6/carga.md`.
 
-Dois itens dependem da fase 1B:
+Dois itens dependem da fase 1B, descartada em 2026-12-13:
 
 - Os valores do orçamento e dos preços são provisórios, com `[budget] provisional = true`.
 - As issues adversariais do gabarito ainda não foram medidas com o modelo real.
 
 ## Fase 6D: pendências menores
 
-Estado: concluída, na branch `fase-6d/pendencias`, sem push. A branch parte do `main` em `ed328db`. No commit `18ad20d`, o backend passa os 1443 testes que `uv run pytest` coleta, contra o Postgres de `TEST_DATABASE_URL`, como registra a linha `2026-11-28T12:41:52Z` do `decisions.tsv`. A web passa 178 testes em 17 arquivos, e `npm audit` em `web/` dá 0 vulnerabilidades. Para listar os commits, rode `git log --oneline ed328db..fase-6d/pendencias`.
+Estado: concluída. A 6D entrou no `main` em 2026-11-28, pelo PR #4, no merge commit `bad8ff9`. A branch `fase-6d/pendencias` partiu do `main` em `ed328db`. No commit `18ad20d`, o backend passa os 1443 testes que `uv run pytest` coleta, contra o Postgres de `TEST_DATABASE_URL`, como registra a linha `2026-11-28T12:41:52Z` do `decisions.tsv`. A web passa 178 testes em 17 arquivos, e `npm audit` em `web/` dá 0 vulnerabilidades. Para listar os commits, rode `git log --oneline ed328db..bad8ff9^2`.
 
 Objetivo: fechar pendências pequenas das fases 5.5, 5.6 e 6 sem pedir escopo OAuth novo.
 
@@ -872,7 +874,16 @@ Os perfis de modelo saíram desta lista e entraram na fase 8. A revisão da unid
 
 ## Fase 8: autoria pelo usuário e nova interface
 
-Estado: planejada. O desenho foi aprovado em 2026-12-09, e a unidade 8.0M entrou nele no mesmo dia. A 8.0 mediu a linha de base na branch `fase-8/linha-de-base` e entrou no `main` pelo PR #6, com o `llm check` pendente, porque não há gateway nem chave de API. A 8.0M fechou a pendência: em 2026-12-12, o `llm check` ficou verde pelo Claude Code em modo headless, no host e num contêiner do Podman. A 8.0M foi rebaseada no `main` depois do merge da 8.0. O `executar_agente`, o servidor MCP do passo e os testes dele existem, e o `executar_agente` rodou com o modelo real em 2026-12-12. O gate da 8.0M tem todos os itens medidos, e a unidade espera a revisão e o merge na branch `fase-8/8.0m-provedores`.
+Estado: em andamento. O desenho foi aprovado em 2026-12-09, e a unidade 8.0M entrou nele no mesmo dia. As unidades 8.0 e 8.0M e o redesenho da web estão no `main`. As unidades 8.1, 8.2 e 8A a 8H não têm entrega fechada. O redesenho da web adiantou parte da 8F (a navegação por áreas, o Início e o trilho dos passos), e ainda faltam, entre outros, o progresso da execução por SSE, o menu **Configurações > Modelo**, a CSP e a faixa **modelo fake**.
+
+A 8.0 mediu a linha de base e entrou no `main` pelo PR #6, com o `llm check` pendente, porque não há gateway nem chave de API. A 8.0M entrou pelo PR #7, rebaseada no `main` depois do merge da 8.0. Ela fechou a pendência: em 2026-12-12, o `llm check` ficou verde pelo Claude Code em modo headless, no host e num contêiner do Podman. O `executar_agente`, o servidor MCP do passo e os testes dele existem, e o `executar_agente` rodou com o modelo real em 2026-12-12. Em 2026-12-13, ele rodou também pela ponte a partir de um contêiner do Podman, sem o worker. O worker no compose fica para o gate da 8B.
+
+Depois da 8.0M, em 2026-12-13, estes PRs entraram no `main`:
+
+- #8 a #11: o redesenho da web. O #8 corrige o layout e põe a interface em português. O #9 agrupa a navegação por áreas e traz o Início e o trilho dos passos. O #10 traz a identidade visual. O #11 traz as correções da revisão do design. O dono do projeto aprovou o tema visual antes do merge.
+- #12: a correção de um defeito de durabilidade. Quando o worker morria no meio de um passo de fluxo, a linha do tempo podia perder o evento de um nó. Agora o worker grava o evento de cada nó antes de o nó seguinte começar.
+- #13 e #15: o vocabulário da interface no README, no desenho, no manual, na própria interface e nas capturas do manual.
+- #14: o registro do fim anormal do `claude`, descrito em [O fim anormal do `claude` fica registrado](desenho/fase-8.md#o-fim-anormal-do-claude-fica-registrado).
 
 Objetivo: o arquiteto de soluções cria agentes, habilidades, fontes e fluxos por controles na web, sem Python, sem TOML e sem PR, e roda um pedido que passa pelos agentes na ordem que ele montou. A interface é refeita. A versão é standalone: um usuário só, instalado na máquina dele por compose.
 
@@ -892,7 +903,7 @@ O gate está na seção "Critérios de sucesso" do desenho. Ele inclui o teste c
 
 Faça estes passos antes de subir a API e o worker deste HEAD num ambiente real:
 
-1. Rode `uv run plataforma db upgrade`. O banco precisa chegar à migração `0014`, em `src/plataforma/migrations/versions/0014_comentario_da_proposta.py`.
+1. Rode `uv run plataforma db upgrade`. O banco precisa chegar à migração `0015`, em `src/plataforma/migrations/versions/0015_custo_informado_pelo_provedor.py`.
 2. Se o teto de 1 MiB para o corpo das requisições não servir, defina `PLATAFORMA_MAX_BODY_BYTES` com o teto em bytes. A variável é opcional e está em `.env.example`.
 
 ## Pendências conhecidas
@@ -901,11 +912,11 @@ Estes itens ficaram sem verificação ou sem correção:
 
 | Item | O que ficou de fora | Motivo | Fecha em |
 | --- | --- | --- | --- |
-| LLM real | Resolvido em parte em 2026-12-12. Uma avaliação real do card `PSR-501` e uma chamada real por schema de consumidor (11) rodaram pelo headless `local` (`docs/evidencias/fase-8/provedores.md`). O schema do proponente e os dos geradores rodaram com um pedido fictício, e por isso nenhuma proposta e nenhuma geração rodou como fluxo com o modelo real. O `LlmProposer`, os geradores por LLM dos três agentes geradores, o reparo de JSON, a recusa e o `output_config` só rodaram com fakes. O papel (`role`) de `agents/definition_of_ready.toml` nunca chegou ao modelo. A prova no Confluence real usou o gerador fake. | Não há `ANTHROPIC_API_KEY`. | Fase 1B. Em 2026-12-09, a pendência passou para a unidade 8.0M da fase 8, que fecha pelo provedor headless, com o modelo real, a parte das avaliações, das propostas e das gerações. As partes `responder_json` e `executar_agente` do gate da 8.0M rodaram em 2026-12-12. Elas cobriram a avaliação de 1 card, os schemas e um passo com duas ferramentas de teste. Continuam pendentes o fluxo de proposta e o de geração com o modelo real, os itens de "O que ficou fora" da página de evidência (o `executar_agente` pela ponte a partir de um contêiner, o reparo e a recusa, os gateways `openai` e `anthropic`, a qualidade do conteúdo e a captura do pedido), o `output_config` (só existe no gateway de formato `anthropic`) e a prova no Confluence real com gerador real. O headless usa o login do Claude Code do host e não precisa de `ANTHROPIC_API_KEY`. |
+| LLM real | Resolvido em parte em 2026-12-12. Uma avaliação real do card `PSR-501` e uma chamada real por schema de consumidor (11) rodaram pelo headless `local` (`docs/evidencias/fase-8/provedores.md`). O schema do proponente e os dos geradores rodaram com um pedido fictício, e por isso nenhuma proposta e nenhuma geração rodou como fluxo com o modelo real. O `LlmProposer`, os geradores por LLM dos três agentes geradores, o reparo de JSON, a recusa e o `output_config` só rodaram com fakes. O papel (`role`) de `agents/definition_of_ready.toml` nunca chegou ao modelo. A prova no Confluence real usou o gerador fake. | Não há `ANTHROPIC_API_KEY`. | Fase 1B, descartada em 2026-12-13. Em 2026-12-09, a pendência passou para a unidade 8.0M da fase 8, que fecha pelo provedor headless, com o modelo real, a parte das avaliações, das propostas e das gerações. As partes `responder_json` e `executar_agente` do gate da 8.0M rodaram em 2026-12-12. Elas cobriram a avaliação de 1 card, os schemas e um passo com duas ferramentas de teste. Continuam pendentes o fluxo de proposta e o de geração com o modelo real, os itens de "O que ficou fora" da página de evidência (o reparo e a recusa, os gateways `openai` e `anthropic`, a qualidade do conteúdo e a captura do pedido), o `output_config` (só existe no gateway de formato `anthropic`) e a prova no Confluence real com gerador real. Os gateways saíram do escopo em 2026-12-13. O `executar_agente` pela ponte a partir de um contêiner rodou em 2026-12-13, sem o worker (`docs/evidencias/fase-8/ponte-conteiner/`), e o worker no compose fica para o gate da 8B. A página de evidência é de 2026-12-12 e ainda lista esse item como pendente. O headless usa o login do Claude Code do host e não precisa de `ANTHROPIC_API_KEY`. |
 | Jira real | Resolvido em parte em 2026-11-27, no site de teste `jbravobr.atlassian.net`. `ApiTokenAccess`, `plataforma jira-fields scan` e `plataforma jira-fields check` rodaram contra o Jira real, e a resposta do createmeta foi lida por `fields_of_type`. Os 36 campos lidos de 12 issues batem com os snapshots do gabarito. Falta rodar o `check` no Jira da organização. | O site de teste não é o Jira da organização. A prova está em `docs/evidencias/atlassian-real/README.md`. | Primeiro acesso ao Jira da organização |
 | Escrita no Jira Cloud real | Resolvido em parte em 2026-11-27. As suposições de `tests/atlassian.py` valem no site de teste: o formato do editmeta, o ADF em `description` e nos textarea, o ADF idêntico entre leituras com e sem escrita no meio, e as respostas 204, 400 e 404 do PUT. Uma proposta chegou a `applied` e outra a `stale`. Faltam o 403 do PUT e a aprovação por uma segunda pessoa, porque o site tem uma conta só. | Testar o 403 e a segunda pessoa precisa de outro usuário no site, sem permissão de edição para o 403. A prova está em `docs/evidencias/atlassian-real/README.md`. | Segundo usuário no site de teste |
-| Compose | `infra/docker-compose.yml` nunca subiu. | A máquina não tem Docker, e o `wslc` não suporta compose. | Fase 1B |
-| Imagem do LiteLLM | Resolvido em parte em 2026-11-28. `infra/docker-compose.yml` fixa `ghcr.io/berriai/litellm:main-stable` pelo digest, e `.github/workflows/ci.yml` fixa as Actions pelo SHA. Falta testar a versão do digest. | O LiteLLM nunca subiu. O commit `e62417e` fixou o digest e os SHAs. | Fase 1B |
+| Compose | `infra/docker-compose.yml` nunca subiu. | A máquina não tem Docker, e o `wslc` não suporta compose. | Fase 1B, descartada em 2026-12-13 |
+| Imagem do LiteLLM | Resolvido em parte em 2026-11-28. `infra/docker-compose.yml` fixa `ghcr.io/berriai/litellm:main-stable` pelo digest, e `.github/workflows/ci.yml` fixa as Actions pelo SHA. Falta testar a versão do digest. | O LiteLLM nunca subiu. O commit `e62417e` fixou o digest e os SHAs. | Fase 1B, descartada em 2026-12-13 |
 | `postgres:17` da CI por tag | O serviço de Postgres de `.github/workflows/ci.yml` usa `postgres:17`, uma tag que muda a cada versão menor. | O commit `e62417e` fixou só a imagem do LiteLLM e as Actions. | Sem fase definida |
 | Acento no stderr | Resolvido em 2026-11-28. A CLI reconfigura `sys.stderr` para UTF-8, junto do `sys.stdout`. | Antes, `src/plataforma/cli/__init__.py` reconfigurava só `sys.stdout`, e os erros saem por `sys.stderr`, em `src/plataforma/cli/common.py`. O commit `d37a00c` corrigiu. | Unidade 6A |
 | Rótulo de versão antiga de regra | Resolvido em 2026-11-27. Um rótulo agora só conta para a versão da regra que ele rotulou. Quando todos os rótulos vigentes de um caso são de outra versão, o caso vira a pendência "rotular de novo", com consenso `stale`, e fica fora da métrica. O teste é `tests/test_gabarito_metrics.py::test_label_for_an_old_version_is_not_expected_for_the_new_one`. | Antes, `case_results`, em `src/plataforma/gabarito/metrics.py`, filtrava os rótulos só por `mandate_id` e ignorava `mandate_version`. O commit `f6cb21c` corrigiu a métrica e a tela do caso. O commit `f7bd5a5` corrigiu a concordância entre autores. | Unidade 4A |
@@ -939,11 +950,11 @@ Estes itens ficaram sem verificação ou sem correção:
 | Migração da fase 6 | Resolvido em 2026-11-28. A fase 6 foi retomada sobre a fase 5.6 com a migração `0012`, que sobe depois da `0011w3`. A 6C acrescenta a `0013`. | Antes, a fase 6 tinha parado com a migração `0007` escrita sobre a `0006`, e a fase 5.5 criou as próprias migrações sobre a `0006`. O commit `8304305` trouxe a migração da fase 6 como `0012`. | Unidade 6A |
 | Comentário com a marca de outro autor | Resolvido em 2026-11-28. A proposta grava o id do comentário que a plataforma criou, e a republicação edita só esse comentário. O marcador leva um nonce aleatório, e quem comenta na issue não consegue plantar o marcador antes da publicação. O comentário com o marcador antigo, de antes da migração `0014`, nunca é editado, e a primeira republicação cria um comentário novo. | Os commits `b85d289` e `86c14b5` corrigiram o achado L3 de `docs/evidencias/fase-6/seguranca.md`, sem escopo OAuth novo. A migração `0014` cria `proposals.comment_nonce` e `proposals.comment_id`. A branch `fase-6c/w1-comentario-autor`, que pedia o escopo `read:jira-user`, ficou fora da `fase-6/endurecimento-v2`. | Unidade 6C |
 | Resíduo do L3 | A primeira republicação de um artefato publicado antes da migração `0014` cria um comentário novo, e o comentário antigo fica na issue. A republicação aprovada por outra pessoa edita o comentário que a primeira publicação criou. Sem a permissão do Jira para editar comentário alheio, o PUT leva 403, e a proposta termina em `jira_forbidden`. A página fica publicada. | Saber o autor do comentário pede o escopo `read:jira-user`, e a correção do L3 não pediu escopo novo. Os dois resíduos estão em `docs/evidencias/fase-6/seguranca.md`. | Sem fase definida |
-| `pass` sem evidência | `check_evidence`, em `src/plataforma/evaluation/rules.py`, aceita um achado `pass` sem evidência. | Mudar a regra afeta os gates do gabarito, e a medição real com o modelo é da fase 1B. | Fase 1B |
+| `pass` sem evidência | `check_evidence`, em `src/plataforma/evaluation/rules.py`, aceita um achado `pass` sem evidência. | Mudar a regra afeta os gates do gabarito, e a medição real com o modelo é da fase 1B. | Fase 1B, descartada em 2026-12-13 |
 | Resíduos das correções da 6C | A escrita no worker não confere o site do Jira de novo. O sinal de menor homóglifo, U+FF1C e U+FE64, passa cru no bloco de dados do prompt. O bloqueio de rede do mermaid-cli não foi testado com IPv6. | A revisão de segurança da 6C deixou os três de fora. A lista inteira dos resíduos está em `docs/evidencias/fase-6/seguranca.md`. | Sem fase definida |
-| Pendências abertas da 6A e da 6B | O uso da revisão das regras sobre o artefato do gerador não entra no orçamento. Uma execução que falha não grava uso, exceto o gabarito parado pelo teto. Um alias sem preço em `[prices]` custa zero, com aviso no log. O teste do 429 da API confere um valor em dólar na mensagem, e não o gasto e o limite em separado. Com o avaliador LLM e os valores provisórios, uma rajada de 200 pedidos de `solution_architect` receberia 429 a partir do 41º pendente. | As linhas `open` de `.audit/fase-6a.tsv` e de `.audit/fase-6b.tsv` registram cada item com o motivo. A maioria depende da medição da 1B ou ficou fora do pedido das unidades. | Fase 1B, para o orçamento e a carga com LLM. Sem fase definida, para o resto |
+| Pendências abertas da 6A e da 6B | O uso da revisão das regras sobre o artefato do gerador não entra no orçamento. Uma execução que falha não grava uso, exceto o gabarito parado pelo teto. Um alias sem preço em `[prices]` custa zero, com aviso no log. O teste do 429 da API confere um valor em dólar na mensagem, e não o gasto e o limite em separado. Com o avaliador LLM e os valores provisórios, uma rajada de 200 pedidos de `solution_architect` receberia 429 a partir do 41º pendente. | As linhas `open` de `.audit/fase-6a.tsv` e de `.audit/fase-6b.tsv` registram cada item com o motivo. A maioria depende da medição da 1B ou ficou fora do pedido das unidades. | Fase 1B, descartada em 2026-12-13, para o orçamento e a carga com LLM. Sem fase definida, para o resto |
 | Carga com o fluxo `issue_completa` | O teste de carga da 6B rodou 200 execuções `agent_run` do agente `solution_architect`. Nenhuma rodada usou o fluxo `issue_completa`. | A rodada pede um critério de duplicado por `node_finished` e a aprovação de 3 propostas por execução. Ela era opcional na 6B. Os motivos estão na seção **O que ficou fora** de `docs/evidencias/fase-6/carga.md`. | Sem fase definida |
-| Conversa do Construtor na requisição HTTP | A conversa com o Construtor chama o modelo dentro da requisição HTTP, em `_answer`, de `src/plataforma/builder/service.py`. O assistente LLM do Construtor só falou com o cliente falso dos testes. | Sem `ANTHROPIC_API_KEY`, a W3 usou o fake. Com o modelo real, a requisição pode levar dezenas de segundos. | Fase 1B, para medir. Sem fase definida, para levar a conversa ao worker |
+| Conversa do Construtor na requisição HTTP | A conversa com o Construtor chama o modelo dentro da requisição HTTP, em `_answer`, de `src/plataforma/builder/service.py`. O assistente LLM do Construtor só falou com o cliente falso dos testes. | Sem `ANTHROPIC_API_KEY`, a W3 usou o fake. Com o modelo real, a requisição pode levar dezenas de segundos. | Fase 1B, descartada em 2026-12-13, para medir. Sem fase definida, para levar a conversa ao worker |
 | Status do PR do Construtor | A plataforma só lê o status do PR quando alguém abre o pedido na web. Nada acompanha o PR em segundo plano. | A W3 evitou varrer o GitHub a cada ciclo do worker. O item está em `.audit/fase-5_6-w3.tsv`. | Sem fase definida |
 | Worker do Construtor parado na espera | Entre duas tentativas de abrir o PR ou a issue, o worker espera parado, com o lease renovado. Com os valores padrão de `[builder.retry]`, a espera chega a cerca de 180 s, ou seja, 3 esperas de até 60 s. | Esperar no worker evitou migração e agendamento na fila. O trade-off está em `.audit/builder-retry.tsv`. | Sem fase definida |
 | 422 "already exists" no Construtor | Se a resposta do `POST /pulls` se perde e a lista de PR do GitHub atrasa, a nova tentativa tenta criar o PR de novo. O GitHub responde 422 "already exists", e o pedido termina `failed` com `github_error`. O PR não duplica. | Tratar o 422 com uma nova leitura seria um ramo para um cenário que ninguém observou. O item está em `.audit/builder-retry.tsv`. | Sem fase definida |

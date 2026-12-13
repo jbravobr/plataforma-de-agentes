@@ -105,7 +105,8 @@ Depois do nome do evento, a linha do tempo pode trazer detalhes.
 | tentativa N | A tentativa de execução em que o evento ocorreu. |
 | N ms | O tempo que a etapa levou, em milissegundos. |
 | passo X | O passo do fluxo a que o evento pertence. |
-| erro: … e código … | O motivo de uma falha. |
+| error_code: … | O código de uma falha, o mesmo da tabela de [Erros de execução](#erros-de-execução). |
+| motivo: … | Por que a chamada ao modelo de linguagem falhou. A tabela de [Motivos de uma falha do modelo de linguagem](#motivos-de-uma-falha-do-modelo-de-linguagem) explica cada um. |
 
 ### Etapas
 
@@ -146,6 +147,16 @@ O aviso vermelho da execução que falhou tem um destes títulos, com o código 
 | A definição mudou depois do início | `definition_changed` | Peça de novo. O agente ou o fluxo mudou na instalação. |
 | O orçamento diário do agente acabou no meio da execução | `budget_exceeded` | Peça de novo depois da 0h UTC. |
 | Erro interno | `internal_error` | Mande o identificador da execução ao suporte. |
+
+### Motivos de uma falha do modelo de linguagem
+
+Quando o código é `llm_error`, o evento **Falhou** da linha do tempo traz `motivo: …`. O `claude` é o programa Claude Code, que a plataforma chama para consultar o modelo. Cada motivo termina com `por isso o custo da chamada não foi informado`: a plataforma não recebe o custo de uma chamada que o `claude` não terminou, e esse custo não entra no gasto do agente. A tela não mostra o que o `claude` escreveu na saída de erro. Quando o `claude` sai sozinho, quem opera a plataforma encontra essa saída no log da execução que falhou.
+
+| Motivo | Quer dizer | O que fazer |
+| --- | --- | --- |
+| `o claude travou: passou do prazo de N s e foi encerrado` | O `claude` ficou parado além do prazo de N segundos, e a plataforma o encerrou. | Peça de novo. Se repetir, mande o motivo e o identificador da execução ao suporte. |
+| `o claude falhou: saiu com código N sem result` | O `claude` saiu sozinho, com o código N, antes de dar a resposta final. | Peça de novo. Se repetir, mande o motivo e o identificador da execução ao suporte. |
+| `o claude foi encerrado antes do result` | Algo encerrou a chamada antes de ela terminar, sem que o prazo vencesse. | Peça de novo. |
 
 ### Recusas ao executar um fluxo
 

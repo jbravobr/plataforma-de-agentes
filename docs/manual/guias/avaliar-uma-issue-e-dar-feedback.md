@@ -53,6 +53,8 @@ A página da execução mostra um aviso vermelho com o motivo e o código. Na im
 
 A [referência](../referencia.md#erros-de-execução) diz o que fazer para cada código.
 
+Se o código for `llm_error`, abra a **Linha do tempo** da execução. O evento **Falhou** traz `motivo: …`. Um motivo que começa com `o claude travou`, `o claude falhou` ou `o claude foi encerrado` diz que o programa que a plataforma usa para consultar o modelo parou no meio da chamada. Peça a execução de novo. Se o erro se repetir, mande ao suporte o motivo e o **Identificador da execução**, que a seção seguinte mostra onde achar. A [referência](../referencia.md#motivos-de-uma-falha-do-modelo-de-linguagem) explica cada motivo.
+
 ## Ver os detalhes para suporte
 
 No fim da página da execução, clique em **Detalhes para suporte**. A seção mostra o identificador da execução, o agente, as tentativas, o modelo, a versão do prompt, os tokens e a hora de início. Mande o **Identificador da execução** quando pedir ajuda.
