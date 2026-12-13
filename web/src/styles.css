@@ -111,30 +111,6 @@ h3 {
   top: 0.5rem;
 }
 
-.topbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1.5rem;
-  padding: 0.75rem 1rem;
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-}
-
-.brand {
-  font-weight: 700;
-  color: var(--text);
-  text-decoration: none;
-}
-
-.mainnav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  flex: 1;
-}
-
-.mainnav a,
 .tabs a {
   padding: 0.35rem 0.7rem;
   border-radius: var(--radius);
@@ -142,17 +118,10 @@ h3 {
   text-decoration: none;
 }
 
-.mainnav a[aria-current="page"],
 .tabs a[aria-current="page"] {
   background: var(--info-bg);
   color: var(--info-text);
   font-weight: 600;
-}
-
-.user {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
 }
 
 main {
@@ -673,15 +642,6 @@ details > summary {
   .facts dd {
     margin-bottom: 0.5rem;
   }
-
-  .brand {
-    flex: 1;
-  }
-
-  .mainnav {
-    order: 3;
-    flex-basis: 100%;
-  }
 }
 
 .conversation {
@@ -775,5 +735,277 @@ td > code:only-child {
     width: 7rem;
     color: var(--muted);
     font-size: 0.88rem;
+  }
+}
+
+/* Navegação: coluna lateral fixa no desktop; no celular, barra no topo com o menu recolhível. */
+.app {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 1.25rem 0.75rem;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0 0.5rem;
+}
+
+.brand {
+  font-weight: 700;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.menu-toggle {
+  display: none;
+  font: inherit;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.sidebar-menu {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.mainnav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.nav-group + .nav-group {
+  margin-top: 1.25rem;
+}
+
+.nav-area {
+  margin: 0 0 0.25rem;
+  padding: 0 0.6rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.mainnav a {
+  display: block;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.mainnav a:hover {
+  background: var(--neutral-bg);
+}
+
+.mainnav a[aria-current="page"] {
+  background: var(--info-bg);
+  color: var(--info-text);
+  font-weight: 600;
+}
+
+.user {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0.6rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.user-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 52rem) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    position: static;
+    height: auto;
+    gap: 0;
+    padding: 0.75rem;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .menu-toggle {
+    display: inline-block;
+  }
+
+  .sidebar-menu {
+    padding-top: 1rem;
+  }
+
+  .sidebar-menu[data-open="false"] {
+    display: none;
+  }
+}
+
+/* Início: o que espera decisão vem primeiro, um item por linha, com a ação à direita. */
+.todo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.todo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+}
+
+.todo + .todo {
+  border-top: 1px solid var(--border);
+}
+
+.todo p {
+  margin: 0;
+}
+
+.todo-title {
+  font-weight: 600;
+}
+
+.empty {
+  margin: 0;
+  padding: 1rem 1.25rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+}
+
+.empty p {
+  margin: 0.2rem 0;
+}
+
+/* A decisão fica à vista no rodapé enquanto a pessoa lê a proposta. */
+.decision-bar {
+  position: sticky;
+  bottom: 0.75rem;
+  z-index: 5;
+  box-shadow: 0 -0.25rem 1.5rem rgb(0 0 0 / 12%);
+}
+
+.decision-bar p {
+  margin: 0;
+}
+
+.decision-summary {
+  font-weight: 600;
+}
+
+/* Os passos do fluxo num trilho vertical: o marcador de cada passo tem a cor do estado. */
+.steps {
+  position: relative;
+  padding-left: 1.75rem;
+}
+
+.steps::before {
+  content: "";
+  position: absolute;
+  left: 0.45rem;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  width: 2px;
+  background: var(--border);
+}
+
+.step {
+  position: relative;
+}
+
+.step::before {
+  content: "";
+  position: absolute;
+  left: -1.75rem;
+  top: 1.1rem;
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--neutral-text);
+}
+
+.step.tone-ok::before {
+  background: var(--ok-text);
+  border-color: var(--ok-text);
+}
+
+.step.tone-warn::before {
+  background: var(--warn-text);
+  border-color: var(--warn-text);
+}
+
+.step.tone-bad::before {
+  background: var(--bad-text);
+  border-color: var(--bad-text);
+}
+
+.step.tone-info::before {
+  border-color: var(--info-text);
+  animation: pulso 1.6s ease-in-out infinite;
+}
+
+/* O passo que muda de estado se acende uma vez: o selo novo entra com um leve realce. */
+.step-changed .badge {
+  animation: entrada 0.35s ease-out;
+}
+
+@keyframes entrada {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes pulso {
+  50% {
+    box-shadow: 0 0 0 0.3rem var(--info-bg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media (max-width: 40rem) {
+  .decision-bar {
+    position: static;
+    box-shadow: none;
   }
 }

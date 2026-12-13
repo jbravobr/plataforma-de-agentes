@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 import { useWorkflows } from "../api/queries";
 import type { StepProgress } from "../api/types";
@@ -28,13 +29,20 @@ function StepItem({ step, position }: { step: StepProgress; position: number }) 
   const term = STEP_STATUS[step.status];
   const headingId = `passo-${step.id}`;
   const decide = step.status === "waiting" && step.proposal_id;
+  const previous = useRef(step.status);
+  const changed = previous.current !== step.status;
+  useEffect(() => {
+    previous.current = step.status;
+  });
   return (
-    <li className={step.status === "waiting" ? "card step step-waiting" : "card step"} aria-labelledby={headingId}>
+    <li className={`card step step-${step.status} tone-${term.tone}${changed ? " step-changed" : ""}`} aria-labelledby={headingId}>
       <h3 id={headingId}>
         {position}. Passo {step.id} · <AgentNames ids={[step.agent_id]} />
       </h3>
       <p>
-        <Badge tone={term.tone}>{term.label}</Badge>
+        <Badge key={step.status} tone={term.tone}>
+          {term.label}
+        </Badge>
         {step.overall && (
           <>
             {" "}

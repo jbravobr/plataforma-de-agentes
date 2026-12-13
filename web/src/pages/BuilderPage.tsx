@@ -115,7 +115,7 @@ export function BuilderPage() {
         <h2 id="pedidos">Seus pedidos</h2>
         {requests.isPending && <Loading />}
         {requests.isError && <ErrorNotice error={requests.error} />}
-        {requests.data && !requests.data.length && <p className="muted">Nenhum pedido ainda.</p>}
+        {requests.data && !requests.data.length && <p className="empty">Nenhum pedido ainda. Descreva acima o fluxo ou o agente que você quer, em português.</p>}
         {requests.data && requests.data.length > 0 && (
           <table>
             <thead>

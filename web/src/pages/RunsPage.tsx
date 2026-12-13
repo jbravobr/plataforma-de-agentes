@@ -116,7 +116,16 @@ export function RunsPage() {
       </div>
       {runs.isPending && <Loading />}
       {runs.isError && <ErrorNotice error={runs.error} />}
-      {runs.data && (items.length ? <RunTable runs={items} /> : <p className="muted">Nenhuma execução.</p>)}
+      {runs.data &&
+        (items.length ? (
+          <RunTable runs={items} />
+        ) : (
+          <p className="empty">
+            {status
+              ? "Nenhuma execução nesta situação. Escolha Todos para ver as outras."
+              : "Nenhuma execução ainda. Execute um fluxo ou um agente com um card do Jira."}
+          </p>
+        ))}
       <LoadMore hasMore={runs.hasNextPage} loading={runs.isFetchingNextPage} onClick={() => runs.fetchNextPage()} />
     </>
   );

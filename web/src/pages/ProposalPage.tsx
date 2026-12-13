@@ -15,7 +15,7 @@ import type {
 import { lineDiff } from "../domain/diff";
 import { artifactAgent, fileDataUrl, figures, type Figure } from "../domain/generation";
 import { cannotApprove } from "../domain/roles";
-import { ARTIFACT_FIELD, DECISION_CONFLICT, PROPOSAL_KIND, REASON, proposalError, proposalStatus } from "../domain/vocab";
+import { ARTIFACT_FIELD, DECISION_CONFLICT, verdictCounts, PROPOSAL_KIND, REASON, proposalError, proposalStatus } from "../domain/vocab";
 import { Dialog } from "../ui/Dialog";
 import { DiffLines, diffCounts } from "../ui/DiffLines";
 import { MermaidDiagram } from "../ui/MermaidDiagram";
@@ -451,8 +451,13 @@ function Decision({
   }
 
   return (
-    <section aria-labelledby="decisao" className="section card stack">
+    <section aria-labelledby="decisao" className="section card stack decision-bar">
       <h2 id="decisao">Decisão</h2>
+      {"findings" in proposal && proposal.findings.length > 0 && (
+        <p className="decision-summary">
+          Regras: {verdictCounts(proposal.findings.map((finding) => finding.status))}.
+        </p>
+      )}
       <p>
         Aprovar vale só para o conteúdo acima (versão <code>{proposal.payload_hash.slice(0, SHORT_HASH)}</code>).{" "}
         {terms.consequence}

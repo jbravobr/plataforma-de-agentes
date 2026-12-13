@@ -366,9 +366,12 @@ describe("painel", () => {
     seedProposals(api, "ana", "applied", 1, 8);
     renderApp("/", { user: "ana", api });
 
-    const section = (await screen.findByRole("heading", { name: "Propostas pendentes que eu pedi" })).parentElement!;
-    expect(await within(section).findByRole("link", { name: "PSR-7" })).toHaveAttribute("href", "/propostas/prop-ana-7");
-    expect(within(section).queryByRole("link", { name: "PSR-8" })).not.toBeInTheDocument();
+    const section = (await screen.findByRole("heading", { name: "Esperando você" })).parentElement!;
+    expect(await within(section).findByRole("link", { name: "Decidir a proposta da issue PSR-7" })).toHaveAttribute(
+      "href",
+      "/propostas/prop-ana-7",
+    );
+    expect(within(section).queryByRole("link", { name: /PSR-8/ })).not.toBeInTheDocument();
     expect(api.requestsTo("GET", "/api/v1/proposals")[0].query.get("status")).toBe("pending");
   });
 });

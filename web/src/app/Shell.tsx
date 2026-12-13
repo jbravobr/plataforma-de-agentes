@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation } from "react-router";
 import { useMe } from "../api/queries";
 import { ErrorNotice, Loading } from "../ui/status";
@@ -27,50 +28,93 @@ export function RequireSession() {
   }
 }
 
-const NAV = [
-  { to: "/", label: "Painel", end: true },
-  { to: "/executar", label: "Executar agente" },
-  { to: "/executar-workflow", label: "Executar fluxo" },
-  { to: "/execucoes", label: "Execuções" },
-  { to: "/propostas", label: "Propostas" },
-  { to: "/gabaritos", label: "Gabaritos" },
-  { to: "/regras", label: "Regras" },
-  { to: "/catalogo", label: "Catálogo" },
-  { to: "/builder", label: "Construtor" },
-  { to: "/jira", label: "Jira" },
+type NavItem = { to: string; label: string; end?: boolean };
+
+/** As áreas da navegação, na ordem do desenho da fase 8 (Início, Construir, Qualidade e
+ * Configurações). As execuções ficam junto do Início, porque é onde o trabalho do dia começa. */
+const NAV: { area: string; items: NavItem[] }[] = [
+  {
+    area: "Início",
+    items: [
+      { to: "/", label: "Início", end: true },
+      { to: "/executar", label: "Executar agente" },
+      { to: "/executar-workflow", label: "Executar fluxo" },
+      { to: "/execucoes", label: "Execuções" },
+    ],
+  },
+  {
+    area: "Construir",
+    items: [
+      { to: "/catalogo", label: "Catálogo" },
+      { to: "/builder", label: "Construtor" },
+    ],
+  },
+  {
+    area: "Qualidade",
+    items: [
+      { to: "/propostas", label: "Propostas" },
+      { to: "/regras", label: "Regras" },
+      { to: "/gabaritos", label: "Gabaritos" },
+    ],
+  },
+  { area: "Configurações", items: [{ to: "/jira", label: "Jira" }] },
 ];
 
 function Layout() {
   const { signOut } = useSession();
   const me = useMe();
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [pathname]);
   return (
     <div className="app">
       <a href="#conteudo" className="skip-link">
         Pular para o conteúdo
       </a>
-      <header className="topbar">
-        <Link to="/" className="brand">
-          Plataforma de agentes
-        </Link>
-        <nav aria-label="Principal" className="mainnav">
-          {NAV.map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.end}>
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="user">
-          {me.data ? (
-            <span>
-              {me.data.display_name !== me.data.subject && `${me.data.display_name} · `}
-              <code>{me.data.subject}</code>
-            </span>
-          ) : (
-            <span className="muted">…</span>
-          )}
-          <button type="button" className="button link" onClick={signOut}>
-            Sair
+      <header className="sidebar">
+        <div className="sidebar-top">
+          <Link to="/" className="brand">
+            Plataforma de agentes
+          </Link>
+          <button
+            type="button"
+            className="menu-toggle"
+            aria-expanded={open}
+            aria-controls="menu-principal"
+            onClick={() => setOpen(!open)}
+          >
+            {open ? "Fechar" : "Menu"}
           </button>
+        </div>
+        <div id="menu-principal" className="sidebar-menu" data-open={open}>
+          <nav aria-label="Principal" className="mainnav">
+            {NAV.map((group) => (
+              <div key={group.area} className="nav-group">
+                {group.area !== "Início" && <p className="nav-area">{group.area}</p>}
+                <ul>
+                  {group.items.map((item) => (
+                    <li key={item.to}>
+                      <NavLink to={item.to} end={item.end}>
+                        {item.label}
+                      </NavLink>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </nav>
+          <div className="user">
+            {me.data ? (
+              <span className="user-name" title={me.data.subject}>
+                {me.data.display_name || me.data.subject}
+              </span>
+            ) : (
+              <span className="muted">…</span>
+            )}
+            <button type="button" className="button link" onClick={signOut}>
+              Sair
+            </button>
+          </div>
         </div>
       </header>
       <main id="conteudo" tabIndex={-1}>

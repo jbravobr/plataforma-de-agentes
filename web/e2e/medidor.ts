@@ -121,7 +121,7 @@ export async function entrar(page: Page, usuario: string) {
   await page.goto("/entrar");
   await page.getByLabel("Usuário").fill(usuario);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await page.getByRole("heading", { name: "Painel", level: 1 }).waitFor();
+  await page.getByRole("heading", { name: "Início", level: 1 }).waitFor();
 }
 
 export async function aquecer(browser: Browser) {
@@ -132,7 +132,7 @@ export async function aquecer(browser: Browser) {
     ["Executar fluxo", /Issue do Jira/],
     ["Construtor", "O que você quer?"],
   ] as const) {
-    await page.getByRole("link", { name: link }).click();
+    await page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: link }).click();
     await page.getByLabel(campo).pressSequentially("aquecimento");
   }
   await page.getByRole("link", { name: "Catálogo" }).click();
