@@ -41,7 +41,8 @@ def abrir(dados: Path) -> Engine:
     os.chmod(caminho, 0o600)
     url = f"sqlite:///{caminho.as_posix()}"
     migrar(url)
-    return create_engine(url)
+    # O erro do banco não repete os parâmetros, que levam os segredos.
+    return create_engine(url, hide_parameters=True)
 
 
 def migrar(url: str) -> None:

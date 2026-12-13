@@ -2,6 +2,7 @@ import os
 import sqlite3
 
 import pytest
+from apoio import LOCAL
 from fastapi.testclient import TestClient
 
 from plataforma import __main__ as principal
@@ -18,7 +19,7 @@ def web(tmp_path):
 
 
 def test_the_platform_serves_the_web_at_the_root_and_the_api_under_api(tmp_path, web):
-    with TestClient(criar_app(tmp_path / "dados", web)) as cliente:
+    with TestClient(criar_app(tmp_path / "dados", web), base_url=LOCAL) as cliente:
         pagina = cliente.get("/")
         saude = cliente.get("/api/saude")
 

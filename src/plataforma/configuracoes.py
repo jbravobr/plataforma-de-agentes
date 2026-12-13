@@ -106,7 +106,8 @@ Formato = Literal["anthropic", "openai"]
 
 
 class _Formato(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    # O erro de validação não repete o valor recebido, que pode ser um segredo.
+    model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
 
 
 class Modelos(_Formato):
@@ -196,25 +197,59 @@ class CamposInvalidos(Exception):
         self.campos = campos
 
 
+def _guardado(
+    enviado: str | None,
+    guardado: tuple[str, str] | None,
+    destino: str,
+    campo: str,
+    pedir: str,
+    mudou: str,
+) -> str:
+    """O segredo enviado ou o guardado. O guardado vai junto do endereço em que foi guardado e só
+    serve para o mesmo endereço: com outro, a plataforma pede o segredo de novo e não chama nada."""
+    if enviado is not None:
+        return enviado
+    if guardado is None:
+        raise CamposInvalidos({campo: pedir})
+    segredo, guardado_em = guardado
+    if guardado_em.rstrip("/") != destino.rstrip("/"):
+        raise CamposInvalidos({campo: mudou})
+    return segredo
+
+
 def completar_modelo(
     enviado: HeadlessEnviado | GatewayEnviado, guardado: Headless | Gateway | None
 ) -> Headless | Gateway:
-    """O enviado com o segredo guardado no lugar do None, se o guardado for do mesmo modo."""
     if isinstance(enviado, HeadlessEnviado):
-        token = enviado.token or (guardado.token if isinstance(guardado, Headless) else None)
-        if token is None:
-            raise CamposInvalidos({"token": COLE_O_TOKEN})
+        token = _guardado(
+            enviado.token,
+            (guardado.token, guardado.url_da_ponte) if isinstance(guardado, Headless) else None,
+            enviado.url_da_ponte,
+            "token",
+            COLE_O_TOKEN,
+            "A URL da ponte mudou. Cole o token de novo: o guardado só vai para a URL antiga.",
+        )
         return Headless(url_da_ponte=enviado.url_da_ponte, token=token)
-    chave = enviado.chave or (guardado.chave if isinstance(guardado, Gateway) else None)
-    if chave is None:
-        raise CamposInvalidos({"chave": "Informe a chave do gateway."})
+    chave = _guardado(
+        enviado.chave,
+        (guardado.chave, guardado.url) if isinstance(guardado, Gateway) else None,
+        enviado.url,
+        "chave",
+        "Informe a chave do gateway.",
+        "A URL do gateway mudou. Informe a chave de novo: a guardada só vai para a URL antiga.",
+    )
     return Gateway(url=enviado.url, chave=chave, formato=enviado.formato, modelos=enviado.modelos)
 
 
 def completar_atlassian(enviado: AtlassianEnviado, guardado: Atlassian | None) -> Atlassian:
-    token = enviado.token or (guardado.token if guardado is not None else None)
-    if token is None:
-        raise CamposInvalidos({"token": "Cole o API token criado em id.atlassian.com."})
+    token = _guardado(
+        enviado.token,
+        (guardado.token, guardado.site) if guardado is not None else None,
+        enviado.site,
+        "token",
+        "Cole o API token criado em id.atlassian.com.",
+        "O site mudou. Cole o API token de novo: o guardado só vai para o site antigo.",
+    )
     return Atlassian(site=enviado.site, email=enviado.email, token=token)
 
 
@@ -235,5 +270,7 @@ def ver_atlassian(conta: Atlassian | None) -> AtlassianVisto | None:
     return AtlassianVisto(site=conta.site, email=conta.email, token_guardado=True)
 
 
-LER_MODELO: TypeAdapter[Headless | Gateway] = TypeAdapter(AcessoAoModelo)
+LER_MODELO: TypeAdapter[Headless | Gateway] = TypeAdapter(
+    AcessoAoModelo, config=ConfigDict(hide_input_in_errors=True)
+)
 LER_ATLASSIAN: TypeAdapter[Atlassian] = TypeAdapter(Atlassian)

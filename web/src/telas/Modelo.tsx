@@ -11,6 +11,8 @@ import {
   idDe,
   ligar,
   segredoDe,
+  segredoFicou,
+  segredoNoEndereco,
   useAcoes,
   type Leitura,
   type Segredo,
@@ -18,11 +20,12 @@ import {
 
 type Modo = "headless" | "gateway";
 
-// O formulário guarda os dois modos; o rádio escolhe qual vai no corpo.
+// O formulário guarda os dois modos; o rádio escolhe qual vai no corpo. "tokenEm" e "chaveEm"
+// dizem para qual URL o segredo foi guardado.
 type Form = {
   modo: Modo;
-  headless: { url_da_ponte: string; token: Segredo };
-  gateway: { url: string; chave: Segredo; formato: Formato; modelos: Modelos };
+  headless: { url_da_ponte: string; token: Segredo; tokenEm: string | null };
+  gateway: { url: string; chave: Segredo; chaveEm: string | null; formato: Formato; modelos: Modelos };
 };
 
 const NIVEIS = [
@@ -46,12 +49,12 @@ const formDe = (v: ModeloVisto): Form => ({
   modo: v?.modo ?? "headless",
   headless:
     v?.modo === "headless"
-      ? { url_da_ponte: v.url_da_ponte, token: segredoDe(v.token_guardado) }
-      : { url_da_ponte: "", token: segredoDe(false) },
+      ? { url_da_ponte: v.url_da_ponte, token: segredoDe(v.token_guardado), tokenEm: v.token_guardado ? v.url_da_ponte : null }
+      : { url_da_ponte: "", token: segredoDe(false), tokenEm: null },
   gateway:
     v?.modo === "gateway"
-      ? { url: v.url, chave: segredoDe(v.chave_guardada), formato: v.formato, modelos: v.modelos }
-      : { url: "", chave: segredoDe(false), formato: "anthropic", modelos: { rapido: "", padrao: "", forte: "" } },
+      ? { url: v.url, chave: segredoDe(v.chave_guardada), chaveEm: v.chave_guardada ? v.url : null, formato: v.formato, modelos: v.modelos }
+      : { url: "", chave: segredoDe(false), chaveEm: null, formato: "anthropic", modelos: { rapido: "", padrao: "", forte: "" } },
 });
 
 const enviado = ({ modo, headless: h, gateway: g }: Form): ModeloEnviado =>
@@ -135,12 +138,23 @@ function FormModelo({ visto, aoSalvar, avisar }: { visto: ModeloVisto } & Omit<P
                   aria-label="URL da ponte"
                   placeholder="http://host.docker.internal:8765"
                   value={f.headless.url_da_ponte}
-                  onChange={(e) => h({ url_da_ponte: e.target.value })}
+                  onChange={(e) =>
+                    h({ url_da_ponte: e.target.value, token: segredoNoEndereco(f.headless.token, e.target.value, f.headless.tokenEm) })
+                  }
                   {...l}
                 />
               )}
             </Campo>
-            <Campo campo="token" rotulo="Token da ponte" dica="A ponte imprime o token toda vez que sobe." erro={erro.token}>
+            <Campo
+              campo="token"
+              rotulo="Token da ponte"
+              dica={
+                segredoFicou(f.headless.token, f.headless.tokenEm)
+                  ? "A URL mudou. Cole o token de novo: o guardado só vai para a URL antiga."
+                  : "A ponte imprime o token toda vez que sobe."
+              }
+              erro={erro.token}
+            >
               {(l) => <CampoSegredo campo="token" rotulo="Token da ponte" valor={f.headless.token} mudar={(token) => h({ token })} ligacao={l} />}
             </Campo>
             <Campo campo="niveis" rotulo="Níveis" dica="O Claude Code escolhe o modelo pelo nome do nível.">
@@ -159,9 +173,27 @@ function FormModelo({ visto, aoSalvar, avisar }: { visto: ModeloVisto } & Omit<P
         ) : (
           <>
             <Campo campo="url" rotulo="URL do gateway" erro={erro.url}>
-              {(l) => <input id="url" type="url" aria-label="URL do gateway" value={f.gateway.url} onChange={(e) => g({ url: e.target.value })} {...l} />}
+              {(l) => (
+                <input
+                  id="url"
+                  type="url"
+                  aria-label="URL do gateway"
+                  value={f.gateway.url}
+                  onChange={(e) => g({ url: e.target.value, chave: segredoNoEndereco(f.gateway.chave, e.target.value, f.gateway.chaveEm) })}
+                  {...l}
+                />
+              )}
             </Campo>
-            <Campo campo="chave" rotulo="Chave" dica="A chave virtual que o time de plataforma liberou para você." erro={erro.chave}>
+            <Campo
+              campo="chave"
+              rotulo="Chave"
+              dica={
+                segredoFicou(f.gateway.chave, f.gateway.chaveEm)
+                  ? "A URL mudou. Informe a chave de novo: a guardada só vai para a URL antiga."
+                  : "A chave virtual que o time de plataforma liberou para você."
+              }
+              erro={erro.chave}
+            >
               {(l) => <CampoSegredo campo="chave" rotulo="Chave" valor={f.gateway.chave} mudar={(chave) => g({ chave })} ligacao={l} />}
             </Campo>
             <Campo campo="formato" rotulo="Formato" dica="O formato de API que o gateway expõe." erro={erro.formato}>

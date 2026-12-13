@@ -6,10 +6,8 @@ import sqlite3
 
 import pytest
 from apoio import completion, porta_fechada
-from fastapi.testclient import TestClient
 from test_headless import INIT, result
 
-from plataforma.app import criar_app
 from plataforma.banco import ARQUIVO
 
 SITE = "https://acme.atlassian.net"
@@ -27,12 +25,6 @@ def mensagem(texto="ok", stop_reason="end_turn"):
         "stop_sequence": None,
         "usage": {"input_tokens": 12, "output_tokens": 2},
     }
-
-
-@pytest.fixture
-def plataforma(tmp_path, atlassian):
-    with TestClient(criar_app(tmp_path / "dados", None, lambda site: atlassian.url)) as cliente:
-        yield cliente
 
 
 def headless(url, token="segredo"):

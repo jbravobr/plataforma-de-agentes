@@ -1,8 +1,22 @@
 import { useEffect, useState } from "react";
 import { api, type AtlassianEnviado, type AtlassianVisto } from "../api";
-import { Cabecalho, Campo, CampoSegredo, ComLeitura, Rodape, enviarSegredo, segredoDe, useAcoes, type Leitura, type Segredo } from "../pecas";
+import {
+  Cabecalho,
+  Campo,
+  CampoSegredo,
+  ComLeitura,
+  Rodape,
+  enviarSegredo,
+  segredoDe,
+  segredoFicou,
+  segredoNoEndereco,
+  useAcoes,
+  type Leitura,
+  type Segredo,
+} from "../pecas";
 
-type Form = { site: string; email: string; token: Segredo };
+// "tokenEm" é o nome do site para o qual o token foi guardado.
+type Form = { site: string; email: string; token: Segredo; tokenEm: string | null };
 
 // "empresa", "empresa.atlassian.net" ou "https://empresa.atlassian.net/wiki/..." viram "empresa".
 // Outro texto volta como veio, sem espaços nas pontas, e a API diz se não serve.
@@ -12,6 +26,7 @@ const formDe = (v: AtlassianVisto): Form => ({
   site: v ? nomeDoSite(v.site) : "",
   email: v?.email ?? "",
   token: segredoDe(v?.token_guardado ?? false),
+  tokenEm: v?.token_guardado ? nomeDoSite(v.site).toLowerCase() : null,
 });
 
 const enviado = (f: Form): AtlassianEnviado => {
@@ -65,7 +80,9 @@ function FormAtlassian({ visto, avisar }: { visto: AtlassianVisto; avisar: (t: s
               aria-label="Site"
               placeholder="empresa"
               value={f.site}
-              onChange={(e) => setF({ ...f, site: e.target.value })}
+              onChange={(e) =>
+                setF({ ...f, site: e.target.value, token: segredoNoEndereco(f.token, nomeDoSite(e.target.value).toLowerCase(), f.tokenEm) })
+              }
               onBlur={() => setF({ ...f, site: nomeDoSite(f.site) })}
               {...l}
             />
@@ -76,7 +93,16 @@ function FormAtlassian({ visto, avisar }: { visto: AtlassianVisto; avisar: (t: s
       <Campo campo="email" rotulo="E-mail" dica="O e-mail da sua conta Atlassian." erro={erro.email}>
         {(l) => <input id="email" type="email" aria-label="E-mail" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} {...l} />}
       </Campo>
-      <Campo campo="token" rotulo="API token" dica="Crie em id.atlassian.com, em Segurança, Tokens de API." erro={erro.token}>
+      <Campo
+        campo="token"
+        rotulo="API token"
+        dica={
+          segredoFicou(f.token, f.tokenEm)
+            ? "O site mudou. Cole o API token de novo: o guardado só vai para o site antigo."
+            : "Crie em id.atlassian.com, em Segurança, Tokens de API."
+        }
+        erro={erro.token}
+      >
         {(l) => <CampoSegredo campo="token" rotulo="API token" valor={f.token} mudar={(token) => setF({ ...f, token })} ligacao={l} />}
       </Campo>
       <Rodape acoes={acoes} aoTestar={() => void acoes.testar(enviado(f))} />

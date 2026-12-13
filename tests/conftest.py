@@ -2,9 +2,11 @@ import threading
 from dataclasses import replace
 
 import pytest
-from apoio import AtlassianFalsa, FakeGateway
+from apoio import LOCAL, AtlassianFalsa, Escuta, FakeGateway
+from fastapi.testclient import TestClient
 from roteiro_claude import CLAUDE, Roteiro
 
+from plataforma.app import criar_app
 from plataforma.modelo.ponte_claude import Ponte, ServidorDaPonte
 from plataforma.modelo.transporte_ponte import TransportePonte, ponte_client
 
@@ -64,3 +66,20 @@ def atlassian():
     yield falsa
     falsa.servidor.shutdown()
     falsa.servidor.server_close()
+
+
+@pytest.fixture
+def escuta():
+    servidor = Escuta()
+    threading.Thread(target=servidor.servidor.serve_forever, daemon=True).start()
+    yield servidor
+    servidor.servidor.shutdown()
+    servidor.servidor.server_close()
+
+
+@pytest.fixture
+def plataforma(tmp_path, atlassian):
+    """A API como o navegador do arquiteto a vê: em 127.0.0.1, com a Atlassian falsa."""
+    app = criar_app(tmp_path / "dados", None, lambda site: atlassian.url)
+    with TestClient(app, base_url=LOCAL) as cliente:
+        yield cliente

@@ -62,7 +62,7 @@ def test_the_architect_saves_the_headless_model_and_sees_green_then_red(
     pagina.get_by_role("button", name="Salvar").click()
 
     expect(pagina.get_by_text("Configuração salva.")).to_be_visible()
-    expect(pagina.get_by_text("Guardado")).to_be_visible()
+    expect(pagina.get_by_text("Guardado", exact=True)).to_be_visible()
     expect(pagina.locator(".rodape")).to_contain_text("Claude Code (headless)")
 
     pagina.get_by_role("button", name="Testar conexão").click()
@@ -73,10 +73,20 @@ def test_the_architect_saves_the_headless_model_and_sees_green_then_red(
 
     fora = porta_fechada()
     pagina.get_by_label("URL da ponte").fill(fora)
+    expect(pagina.get_by_text("Guardado", exact=True)).to_be_hidden()
+    expect(pagina.get_by_role("button", name="Manter o guardado")).to_be_hidden()
+    expect(pagina.get_by_text("A URL mudou. Cole o token de novo")).to_be_visible()
+    pagina.get_by_role("button", name="Testar conexão").click()
+    expect(pagina.locator("#token-erro")).to_contain_text("Cole o token que a ponte imprimiu")
+
+    pagina.get_by_label("Token da ponte").fill(ponte.ponte.token)
     pagina.get_by_role("button", name="Testar conexão").click()
     vermelho = resultado(pagina, "falha")
     expect(vermelho).to_contain_text("A ponte não respondeu")
     expect(vermelho).to_contain_text(f"A ponte não respondeu em {fora}: suba a ponte no host")
+
+    pagina.get_by_label("URL da ponte").fill(ponte.servidor.url)
+    expect(pagina.get_by_role("button", name="Manter o guardado")).to_be_visible()
 
 
 def test_the_architect_fixes_the_site_saves_and_tests_atlassian(pagina, endereco, atlassian):
@@ -94,13 +104,21 @@ def test_the_architect_fixes_the_site_saves_and_tests_atlassian(pagina, endereco
     pagina.get_by_label("Site").fill(SITE)
     pagina.get_by_role("button", name="Salvar").click()
     expect(pagina.get_by_text("Configuração salva.")).to_be_visible()
-    expect(pagina.get_by_text("Guardado")).to_be_visible()
+    expect(pagina.get_by_text("Guardado", exact=True)).to_be_visible()
 
     pagina.get_by_role("button", name="Testar conexão").click()
     verde = resultado(pagina, "ok")
     expect(verde).to_contain_text(f"Conectado a {SITE}")
     expect(verde).to_contain_text("Jira: conta de Ana Arquiteta (ana@acme.com).")
 
+    pagina.get_by_label("Site").fill("outra")
+    expect(pagina.get_by_text("O site mudou. Cole o API token de novo")).to_be_visible()
+    pagina.get_by_role("button", name="Testar conexão").click()
+    expect(pagina.locator("#token-erro")).to_contain_text("Cole o API token")
+    assert len(atlassian.pedidos) == 2
+
+    pagina.get_by_label("Site").fill("acme")
+    pagina.get_by_role("button", name="Manter o guardado").click()
     atlassian.respostas["/rest/api/3/myself"] = (401, {"message": "Unauthorized"})
     pagina.get_by_role("button", name="Testar conexão").click()
     expect(resultado(pagina, "falha")).to_contain_text(

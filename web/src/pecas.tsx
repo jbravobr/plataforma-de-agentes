@@ -76,6 +76,20 @@ export const segredoDe = (guardado: boolean): Segredo =>
 
 export const enviarSegredo = (s: Segredo) => (s.tipo === "guardado" ? null : s.valor);
 
+const semBarra = (u: string) => u.trim().replace(/\/+$/, "");
+
+// O segredo guardado só vai para o endereço em que foi guardado, como na API. Com outro
+// endereço, o campo pede o segredo de novo e não oferece manter o guardado; de volta ao
+// endereço antigo, oferece de novo.
+export const segredoNoEndereco = (s: Segredo, endereco: string, guardadoEm: string | null): Segredo => {
+  const mesmo = guardadoEm !== null && semBarra(endereco) === semBarra(guardadoEm);
+  if (s.tipo === "guardado") return mesmo ? s : { tipo: "digitado", valor: "", temGuardado: false };
+  return { ...s, temGuardado: mesmo };
+};
+
+// O endereço mudou e o segredo guardado ficou para trás.
+export const segredoFicou = (s: Segredo, guardadoEm: string | null) => guardadoEm !== null && s.tipo === "digitado" && !s.temGuardado;
+
 type PropsSegredo = { campo: string; rotulo: string; valor: Segredo; mudar: (s: Segredo) => void; ligacao: Ligacao };
 
 export function CampoSegredo({ campo, rotulo, valor, mudar, ligacao }: PropsSegredo) {
@@ -110,6 +124,7 @@ export function CampoSegredo({ campo, rotulo, valor, mudar, ligacao }: PropsSegr
         id={idDe(campo)}
         type={visivel ? "text" : "password"}
         aria-label={rotulo}
+        aria-required={!valor.temGuardado}
         autoComplete="off"
         value={valor.valor}
         onChange={(e) => mudar({ ...valor, valor: e.target.value })}

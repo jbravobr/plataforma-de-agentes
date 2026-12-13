@@ -1,11 +1,13 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import urlsplit
 
 from fastapi import Body, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from plataforma import conexoes
 from plataforma.banco import abrir, gravar, ler
@@ -37,6 +39,8 @@ MENSAGENS = {
     "extra_forbidden": "A plataforma não conhece este campo.",
 }
 MODOS = {"headless", "gateway"}
+LOCAIS = ("localhost", "127.0.0.1")
+ESCRITAS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
 def _campo(local: Sequence[Any]) -> str:
@@ -64,19 +68,34 @@ def _sem_segredo(_: Request, exc: CamposInvalidos) -> JSONResponse:
     return _invalido(exc.campos)
 
 
+async def _mesma_origem(
+    request: Request, seguir: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    """Uma escrita que o navegador manda de outra página, com o Origin dela, não entra."""
+    origem = request.headers.get("origin")
+    de_fora = origem is not None and urlsplit(origem).netloc != request.headers.get("host")
+    if request.method in ESCRITAS and de_fora:
+        return JSONResponse({"erro": "Pedido de outra origem recusado."}, status_code=403)
+    return await seguir(request)
+
+
 def criar_app(
     dados: Path,
     web: Path | None,
     endereco_do_atlassian: Callable[[str], str] = lambda site: site,
+    hosts: Sequence[str] = (),
 ) -> FastAPI:
     """A API em /api e, quando há `web`, a web compilada na raiz.
 
-    `endereco_do_atlassian` diz para onde vão as chamadas do teste da Atlassian; os testes
-    trocam o site por um servidor falso."""
+    Só atende pedidos para localhost, 127.0.0.1 e os `hosts` que o operador configurar, contra
+    DNS rebinding. `endereco_do_atlassian` diz para onde vão as chamadas do teste da Atlassian;
+    os testes trocam o site por um servidor falso."""
     banco = abrir(dados)
     app = FastAPI(title="Plataforma de agentes", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_exception_handler(RequestValidationError, _pedido_invalido)
     app.add_exception_handler(CamposInvalidos, _sem_segredo)
+    app.middleware("http")(_mesma_origem)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*LOCAIS, *hosts])
 
     def modelo_guardado() -> Headless | Gateway | None:
         guardado = ler(banco, "modelo")

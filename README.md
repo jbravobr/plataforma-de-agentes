@@ -22,6 +22,8 @@ podman run -d --name plataforma -p 127.0.0.1:8000:8000 -v dados:/dados localhost
 
 Abra `http://127.0.0.1:8000`. A porta só escuta no `127.0.0.1` do host.
 
+A plataforma só atende os nomes `localhost` e `127.0.0.1`, e recusa escrita vinda de outra página. Para abrir por outro nome, defina a variável `PLATAFORMA_HOSTS` antes do compose, com os nomes separados por vírgula.
+
 Os dados ficam no volume `dados`, montado em `/dados` no contêiner. Eles incluem o banco SQLite com as configurações e os segredos. Parar e subir de novo mantém as configurações.
 
 Para parar, rode `docker compose down` ou `podman compose down`. Não acrescente `-v`: ele apaga o volume e, com ele, as configurações.
@@ -79,7 +81,7 @@ O teste chama `GET /rest/api/3/myself` e faz uma busca mínima no Confluence.
 
 ## Segredos
 
-O token da ponte, a chave do gateway e o API token ficam no SQLite do volume. O banco não tem cifra. Só a permissão do arquivo o protege: só o dono lê. A web nunca recebe um segredo de volta. A tela mostra "Guardado" e deixa trocar o valor. Não compartilhe o volume nem cópias dele.
+O token da ponte, a chave do gateway e o API token ficam no SQLite do volume. O banco não tem cifra. Só a permissão do arquivo o protege: só o dono lê. A web nunca recebe um segredo de volta. A tela mostra "Guardado" e deixa trocar o valor. O segredo guardado só vai para a URL ou o site em que foi guardado. Se você muda o endereço, a tela pede o segredo de novo. Não compartilhe o volume nem cópias dele.
 
 ## Desenvolver e testar
 

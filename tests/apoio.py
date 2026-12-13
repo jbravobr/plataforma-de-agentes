@@ -8,6 +8,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from pydantic import BaseModel
 
+LOCAL = "http://127.0.0.1"
+
 
 class Evidencia(BaseModel):
     kind: Literal["quote", "absent"]
@@ -156,3 +158,26 @@ class AtlassianFalsa:
         eu = {"accountId": "1", "displayName": nome, "emailAddress": "ana@acme.com"}
         self.respostas["/rest/api/3/myself"] = (200, eu)
         self.respostas["/wiki/rest/api/search"] = (200, {"results": [], "totalSize": paginas})
+
+
+class Escuta:
+    """Um destino qualquer que só anota os pedidos que chegam e responde 404."""
+
+    def __init__(self):
+        self.pedidos: list[tuple[str, str]] = []
+        escuta = self
+
+        class Anota(BaseHTTPRequestHandler):
+            def _anotar(self):
+                escuta.pedidos.append((self.command, self.path))
+                self.send_response(404)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            do_GET = do_POST = do_PUT = _anotar
+
+            def log_message(self, *args):
+                pass
+
+        self.servidor = ThreadingHTTPServer(("127.0.0.1", 0), Anota)
+        self.url = f"http://127.0.0.1:{self.servidor.server_address[1]}"

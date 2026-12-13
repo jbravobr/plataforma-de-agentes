@@ -28,7 +28,10 @@ def main(argumentos: Sequence[str] | None = None) -> None:
     if not (opcoes.web / "index.html").is_file():
         parser.error(f"não achei a web compilada em {opcoes.web}; rode npm --prefix web run build")
     os.umask(0o077)
-    uvicorn.run(criar_app(opcoes.dados, opcoes.web), host=opcoes.host, port=opcoes.porta)
+    # Além de localhost e 127.0.0.1, os nomes pelos quais o operador abre a plataforma.
+    hosts = [nome.strip() for nome in os.environ.get("PLATAFORMA_HOSTS", "").split(",")]
+    app = criar_app(opcoes.dados, opcoes.web, hosts=[nome for nome in hosts if nome])
+    uvicorn.run(app, host=opcoes.host, port=opcoes.porta)
 
 
 if __name__ == "__main__":

@@ -2,8 +2,13 @@ services:
   plataforma:
     build: .
     image: localhost/plataforma:latest
+    # Só no loopback do host: a plataforma não fica exposta à rede.
     ports:
       - "127.0.0.1:8000:8000"
+    environment:
+      # Nomes extras pelos quais você abre a plataforma, separados por vírgula.
+      # localhost e 127.0.0.1 já valem.
+      PLATAFORMA_HOSTS: ${PLATAFORMA_HOSTS:-}
     volumes:
       - dados:/dados
     restart: unless-stopped
