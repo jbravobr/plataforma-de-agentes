@@ -1,51 +1,61 @@
+/* Direção visual: mesa de revisão técnica. Fundo cinza-azulado frio, tinta quase preta
+ * azulada e um destaque azul-petróleo; os estados (atende, atenção, não atende) são as únicas
+ * cores quentes. Uma família só, IBM Plex, com a mono restrita a código e ids. */
 :root {
-  --bg: #f6f7f9;
+  --bg: #f3f6f6;
   --surface: #ffffff;
-  --text: #1b1f24;
-  --muted: #5a6472;
-  --border: #d5dae1;
-  --accent: #1f5fbf;
+  --text: #15242b;
+  --muted: #52656d;
+  --border: #d3dddf;
+  --accent: #0f6e7a;
+  --accent-strong: #0b5761;
   --accent-text: #ffffff;
-  --focus: #b35c00;
-  --ok-bg: #e3f4e8;
-  --ok-text: #155c2c;
-  --bad-bg: #fbe5e5;
-  --bad-text: #8a1c1c;
-  --warn-bg: #fff2d6;
-  --warn-text: #6b4a00;
-  --info-bg: #e3edfb;
-  --info-text: #163f7a;
-  --neutral-bg: #eceff3;
-  --neutral-text: #39414c;
-  --mark: #ffe58a;
-  --radius: 8px;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  line-height: 1.5;
+  --focus: #b45309;
+  --ok-bg: #e1f1e7;
+  --ok-text: #1e5e39;
+  --bad-bg: #f8e2e2;
+  --bad-text: #8e2a2a;
+  --warn-bg: #fbf0d9;
+  --warn-text: #7a4a06;
+  --info-bg: #dceef0;
+  --info-text: #0b4f58;
+  --neutral-bg: #e7edee;
+  --neutral-text: #3a4b52;
+  --mark: #ffe7a3;
+  --radius: 10px;
+  --radius-sm: 6px;
+  --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.55;
   color: var(--text);
   background: var(--bg);
+  -webkit-font-smoothing: antialiased;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #14171b;
-    --surface: #1d2127;
-    --text: #e8ebef;
-    --muted: #a3adb9;
-    --border: #3a414b;
-    --accent: #6ea3f5;
-    --accent-text: #0d1117;
-    --focus: #ffb454;
-    --ok-bg: #173723;
-    --ok-text: #9be3b2;
-    --bad-bg: #3d1a1a;
-    --bad-text: #ffb3b3;
-    --warn-bg: #3a2d0f;
-    --warn-text: #ffd98a;
-    --info-bg: #182a45;
-    --info-text: #a9c8ff;
-    --neutral-bg: #2a3038;
-    --neutral-text: #ccd3dc;
-    --mark: #7a5d00;
+    --bg: #0e181c;
+    --surface: #15232a;
+    --text: #e3ecee;
+    --muted: #9db2b8;
+    --border: #2b3e45;
+    --accent: #5dbdc9;
+    --accent-strong: #86d0d9;
+    --accent-text: #06191c;
+    --focus: #f2b35b;
+    --ok-bg: #12301f;
+    --ok-text: #8fd8ae;
+    --bad-bg: #3a1717;
+    --bad-text: #f2a7a7;
+    --warn-bg: #362a0e;
+    --warn-text: #f0c46a;
+    --info-bg: #10333a;
+    --info-text: #9adbe3;
+    --neutral-bg: #1f2f35;
+    --neutral-text: #c3d2d6;
+    --mark: #6e5410;
   }
 }
 
@@ -60,6 +70,12 @@ body {
 
 a {
   color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+a:hover {
+  color: var(--accent-strong);
 }
 
 :focus-visible {
@@ -68,19 +84,28 @@ a {
 }
 
 code {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 0.92em;
+  font-family: var(--font-mono);
+  font-size: 0.88em;
   overflow-wrap: anywhere;
 }
 
+h1,
+h2,
+h3 {
+  font-weight: 600;
+  line-height: 1.25;
+}
+
 h1 {
-  font-size: 1.6rem;
+  font-size: 1.95rem;
+  letter-spacing: -0.015em;
   margin: 0;
 }
 
 h2 {
-  font-size: 1.2rem;
-  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  letter-spacing: -0.005em;
+  margin: 0 0 0.6rem;
 }
 
 h3 {
@@ -125,9 +150,10 @@ h3 {
 }
 
 main {
+  width: 100%;
   max-width: 72rem;
   margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
+  padding: 2rem 2rem 4rem;
 }
 
 main.centered,
@@ -150,11 +176,13 @@ main.login > * + * {
 }
 
 .page-header p {
-  margin: 0.25rem 0 0;
+  margin: 0.4rem 0 0;
+  max-width: 70ch;
+  color: var(--muted);
 }
 
 .section {
-  margin-top: 1.75rem;
+  margin-top: 2.25rem;
 }
 
 .card {
@@ -182,8 +210,10 @@ main.login > * + * {
 .button {
   display: inline-block;
   font: inherit;
+  font-weight: 500;
   padding: 0.5rem 1rem;
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
+  transition: background-color 120ms ease, border-color 120ms ease;
   border: 1px solid var(--accent);
   background: var(--accent);
   color: var(--accent-text);
@@ -191,9 +221,19 @@ main.login > * + * {
   text-decoration: none;
 }
 
+.button:hover:not(:disabled) {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
 .button.secondary {
   background: transparent;
   color: var(--accent);
+}
+
+.button.secondary:hover:not(:disabled) {
+  background: var(--info-bg);
+  color: var(--accent-strong);
 }
 
 .button.link {
@@ -227,7 +267,7 @@ main.login > * + * {
   font: inherit;
   padding: 0.45rem 0.6rem;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
   width: 100%;
@@ -283,10 +323,10 @@ fieldset.field {
 
 .badge {
   display: inline-block;
-  padding: 0.05rem 0.5rem;
+  padding: 0.1rem 0.6rem;
   border-radius: 999px;
   font-size: 0.85rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .badge-ok {
@@ -393,8 +433,14 @@ td {
 }
 
 thead th {
-  font-size: 0.88rem;
+  font-size: 0.85rem;
+  font-weight: 500;
   color: var(--muted);
+  background: var(--bg);
+}
+
+tbody tr:last-child > * {
+  border-bottom: none;
 }
 
 .facts {
@@ -524,8 +570,8 @@ mark {
   border-radius: var(--radius);
   max-height: 32rem;
   overflow: auto;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 0.9rem;
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
 }
 
 .diff-line {
@@ -538,7 +584,7 @@ mark {
   flex: none;
   width: 1ch;
   font-weight: 700;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-family: var(--font-mono);
 }
 
 .diff-text {
@@ -767,9 +813,34 @@ td > code:only-child {
 }
 
 .brand {
-  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--text);
   text-decoration: none;
+}
+
+.brand-mark {
+  width: 0.85rem;
+  height: 1.3rem;
+  flex: none;
+}
+
+.brand-mark path {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.brand-mark circle {
+  fill: var(--accent);
+}
+
+.brand-mark circle:last-child {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 2;
 }
 
 .menu-toggle {
@@ -1008,4 +1079,25 @@ td > code:only-child {
     position: static;
     box-shadow: none;
   }
+}
+
+@media (max-width: 40rem) {
+  main {
+    padding: 1.25rem 1rem 3rem;
+  }
+
+  h1 {
+    font-size: 1.6rem;
+  }
+}
+
+.brand-title {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.brand-title .brand-mark {
+  width: 1.2rem;
+  height: 1.8rem;
 }
