@@ -3,6 +3,8 @@ import os
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 PULSO = """
@@ -12,6 +14,22 @@ for n in range(400):
     open(sys.argv[1], "w").write(str(n))
     time.sleep(0.05)
 """
+
+
+def chamar_ferramenta(nome, argumentos):
+    """Um tools/call no servidor do --mcp-config, com a resposta guardada no roteiro."""
+    config = json.loads(Path(sys.argv[sys.argv.index("--mcp-config") + 1]).read_text())
+    servidor = config["mcpServers"]["passo"]
+    corpo = {"jsonrpc": "2.0", "id": 1, "method": "tools/call"}
+    corpo["params"] = {"name": nome, "arguments": argumentos}
+    pedido = urllib.request.Request(
+        servidor["url"], json.dumps(corpo).encode(), servidor["headers"], method="POST"
+    )
+    with urllib.request.urlopen(pedido) as resposta:
+        resultado = json.loads(resposta.read())["result"]
+    n = len(list(roteiro.glob("retorno-*.json")))
+    (roteiro / f"retorno-{n}.json").write_text(json.dumps(resultado), encoding="utf-8")
+
 
 if sys.argv[1:] == ["--version"]:
     print("9.9.9 (Claude Falso)")
@@ -41,6 +59,9 @@ pasta = Path.cwd()
 if passo.get("bytes_invalidos"):
     sys.stdout.buffer.write(b'{"type": "assistant", "texto": "\xff\xfe"}\n')
 for linha in passo.get("linhas", []):
+    if isinstance(linha, dict) and "chama" in linha:
+        chamar_ferramenta(linha["chama"], linha["argumentos"])
+        continue
     sys.stdout.write((linha if isinstance(linha, str) else json.dumps(linha)) + "\n")
     sys.stdout.flush()
     time.sleep(passo.get("intervalo", 0))

@@ -20,13 +20,17 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, field, fields
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import MISSING, dataclass, field, fields
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
 PROMPT = "sistema.txt"
+MCP = "mcp.json"
+SERVIDOR_MCP = "passo"
+# Sem este campo, o claude desiste da ferramenta em 60 s, e o modelo a chama de novo.
+PRAZO_DA_FERRAMENTA_MS = 600_000
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 CORPO_MAXIMO = 10_000_000
 ESPERA_DO_FIM = 5.0
@@ -35,6 +39,8 @@ PASTA = "chamada-"
 IDADE_DA_SOBRA = 86_400.0
 NOME_DA_PASTA = re.compile(rf"{PASTA}[0-9a-f]{{16}}")
 NOME_DE_MODELO = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]*")
+URL_DO_MCP = re.compile(r"http://127\.0\.0\.1:[0-9]{1,5}/mcp")
+TOKEN_DO_MCP = re.compile(r"[A-Za-z0-9_-]+")
 AMBIENTE = {"CLAUDE_CODE_DISABLE_ATTACHMENTS": "1"}
 TODOS = "S-1-1-0"
 SIDS_CONFIAVEIS = frozenset({"S-1-5-18", "S-1-5-32-544", "S-1-3-0", "S-1-3-4"})
@@ -81,6 +87,17 @@ class Pedido:
 
 
 @dataclass(frozen=True)
+class PedidoDeAgente:
+    sistema: str
+    mensagem: str
+    modelo: str
+    mcp_url: str
+    mcp_token: str
+    effort: str | None = None
+    limite: float | None = None
+
+
+@dataclass(frozen=True)
 class Chamada:
     argv: list[str]
     arquivos: dict[str, str]
@@ -105,14 +122,30 @@ class Erro:
 Evento = Progresso | Resultado | Erro
 
 
-def montar(claude: Sequence[str], pasta: Path, pedido: Pedido) -> Chamada:
+def _config_mcp(pedido: PedidoDeAgente) -> str:
+    servidor = {
+        "type": "http",
+        "url": pedido.mcp_url,
+        "headers": {"Authorization": f"Bearer {pedido.mcp_token}"},
+        "timeout": PRAZO_DA_FERRAMENTA_MS,
+    }
+    return json.dumps({"mcpServers": {SERVIDOR_MCP: servidor}})
+
+
+def montar(claude: Sequence[str], pasta: Path, pedido: Pedido | PedidoDeAgente) -> Chamada:
     argv = [*claude, *FIXAS, "--system-prompt-file", str(pasta / PROMPT)]
     argv += ["--model", pedido.modelo]
     if pedido.effort:
         argv += ["--effort", pedido.effort]
-    if pedido.json_schema is not None:
+    arquivos = {PROMPT: pedido.sistema}
+    if isinstance(pedido, PedidoDeAgente):
+        argv += ["--mcp-config", str(pasta / MCP), "--allowedTools", f"mcp__{SERVIDOR_MCP}"]
+        arquivos[MCP] = _config_mcp(pedido)
+        if pedido.limite is not None:
+            argv += ["--max-budget-usd", str(pedido.limite)]
+    elif pedido.json_schema is not None:
         argv += ["--json-schema", json.dumps(pedido.json_schema, ensure_ascii=False)]
-    return Chamada(argv, {PROMPT: pedido.sistema})
+    return Chamada(argv, arquivos)
 
 
 def raiz_padrao() -> Path:
@@ -424,28 +457,28 @@ def _esperar_sem_recolher(processo: subprocess.Popen) -> None:
 class Cancelamento:
     def __init__(self) -> None:
         self._trava = threading.Lock()
-        self._processo: subprocess.Popen | None = None
+        self._parar: Callable[[], object] | None = None
         self._cancelada = False
 
     @property
     def cancelada(self) -> bool:
         return self._cancelada
 
-    def iniciou(self, processo: subprocess.Popen) -> None:
+    def iniciou(self, parar: Callable[[], object]) -> None:
         with self._trava:
-            self._processo = processo
+            self._parar = parar
             if self._cancelada:
-                _matar(processo)
+                parar()
 
     def cancelar(self) -> None:
         with self._trava:
             self._cancelada = True
-            if self._processo is not None:
-                _matar(self._processo)
+            if self._parar is not None:
+                self._parar()
 
-    def recolher(self) -> int:
+    def recolher(self, processo: subprocess.Popen) -> int:
         with self._trava:
-            processo, self._processo = self._processo, None
+            self._parar = None
             _matar(processo)
             return processo.wait()
 
@@ -453,7 +486,7 @@ class Cancelamento:
 def executar(
     claude: Sequence[str],
     raiz: Path,
-    pedido: Pedido,
+    pedido: Pedido | PedidoDeAgente,
     cancelamento: Cancelamento | None = None,
     fora_do_ambiente: Sequence[str] = (),
 ) -> Iterator[Evento]:
@@ -487,7 +520,7 @@ def executar(
         stderr: list[bytes] = []
         leitor = threading.Thread(target=lambda: stderr.append(processo.stderr.read()), daemon=True)
         leitor.start()
-        cancelamento.iniciou(processo)
+        cancelamento.iniciou(functools.partial(_matar, processo))
         resultado: Resultado | None = None
         try:
             try:
@@ -503,7 +536,7 @@ def executar(
                 yield evento
             _esperar_sem_recolher(processo)
         finally:
-            codigo = cancelamento.recolher()
+            codigo = cancelamento.recolher(processo)
         if resultado is None:
             leitor.join(ESPERA_DO_FIM)
             yield Erro(f"o claude saiu com código {codigo} sem result: {_texto(stderr)}")
@@ -578,7 +611,25 @@ class PedidoInvalido(ValueError):
     pass
 
 
-def ler_pedido(corpo: bytes) -> Pedido:
+CAMINHOS: dict[str, type[Pedido] | type[PedidoDeAgente]] = {
+    "/responder_json": Pedido,
+    "/executar_agente": PedidoDeAgente,
+}
+
+
+def _conferir_agente(dados: dict[str, Any]) -> None:
+    if not URL_DO_MCP.fullmatch(dados["mcp_url"]):
+        raise PedidoInvalido("mcp_url precisa ser http://127.0.0.1:<porta>/mcp")
+    if not TOKEN_DO_MCP.fullmatch(dados["mcp_token"]):
+        raise PedidoInvalido("mcp_token tem caractere fora da lista")
+    limite = dados.get("limite")
+    if limite is not None and not (type(limite) in (int, float) and 0 < limite < float("inf")):
+        raise PedidoInvalido("limite precisa ser um número maior que zero")
+
+
+def ler_pedido(
+    corpo: bytes, tipo: type[Pedido] | type[PedidoDeAgente] = Pedido
+) -> Pedido | PedidoDeAgente:
     try:
         dados = json.loads(corpo)
         json.dumps(dados, ensure_ascii=False).encode("utf-8")
@@ -586,9 +637,9 @@ def ler_pedido(corpo: bytes) -> Pedido:
         raise PedidoInvalido("o corpo não é um JSON em UTF-8") from exc
     if not isinstance(dados, dict):
         raise PedidoInvalido("o corpo não é um objeto")
-    if fora := sorted(dados.keys() - {campo.name for campo in fields(Pedido)}):
+    if fora := sorted(dados.keys() - {campo.name for campo in fields(tipo)}):
         raise PedidoInvalido(f"campo fora da lista: {', '.join(fora)}")
-    for campo in ("sistema", "mensagem", "modelo"):
+    for campo in (campo.name for campo in fields(tipo) if campo.default is MISSING):
         if not isinstance(dados.get(campo), str):
             raise PedidoInvalido(f"{campo} precisa ser um texto")
     if not NOME_DE_MODELO.fullmatch(dados["modelo"]):
@@ -597,7 +648,9 @@ def ler_pedido(corpo: bytes) -> Pedido:
         raise PedidoInvalido("effort fora da lista")
     if not isinstance(dados.get("json_schema"), dict | None):
         raise PedidoInvalido("json_schema precisa ser um objeto")
-    return Pedido(**dados)
+    if tipo is PedidoDeAgente:
+        _conferir_agente(dados)
+    return tipo(**dados)
 
 
 def _sse(evento: Evento) -> bytes:
@@ -648,11 +701,11 @@ class _Handler(BaseHTTPRequestHandler):
         corpo = self._corpo(int(tamanho), guardar=autorizado)
         if not autorizado:
             self._json(401, {"erro": "token errado"})
-        elif self.path != "/responder_json":
+        elif (tipo := CAMINHOS.get(self.path)) is None:
             self._json(404, {"erro": "caminho desconhecido"})
         else:
             try:
-                pedido = ler_pedido(corpo)
+                pedido = ler_pedido(corpo, tipo)
             except PedidoInvalido as exc:
                 self._json(400, {"erro": str(exc)})
             else:
@@ -687,7 +740,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
         self._json(200, {"versao": versao, "limite": ponte.limite, "em_uso": ponte.em_uso})
 
-    def _chamar(self, pedido: Pedido) -> None:
+    def _chamar(self, pedido: Pedido | PedidoDeAgente) -> None:
         ponte = self.server.ponte
         chamada = Cancelamento()
         if not ponte.entrar(chamada):

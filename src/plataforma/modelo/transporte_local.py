@@ -10,6 +10,7 @@ from plataforma.modelo.ponte_claude import (
     Erro,
     Evento,
     Pedido,
+    PedidoDeAgente,
     executar,
     passou_do_prazo,
     versao_do_claude,
@@ -35,8 +36,10 @@ class TransporteLocal:
             ) from exc
         return f"claude local em {self.claude[0]}, {versao}"
 
-    def __call__(self, pedido: Pedido) -> Iterator[Evento]:
-        chamada = Cancelamento()
+    def __call__(
+        self, pedido: Pedido | PedidoDeAgente, cancelamento: Cancelamento | None = None
+    ) -> Iterator[Evento]:
+        chamada = cancelamento or Cancelamento()
         relogio = threading.Timer(self.prazo, chamada.cancelar)
         relogio.daemon = True
         relogio.start()

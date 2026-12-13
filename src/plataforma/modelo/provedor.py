@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, Generic, NamedTuple, Protocol, TypeAlias, TypeVar
 
 from pydantic import BaseModel
@@ -25,6 +25,10 @@ class ErroDoProvedor(Exception):
         self.detalhe = detalhe
 
 
+class LimiteEsgotado(ErroDoProvedor):
+    """O espaço que resta no teto diário do agente acabou, antes ou durante a chamada."""
+
+
 Answer: TypeAlias = T | OutputError | Refused
 Validate: TypeAlias = Callable[[str], T]
 
@@ -45,6 +49,31 @@ def formato_json(shape: type[M], depois: Callable[[M], T] = _mesmo) -> Formato[T
 TEXTO = Formato(None, str)
 
 
+class Entregue(NamedTuple):
+    """O retorno do handler que aceita a entrega e encerra o passo."""
+
+    valor: Any
+
+
+class SemEntrega(NamedTuple):
+    """O modelo parou de chamar ferramentas sem uma entrega aceita."""
+
+    texto: str
+
+
+Desfecho: TypeAlias = Entregue | SemEntrega | Refused
+
+
+class Ferramenta(NamedTuple):
+    """O handler recebe a `entrada` já validada. O texto que ele devolve vai para o modelo, um
+    `OutputError` vai como recusa, e qualquer outra exceção derruba o passo."""
+
+    nome: str
+    descricao: str
+    entrada: type[BaseModel]
+    handler: Callable[[Any], str | Entregue]
+
+
 class Reply(NamedTuple):
     text: str
     refused: bool
@@ -61,6 +90,19 @@ class ProvedorDeModelo(Protocol):
     def responder_json(
         self, system: str, message: str, formato: Formato[T], alias: str, effort: Effort | None
     ) -> tuple[Answer[T], Usage]: ...
+
+    def executar_agente(
+        self,
+        system: str,
+        message: str,
+        ferramentas: Sequence[Ferramenta],
+        alias: str,
+        effort: Effort | None,
+        limite: float | None,
+    ) -> tuple[Desfecho, Usage]:
+        """`limite` é o espaço em USD que resta no teto do agente, ou None sem teto. Com zero ou
+        menos, levanta `LimiteEsgotado` sem chamar o modelo."""
+        ...
 
 
 class ProvedorConfigurado(ProvedorDeModelo, Protocol):

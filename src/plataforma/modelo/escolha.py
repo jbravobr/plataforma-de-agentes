@@ -8,6 +8,7 @@ from plataforma.modelo.gateway_openai import GatewayOpenAI, openai_client
 from plataforma.modelo.headless import Headless
 from plataforma.modelo.ponte_claude import achar_claude, raiz_padrao
 from plataforma.modelo.provedor import ProvedorConfigurado
+from plataforma.modelo.servidor_mcp import SO_O_HOST, Escuta
 from plataforma.modelo.transporte_local import TransporteLocal
 from plataforma.modelo.transporte_ponte import TransportePonte, ponte_client
 
@@ -36,6 +37,15 @@ def _local(config: PlatformConfig, env: Env) -> ProvedorConfigurado:
     return Headless(transporte, config.models.headless, env)
 
 
+def _escuta(env: Env) -> Escuta:
+    """Num contêiner, o servidor MCP do passo fica numa porta fixa, que o compose publica no
+    127.0.0.1 do host. Fora dele, o padrão serve."""
+    porta = env.get("LLM_MCP_PORTA", "").strip() or str(SO_O_HOST.porta)
+    if not (porta.isascii() and porta.isdecimal() and int(porta) <= 65535):
+        raise ConfigError("LLM_MCP_PORTA precisa ser uma porta de 0 a 65535")
+    return Escuta(env.get("LLM_MCP_ENDERECO", "").strip() or SO_O_HOST.endereco, int(porta))
+
+
 def _ponte(config: PlatformConfig, env: Env) -> ProvedorConfigurado:
     url = url_without_credential(env, "LLM_PONTE_URL")
     token = env.get("LLM_PONTE_TOKEN", "").strip()
@@ -43,7 +53,8 @@ def _ponte(config: PlatformConfig, env: Env) -> ProvedorConfigurado:
         raise ConfigError("o provedor ponte precisa de LLM_PONTE_URL e de LLM_PONTE_TOKEN")
     if not (token.isascii() and token.isprintable()):
         raise ConfigError("LLM_PONTE_TOKEN tem caractere fora do ASCII imprimível")
-    return Headless(TransportePonte(ponte_client(url, token)), config.models.headless, env)
+    transporte = TransportePonte(ponte_client(url, token))
+    return Headless(transporte, config.models.headless, env, _escuta(env))
 
 
 class Opcao(NamedTuple):

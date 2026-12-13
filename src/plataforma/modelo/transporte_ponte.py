@@ -1,11 +1,22 @@
+import contextlib
 import json
+import socket
 from collections.abc import Iterable, Iterator
 from dataclasses import asdict
 
 import httpx
 
 from plataforma.modelo.conexao import cause_text, origin
-from plataforma.modelo.ponte_claude import Erro, Evento, Pedido, Progresso, Resultado
+from plataforma.modelo.ponte_claude import (
+    CAMINHOS,
+    Cancelamento,
+    Erro,
+    Evento,
+    Pedido,
+    PedidoDeAgente,
+    Progresso,
+    Resultado,
+)
 from plataforma.modelo.provedor import ErroDoProvedor
 
 
@@ -41,13 +52,27 @@ def _recusa(resposta: httpx.Response) -> Erro:
     return Erro(f"a ponte respondeu {resposta.status_code}{detalhe}")
 
 
+ROTAS = {tipo: caminho for caminho, tipo in CAMINHOS.items()}
+
+
+def _cortar(resposta: httpx.Response) -> None:
+    """Encerra a conexão de outra thread. O close não acorda quem está parado na leitura."""
+    conexao = resposta.extensions["network_stream"].get_extra_info("socket")
+    with contextlib.suppress(OSError):
+        conexao.shutdown(socket.SHUT_RDWR)
+
+
 class TransportePonte:
     def __init__(self, http: httpx.Client):
         self._http = http
 
-    def __call__(self, pedido: Pedido) -> Iterator[Evento]:
+    def __call__(
+        self, pedido: Pedido | PedidoDeAgente, cancelamento: Cancelamento | None = None
+    ) -> Iterator[Evento]:
         try:
-            with self._http.stream("POST", "/responder_json", json=asdict(pedido)) as resposta:
+            with self._http.stream("POST", ROTAS[type(pedido)], json=asdict(pedido)) as resposta:
+                if cancelamento is not None:
+                    cancelamento.iniciou(lambda: _cortar(resposta))
                 if resposta.status_code != 200:
                     resposta.read()
                     yield _recusa(resposta)

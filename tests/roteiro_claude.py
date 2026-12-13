@@ -25,6 +25,13 @@ class Roteiro:
             for p in sorted(self.pasta.glob("chamada-*.json"))
         ]
 
-    def provedor(self, env=None):
+    def retornos(self):
+        return [
+            (r["content"][0]["text"], r["isError"])
+            for p in sorted(self.pasta.glob("retorno-*.json"))
+            for r in [json.loads(p.read_text(encoding="utf-8"))]
+        ]
+
+    def provedor(self, env=None, **opcoes):
         transporte = functools.partial(executar, CLAUDE, self.raiz)
-        return Headless(transporte, MODELOS, env or {})
+        return Headless(transporte, MODELOS, env or {}, **opcoes)

@@ -23,7 +23,7 @@ from plataforma.jira.access import JiraError, JiraNotConnectedError, JiraReconne
 from plataforma.logs import bound
 from plataforma.modelo.gateway import connection_log_fields
 from plataforma.modelo.medidor import cobrar, medir
-from plataforma.modelo.provedor import ErroDoProvedor
+from plataforma.modelo.provedor import ErroDoProvedor, LimiteEsgotado
 from plataforma.pinning import DefinitionChangedError, hold, of_agent
 from plataforma.ports import Ports, RunContext
 from plataforma.proposals.ports import ProposerOutputError, ProposerRefusedError
@@ -49,6 +49,7 @@ ERROR_CODES: dict[type[Exception], ErrorCode] = {
     JiraError: "jira_error",
     anthropic.APIError: "llm_error",
     ErroDoProvedor: "llm_error",
+    LimiteEsgotado: "budget_exceeded",
     ConfigError: "config_error",
     DefinitionChangedError: "definition_changed",
     DomainError: "domain_rule",

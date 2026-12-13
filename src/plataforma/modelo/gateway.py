@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import anthropic
@@ -7,7 +7,17 @@ import httpx2
 from plataforma.config import ConfigError, Effort, ModelsConfig
 from plataforma.evaluation.ports import Usage
 from plataforma.modelo.conexao import cause_text, origin
-from plataforma.modelo.provedor import Answer, Formato, Reply, T, with_one_repair
+from plataforma.modelo.esquema import esquema_estrito
+from plataforma.modelo.passo import ChamadaDeFerramenta, Retornos, Turno, conduzir
+from plataforma.modelo.provedor import (
+    Answer,
+    Desfecho,
+    Ferramenta,
+    Formato,
+    Reply,
+    T,
+    with_one_repair,
+)
 
 
 def resolve_model(models: ModelsConfig, alias: str, env: Mapping[str, str]) -> str:
@@ -33,6 +43,19 @@ def _reply(response: Any) -> Reply:
     return Reply(text, False, usage, response.content)
 
 
+def _resultados(retornos: Retornos) -> list[dict[str, Any]]:
+    blocos = [
+        {
+            "type": "tool_result",
+            "tool_use_id": chamada.id,
+            "content": retorno.texto,
+            "is_error": retorno.erro,
+        }
+        for chamada, retorno in retornos
+    ]
+    return [{"role": "user", "content": blocos}]
+
+
 class GatewayAnthropic:
     def __init__(
         self, client: Any, models: ModelsConfig, env: Mapping[str, str], *, max_tokens: int
@@ -54,20 +77,51 @@ class GatewayAnthropic:
     def responder_json(
         self, system: str, message: str, formato: Formato[T], alias: str, effort: Effort | None
     ) -> tuple[Answer[T], Usage]:
-        model = self.model(alias)
-        extra = {"output_config": {"effort": effort}} if effort else {}
+        fixos = self._fixos(system, alias, effort)
 
         def send(messages: list[dict[str, Any]]) -> Reply:
-            response = self.client.messages.create(
-                model=model,
-                max_tokens=self._max_tokens,
-                system=system,
-                messages=messages,
-                **extra,
-            )
-            return _reply(response)
+            return _reply(self.client.messages.create(messages=messages, **fixos))
 
         return with_one_repair(send, message, formato.validar, alias)
+
+    def executar_agente(
+        self,
+        system: str,
+        message: str,
+        ferramentas: Sequence[Ferramenta],
+        alias: str,
+        effort: Effort | None,
+        limite: float | None,
+    ) -> tuple[Desfecho, Usage]:
+        fixos = self._fixos(system, alias, effort)
+        tools = [
+            {
+                "name": f.nome,
+                "description": f.descricao,
+                "input_schema": esquema_estrito(f.entrada),
+            }
+            for f in ferramentas
+        ]
+
+        def enviar(messages: list[dict[str, Any]]) -> Turno:
+            response = self.client.messages.create(messages=messages, tools=tools, **fixos)
+            chamadas = [
+                ChamadaDeFerramenta(block.id, block.name, block.input)
+                for block in response.content
+                if block.type == "tool_use"
+            ]
+            turno = {"role": "assistant", "content": response.content}
+            return Turno(_reply(response), turno, chamadas)
+
+        return conduzir(enviar, _resultados, message, ferramentas, alias, limite)
+
+    def _fixos(self, system: str, alias: str, effort: Effort | None) -> dict[str, Any]:
+        return {
+            "model": self.model(alias),
+            "max_tokens": self._max_tokens,
+            "system": system,
+            **({"output_config": {"effort": effort}} if effort else {}),
+        }
 
 
 def connection_log_fields(exc: Exception) -> dict[str, str]:

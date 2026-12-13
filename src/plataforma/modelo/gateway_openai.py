@@ -1,5 +1,5 @@
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import httpx
@@ -10,9 +10,12 @@ from plataforma.evaluation.ports import Usage
 from plataforma.modelo.conexao import cause_text, origin
 from plataforma.modelo.esquema import esquema_estrito
 from plataforma.modelo.gateway import gateway_url, resolve_model, url_without_credential
+from plataforma.modelo.passo import ChamadaDeFerramenta, Retornos, Turno, conduzir
 from plataforma.modelo.provedor import (
     Answer,
+    Desfecho,
     ErroDoProvedor,
+    Ferramenta,
     Formato,
     Reply,
     T,
@@ -28,9 +31,20 @@ class _Usage(BaseModel):
     completion_tokens: int
 
 
+class _Function(BaseModel):
+    name: str
+    arguments: str
+
+
+class _ToolCall(BaseModel):
+    id: str
+    function: _Function
+
+
 class _Message(BaseModel):
     content: str | None = None
     refusal: str | None = None
+    tool_calls: list[_ToolCall] | None = None
 
 
 class _Choice(BaseModel):
@@ -75,11 +89,14 @@ def _espera(response: httpx.Response, tentativa: int) -> float:
     return pedida if 0 < pedida <= 60 else 0.5 * 2**tentativa
 
 
-def _reply(body: bytes) -> Reply:
+def _completion(body: bytes) -> _Completion:
     try:
-        completion = _Completion.model_validate_json(body)
+        return _Completion.model_validate_json(body)
     except ValidationError as exc:
         raise ErroDoProvedor("a resposta do gateway não está no formato openai") from exc
+
+
+def _reply(completion: _Completion) -> Reply:
     choice = completion.choices[0]
     usage = Usage(
         input_tokens=completion.usage.prompt_tokens,
@@ -88,6 +105,26 @@ def _reply(body: bytes) -> Reply:
     text = choice.message.content or ""
     refused = bool(choice.message.refusal) or choice.finish_reason == "content_filter"
     return Reply(text, refused, usage, text or "(resposta vazia)")
+
+
+def _turno(completion: _Completion) -> Turno:
+    message = completion.choices[0].message
+    calls = message.tool_calls or []
+    tool_calls = [
+        {"id": c.id, "type": "function", "function": c.function.model_dump()} for c in calls
+    ]
+    return Turno(
+        _reply(completion),
+        {"role": "assistant", "content": message.content, "tool_calls": tool_calls},
+        [ChamadaDeFerramenta(c.id, c.function.name, c.function.arguments) for c in calls],
+    )
+
+
+def _resultados(retornos: Retornos) -> list[dict[str, Any]]:
+    return [
+        {"role": "tool", "tool_call_id": chamada.id, "content": retorno.texto}
+        for chamada, retorno in retornos
+    ]
 
 
 def _response_format(formato: Formato[Any]) -> dict[str, Any]:
@@ -134,18 +171,53 @@ class GatewayOpenAI:
     def responder_json(
         self, system: str, message: str, formato: Formato[T], alias: str, effort: Effort | None
     ) -> tuple[Answer[T], Usage]:
-        request = {
+        request = {**self._fixos(alias, effort), **_response_format(formato)}
+
+        def send(messages: list[dict[str, Any]]) -> Reply:
+            return _reply(self._completar(request, system, messages))
+
+        return with_one_repair(send, message, formato.validar, alias)
+
+    def executar_agente(
+        self,
+        system: str,
+        message: str,
+        ferramentas: Sequence[Ferramenta],
+        alias: str,
+        effort: Effort | None,
+        limite: float | None,
+    ) -> tuple[Desfecho, Usage]:
+        tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": f.nome,
+                    "description": f.descricao,
+                    "parameters": esquema_estrito(f.entrada),
+                    "strict": True,
+                },
+            }
+            for f in ferramentas
+        ]
+        request = {**self._fixos(alias, effort), "tools": tools}
+
+        def enviar(messages: list[dict[str, Any]]) -> Turno:
+            return _turno(self._completar(request, system, messages))
+
+        return conduzir(enviar, _resultados, message, ferramentas, alias, limite)
+
+    def _fixos(self, alias: str, effort: Effort | None) -> dict[str, Any]:
+        return {
             "model": self.model(alias),
             "max_completion_tokens": self._max_tokens,
             **({"reasoning_effort": effort} if effort else {}),
-            **_response_format(formato),
         }
 
-        def send(messages: list[dict[str, Any]]) -> Reply:
-            turns = [{"role": "system", "content": system}, *messages]
-            return _reply(self._post({**request, "messages": turns}).content)
-
-        return with_one_repair(send, message, formato.validar, alias)
+    def _completar(
+        self, request: dict[str, Any], system: str, messages: list[dict[str, Any]]
+    ) -> _Completion:
+        turns = [{"role": "system", "content": system}, *messages]
+        return _completion(self._post({**request, "messages": turns}).content)
 
     def _send(self, method: str, path: str, **extra: Any) -> httpx.Response:
         try:

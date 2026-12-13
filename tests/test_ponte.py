@@ -248,7 +248,7 @@ def test_a_body_over_the_maximum_is_refused_with_413(subir):
 
 
 @pytest.mark.parametrize(
-    ("metodo", "caminho"), [("GET", "/"), ("POST", "/executar_agente"), ("POST", "/saude")]
+    ("metodo", "caminho"), [("GET", "/"), ("POST", "/outro"), ("POST", "/saude")]
 )
 def test_an_unknown_path_is_not_found(subir, metodo, caminho):
     assert subir().cliente().request(metodo, caminho, json=CORPO).status_code == 404
