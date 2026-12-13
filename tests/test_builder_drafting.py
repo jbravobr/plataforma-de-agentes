@@ -93,6 +93,15 @@ def test_the_demo_request_becomes_a_new_workflow_with_adr_and_diagrams():
     assert "não filtra por tipo de issue" in reply.message
 
 
+def test_the_fake_reads_fluxo_like_workflow_and_answers_with_the_interface_words():
+    asked = "quero um fluxo que gere só ADR e diagramas para Epics"
+    reply = FakeAssistant().reply(said(asked), catalog_of(base_tree().files))[0]
+
+    assert reply.recommendation == "create_workflow"
+    assert reply.message.startswith("Recomendo criar um fluxo `adr_diagramas`")
+    assert reply.title == "feat(workflows): fluxo adr_diagramas (ADR e diagramas)"
+
+
 def test_the_demo_draft_passes_the_checks_and_is_approvable_with_its_diff():
     made = draft(demo_reply())
 

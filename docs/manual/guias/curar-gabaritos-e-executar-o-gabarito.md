@@ -16,7 +16,7 @@ Se você é responsável por um gabarito, a página **Início** mostra duas seç
 - **Críticas abertas nos meus gabaritos**.
 - **Casos propostos aguardando meu aceite**.
 
-![Página Início de arquitetura com Críticas abertas nos meus gabaritos, com uma crítica Rótulo errado de ana, e Casos propostos aguardando meu aceite, com o caso da PSR-701 proposto por ana.](../imagens/gabaritos-01-painel-do-owner.png)
+![Seções Críticas abertas nos meus gabaritos, com uma crítica Rótulo errado em Arquiteto de Soluções (smoke) aberta por ana, e Casos propostos aguardando meu aceite, com o caso da PSR-701 em Arquiteto de Soluções (smoke) proposto por ana.](../imagens/gabaritos-01-painel-do-owner.png)
 
 Clique num item para abri-lo.
 
@@ -25,13 +25,13 @@ Clique num item para abri-lo.
 1. Clique em **Gabaritos** no menu.
 2. Clique no nome do gabarito.
 
-![Página Gabaritos com o botão Novo gabarito e a tabela com o gabarito Arquiteto de Soluções (smoke), Ativo, agente Arquiteto de Soluções, regras ARQ-014 e ARQ-021 e Owners arquitetura.](../imagens/gabaritos-02-lista.png)
+![Página Gabaritos com o botão Novo gabarito e a tabela com o gabarito Arquiteto de Soluções (smoke), Ativo, agente Arquiteto de Soluções, regras ARQ-014 e ARQ-021 e Responsáveis arquitetura.](../imagens/gabaritos-02-lista.png)
 
-A lista **Gabaritos** tem as colunas **Gabarito**, **Situação**, **Agente**, **Regras** e **Owners**. A coluna **Owners** lista os responsáveis, e o texto **você é responsável** aparece sob o nome do gabarito que você cuida.
+A lista **Gabaritos** tem as colunas **Gabarito**, **Situação**, **Agente**, **Regras** e **Responsáveis**. A coluna **Responsáveis** lista quem cuida do gabarito, e o texto **você é responsável** aparece sob o nome do gabarito que você cuida.
 
-A página do gabarito mostra os responsáveis (**Owners**), as regras cobertas, as metas do gate e a contagem de casos por situação. As abas são **Casos**, **Críticas**, **Execuções do gabarito** e **Concordância**.
+A página do gabarito mostra os **Responsáveis**, as regras cobertas, as metas do gate e a contagem de casos por situação. As abas são **Casos**, **Críticas**, **Execuções do gabarito** e **Concordância**.
 
-![Página do gabarito Arquiteto de Soluções (smoke) com o botão Editar configuração, os dados Owners, Regras, Metas do gate e Casos, as abas e os filtros Situação e Tag da aba Casos.](../imagens/gabaritos-03-gabarito.png)
+![Página do gabarito Arquiteto de Soluções (smoke) com o botão Editar configuração, os dados Responsáveis, Regras, Metas do gate e Casos, as abas e os filtros Situação e Tag da aba Casos.](../imagens/gabaritos-03-gabarito.png)
 
 ## Aceitar um caso proposto
 
@@ -154,7 +154,7 @@ Uma taxa baixa diz que a regra está ambígua ou que os rótulos precisam de con
 7. Ajuste as **Metas do gate**. As taxas são frações de 0 a 1.
 8. Clique em **Criar gabarito**.
 
-![Formulário Novo gabarito com Identificador definition_of_ready-time-a, Agente Definition of Ready, Nome, Descrição, Responsáveis arquitetura, as regras DOR-001 a DOR-004 marcadas e as Metas do gate 0.1, 0.1, 0.2, 0 e 10.](../imagens/gabaritos-15-novo.png)
+![Formulário Novo gabarito com Identificador definition_of_ready-time-a, Agente Definition of Ready, Nome, Descrição, Responsáveis arquitetura, as regras DOR-001 a DOR-004 marcadas e as Metas do gate 0,1, 0,1, 0,2, 0 e 10.](../imagens/gabaritos-15-novo.png)
 
 O gabarito nasce como **Rascunho** e não roda.
 

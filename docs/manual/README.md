@@ -28,7 +28,7 @@ Num ambiente de desenvolvimento, o quadro se chama **Entrar no modo de desenvolv
 
 O menu fica na coluna à esquerda de toda página. O nome do seu usuário e o botão **Sair** ficam no fim da coluna. Numa tela estreita, a coluna vira uma barra no alto, e o botão **Menu** abre e fecha a lista.
 
-![Página Início de ana com o menu destacado: Início, Executar agente, Executar fluxo, Execuções, Propostas, Gabaritos, Regras, Catálogo, Construtor e Jira. Abaixo, as seções Esperando você e Execuções recentes.](imagens/inicio-painel.png)
+![Página Início de ana com o menu lateral destacado: Início, Executar agente, Executar fluxo e Execuções; em Construir, Catálogo e Construtor; em Qualidade, Propostas, Regras e Gabaritos; em Configurações, Jira. No alto, os botões Executar fluxo e Executar agente; abaixo, as seções Esperando você e Execuções recentes.](imagens/inicio-painel.png)
 
 O menu agrupa os itens em quatro áreas. O grupo do alto não tem título.
 
@@ -68,8 +68,6 @@ Os nomes deste manual são os que a web mostra. A [referência](referencia.md#no
 ## Sobre as imagens
 
 As imagens são telas reais da web, capturadas num ambiente local com dados de exemplo.
-
-> **Atenção:** as imagens são anteriores ao redesenho da interface. Elas ainda mostram o menu no alto da página, o título **Painel** no lugar de **Início**, a palavra **Status** no lugar de **Situação** e os nomes **Workflow** e **Builder** no lugar de **Fluxo** e **Construtor**. O texto e as descrições das imagens usam os nomes atuais. A lista das imagens a refazer está em [capturas](capturas/README.md#estado-das-imagens).
 
 - As issues PSR-700 a PSR-740 e a página "Visão do sistema de pedidos" do Confluence são de exemplo.
 - As pessoas `ana`, `bia` e `arquitetura` são usuários de exemplo. `arquitetura` é responsável pelo gabarito "Arquiteto de Soluções (smoke)" e pelas regras do catálogo.

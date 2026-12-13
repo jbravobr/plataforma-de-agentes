@@ -173,8 +173,8 @@ def workflow_toml(
 
 CLARIFY = BuilderReply(
     recommendation="clarify",
-    title="Pedido ao Builder",
-    message="Não entendi o que mudar. Diga que artefatos o workflow gera (ADR, diagramas, "
+    title="Pedido ao Construtor",
+    message="Não entendi o que mudar. Diga que artefatos o fluxo gera (ADR, diagramas, "
     "plano de DR) ou que capacidade nova você precisa.",
 )
 
@@ -203,7 +203,7 @@ class FakeAssistant:
             for step, skill, words in STEPS
             if skill in agents and any(word in asked for word in words)
         }
-        if "workflow" in asked and steps:
+        if ("workflow" in asked or "fluxo" in asked) and steps:
             return self._workflow(steps, catalog, epics=" epic" in asked)
         return CLARIFY
 
@@ -211,11 +211,11 @@ class FakeAssistant:
     def _missing(skill: MissingSkill) -> BuilderReply:
         return BuilderReply(
             recommendation="missing_skill",
-            title=f"Solicitação de implementação: Skill {skill.id}",
-            message=f"Nenhuma Skill do catálogo faz isto: {skill.purpose[0].lower()}"
-            f"{skill.purpose[1:]} Skill nova é código revisado por pessoa desenvolvedora, então "
-            "recomendo abrir a solicitação de implementação. Depois que ela existir, um agente "
-            "pode usá-la pelo TOML.",
+            title=f"Solicitação de implementação: habilidade {skill.id}",
+            message=f"Nenhuma habilidade do catálogo faz isto: {skill.purpose[0].lower()}"
+            f"{skill.purpose[1:]} Habilidade nova é código revisado por pessoa desenvolvedora, "
+            "então recomendo abrir a solicitação de implementação. Depois que ela existir, um "
+            "agente pode usá-la pelo TOML.",
             missing_skill=skill,
         )
 
@@ -230,20 +230,20 @@ class FakeAssistant:
             "aprovação."
         )
         message = (
-            f"Recomendo {'alterar o' if exists else 'criar um'} workflow `{workflow_id}` com os "
+            f"Recomendo {'alterar o' if exists else 'criar um'} fluxo `{workflow_id}` com os "
             f"passos {', '.join(steps)}, todos com agentes que já existem; cada passo gerador "
             "recebe os artefatos dos anteriores no contexto."
         )
         if epics:
             message += (
-                " O workflow roda na issue que você escolher: a condição `when` desta fase só "
+                " O fluxo roda na issue que você escolher: a condição `when` desta fase só "
                 "olha o resultado de passos anteriores e não filtra por tipo de issue, então use-o "
                 "nas Epics."
             )
         content = workflow_toml(workflow_id, named[0].upper() + named[1:], description, steps)
         return BuilderReply(
             recommendation="change_workflow" if exists else "create_workflow",
-            title=f"feat(workflows): workflow {workflow_id} ({named})",
+            title=f"feat(workflows): fluxo {workflow_id} ({named})",
             message=message,
             files=[FileChange(path=f"workflows/{workflow_id}.toml", content=content)],
         )

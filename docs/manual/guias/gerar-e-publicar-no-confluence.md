@@ -67,7 +67,7 @@ Nas imagens, os diagramas, o ADR e o plano de DR vêm do gerador de exemplo e tr
 1. Na seção **Decisão**, confira o código do conteúdo.
 2. Clique em **Aprovar**.
 
-![Seção Decisão da publicação, com o texto sobre o código do conteúdo, a frase A plataforma publica a página no Confluence e comenta o link na issue com o seu acesso, e o botão Aprovar destacado.](../imagens/geracao-06-decisao.png)
+![Seção Decisão da publicação, com o resumo Regras: 3 atendem, 1 inconclusivo, o texto sobre o código do conteúdo, a frase A plataforma publica a página no Confluence e comenta o link na issue com o seu acesso, e o botão Aprovar destacado.](../imagens/geracao-06-decisao.png)
 
 A situação passa por **Aprovada** e **Publicando no Confluence** e chega a **Publicada no Confluence**. A plataforma publica a página com o seu acesso e comenta o link na issue.
 

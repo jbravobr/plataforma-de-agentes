@@ -37,7 +37,7 @@ A plataforma guarda a cópia da issue, os achados e a linha do tempo por 90 dias
 
 A página da execução mostra o aviso **Conteúdo expirado pela retenção**, com a data, o que saiu e o que ficou.
 
-![Execução da PSR-730, Avaliação, Situação Concluída, terminou em 20/08/2026, com o aviso azul destacado: Conteúdo expirado pela retenção em 28/11/2026. Saíram a cópia da issue lida do Jira, os achados e a linha do tempo. Ficam a situação, o modelo e o uso de tokens. Abaixo, a seção Propostas pedidas com a regra ARQ-021 e a proposta Aplicada no Jira.](../imagens/limites-01-execucao-expirada.png)
+![Execução da PSR-730, Avaliação, Situação Concluída, terminada 100 dias antes, com o aviso azul destacado: Conteúdo expirado pela retenção, com a data da limpeza. Saíram a cópia da issue lida do Jira, os achados e a linha do tempo. Ficam a situação, o modelo e o uso de tokens. Abaixo, a seção Propostas pedidas com a regra ARQ-021 e a proposta Aplicada no Jira.](../imagens/limites-01-execucao-expirada.png)
 
 Se você pediu propostas de correção a partir da execução, a seção **Propostas pedidas** lista cada uma, com a regra, a situação e o link.
 

@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { caseQuery, critiqueQuery, useMe, usePendingProposals, useRecentRuns, useSuites } from "../api/queries";
 import { useApi } from "../app/context";
 import { isOwner } from "../domain/roles";
-import { CRITIQUE_KIND, CRITIQUE_TARGET, PROPOSAL_KIND } from "../domain/vocab";
+import { CRITIQUE_KIND, CRITIQUE_TARGET, PROPOSAL_KIND, fieldLabel } from "../domain/vocab";
 import { PageHeader, Time, usePageTitle } from "../ui/layout";
 import { ErrorNotice, Loading } from "../ui/status";
 import { RunTable } from "./RunsPage";
@@ -56,7 +56,7 @@ export function DashboardPage() {
                 <li key={proposal.id} className="todo">
                   <div>
                     <p className="todo-title">
-                      {proposal.kind === "page_publish" ? proposal.title : proposal.field_name}
+                      {proposal.kind === "page_publish" ? proposal.title : proposal.field_name && fieldLabel(proposal.field_name)}
                     </p>
                     <p className="muted small">
                       {PROPOSAL_KIND[proposal.kind].label} na issue {proposal.issue_key}. Vence em{" "}
