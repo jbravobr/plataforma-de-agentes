@@ -1,7 +1,10 @@
+import base64
 import json
+import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 from typing import Literal
+from urllib.parse import parse_qs, urlsplit
 
 from pydantic import BaseModel
 
@@ -112,3 +115,44 @@ class FakeGateway:
     def reply(self, status=200, body=None, raw=None, headers=None):
         payload = raw if raw is not None else json.dumps(body).encode()
         self.replies.append((status, payload, headers or {}))
+
+
+def porta_fechada():
+    with socket.socket() as livre:
+        livre.bind(("127.0.0.1", 0))
+        return f"http://127.0.0.1:{livre.getsockname()[1]}"
+
+
+class AtlassianFalsa:
+    """Um site da Atlassian com as respostas por caminho, que guarda os pedidos."""
+
+    def __init__(self):
+        self.pedidos: list[dict] = []
+        self.respostas: dict[str, tuple[int, object]] = {}
+        falsa = self
+
+        class Atende(BaseHTTPRequestHandler):
+            def do_GET(self):
+                partes = urlsplit(self.path)
+                usuario = base64.b64decode(self.headers["Authorization"].split()[1]).decode()
+                falsa.pedidos.append(
+                    {"caminho": partes.path, "busca": parse_qs(partes.query), "usuario": usuario}
+                )
+                status, corpo = falsa.respostas.get(partes.path, (404, {"message": "não achei"}))
+                dados = json.dumps(corpo).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(dados)))
+                self.end_headers()
+                self.wfile.write(dados)
+
+            def log_message(self, *args):
+                pass
+
+        self.servidor = ThreadingHTTPServer(("127.0.0.1", 0), Atende)
+        self.url = f"http://127.0.0.1:{self.servidor.server_address[1]}"
+
+    def conta(self, nome="Ana Arquiteta", paginas=42):
+        eu = {"accountId": "1", "displayName": nome, "emailAddress": "ana@acme.com"}
+        self.respostas["/rest/api/3/myself"] = (200, eu)
+        self.respostas["/wiki/rest/api/search"] = (200, {"results": [], "totalSize": paginas})

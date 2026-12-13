@@ -2,7 +2,7 @@ import threading
 from dataclasses import replace
 
 import pytest
-from apoio import FakeGateway
+from apoio import AtlassianFalsa, FakeGateway
 from roteiro_claude import CLAUDE, Roteiro
 
 from plataforma.modelo.ponte_claude import Ponte, ServidorDaPonte
@@ -55,3 +55,12 @@ def fake():
     yield gateway
     gateway.server.shutdown()
     gateway.server.server_close()
+
+
+@pytest.fixture
+def atlassian():
+    falsa = AtlassianFalsa()
+    threading.Thread(target=falsa.servidor.serve_forever, daemon=True).start()
+    yield falsa
+    falsa.servidor.shutdown()
+    falsa.servidor.server_close()

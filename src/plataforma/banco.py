@@ -1,13 +1,34 @@
 """O banco SQLite da instalação, na pasta de dados (o volume /dados no contêiner)."""
 
 import os
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import (
+    JSON,
+    Column,
+    DateTime,
+    Engine,
+    MetaData,
+    String,
+    Table,
+    create_engine,
+    select,
+)
+from sqlalchemy.dialects.sqlite import insert
 
 ARQUIVO = "plataforma.sqlite"
+
+CONFIGURACOES = Table(
+    "configuracoes",
+    MetaData(),
+    Column("nome", String(40), primary_key=True),
+    Column("dados", JSON, nullable=False),
+    Column("atualizado_em", DateTime(timezone=True), nullable=False),
+)
 
 
 def abrir(dados: Path) -> Engine:
@@ -28,3 +49,15 @@ def migrar(url: str) -> None:
     config.set_main_option("script_location", "plataforma:migracoes")
     config.set_main_option("sqlalchemy.url", url)
     command.upgrade(config, "head")
+
+
+def ler(banco: Engine, nome: str) -> Any | None:
+    with banco.connect() as conexao:
+        return conexao.scalar(select(CONFIGURACOES.c.dados).where(CONFIGURACOES.c.nome == nome))
+
+
+def gravar(banco: Engine, nome: str, dados: Any) -> None:
+    linha = {"dados": dados, "atualizado_em": datetime.now(UTC)}
+    pedido = insert(CONFIGURACOES).values(nome=nome, **linha)
+    with banco.begin() as conexao:
+        conexao.execute(pedido.on_conflict_do_update(index_elements=["nome"], set_=linha))

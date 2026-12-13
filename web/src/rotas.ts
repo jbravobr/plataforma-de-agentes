@@ -9,8 +9,8 @@ export const ROTAS = {
   skills: { grupo: "Construir", nome: "Skills", unidade: "U2" },
   workflows: { grupo: "Construir", nome: "Workflows", unidade: "U5" },
   mandates: { grupo: "Construir", nome: "Mandates", unidade: "U2" },
-  "configuracoes-modelo": { grupo: "Configurações", nome: "Modelo", unidade: "U1" },
-  "configuracoes-atlassian": { grupo: "Configurações", nome: "Atlassian", unidade: "U1" },
+  "configuracoes-modelo": { grupo: "Configurações", nome: "Modelo", unidade: null },
+  "configuracoes-atlassian": { grupo: "Configurações", nome: "Atlassian", unidade: null },
   pacotes: { grupo: "Configurações", nome: "Pacotes", unidade: "U2" },
 } as const;
 

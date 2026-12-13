@@ -83,7 +83,7 @@ O token da ponte, a chave do gateway e o API token ficam no SQLite do volume. O 
 
 ## Desenvolver e testar
 
-Precisa de Python 3.11 com uv e de Node 26. O comando que prova tudo, na raiz:
+Precisa de Python 3.11 com uv, de Node 26 e do Google Chrome, que o teste das telas abre pelo Playwright. O comando que prova tudo, na raiz:
 
 ```
 npm --prefix web ci && npm --prefix web run build && uv run ruff check && uv run pytest
