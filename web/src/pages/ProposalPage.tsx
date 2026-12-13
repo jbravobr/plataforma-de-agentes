@@ -15,10 +15,11 @@ import type {
 import { lineDiff } from "../domain/diff";
 import { artifactAgent, fileDataUrl, figures, type Figure } from "../domain/generation";
 import { cannotApprove } from "../domain/roles";
-import { DECISION_CONFLICT, DIAGRAM_KIND, PROPOSAL_KIND, REASON, proposalError, proposalStatus } from "../domain/vocab";
+import { ARTIFACT_FIELD, DECISION_CONFLICT, PROPOSAL_KIND, REASON, proposalError, proposalStatus } from "../domain/vocab";
 import { Dialog } from "../ui/Dialog";
 import { DiffLines, diffCounts } from "../ui/DiffLines";
 import { MermaidDiagram } from "../ui/MermaidDiagram";
+import { StorageView } from "../ui/StorageView";
 import { TextArea } from "../ui/fields";
 import { PageHeader, Time, usePageTitle } from "../ui/layout";
 import { Badge, ErrorNotice, Loading, Notice, PurgedNotice, VerdictBadge } from "../ui/status";
@@ -134,7 +135,7 @@ function Requested({ proposal }: { proposal: ProposalDetail }) {
 function StatusAndHash({ proposal }: { proposal: ProposalDetail }) {
   return (
     <>
-      <dt>Status</dt>
+      <dt>Situação</dt>
       <dd aria-live="polite">
         <ProposalStatusBadge kind={proposal.kind} status={proposal.status} />
       </dd>
@@ -142,7 +143,7 @@ function StatusAndHash({ proposal }: { proposal: ProposalDetail }) {
       <dd>
         <Time value={proposal.expires_at} />
       </dd>
-      <dt>Hash do conteúdo</dt>
+      <dt>Versão do conteúdo</dt>
       <dd>
         <code title={proposal.payload_hash}>{proposal.payload_hash.slice(0, SHORT_HASH)}</code>
       </dd>
@@ -264,8 +265,9 @@ function PageContent({ proposal }: { proposal: PageProposalDetail }) {
       )}
       <section aria-labelledby="conteudo" className="section">
         <h2 id="conteudo">Conteúdo novo da página</h2>
-        <details open={!exists}>
-          <summary>Texto da página proposta</summary>
+        <StorageView body={proposal.payload.body} label="Página proposta" />
+        <details>
+          <summary>Ver como texto puro</summary>
           <pre className="page-text prewrap">{proposal.new_text}</pre>
         </details>
       </section>
@@ -376,12 +378,12 @@ function RuleFindings({ proposal }: { proposal: PageProposalDetail }) {
               {finding.evidence?.map((evidence, index) =>
                 evidence.kind === "absent" ? (
                   <p key={index}>
-                    <strong>{DIAGRAM_KIND[evidence.field] ?? evidence.field}</strong>: ausente ou vazio no artefato.
+                    <strong>{ARTIFACT_FIELD[evidence.field] ?? evidence.field}</strong>: ausente ou vazio no artefato.
                   </p>
                 ) : (
                   <figure key={index} className="quote">
                     <figcaption>
-                      <strong>{DIAGRAM_KIND[evidence.field] ?? evidence.field}</strong>
+                      <strong>{ARTIFACT_FIELD[evidence.field] ?? evidence.field}</strong>
                     </figcaption>
                     <blockquote className="prewrap">{evidence.excerpt}</blockquote>
                   </figure>
@@ -452,7 +454,7 @@ function Decision({
     <section aria-labelledby="decisao" className="section card stack">
       <h2 id="decisao">Decisão</h2>
       <p>
-        Aprovar vale só para o conteúdo acima (hash <code>{proposal.payload_hash.slice(0, SHORT_HASH)}</code>).{" "}
+        Aprovar vale só para o conteúdo acima (versão <code>{proposal.payload_hash.slice(0, SHORT_HASH)}</code>).{" "}
         {terms.consequence}
       </p>
       {blocked && (

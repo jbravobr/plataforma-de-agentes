@@ -148,7 +148,7 @@ describe("estruturar e enviar o rascunho", () => {
     expect(form.getByLabelText("Critérios de aceite (acceptance_criteria) · só PSR")).not.toBeChecked();
     fireEvent.change(form.getByLabelText("Válida desde"), { target: { value: "2026-01-01" } });
     await events.type(form.getByLabelText("Área responsável"), "arquitetura");
-    const owners = form.getByLabelText("Owners");
+    const owners = form.getByLabelText("Responsáveis");
     await events.clear(owners);
     await events.type(owners, "ana, bia");
     await events.click(form.getByRole("button", { name: "Salvar rascunho" }));
@@ -168,7 +168,7 @@ describe("estruturar e enviar o rascunho", () => {
     await events.click(screen.getByRole("button", { name: "Enviar para revisão" }));
     await waitFor(async () => expect(await versionHeading()).toHaveTextContent("Versão v1 · Em revisão"));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByText("Owners").nextElementSibling).toHaveTextContent("ana, bia");
+    expect(screen.getByText("Responsáveis").nextElementSibling).toHaveTextContent("ana, bia");
   });
 
   it("quem não é owner nem criou a versão não vê editar nem descartar, e lê quem pode", async () => {
@@ -176,7 +176,7 @@ describe("estruturar e enviar o rascunho", () => {
     renderApp("/regras/ROVO-1", { user: "caio", api });
 
     expect(await screen.findByText(/editam e descartam este rascunho/)).toHaveTextContent(
-      "Só os owners (ana, bia) e quem criou a versão (ana) editam e descartam este rascunho.",
+      "Só os responsáveis (ana, bia) e quem criou a versão (ana) editam e descartam este rascunho.",
     );
     expect(screen.queryByRole("button", { name: "Editar rascunho" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Descartar rascunho" })).not.toBeInTheDocument();
@@ -189,7 +189,7 @@ describe("estruturar e enviar o rascunho", () => {
 
     await events.click(await screen.findByRole("button", { name: "Editar rascunho" }));
     const form = within(screen.getByRole("form", { name: "Rascunho v1" }));
-    expect(form.getByLabelText("Owners")).toHaveAttribute("readonly");
+    expect(form.getByLabelText("Responsáveis")).toHaveAttribute("readonly");
     await events.type(form.getByLabelText("Título"), " (revisado)");
     await events.click(form.getByRole("button", { name: "Salvar rascunho" }));
 
@@ -222,7 +222,7 @@ describe("aprovar a regra", () => {
 
     await events.click(await screen.findByRole("button", { name: "Aprovar" }));
     const refused = await screen.findByRole("alert");
-    expect(refused).toHaveTextContent("Você criou ou editou esta versão. Outro owner da regra precisa aprovar.");
+    expect(refused).toHaveTextContent("Você criou ou editou esta versão. Outro responsável pela regra precisa aprovar.");
     expect(refused).toHaveTextContent("same_editor_cannot_approve");
     expect(await versionHeading()).toHaveTextContent("Em revisão");
 
@@ -268,7 +268,7 @@ describe("aprovar a regra", () => {
     renderApp("/regras/ROVO-1", { user: "caio", api });
 
     expect(await screen.findByText(/aprovam, pedem mudança ou aposentam esta regra/)).toHaveTextContent(
-      "Só os owners (ana, bia) aprovam",
+      "Só os responsáveis (ana, bia) aprovam",
     );
     expect(screen.queryByRole("button", { name: "Aprovar" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pedir mudança" })).not.toBeInTheDocument();
@@ -288,7 +288,7 @@ describe("aprovar a regra", () => {
   const races: Race[] = [
     {
       code: "not_owner",
-      title: "Só os owners da regra aprovam, pedem mudança, aposentam ou trocam os owners.",
+      title: "Só os responsáveis pela regra aprovam, pedem mudança, aposentam ou trocam os responsáveis.",
       user: "bia",
       path: "/regras/ROVO-1",
       seed: [rovo({ status: "review", owners: ["ana", "bia"] }, STRUCTURED)],
@@ -300,7 +300,7 @@ describe("aprovar a regra", () => {
     },
     {
       code: "invalid_transition",
-      title: "A versão mudou de status desde que esta tela a mostrou. Veja o status atualizado.",
+      title: "A versão mudou de situação desde que esta tela a mostrou. Veja a situação atualizada.",
       user: "bia",
       path: "/regras/ROVO-1",
       seed: [rovo({ status: "review", owners: ["ana", "bia", "caio"] }, STRUCTURED)],
@@ -363,7 +363,7 @@ describe("aprovar a regra", () => {
 
     const refused = await screen.findByRole("alert");
     expect(refused).toHaveTextContent(race.title);
-    expect(refused).toHaveTextContent(`Código ${race.code}`);
+    expect(refused).toHaveTextContent(`Código do erro ${race.code}`);
     await waitFor(async () => expect(await versionHeading()).toHaveTextContent(race.after));
   });
 });
@@ -416,7 +416,7 @@ describe("nova versão e diff", () => {
     expect(item("Campos lógicos")).toHaveTextContent(
       "Na v1Descrição (description)Na v2Descrição (description), Resumo (summary)",
     );
-    expect(item("Owners")).toHaveTextContent("Na v1anaNa v2ana, bia");
+    expect(item("Responsáveis")).toHaveTextContent("Na v1anaNa v2ana, bia");
 
     await events.selectOptions(screen.getByLabelText("De"), "v2");
     expect(await screen.findByText("Escolha duas versões diferentes.")).toBeInTheDocument();
@@ -434,7 +434,7 @@ describe("lista de regras", () => {
     expect(await row("ARQ-014")).toHaveTextContent("v4Rascunhov3");
     expect(await row("ROVO-1")).toHaveTextContent("v1Rascunhonenhuma");
 
-    await events.selectOptions(screen.getByLabelText("Status da última versão"), "Aprovada");
+    await events.selectOptions(screen.getByLabelText("Situação da última versão"), "Aprovada");
     await waitFor(() => expect(screen.queryByRole("row", { name: /^ARQ-014/ })).not.toBeInTheDocument());
     expect(await row("ARQ-021")).toHaveTextContent("v2Aprovadav2");
     expect(api.requestsTo("GET", "/api/v1/mandates").at(-1)!.query.get("status")).toBe("approved");
@@ -460,7 +460,7 @@ describe("lista de regras", () => {
     await events.type(form.getByLabelText("Identificador"), "ARQ-030");
     await events.type(form.getByLabelText("Título"), "Riscos listados");
     await events.type(form.getByLabelText("Texto"), "A Story lista os riscos.");
-    await events.type(form.getByLabelText("Outros owners"), "bia");
+    await events.type(form.getByLabelText("Outros responsáveis"), "bia");
     expect(form.getByRole("button", { name: "Criar rascunho" })).toBeDisabled();
     await events.click(await form.findByLabelText("Arquiteto de Soluções"));
     await events.click(form.getByRole("button", { name: "Criar rascunho" }));
@@ -475,7 +475,7 @@ describe("lista de regras", () => {
       owners: ["bia"],
       example: false,
     });
-    expect(screen.getByText("Owners").nextElementSibling).toHaveTextContent("ana, bia");
+    expect(screen.getByText("Responsáveis").nextElementSibling).toHaveTextContent("ana, bia");
   });
 });
 

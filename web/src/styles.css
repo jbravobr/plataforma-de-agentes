@@ -710,3 +710,70 @@ details > summary {
 .message-person {
   border-left-color: var(--muted);
 }
+
+/* Chave, selo, data e id de código não quebram no meio. */
+.badge,
+td time,
+td:first-child > a,
+td > code:only-child {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.page-preview {
+  margin: 0.5rem 0;
+  padding: 1rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  max-height: 36rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.page-preview > :first-child {
+  margin-top: 0;
+}
+
+.page-preview h2,
+.page-preview h3 {
+  margin: 1.25rem 0 0.4rem;
+}
+
+/* No celular, cada linha da tabela vira um bloco com o rótulo de cada célula. */
+@media (max-width: 40rem) {
+  .stack-mobile thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .stack-mobile,
+  .stack-mobile tbody,
+  .stack-mobile tr,
+  .stack-mobile td {
+    display: block;
+  }
+
+  .stack-mobile tr {
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .stack-mobile td {
+    position: relative;
+    padding: 0.1rem 0 0.1rem 7.5rem;
+    border: none;
+  }
+
+  .stack-mobile td::before {
+    content: attr(data-label);
+    position: absolute;
+    left: 0;
+    width: 7rem;
+    color: var(--muted);
+    font-size: 0.88rem;
+  }
+}

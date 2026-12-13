@@ -47,7 +47,7 @@ export function JiraPage() {
       {connection.data && (
         <div className="card stack narrow">
           <p>
-            Status: <Badge tone={JIRA_STATUS[connection.data.status].tone}>{JIRA_STATUS[connection.data.status].label}</Badge>
+            Situação: <Badge tone={JIRA_STATUS[connection.data.status].tone}>{JIRA_STATUS[connection.data.status].label}</Badge>
           </p>
           {connection.data.status === "needs_reconnect" && (
             <Notice tone="warn">

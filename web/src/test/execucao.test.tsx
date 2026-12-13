@@ -78,7 +78,7 @@ describe("executar agente", () => {
     await events.click(screen.getByRole("button", { name: "Executar" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("fila indisponível");
-    expect(alert).toHaveTextContent(/request_id req-\d+/);
+    expect(alert).toHaveTextContent(/protocolo req-\d+/);
 
     await events.click(screen.getByRole("button", { name: "Executar" }));
     expect(await screen.findByRole("heading", { name: "Execução · PSR-501" })).toBeInTheDocument();

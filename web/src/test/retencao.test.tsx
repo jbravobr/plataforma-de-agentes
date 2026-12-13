@@ -58,7 +58,7 @@ describe("execução expirada pela retenção", () => {
       kind: "workflow",
       runId: "run-wf",
       arrange: finishedWorkflow,
-      gone: "Saiu a linha do tempo. Ficam o status e os passos, cada um com a própria execução.",
+      gone: "Saiu a linha do tempo. Ficam a situação e os passos, cada um com a própria execução.",
     },
     {
       kind: "passo de workflow",
@@ -86,7 +86,7 @@ describe("execução expirada pela retenção", () => {
         api.addProposalRun("run-p", "ana", SOURCE, "applied");
         Object.assign(api.runs.get("run-p")!.detail, MODEL);
       },
-      gone: "Saiu a linha do tempo. Ficam o status, o link da proposta, o modelo e o uso de tokens.",
+      gone: "Saiu a linha do tempo. Ficam a situação, o link da proposta, o modelo e o uso de tokens.",
     },
   ])("$kind: avisa o que saiu e mostra o que ficou", async ({ runId, arrange, gone }) => {
     const api = withGenerators();
@@ -181,7 +181,7 @@ describe("proposta expirada pela retenção", () => {
     renderApp("/propostas/prop-run-p", { user: "ana", api });
 
     expect(await purgedNotice()).toHaveTextContent(
-      "Saiu o texto que o campo tinha quando a proposta foi aberta, por isso não há mais diff.",
+      "Saiu o texto que o campo tinha quando a proposta foi aberta, por isso não há mais diferenças.",
     );
     const value = screen.getByRole("heading", { name: "Valor proposto para o campo Descrição" }).closest("section")!;
     expect(value).toHaveTextContent("Contexto: o banco atual sai de suporte em março.");

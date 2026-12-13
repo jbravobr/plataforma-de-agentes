@@ -11,7 +11,7 @@ export const BUILDER_STATUS: Record<BuilderStatus, Term> = {
     label: "Rascunho",
     tone: "info",
     phase: "waiting",
-    explain: "Revise a recomendação, a validação e o diff. Nada sai da plataforma antes da sua aprovação.",
+    explain: "Revise a recomendação, a validação e as diferenças. Nada sai da plataforma antes da sua aprovação.",
   },
   approved: {
     label: "Aprovado",
@@ -58,12 +58,12 @@ export const BUILDER_ERROR: Record<string, string> = {
 };
 
 export const RECOMMENDATION: Record<Recommendation, string> = {
-  create_workflow: "Criar um workflow",
-  change_workflow: "Alterar um workflow",
+  create_workflow: "Criar um fluxo",
+  change_workflow: "Alterar um fluxo",
   create_agent: "Criar um agente",
   change_agent: "Alterar um agente",
-  missing_skill: "Falta uma Skill: abrir solicitação de implementação",
-  clarify: "O Builder precisa de mais detalhes",
+  missing_skill: "Falta uma habilidade: abrir solicitação de implementação",
+  clarify: "O Construtor precisa de mais detalhes",
 };
 
 export const LINK_STATE: Record<LinkState, { label: string; tone: Tone }> = {

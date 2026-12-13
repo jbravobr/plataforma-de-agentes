@@ -31,8 +31,8 @@ const REFUSED: Partial<Record<string, string>> = {
   not_approvable: "Este rascunho não pode ser aprovado.",
   invalid_transition: "O pedido já não aceita esta ação. Recarregue a página.",
   conversation_changed: "Outra mensagem entrou na conversa. Recarregue a página.",
-  builder_unavailable: "O Builder está indisponível neste ambiente.",
-  secret_in_message: "Tire o segredo da mensagem: o Builder não guarda nem envia token, chave ou senha.",
+  builder_unavailable: "O Construtor está indisponível neste ambiente.",
+  secret_in_message: "Tire o segredo da mensagem: o Construtor não guarda nem envia token, chave ou senha.",
 };
 
 function StatusBadge({ request }: { request: Pick<BuilderRequestView, "status"> }) {
@@ -81,20 +81,20 @@ export function BuilderPage() {
   return (
     <>
       <PageHeader
-        title="Builder"
-        subtitle="Descreva o workflow ou o agente que você quer. O Builder recomenda a mudança em TOML, valida, mostra o diff e, depois da sua aprovação, abre o Pull Request. A plataforma nunca faz merge."
+        title="Construtor"
+        subtitle="Descreva o fluxo ou o agente que você quer. O Construtor recomenda a mudança em TOML, valida, mostra as diferenças e, depois da sua aprovação, abre o Pull Request. A plataforma nunca faz merge."
       />
       {info.data.available ? (
         <p className="muted">
           PRs em <code>{info.data.repo}</code> sobre <code>{info.data.base_branch}</code>.
         </p>
       ) : (
-        <Notice tone="warn">O Builder está indisponível: {info.data.reason}.</Notice>
+        <Notice tone="warn">O Construtor está indisponível: {info.data.reason}.</Notice>
       )}
       <form className="card stack narrow" onSubmit={submit}>
         <TextArea
           label="O que você quer?"
-          hint="Exemplo: quero um workflow que gere só ADR e diagramas para Epics."
+          hint="Exemplo: quero um fluxo que gere só ADR e diagramas para Epics."
           value={message}
           onChange={(event) => setMessage(event.target.value)}
           maxLength={4000}
@@ -102,12 +102,12 @@ export function BuilderPage() {
         />
         {start.isError && (
           <ErrorNotice
-            title={(isApiError(start.error) && REFUSED[start.error.code]) || "O Builder não respondeu"}
+            title={(isApiError(start.error) && REFUSED[start.error.code]) || "O Construtor não respondeu"}
             error={start.error}
           />
         )}
         <button type="submit" className="button" disabled={!info.data.available || !message.trim() || start.isPending}>
-          {start.isPending ? "O Builder está pensando…" : "Pedir ao Builder"}
+          {start.isPending ? "O Construtor está pensando…" : "Pedir ao Construtor"}
         </button>
       </form>
 
@@ -121,7 +121,7 @@ export function BuilderPage() {
             <thead>
               <tr>
                 <th scope="col">Pedido</th>
-                <th scope="col">Status</th>
+                <th scope="col">Situação</th>
                 <th scope="col">No GitHub</th>
                 <th scope="col">Atualizado</th>
               </tr>
@@ -153,7 +153,7 @@ export function BuilderPage() {
 export function BuilderRequestPage() {
   const { requestId = "" } = useParams();
   const request = useBuilderRequest(requestId);
-  const title = request.data?.draft?.title ?? "Pedido ao Builder";
+  const title = request.data?.draft?.title ?? "Pedido ao Construtor";
   usePageTitle(title);
 
   if (request.isPending) return <Loading />;
@@ -171,7 +171,7 @@ export function BuilderRequestPage() {
         }
       />
       <dl className="facts">
-        <dt>Status</dt>
+        <dt>Situação</dt>
         <dd aria-live="polite">
           <StatusBadge request={data} />
         </dd>
@@ -222,7 +222,7 @@ function Conversation({ request }: { request: BuilderRequestView }) {
         {request.messages.map((message, index) => (
           <li key={index} className={`message message-${message.role}`}>
             <p className="small muted">
-              {message.role === "person" ? "Você" : "Builder"} · <Time value={message.at} />
+              {message.role === "person" ? "Você" : "Construtor"} · <Time value={message.at} />
             </p>
             <p className="prewrap">{message.text}</p>
           </li>
@@ -231,7 +231,7 @@ function Conversation({ request }: { request: BuilderRequestView }) {
       {canTalk(request) && (
         <form className="stack narrow" onSubmit={submit}>
           <TextArea
-            label="Responder ao Builder"
+            label="Responder ao Construtor"
             hint="Uma mensagem nova refaz o rascunho sobre a ponta atual do branch base."
             value={message}
             onChange={(event) => setMessage(event.target.value)}
@@ -241,12 +241,12 @@ function Conversation({ request }: { request: BuilderRequestView }) {
           />
           {say.isError && (
             <ErrorNotice
-              title={(isApiError(say.error) && REFUSED[say.error.code]) || "O Builder não respondeu"}
+              title={(isApiError(say.error) && REFUSED[say.error.code]) || "O Construtor não respondeu"}
               error={say.error}
             />
           )}
           <button type="submit" className="button secondary" disabled={!message.trim() || say.isPending}>
-            {say.isPending ? "O Builder está pensando…" : "Enviar"}
+            {say.isPending ? "O Construtor está pensando…" : "Enviar"}
           </button>
         </form>
       )}
@@ -271,7 +271,7 @@ function DraftSections({ request, draft }: { request: BuilderRequestView; draft:
         )}
         {draft.missing_skill && (
           <dl className="facts">
-            <dt>Skill proposta</dt>
+            <dt>Habilidade proposta</dt>
             <dd>
               <code>{draft.missing_skill.id}</code>
             </dd>
@@ -291,7 +291,7 @@ function DraftSections({ request, draft }: { request: BuilderRequestView; draft:
       {canApprove(request) && <Approval request={request} draft={draft} />}
       {request.approved_at && (
         <p className="small muted">
-          Aprovado em <Time value={request.approved_at} /> por {request.approved_by?.display_name} · hash{" "}
+          Aprovado em <Time value={request.approved_at} /> por {request.approved_by?.display_name}, versão{" "}
           <code title={request.approved_hash ?? ""}>{request.approved_hash?.slice(0, SHORT)}</code>
         </p>
       )}
@@ -340,7 +340,7 @@ function Validation({ draft }: { draft: BuilderDraft }) {
 function DiffSection({ draft }: { draft: BuilderDraft }) {
   return (
     <section aria-labelledby="diff" className="section">
-      <h2 id="diff">Diff contra o commit-base</h2>
+      <h2 id="diff">Diferenças contra o commit-base</h2>
       <p className="muted">
         Base <code>{draft.base_sha?.slice(0, SHORT)}</code>
         {draft.branch && (
@@ -370,7 +370,7 @@ function Approval({ request, draft }: { request: BuilderRequestView; draft: Buil
     <section aria-labelledby="aprovacao" className="section card stack">
       <h2 id="aprovacao">Aprovação</h2>
       <p>
-        Aprovar vale só para {issue ? "esta solicitação" : "este diff sobre este commit-base"} (hash{" "}
+        Aprovar vale só para {issue ? "esta solicitação" : "estas diferenças sobre este commit-base"} (versão{" "}
         <code title={hash}>{hash.slice(0, SHORT)}</code>).{" "}
         {issue
           ? "A plataforma abre a solicitação de implementação (issue) no GitHub."

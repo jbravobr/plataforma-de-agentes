@@ -52,9 +52,9 @@ describe("proposta de publicação no Confluence", () => {
       "href",
       "https://org.atlassian.net/wiki/spaces/ARQ/pages/1001",
     );
-    expect(within(fact("Status") as HTMLElement).getByText("Aguardando decisão")).toBeInTheDocument();
+    expect(within(fact("Situação") as HTMLElement).getByText("Aguardando decisão")).toBeInTheDocument();
     expect(fact("Vence em")).toHaveTextContent("28/11/2026");
-    expect(within(fact("Hash do conteúdo") as HTMLElement).getByText(HASH.slice(0, 12))).toHaveAttribute("title", HASH);
+    expect(within(fact("Versão do conteúdo") as HTMLElement).getByText(HASH.slice(0, 12))).toHaveAttribute("title", HASH);
     expect(screen.getByText(/Nada foi publicado. Revise a página/)).toBeInTheDocument();
     expect(section("Conteúdo novo da página")).toHaveTextContent("C4 nível 1 (contexto): Sistema de pedidos");
     expect(screen.queryByRole("heading", { name: "O que muda na página" })).not.toBeInTheDocument();
@@ -174,6 +174,15 @@ describe("proposta de publicação no Confluence", () => {
     );
   });
 
+  it("mostra a página proposta formatada, com o texto puro recolhido", async () => {
+    open(withPage());
+
+    const page = await screen.findByRole("article", { name: "Página proposta" });
+    expect(within(page).getByRole("heading", { name: "C4 nível 1 (contexto)", level: 2 })).toBeInTheDocument();
+    expect(within(page).getByText("Sistema de pedidos")).toBeInTheDocument();
+    expect(screen.getByText("Ver como texto puro")).toBeInTheDocument();
+  });
+
   it("o texto do diagrama não executa script: Mermaid em strict e o desenho entra como imagem", async () => {
     const initialize = vi.spyOn(mermaid, "initialize");
     const hostile = [
@@ -189,14 +198,14 @@ describe("proposta de publicação no Confluence", () => {
       }),
     );
 
-    const image = await screen.findByRole("img", { name: "Diagrama: Workflow numerado" });
+    const image = await screen.findByRole("img", { name: "Diagrama: Fluxo numerado" });
     expect(initialize).toHaveBeenCalledWith(expect.objectContaining({ securityLevel: "strict" }));
     expect(decode(image.getAttribute("src")!)).toContain("<script>");
     expect(document.querySelectorAll("script, iframe, object, embed")).toHaveLength(0);
     expect(document.querySelectorAll("[onerror]")).toHaveLength(0);
-    expect(figure("Workflow numerado").querySelector("svg")).toBeNull();
+    expect(figure("Fluxo numerado").querySelector("svg")).toBeNull();
     expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
-    expect(within(figure("Workflow numerado")).getByText(/onerror=window.__pwned=1/, { selector: "code" })).toBeInTheDocument();
+    expect(within(figure("Fluxo numerado")).getByText(/onerror=window.__pwned=1/, { selector: "code" })).toBeInTheDocument();
   });
 
   it("Mermaid inválido: a figura diz que não deu para desenhar, com a mensagem, e o código continua", async () => {

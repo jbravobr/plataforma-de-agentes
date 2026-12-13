@@ -160,7 +160,7 @@ describe("curadoria de um caso", () => {
     renderApp(`/gabaritos/${SUITE_ID}/criticas/crit-1`, { user: "bia", api });
 
     expect(await screen.findByRole("heading", { name: "Crítica · Caso irrelevante" })).toBeInTheDocument();
-    expect(await screen.findByText("Só um owner do gabarito resolve críticas.")).toBeInTheDocument();
+    expect(await screen.findByText("Só um responsável pelo gabarito resolve críticas.")).toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Resolver a crítica" })).not.toBeInTheDocument();
   });
 });

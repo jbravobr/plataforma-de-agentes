@@ -84,8 +84,8 @@ export function SuiteForm({
         rows={3}
       />
       <TextField
-        label="Owners"
-        hint="Subjects separados por vírgula. Você precisa estar na lista para continuar configurando."
+        label="Responsáveis"
+        hint="Usuários separados por vírgula. Você precisa estar na lista para continuar configurando."
         value={values.owners}
         onChange={(event) => set("owners", event.target.value)}
         required
@@ -128,7 +128,7 @@ export function SuiteForm({
       </fieldset>
       {mode === "edit" && (
         <SelectField
-          label="Status"
+          label="Situação"
           hint="Rascunho → ativo → arquivado. Só gabarito ativo roda."
           value={values.status}
           onChange={(event) => set("status", event.target.value as SuiteFormValues["status"])}

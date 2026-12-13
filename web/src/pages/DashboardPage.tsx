@@ -75,7 +75,7 @@ export function DashboardPage() {
 
       {suites.isError && <ErrorNotice error={suites.error} />}
       {suites.data && mine.length === 0 && (
-        <p className="muted">Você não é owner de nenhum gabarito, então nada espera pelo seu aceite.</p>
+        <p className="muted">Você não é responsável por nenhum gabarito, então nada espera pelo seu aceite.</p>
       )}
       {mine.length > 0 && (
         <>

@@ -27,6 +27,7 @@ import { useIdempotencyKey } from "../domain/idempotency";
 import { cancellable, runEventLabel } from "../domain/workflows";
 import {
   ERROR_ACTION,
+  eventDetails,
   fieldLabel,
   JOB_KIND,
   NODE,
@@ -74,7 +75,7 @@ export function RunPage() {
             {JOB_KIND[data.kind]} · pedida em <Time value={data.created_at} /> ·{" "}
             {data.workflow_id ? (
               <>
-                workflow <WorkflowName id={data.workflow_id} />
+                fluxo <WorkflowName id={data.workflow_id} />
               </>
             ) : (
               <>
@@ -87,7 +88,7 @@ export function RunPage() {
       />
       {data.parent_run_id && (
         <p>
-          Passo <code>{data.step_id}</code> da <Link to={`/execucoes/${data.parent_run_id}`}>execução do workflow</Link>.
+          Passo <code>{data.step_id}</code> da <Link to={`/execucoes/${data.parent_run_id}`}>execução do fluxo</Link>.
         </p>
       )}
       {data.source_run_id && (
@@ -97,7 +98,7 @@ export function RunPage() {
         </p>
       )}
       <p aria-live="polite" className="run-status">
-        Status: <RunStatusBadge status={data.status} />
+        Situação: <RunStatusBadge status={data.status} />
         {data.finished_at && (
           <span className="muted">
             {" "}
@@ -110,7 +111,7 @@ export function RunPage() {
           {data.status === "waiting" && (
             <p>
               {data.kind === "workflow"
-                ? `O passo ${waitingStep?.id ?? ""} abriu uma proposta de publicação no Confluence. O workflow segue depois da decisão.`
+                ? `O passo ${waitingStep?.id ?? ""} abriu uma proposta de publicação no Confluence. O fluxo segue depois da decisão.`
                 : data.kind === "generation"
                 ? "O agente gerou o artefato e abriu uma proposta de publicação no Confluence. Ela espera uma decisão."
                 : "O agente abriu uma proposta de correção e ela espera uma decisão."}
@@ -204,7 +205,7 @@ export function RunPage() {
           </dd>
           {data.workflow_id ? (
             <>
-              <dt>Workflow</dt>
+              <dt>Fluxo</dt>
               <dd>
                 <WorkflowName id={data.workflow_id} /> · <code>{data.workflow_id}</code>
               </dd>
@@ -294,10 +295,10 @@ function Timeline({ events, steps }: { events: RunEvent[]; steps: RunDetail["ste
         <li key={event.id}>
           <Time value={event.at} /> · <strong>{runEventLabel(event, steps)}</strong>
           {event.node && <> · {NODE[event.node] ?? event.node}</>}
-          {Object.entries(event.detail).map(([key, value]) => (
-            <span key={key} className="muted small">
+          {eventDetails(event.detail).map((text) => (
+            <span key={text} className="muted small">
               {" "}
-              · {key}: {String(value)}
+              · {text}
             </span>
           ))}
         </li>
@@ -533,7 +534,7 @@ function DisagreeForm({ run, finding, onDone }: { run: RunDetail; finding: Findi
       </p>
       {eligible.length === 0 ? (
         <Notice tone="warn">
-          Nenhum gabarito do agente cobre a regra {finding.mandate_id}. Peça a um owner para incluir a regra em um
+          Nenhum gabarito do agente cobre a regra {finding.mandate_id}. Peça a um responsável para incluir a regra em um
           gabarito.
         </Notice>
       ) : (

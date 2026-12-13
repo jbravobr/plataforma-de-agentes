@@ -11,30 +11,30 @@ import { ProposalStatusBadge } from "./ProposalPage";
 export function ProposalTable({ proposals }: { proposals: ProposalSummary[] }) {
   return (
     <div className="table-wrap">
-      <table>
+      <table className="stack-mobile">
         <thead>
           <tr>
             <th scope="col">Issue</th>
             <th scope="col">Tipo</th>
             <th scope="col">Campo ou página</th>
             <th scope="col">Regra</th>
-            <th scope="col">Status</th>
+            <th scope="col">Situação</th>
             <th scope="col">Vence em</th>
           </tr>
         </thead>
         <tbody>
           {proposals.map((proposal) => (
             <tr key={proposal.id}>
-              <td>
+              <td data-label="Issue">
                 <Link to={`/propostas/${proposal.id}`}>{proposal.issue_key}</Link>
               </td>
-              <td>{PROPOSAL_KIND[proposal.kind].label}</td>
-              <td>{proposal.kind === "page_publish" ? proposal.title : proposal.field_name}</td>
-              <td>{proposal.mandate_id ?? "—"}</td>
-              <td>
+              <td data-label="Tipo">{PROPOSAL_KIND[proposal.kind].label}</td>
+              <td data-label="Campo ou página">{proposal.kind === "page_publish" ? proposal.title : proposal.field_name}</td>
+              <td data-label="Regra">{proposal.mandate_id ?? "—"}</td>
+              <td data-label="Situação">
                 <ProposalStatusBadge kind={proposal.kind} status={proposal.status} />
               </td>
-              <td>
+              <td data-label="Vence em">
                 <Time value={proposal.expires_at} />
               </td>
             </tr>
@@ -59,7 +59,7 @@ export function ProposalsPage() {
       />
       <div className="filters">
         <SelectField
-          label="Status"
+          label="Situação"
           value={status ?? ""}
           onChange={(event) => setStatus((event.target.value || null) as ProposalStatus | null)}
         >

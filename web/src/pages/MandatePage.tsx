@@ -251,12 +251,12 @@ function VersionActions({
       {hidden &&
         (record.status === "draft" ? (
           <p className="muted small">
-            Só os owners (<Subjects values={record.owners} />) e quem criou a versão (<code>{record.created_by}</code>)
+            Só os responsáveis (<Subjects values={record.owners} />) e quem criou a versão (<code>{record.created_by}</code>)
             editam e descartam este rascunho.
           </p>
         ) : (
           <p className="muted small">
-            Só os owners (<Subjects values={record.owners} />) aprovam, pedem mudança ou aposentam esta regra.
+            Só os responsáveis (<Subjects values={record.owners} />) aprovam, pedem mudança ou aposentam esta regra.
           </p>
         ))}
       {view.canBranch && (
@@ -411,8 +411,8 @@ function MandateForm({ record, owner, onDone }: { record: MandateRecord; owner: 
         label={MANDATE_FIELD.owners}
         hint={
           owner
-            ? "Subjects separados por vírgula. Owners aprovam, pedem mudança e aposentam; quem fez a última edição não aprova."
-            : "Só um owner troca os owners."
+            ? "Usuários separados por vírgula. Os responsáveis aprovam, pedem mudança e aposentam; quem fez a última edição não aprova."
+            : "Só um responsável troca os responsáveis."
         }
         value={values.owners}
         onChange={(event) => set("owners", event.target.value)}
@@ -446,7 +446,7 @@ export function MandateVersionsTab() {
           <thead>
             <tr>
               <th scope="col">Versão</th>
-              <th scope="col">Status</th>
+              <th scope="col">Situação</th>
               <th scope="col">Título</th>
               <th scope="col">Criada por</th>
               <th scope="col">Aprovada por</th>
@@ -482,7 +482,7 @@ export function MandateVersionsTab() {
       {versions.length > 1 ? (
         <VersionDiff mandateId={detail.id} versions={versions.map((record) => record.version)} />
       ) : (
-        <p className="muted">Só há uma versão; o diff aparece quando houver outra.</p>
+        <p className="muted">Só há uma versão; as diferenças aparecem quando houver outra.</p>
       )}
     </section>
   );
@@ -517,7 +517,7 @@ function VersionDiff({ mandateId, versions }: { mandateId: string; versions: num
 }
 
 function FieldChanges({ changes, from, to }: { changes: FieldChange[]; from: number; to: number }) {
-  if (!changes.length) return <p>As versões v{from} e v{to} têm o mesmo conteúdo e os mesmos owners.</p>;
+  if (!changes.length) return <p>As versões v{from} e v{to} têm o mesmo conteúdo e os mesmos responsáveis.</p>;
   return (
     <>
       <p aria-live="polite">

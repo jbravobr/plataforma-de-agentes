@@ -29,7 +29,7 @@ describe("configuração do gabarito", () => {
     const minCases = within(form).getByLabelText("Mín. de casos pontuados");
     await events.clear(minCases);
     await events.type(minCases, "12");
-    await events.selectOptions(within(form).getByLabelText(/^Status/), "Arquivado");
+    await events.selectOptions(within(form).getByLabelText(/^Situação/), "Arquivado");
     await events.click(within(form).getByRole("button", { name: "Salvar configuração" }));
 
     expect(await screen.findByRole("heading", { name: "Arquiteto de Soluções (piloto)", level: 1 })).toBeInTheDocument();
@@ -50,7 +50,7 @@ describe("configuração do gabarito", () => {
 
     await events.click(await screen.findByRole("button", { name: "Editar configuração" }));
     const form = screen.getByRole("form", { name: "Configuração do gabarito" });
-    await events.selectOptions(within(form).getByLabelText(/^Status/), "Rascunho");
+    await events.selectOptions(within(form).getByLabelText(/^Situação/), "Rascunho");
     await events.click(within(form).getByRole("button", { name: "Salvar configuração" }));
 
     const alert = await screen.findByRole("alert");

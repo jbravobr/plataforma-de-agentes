@@ -16,7 +16,7 @@ export function LoginPage() {
   return (
     <main className="login" id="conteudo">
       <h1>Plataforma de agentes</h1>
-      <p className="muted">Avaliação read-only de issues do Jira e curadoria de gabaritos.</p>
+      <p className="muted">Avaliação somente leitura de issues do Jira e curadoria de gabaritos.</p>
       {state.status === "loading" && <Loading label="Conectando à API…" />}
       {state.status === "unavailable" && <ErrorNotice title="A API não respondeu" error={state.error} />}
       {state.status === "signed_out" && (
@@ -63,7 +63,7 @@ function DevLogin() {
         label="Usuário"
         hint={
           <>
-            Até 100 caracteres. O owner do gabarito da semente é <code>arquitetura</code>.
+            Até 100 caracteres. O responsável pelo gabarito da semente é <code>arquitetura</code>.
           </>
         }
         value={user}

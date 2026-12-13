@@ -209,7 +209,7 @@ describe("tela da proposta", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(message);
-    expect(alert).toHaveTextContent(`Código ${code}`);
+    expect(alert).toHaveTextContent(`Código do erro ${code}`);
     await waitFor(() => expect(api.requestsTo("GET", "/api/v1/proposals/prop-1")).toHaveLength(2));
     expect(api.proposals.get("prop-1")!.status).toBe("pending");
     const reconnect = within(alert).queryByRole("link", { name: "Reconectar o Jira" });
@@ -246,7 +246,7 @@ describe("tela da proposta", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("A proposta venceu e não pode mais ser aprovada.");
     expect(await screen.findByText("Vencida", { selector: ".facts .badge" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Aprovar" })).not.toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("Código proposal_expired");
+    expect(screen.getByRole("alert")).toHaveTextContent("Código do erro proposal_expired");
   });
 
   it("rejeitar pede uma nota e a envia", async () => {
@@ -281,7 +281,7 @@ describe("tela da proposta", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("A proposta já foi decidida.");
-    expect(alert).toHaveTextContent("Código invalid_transition");
+    expect(alert).toHaveTextContent("Código do erro invalid_transition");
     expect(await screen.findByText("Aplicada no Jira", { selector: ".facts .badge" })).toBeInTheDocument();
   });
 
@@ -349,7 +349,7 @@ describe("lista de propostas", () => {
     const pages = api.requestsTo("GET", "/api/v1/proposals").map((request) => request.query.get("cursor"));
     expect(pages).toEqual([null, "20"]);
 
-    await events.selectOptions(screen.getByLabelText("Status"), "Aplicada");
+    await events.selectOptions(screen.getByLabelText("Situação"), "Aplicada");
     await waitFor(() => expect(proposalRows()).toHaveLength(1));
     expect(within(proposalRows()[0]).getByRole("link", { name: "PSR-50" })).toHaveAttribute(
       "href",
