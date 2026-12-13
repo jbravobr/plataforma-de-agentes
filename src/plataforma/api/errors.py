@@ -140,7 +140,14 @@ def _status_and_code(exc: Exception) -> tuple[int, str]:
 
 async def _known(request: Request, exc: Exception) -> JSONResponse:
     status, code = _status_and_code(exc)
-    response = error_response(request, status, code, str(exc))
+    message = str(exc)
+    if code == "llm_error":
+        # O texto do provedor traz o stderr do claude ou a resposta do gateway: fica no log.
+        request_id = getattr(request.state, "request_id", "-")
+        extra = {"error_code": code, "request_id": request_id}
+        logger.warning("o provedor de modelo falhou: %s", message, extra=extra)
+        message = "o modelo de linguagem não respondeu"
+    response = error_response(request, status, code, message)
     if status == 401:
         response.headers["WWW-Authenticate"] = "Bearer"
     return response

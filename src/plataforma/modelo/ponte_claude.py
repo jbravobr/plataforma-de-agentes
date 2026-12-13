@@ -665,6 +665,7 @@ class _Repasse(BaseHTTPRequestHandler):
 
 
 class ServidorDeRepasse(ThreadingHTTPServer):
+    allow_reuse_address = os.name == "posix"
     daemon_threads = True
 
     def __init__(self, destino: int):

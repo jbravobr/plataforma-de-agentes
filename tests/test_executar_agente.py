@@ -1,6 +1,7 @@
 import functools
 import http.client
 import json
+import os
 import socket
 import threading
 import time
@@ -736,6 +737,16 @@ def test_the_relay_answers_502_without_the_step_server_and_ends_with_the_call():
     with pytest.raises(httpx.ConnectError):
         httpx.post(pedido.mcp_url, json={}, trust_env=False)
     assert espera(lambda: set(threading.enumerate()) <= antes, 5)
+
+
+@pytest.mark.skipif(
+    os.name != "nt", reason="o SO_REUSEADDR do Windows deixa outro socket tomar a porta"
+)
+def test_no_other_socket_takes_the_relay_port():
+    with sem_desvio(pedido_para(porta_livre())) as pedido, socket.socket() as intruso:
+        intruso.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        with pytest.raises(OSError):
+            intruso.bind(("127.0.0.1", httpx.URL(pedido.mcp_url).port))
 
 
 def test_the_relay_refuses_a_body_without_length_or_too_big():

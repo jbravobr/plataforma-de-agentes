@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 import threading
 from collections import Counter
@@ -6,13 +7,17 @@ from enum import StrEnum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
+import anthropic
+import httpx
 import pytest
 import typer
 from builders import mandate, snapshot
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 from test_llm_evaluator import VALID
 
-from plataforma.api.errors import _status_and_code
+from plataforma.api.errors import _status_and_code, install_error_handlers, install_request_context
 from plataforma.builder.assistant import BuilderReply
 from plataforma.cli.common import EXIT_ERROR, boundary
 from plataforma.config import ConfigError, ModelsConfig
@@ -414,6 +419,35 @@ def test_a_provider_error_is_llm_error_in_the_api_and_exit_2_in_the_cli():
     with pytest.raises(typer.Exit) as exited, boundary():
         raise error
     assert exited.value.exit_code == EXIT_ERROR
+
+
+@pytest.mark.parametrize(
+    "erro",
+    [
+        ErroDoProvedor("o claude saiu com código 1 sem result: C:\\Users\\fulano\\segredo"),
+        anthropic.APIConnectionError(
+            message="segredo do gateway", request=httpx.Request("GET", "http://x")
+        ),
+    ],
+)
+def test_the_api_hides_the_provider_detail_and_the_log_keeps_it(erro, caplog):
+    app = FastAPI()
+    install_request_context(app)
+    install_error_handlers(app)
+
+    @app.get("/falha")
+    def falha():
+        raise erro
+
+    with caplog.at_level(logging.WARNING), TestClient(app) as cliente:
+        resposta = cliente.get("/falha")
+
+    corpo = resposta.json()
+    assert (resposta.status_code, corpo["code"]) == (502, "llm_error")
+    assert corpo["message"] == "o modelo de linguagem não respondeu"
+    assert "segredo" not in resposta.text
+    (registro,) = [r for r in caplog.records if "segredo" in r.getMessage()]
+    assert registro.request_id == corpo["request_id"]
 
 
 class _Sub(BaseModel):
