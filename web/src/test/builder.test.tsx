@@ -11,7 +11,7 @@ const section = (name: string) => screen.getByRole("heading", { name, level: 2 }
 async function ask(message: string, api = new FakeApi()) {
   const rendered = renderApp("/builder", { user: "ana", api });
   await rendered.events.type(await screen.findByLabelText("O que você quer?"), message);
-  await rendered.events.click(screen.getByRole("button", { name: "Pedir ao Builder" }));
+  await rendered.events.click(screen.getByRole("button", { name: "Pedir ao Construtor" }));
   await screen.findByRole("heading", { name: "Recomendação", level: 2 });
   return rendered;
 }
@@ -22,9 +22,9 @@ describe("Builder", () => {
 
     const [request] = [...api.builderRequests.values()];
     expect(where.pathname).toBe(`/builder/${request.id}`);
-    expect(within(section("Recomendação")).getByText("Criar um workflow")).toBeInTheDocument();
+    expect(within(section("Recomendação")).getByText("Criar um fluxo")).toBeInTheDocument();
     expect(within(section("Validação")).getByText(/sem problemas com os arquivos sobre o commit-base/)).toBeInTheDocument();
-    const diff = within(section("Diff contra o commit-base")).getByRole("article", {
+    const diff = within(section("Diferenças contra o commit-base")).getByRole("article", {
       name: "workflows/adr_diagramas.toml",
     });
     expect(within(diff).getByRole("list", { name: /Diferenças: 0 removidas, 13 adicionadas/ })).toBeInTheDocument();
@@ -38,15 +38,15 @@ describe("Builder", () => {
     expect(link).toHaveAttribute("href", expect.stringMatching(/^https:\/\/github\.com\/org\/plataforma\/pull\/\d+$/));
     expect(screen.getAllByText("Aberto no GitHub").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: /Aprovar/ })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Responder ao Builder")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Responder ao Construtor")).not.toBeInTheDocument();
   });
 
-  it("Skill que falta: mostra a Skill proposta e aprova a solicitação de implementação", async () => {
+  it("Skill que falta: mostra a Habilidade proposta e aprova a solicitação de implementação", async () => {
     const { api, events } = await ask("quero postar no Slack o resumo de cada Epic");
 
     const recommendation = section("Recomendação");
     expect(within(recommendation).getByText("slack.message.post@1")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Diff contra o commit-base" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Diferenças contra o commit-base" })).not.toBeInTheDocument();
     await events.click(screen.getByRole("button", { name: "Aprovar e abrir a issue" }));
 
     expect(await screen.findByRole("link", { name: /^Issue #\d+$/ })).toBeInTheDocument();
@@ -57,7 +57,7 @@ describe("Builder", () => {
     await ask("quero um workflow quebrado");
 
     expect(within(section("Validação")).getByText(/'nao_existe' não é um agente/)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Diff contra o commit-base" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Diferenças contra o commit-base" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Aprovar/ })).not.toBeInTheDocument();
   });
 
@@ -65,7 +65,7 @@ describe("Builder", () => {
     const { api, events } = await ask("melhore a plataforma");
     expect(screen.queryByRole("button", { name: /Aprovar/ })).not.toBeInTheDocument();
 
-    await events.type(screen.getByLabelText("Responder ao Builder"), DEMO);
+    await events.type(screen.getByLabelText("Responder ao Construtor"), DEMO);
     await events.click(screen.getByRole("button", { name: "Enviar" }));
 
     expect(await screen.findByRole("button", { name: "Aprovar e abrir o PR" })).toBeInTheDocument();
@@ -99,7 +99,7 @@ describe("Builder", () => {
     await events.click(screen.getByRole("button", { name: "Aprovar e abrir o PR" }));
 
     expect(await screen.findByText(/O branch base andou depois do rascunho/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Responder ao Builder")).toBeInTheDocument();
+    expect(screen.getByLabelText("Responder ao Construtor")).toBeInTheDocument();
   });
 
   it("mensagem com segredo: a API recusa e a tela diz por quê", async () => {
@@ -108,7 +108,7 @@ describe("Builder", () => {
     const { events } = renderApp("/builder", { user: "ana", api });
 
     await events.type(await screen.findByLabelText("O que você quer?"), `${DEMO} ghp_x`);
-    await events.click(screen.getByRole("button", { name: "Pedir ao Builder" }));
+    await events.click(screen.getByRole("button", { name: "Pedir ao Construtor" }));
 
     expect(await screen.findByText(/Tire o segredo da mensagem/)).toBeInTheDocument();
     expect(api.builderRequests.size).toBe(0);
@@ -120,7 +120,7 @@ describe("Builder", () => {
     renderApp("/builder", { user: "ana", api });
 
     expect(await screen.findByText(/falta GITHUB_TOKEN/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Pedir ao Builder" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Pedir ao Construtor" })).toBeDisabled();
   });
 
   it("lista os pedidos com o estado do PR", async () => {

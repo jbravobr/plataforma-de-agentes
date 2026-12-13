@@ -4,6 +4,7 @@ import { highlight } from "./highlight";
 import { labelTrails } from "./labels";
 import { eventLabel, safeHttpUrl } from "./mandates";
 import { backoff } from "./polling";
+import { eventDetails } from "./vocab";
 import { skipReason } from "./workflows";
 
 describe("highlight", () => {
@@ -122,5 +123,15 @@ describe("eventLabel", () => {
     expect(eventLabel(created, [])).toBe("Rascunho criado");
     expect(eventLabel(edited, [created])).toBe("Rascunho editado");
     expect(eventLabel(event(3, "draft"), [created, edited])).toBe("Mudança pedida, voltou para rascunho");
+  });
+});
+
+describe("eventDetails", () => {
+  it("traduz tentativa e duração, esconde o tipo do job e mantém o detalhe desconhecido", () => {
+    expect(eventDetails({ job: "workflow", attempt: 1, duration_ms: 53, pages: 2 })).toEqual([
+      "tentativa 1",
+      "53 ms",
+      "pages: 2",
+    ]);
   });
 });

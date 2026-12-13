@@ -37,7 +37,7 @@ describe("orçamento diário esgotado (429)", () => {
     api.fail("POST /api/v1/workflows/issue_completa/runs", 429, "budget_exceeded", refusal("definition_of_ready"));
     const { events } = renderApp("/executar-workflow?issue=PSR-2", { user: "ana", api });
 
-    await events.click(await screen.findByRole("button", { name: "Executar workflow" }));
+    await events.click(await screen.findByRole("button", { name: "Executar fluxo" }));
 
     expect(await budgetNotice()).toHaveTextContent("o orçamento diário de definition_of_ready acabou");
     expect(screen.queryByText("A execução não foi criada")).not.toBeInTheDocument();
@@ -60,7 +60,7 @@ describe("orçamento diário esgotado (429)", () => {
     const { events } = renderApp("/builder", { user: "ana", api });
 
     await events.type(await screen.findByLabelText("O que você quer?"), "quero um workflow só de ADR");
-    await events.click(screen.getByRole("button", { name: "Pedir ao Builder" }));
+    await events.click(screen.getByRole("button", { name: "Pedir ao Construtor" }));
 
     expect(await budgetNotice()).toHaveTextContent("o orçamento diário de builder acabou");
     expect(api.builderRequests.size).toBe(0);
@@ -70,12 +70,12 @@ describe("orçamento diário esgotado (429)", () => {
     const api = new FakeApi();
     const { events } = renderApp("/builder", { user: "ana", api });
     await events.type(await screen.findByLabelText("O que você quer?"), "melhore a plataforma");
-    await events.click(screen.getByRole("button", { name: "Pedir ao Builder" }));
+    await events.click(screen.getByRole("button", { name: "Pedir ao Construtor" }));
     await screen.findByRole("heading", { name: "Recomendação", level: 2 });
     const [request] = [...api.builderRequests.values()];
     api.fail(`POST /api/v1/builder/requests/${request.id}/messages`, 429, "budget_exceeded", refusal("builder"));
 
-    await events.type(screen.getByLabelText("Responder ao Builder"), "quero um workflow só de ADR");
+    await events.type(screen.getByLabelText("Responder ao Construtor"), "quero um workflow só de ADR");
     await events.click(screen.getByRole("button", { name: "Enviar" }));
 
     expect(await budgetNotice()).toHaveTextContent("o orçamento diário de builder acabou");

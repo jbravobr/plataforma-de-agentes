@@ -36,7 +36,7 @@ export function ErrorNotice({ error, title = "Não deu certo" }: { error: unknow
       {term?.explain && <p>{term.explain}</p>}
       {apiError && (
         <p className="small muted">
-          Código <code>{apiError.code}</code> · request_id <code>{apiError.requestId}</code>
+          Código do erro <code>{apiError.code}</code>, protocolo <code>{apiError.requestId}</code>
         </p>
       )}
       {action && (

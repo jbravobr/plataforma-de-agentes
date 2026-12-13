@@ -11,7 +11,7 @@ import { ErrorNotice, Loading } from "../ui/status";
 import { OptionChoices } from "./RunAgentPage";
 
 export function RunWorkflowPage() {
-  usePageTitle("Executar workflow");
+  usePageTitle("Executar fluxo");
   const [params] = useSearchParams();
   const workflows = useWorkflows();
   const agents = useAgents();
@@ -50,15 +50,15 @@ export function RunWorkflowPage() {
   return (
     <>
       <PageHeader
-        title="Executar workflow"
+        title="Executar fluxo"
         subtitle="Os agentes rodam um depois do outro sobre a mesma issue. Cada publicação no Confluence espera a aprovação de uma pessoa."
       />
       {!workflow ? (
-        <p className="muted">Nenhum workflow em workflows/.</p>
+        <p className="muted">Nenhum fluxo em workflows/.</p>
       ) : (
         <form className="card stack narrow" onSubmit={submit}>
           <SelectField
-            label="Workflow"
+            label="Fluxo"
             value={workflow.id}
             onChange={(event) => {
               setChosen(event.target.value);
@@ -115,7 +115,7 @@ export function RunWorkflowPage() {
               <OptionChoices
                 option={option}
                 value={chosenValue(option, choices)}
-                defaults="O que o workflow usa neste passo vem marcado."
+                defaults="O que o fluxo usa neste passo vem marcado."
                 onChange={(next) =>
                   setChoices((current) => ({
                     ...current,
@@ -132,7 +132,7 @@ export function RunWorkflowPage() {
             />
           )}
           <button type="submit" className="button" disabled={missing || create.isPending}>
-            {create.isPending ? "Enviando…" : "Executar workflow"}
+            {create.isPending ? "Enviando…" : "Executar fluxo"}
           </button>
         </form>
       )}

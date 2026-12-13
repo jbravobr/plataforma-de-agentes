@@ -19,21 +19,21 @@ export function CatalogPage() {
     <>
       <PageHeader
         title="Catálogo"
-        subtitle="Skills, agentes e workflows do deploy atual. Cada um vem de código ou de um TOML revisado em Pull Request."
+        subtitle="Habilidades, agentes e fluxos desta instalação. Cada um vem de código ou de um TOML revisado em Pull Request."
         actions={
           <Link to="/executar-workflow" className="button">
-            Executar workflow
+            Executar fluxo
           </Link>
         }
       />
       <nav aria-label="Seções do catálogo" className="actions">
-        <a href="#skills">Skills</a>
+        <a href="#skills">Habilidades</a>
         <a href="#agentes">Agentes</a>
-        <a href="#workflows">Workflows</a>
+        <a href="#workflows">Fluxos</a>
       </nav>
 
       <section aria-labelledby="skills" className="section">
-        <h2 id="skills">Skills</h2>
+        <h2 id="skills">Habilidades</h2>
         {skills.isPending && <Loading />}
         {skills.isError && <ErrorNotice error={skills.error} />}
         {skills.data && <SkillTable skills={skills.data.skills} />}
@@ -53,12 +53,12 @@ export function CatalogPage() {
       </section>
 
       <section aria-labelledby="workflows" className="section">
-        <h2 id="workflows">Workflows</h2>
+        <h2 id="workflows">Fluxos</h2>
         {workflows.isPending && <Loading />}
         {workflows.isError && <ErrorNotice error={workflows.error} />}
         {workflows.data &&
           (workflows.data.length === 0 ? (
-            <p className="muted">Nenhum workflow em workflows/.</p>
+            <p className="muted">Nenhum fluxo em workflows/.</p>
           ) : (
             <ul className="cards">
               {workflows.data.map((workflow) => (
@@ -82,7 +82,7 @@ function SkillTable({ skills }: { skills: SkillView[] }) {
       <table>
         <thead>
           <tr>
-            <th scope="col">Skill</th>
+            <th scope="col">Habilidade</th>
             <th scope="col">Efeito</th>
             <th scope="col">Aprovação</th>
             <th scope="col">Para quê</th>
@@ -123,41 +123,44 @@ function AgentCard({ agent, skillById }: { agent: AgentView; skillById: Map<stri
         <code>{agent.id}</code> v{agent.version} · {FLOW[agent.flow]}
       </p>
       <p>{agent.description}</p>
-      <div className="table-wrap">
-        <table aria-label={`Nós de ${agent.name}`}>
-          <thead>
-            <tr>
-              <th scope="col">Nó</th>
-              <th scope="col">Skill</th>
-              <th scope="col">Efeito</th>
-            </tr>
-          </thead>
-          <tbody>
-            {agent.workflow.nodes.map((node) => {
-              const skill = skillById.get(node.skill);
-              return (
-                <tr key={node.name}>
-                  <td>
-                    {node.name}
-                    {node.name === agent.workflow.entrypoint && <span className="muted small"> · início</span>}
-                  </td>
-                  <td>
-                    <code>{node.skill}</code>
-                  </td>
-                  <td>{skill ? <EffectBadge skill={skill} /> : "—"}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <details>
-        <summary>Arestas ({agent.workflow.edges.length})</summary>
-        <ul className="list" aria-label={`Arestas de ${agent.name}`}>
-          {agent.workflow.edges.map((edge) => (
-            <li key={`${edge.source}-${edge.target}-${edge.outcome ?? ""}`}>{edgeText(edge)}</li>
-          ))}
-        </ul>
+      <details className="agent-detail">
+        <summary>Como o agente trabalha ({agent.workflow.nodes.length} nós)</summary>
+        <div className="table-wrap">
+          <table aria-label={`Nós de ${agent.name}`}>
+            <thead>
+              <tr>
+                <th scope="col">Nó</th>
+                <th scope="col">Habilidade</th>
+                <th scope="col">Efeito</th>
+              </tr>
+            </thead>
+            <tbody>
+              {agent.workflow.nodes.map((node) => {
+                const skill = skillById.get(node.skill);
+                return (
+                  <tr key={node.name}>
+                    <td>
+                      {node.name}
+                      {node.name === agent.workflow.entrypoint && <span className="muted small"> · início</span>}
+                    </td>
+                    <td>
+                      <code>{node.skill}</code>
+                    </td>
+                    <td>{skill ? <EffectBadge skill={skill} /> : "—"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <details>
+          <summary>Arestas ({agent.workflow.edges.length})</summary>
+          <ul className="list" aria-label={`Arestas de ${agent.name}`}>
+            {agent.workflow.edges.map((edge) => (
+              <li key={`${edge.source}-${edge.target}-${edge.outcome ?? ""}`}>{edgeText(edge)}</li>
+            ))}
+          </ul>
+        </details>
       </details>
     </li>
   );

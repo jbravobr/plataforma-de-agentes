@@ -30,13 +30,13 @@ export function RequireSession() {
 const NAV = [
   { to: "/", label: "Painel", end: true },
   { to: "/executar", label: "Executar agente" },
-  { to: "/executar-workflow", label: "Executar workflow" },
+  { to: "/executar-workflow", label: "Executar fluxo" },
   { to: "/execucoes", label: "Execuções" },
   { to: "/propostas", label: "Propostas" },
   { to: "/gabaritos", label: "Gabaritos" },
   { to: "/regras", label: "Regras" },
   { to: "/catalogo", label: "Catálogo" },
-  { to: "/builder", label: "Builder" },
+  { to: "/builder", label: "Construtor" },
   { to: "/jira", label: "Jira" },
 ];
 

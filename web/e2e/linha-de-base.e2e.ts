@@ -87,9 +87,9 @@ test("disparar o issue_completa e chegar às publicações", async ({ browser, p
   await entrar(page, "ana");
   const jornada = new Contador("issue_completa até as publicações", page);
 
-  await jornada.clicar(page.getByRole("link", { name: "Executar workflow" }), "menu Executar workflow");
+  await jornada.clicar(page.getByRole("link", { name: "Executar fluxo" }), "menu Executar fluxo");
   await jornada.digitar(page.getByLabel(/Issue do Jira/), CARD, "Issue do Jira");
-  await jornada.clicar(page.getByRole("button", { name: "Executar workflow" }), "Executar workflow");
+  await jornada.clicar(page.getByRole("button", { name: "Executar fluxo" }), "Executar fluxo");
   await page.waitForURL(/\/execucoes\/[0-9a-f-]{36}$/);
 
   for (const passo of ["adr", "diagramas", "dr"]) {
@@ -118,9 +118,9 @@ for (const [tipo, pedido] of Object.entries(PEDIDOS)) {
     const inp = await observarInp(page);
     await entrar(page, "ana");
     const jornada = new Contador(`Builder: ${tipo}`, page);
-    await jornada.clicar(page.getByRole("link", { name: "Builder" }), "menu Builder");
+    await jornada.clicar(page.getByRole("link", { name: "Construtor" }), "menu Construtor");
     await jornada.digitar(page.getByLabel("O que você quer?"), pedido, "O que você quer?");
-    await jornada.clicar(page.getByRole("button", { name: "Pedir ao Builder" }), "Pedir ao Builder");
+    await jornada.clicar(page.getByRole("button", { name: "Pedir ao Construtor" }), "Pedir ao Construtor");
     const recomendacao = page.locator("section", {
       has: page.getByRole("heading", { name: "Recomendação", level: 2 }),
     });

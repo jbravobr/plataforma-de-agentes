@@ -132,7 +132,7 @@ describe("regras por agente", () => {
       "Um agente da regra não existe na plataforma. Edite o rascunho e marque só agentes da lista.",
     );
     expect(refused).toHaveTextContent("DOR-020: agente(s) fora de agents/: dor_antigo");
-    expect(refused).toHaveTextContent("Código unknown_agent");
+    expect(refused).toHaveTextContent("Código do erro unknown_agent");
 
     await events.click(screen.getByRole("button", { name: "Editar rascunho" }));
     const form = within(screen.getByRole("form", { name: "Rascunho v1" }));

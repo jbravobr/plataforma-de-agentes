@@ -30,7 +30,7 @@ describe("pedir uma geração", () => {
       "Infraestrutura on-premises",
       "C4 nível 1 (contexto)",
       "C4 nível 2 (contêineres)",
-      "Workflow numerado",
+      "Fluxo numerado",
       "Diagrama de sequência",
     ]);
     expect(boxes.filter((box) => (box as HTMLInputElement).checked).map((box) => box.closest("label")!.textContent)).toEqual([
@@ -137,7 +137,7 @@ describe("listas com geração e publicação", () => {
       "Tipo",
       "Campo ou página",
       "Regra",
-      "Status",
+      "Situação",
       "Vence em",
     ]);
   });

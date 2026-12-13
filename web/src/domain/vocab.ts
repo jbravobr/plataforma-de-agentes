@@ -43,21 +43,21 @@ export const VERDICTS = Object.keys(VERDICT) as Verdict[];
 export const JOB_KIND: Record<JobKind, string> = {
   agent_run: "Avaliação",
   proposal: "Proposta de correção",
-  suite_eval: "Eval de gabarito",
+  suite_eval: "Teste de gabarito",
   generation: "Geração de artefato",
-  workflow: "Workflow de agentes",
-  builder: "PR ou issue do Builder",
+  workflow: "Fluxo de agentes",
+  builder: "PR ou issue do Construtor",
 };
 
 /** O que a retenção apagou de cada tipo de execução e o que ficou no registro. */
 export const RUN_PURGED: Record<JobKind, string> = {
-  agent_run: "Saíram a cópia da issue lida do Jira, os achados e a linha do tempo. Ficam o status, o modelo e o uso de tokens.",
-  proposal: "Saiu a linha do tempo. Ficam o status, o link da proposta, o modelo e o uso de tokens.",
-  suite_eval: "Saiu a linha do tempo. Ficam o status e o relatório do gabarito.",
+  agent_run: "Saíram a cópia da issue lida do Jira, os achados e a linha do tempo. Ficam a situação, o modelo e o uso de tokens.",
+  proposal: "Saiu a linha do tempo. Ficam a situação, o link da proposta, o modelo e o uso de tokens.",
+  suite_eval: "Saiu a linha do tempo. Ficam a situação e o relatório do gabarito.",
   generation:
-    "Saiu a linha do tempo, com o contexto lido do Confluence. Ficam o status, o link da proposta, o modelo e o uso de tokens.",
-  workflow: "Saiu a linha do tempo. Ficam o status e os passos, cada um com a própria execução.",
-  builder: "Saiu a linha do tempo. Ficam o status e o pedido ao Builder.",
+    "Saiu a linha do tempo, com o contexto lido do Confluence. Ficam a situação, o link da proposta, o modelo e o uso de tokens.",
+  workflow: "Saiu a linha do tempo. Ficam a situação e os passos, cada um com a própria execução.",
+  builder: "Saiu a linha do tempo. Ficam a situação e o pedido ao Construtor.",
 };
 
 /** Em que pé está algo que a tela acompanha: `active` muda sozinho (a tela consulta de novo),
@@ -128,7 +128,7 @@ export const STEP_STATUS: Record<StepStatus, Term> = {
 /** O que o workflow faz quando o passo não roda pela condição, falha ou não tem a proposta
  * aplicada. */
 export const ON_FAIL: Record<OnFail, string> = {
-  stop: "Para o workflow",
+  stop: "Para o fluxo",
   continue: "Segue para o próximo passo",
 };
 
@@ -138,9 +138,52 @@ export const DIAGRAM_KIND: Record<string, string> = {
   infra_onprem: "Infraestrutura on-premises",
   c4_context: "C4 nível 1 (contexto)",
   c4_container: "C4 nível 2 (contêineres)",
-  workflow: "Workflow numerado",
+  workflow: "Fluxo numerado",
   sequence: "Diagrama de sequência",
 };
+
+/** Rótulo de cada seção dos artefatos gerados (ADR, diagramas e plano de DR), como os achados
+ * das regras citam. Seção fora da tabela aparece com o nome do contrato. */
+export const ARTIFACT_FIELD: Record<string, string> = {
+  ...DIAGRAM_KIND,
+  titulo: "Título",
+  contexto: "Contexto",
+  direcionadores: "Direcionadores",
+  opcoes: "Opções",
+  decisao: "Decisão",
+  consequencias: "Consequências",
+  diagrama: "Diagrama",
+  links: "Links",
+  escopo: "Escopo",
+  servicos: "Serviços",
+  cenarios: "Cenários",
+  failover: "Failover",
+  failback: "Failback",
+  papeis: "Papéis",
+  comunicacao: "Comunicação",
+  testes: "Testes",
+  riscos: "Riscos",
+};
+
+/** Como a linha do tempo mostra cada detalhe de um evento; `null` esconde o detail que a tela
+ * já mostra de outro jeito. Detalhe fora da tabela aparece como `nome: valor`. */
+export const EVENT_DETAIL: Record<string, ((value: unknown) => string) | null> = {
+  attempt: (value) => `tentativa ${String(value)}`,
+  duration_ms: (value) => `${String(value)} ms`,
+  error: (value) => `erro: ${String(value)}`,
+  code: (value) => `código ${String(value)}`,
+  step: (value) => `passo ${String(value)}`,
+  job: null,
+  parent_run_id: null,
+};
+
+export function eventDetails(detail: Record<string, unknown>): string[] {
+  return Object.entries(detail).flatMap(([key, value]) => {
+    const format = EVENT_DETAIL[key];
+    if (format === null) return [];
+    return [format ? format(value) : `${key}: ${String(value)}`];
+  });
+}
 
 /** Rótulo de cada opção dos agentes geradores e dos valores dela. Opção ou valor fora da
  * tabela aparece com o nome do contrato. */
@@ -205,7 +248,7 @@ export const RUN_REFUSED: Partial<Record<string, string>> = {
   idempotency_conflict:
     "A chave deste pedido já foi usada com outro conteúdo. Recarregue a página e peça de novo.",
   validation_error: "A API recusou o pedido. Confira as opções dos passos.",
-  not_found: "Este workflow não existe mais no deploy. Recarregue a página.",
+  not_found: "Este fluxo não existe mais nesta instalação. Recarregue a página.",
 };
 
 /** Status da proposta: tom e fase valem para os dois tipos. `pending` espera uma pessoa; depois
@@ -258,7 +301,7 @@ export const PROPOSAL_KIND: Record<ProposalKind, KindTerms> = {
   field_update: {
     label: "Correção de campo",
     status: {
-      pending: { explain: "Nada foi escrito no Jira. Revise o diff e aprove ou rejeite." },
+      pending: { explain: "Nada foi escrito no Jira. Revise as diferenças e aprove ou rejeite." },
       approved: { explain: "Aprovada. A escrita no Jira sai em seguida, com o acesso de quem aprovou." },
       writing: { label: "Escrevendo no Jira", explain: "Escrevendo no Jira…" },
       applied: { label: "Aplicada no Jira", explain: "O Jira tem o valor aprovado." },
@@ -276,7 +319,7 @@ export const PROPOSAL_KIND: Record<ProposalKind, KindTerms> = {
     missingScope: "A sua conexão com o Jira só permite leitura, então você não pode aprovar.",
     reconnectFor: "com permissão de escrita",
     purged:
-      "Saiu o texto que o campo tinha quando a proposta foi aberta, por isso não há mais diff. Ficam o valor proposto, o hash do conteúdo e a decisão.",
+      "Saiu o texto que o campo tinha quando a proposta foi aberta, por isso não há mais diferenças. Ficam o valor proposto, a versão do conteúdo e a decisão.",
   },
   page_publish: {
     label: "Publicação no Confluence",
@@ -310,7 +353,7 @@ export const PROPOSAL_KIND: Record<ProposalKind, KindTerms> = {
     missingScope: "A sua conexão com a Atlassian não permite publicar no Confluence, então você não pode aprovar.",
     reconnectFor: "com permissão de publicar no Confluence",
     purged:
-      "Saíram o texto que a página tinha quando a proposta foi aberta e os anexos. Ficam o texto proposto, os achados das regras, o hash do conteúdo e a decisão.",
+      "Saíram o texto que a página tinha quando a proposta foi aberta e os anexos. Ficam o texto proposto, os achados das regras, a versão do conteúdo e a decisão.",
   },
 };
 
@@ -324,12 +367,12 @@ export function proposalError(kind: ProposalKind, code: ProposalErrorCode): stri
 
 /** Por que a API recusou a decisão (409), no título do aviso. */
 export const DECISION_CONFLICT: Partial<Record<string, string>> = {
-  payload_mismatch: "A proposta mudou desde que esta tela a mostrou. Revise o diff atualizado antes de aprovar.",
+  payload_mismatch: "A proposta mudou desde que esta tela a mostrou. Revise as diferenças atualizadas antes de aprovar.",
   proposal_expired: "A proposta venceu e não pode mais ser aprovada.",
   jira_write_scope_missing: "A sua conexão com o Jira não permite escrita. Reconecte o Jira para aprovar.",
   confluence_scope_missing:
     "A sua conexão com a Atlassian não permite publicar no Confluence. Reconecte o Jira para aprovar.",
-  invalid_transition: "A proposta já foi decidida. Veja o status atualizado.",
+  invalid_transition: "A proposta já foi decidida. Veja a situação atualizada.",
 };
 
 export const REASON: Record<InconclusiveReason, string> = {
@@ -391,17 +434,17 @@ export const MANDATE_ACTION: Record<
 
 /** Por que a API recusou uma escrita na regra (409), no título do aviso. */
 export const MANDATE_CONFLICT: Partial<Record<string, string>> = {
-  invalid_transition: "A versão mudou de status desde que esta tela a mostrou. Veja o status atualizado.",
+  invalid_transition: "A versão mudou de situação desde que esta tela a mostrou. Veja a situação atualizada.",
   incomplete_mandate:
     "Falta conteúdo para enviar à revisão. Severidade, escopo, campos lógicos, agentes, vigência, fonte e área responsável são obrigatórios.",
   unknown_field:
     "Um campo lógico da regra não é lido por um dos agentes marcados: no de avaliação, ele precisa estar mapeado no Jira para os projetos do escopo; no gerador, precisa ser uma seção do artefato dele.",
   unknown_agent: "Um agente da regra não existe na plataforma. Edite o rascunho e marque só agentes da lista.",
   open_draft_exists: "Esta regra já tem uma versão aberta, em rascunho ou em revisão. Termine ou descarte essa versão antes.",
-  same_editor_cannot_approve: "Você criou ou editou esta versão. Outro owner da regra precisa aprovar.",
+  same_editor_cannot_approve: "Você criou ou editou esta versão. Outro responsável pela regra precisa aprovar.",
   mandate_changed: "A versão mudou desde que esta tela a mostrou. Leia o texto atualizado antes de aprovar.",
   not_owner:
-    "Só os owners da regra aprovam, pedem mudança, aposentam ou trocam os owners. Editar e descartar o rascunho: owners e quem criou a versão.",
+    "Só os responsáveis pela regra aprovam, pedem mudança, aposentam ou trocam os responsáveis. Editar e descartar o rascunho: responsáveis e quem criou a versão.",
 };
 
 export const PROVENANCE_KIND: Record<ProvenanceKind, string> = {
@@ -423,7 +466,7 @@ export const MANDATE_FIELD: Record<string, string> = {
   source: "Fonte",
   owner: "Área responsável",
   example: "Exemplo da especificação",
-  owners: "Owners",
+  owners: "Responsáveis",
 };
 
 export const SUITE_STATUS: Record<SuiteStatus, Term> = {

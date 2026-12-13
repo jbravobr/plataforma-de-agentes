@@ -659,7 +659,7 @@ export function builderClarify(): S["DraftView"] {
   return {
     recommendation: "clarify",
     message: "Não entendi o que mudar. Diga que artefatos o workflow gera.",
-    title: "Pedido ao Builder",
+    title: "Pedido ao Construtor",
     files: [],
     missing_skill: null,
     refused: [],

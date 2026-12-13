@@ -87,7 +87,7 @@ export function CritiquePage() {
       )}
       {(critique.status ?? "open") === "open" && owner && <ResolveForm critique={critique} />}
       {(critique.status ?? "open") === "open" && !owner && suite.data && (
-        <Notice>Só um owner do gabarito resolve críticas.</Notice>
+        <Notice>Só um responsável pelo gabarito resolve críticas.</Notice>
       )}
     </>
   );

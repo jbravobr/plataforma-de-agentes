@@ -163,7 +163,7 @@ export function SuiteCasesTab() {
         }}
       >
         <SelectField
-          label="Status"
+          label="Situação"
           value={status ?? ""}
           onChange={(event) => setStatus((event.target.value || null) as CaseStatus | null)}
         >
@@ -191,7 +191,7 @@ export function SuiteCasesTab() {
                 <tr>
                   <th scope="col">Caso</th>
                   <th scope="col">Issue</th>
-                  <th scope="col">Status</th>
+                  <th scope="col">Situação</th>
                   <th scope="col">Tags</th>
                   <th scope="col">Origem</th>
                   <th scope="col">Proposto por</th>
@@ -264,7 +264,7 @@ function CaseForm({ suiteId }: { suiteId: string }) {
 
   return (
     <form className="card stack" onSubmit={submit} aria-label="Propor caso">
-      <p className="muted">O caso nasce proposto e só entra na métrica depois do aceite de um owner.</p>
+      <p className="muted">O caso nasce proposto e só entra na métrica depois do aceite de um responsável.</p>
       <div className="grid-2">
         <TextField label="Issue" value={issueKey} onChange={(event) => setIssueKey(event.target.value)} required />
         <TextField label="Tipo da issue" value={issueType} onChange={(event) => setIssueType(event.target.value)} required />
@@ -299,7 +299,7 @@ export function SuiteCritiquesTab() {
       <h2 id="criticas">Críticas</h2>
       <div className="filters">
         <SelectField
-          label="Status"
+          label="Situação"
           value={status ?? ""}
           onChange={(event) => setStatus((event.target.value || null) as CritiqueStatus | null)}
         >
@@ -381,7 +381,7 @@ export function SuiteEvalRunsTab() {
               <thead>
                 <tr>
                   <th scope="col">Pedida em</th>
-                  <th scope="col">Status</th>
+                  <th scope="col">Situação</th>
                   <th scope="col">Gate</th>
                   <th scope="col">Casos pontuados</th>
                 </tr>

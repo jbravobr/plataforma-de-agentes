@@ -129,8 +129,8 @@ export async function aquecer(browser: Browser) {
   const page = await context.newPage();
   await entrar(page, "ana");
   for (const [link, campo] of [
-    ["Executar workflow", /Issue do Jira/],
-    ["Builder", "O que você quer?"],
+    ["Executar fluxo", /Issue do Jira/],
+    ["Construtor", "O que você quer?"],
   ] as const) {
     await page.getByRole("link", { name: link }).click();
     await page.getByLabel(campo).pressSequentially("aquecimento");

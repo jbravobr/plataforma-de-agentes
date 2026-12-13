@@ -28,7 +28,7 @@ export function EvalRunPage() {
         }
       />
       <p aria-live="polite">
-        Status: <RunStatusBadge status={data.status} />
+        Situação: <RunStatusBadge status={data.status} />
         {data.finished_at && (
           <span className="muted">
             {" "}

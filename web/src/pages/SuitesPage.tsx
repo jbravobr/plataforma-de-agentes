@@ -34,7 +34,7 @@ export function SuitesPage() {
               <thead>
                 <tr>
                   <th scope="col">Gabarito</th>
-                  <th scope="col">Status</th>
+                  <th scope="col">Situação</th>
                   <th scope="col">Agente</th>
                   <th scope="col">Regras</th>
                   <th scope="col">Owners</th>
@@ -49,7 +49,7 @@ export function SuitesPage() {
                         <Link to={`/gabaritos/${suite.id}`}>{suite.name}</Link>
                         <div className="muted small">
                           <code>{suite.id}</code>
-                          {isOwner(suite, me.data?.subject) && " · você é owner"}
+                          {isOwner(suite, me.data?.subject) && " · você é responsável"}
                         </div>
                       </td>
                       <td>
@@ -81,7 +81,7 @@ export function NewSuitePage() {
   const navigate = useNavigate();
   return (
     <>
-      <PageHeader title="Novo gabarito" subtitle="Nasce como rascunho. Você entra como owner." />
+      <PageHeader title="Novo gabarito" subtitle="Nasce como rascunho. Você entra como responsável." />
       {(me.isPending || agents.isPending) && <Loading />}
       {agents.isError && <ErrorNotice error={agents.error} />}
       {me.data && agents.data && (

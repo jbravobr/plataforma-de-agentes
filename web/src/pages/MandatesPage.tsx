@@ -87,7 +87,7 @@ export function MandatesPage() {
       />
       <div className="filters">
         <SelectField
-          label="Status da última versão"
+          label="Situação da última versão"
           value={status ?? ""}
           onChange={(event) => setStatus((event.target.value || null) as MandateStatus | null)}
         >
@@ -136,7 +136,7 @@ function MandateTable({ records, versionInForce }: { records: MandateRecord[]; v
             <th scope="col">Título</th>
             <th scope="col">Agentes</th>
             <th scope="col">Última versão</th>
-            <th scope="col">Status</th>
+            <th scope="col">Situação</th>
             <th scope="col">Em vigor</th>
             <th scope="col">Severidade</th>
             <th scope="col">Atualizada em</th>
@@ -210,11 +210,11 @@ export function NewMandatePage() {
         <TextArea label="Texto" hint="O que a regra exige, como o avaliador vai ler." value={values.text} onChange={set("text")} rows={5} required />
         <AgentChoice value={agents} onChange={setAgents} />
         <TextField
-          label="Outros owners"
+          label="Outros responsáveis"
           hint={
             <>
-              Subjects separados por vírgula. Você ({me.data ? <code>{me.data.subject}</code> : "quem cria"}) já entra como
-              primeiro owner. Owners aprovam, pedem mudança e aposentam versões.
+              Usuários separados por vírgula. Você ({me.data ? <code>{me.data.subject}</code> : "quem cria"}) já entra como
+              primeiro responsável. Os responsáveis aprovam, pedem mudança e aposentam versões.
             </>
           }
           value={values.owners}
