@@ -271,7 +271,7 @@ Para chamar o modelo por um gateway (`anthropic` ou `openai`), use um gateway Li
 
 5. Reinicie a API e o worker. Os dois leem o `.env` só ao iniciar.
 
-Os provedores `anthropic` e `openai` ainda não rodaram com uma chave real. A fase 1B do [plano](docs/plano.md) cobre essa validação. Em 2026-12-12, o `llm check` ficou verde no host, com o `local` e com a `ponte`, usando o `claude` 2.1.346 e o modelo `haiku`. Pelo contêiner, ele ainda não rodou.
+Os provedores `anthropic` e `openai` ainda não rodaram com uma chave real. A fase 1B do [plano](docs/plano.md) cobre essa validação. Em 2026-12-12, o `llm check` ficou verde no host, com o `local` e com a `ponte`, usando o `claude` 2.1.346 e o modelo `haiku`. Ele ficou verde também num contêiner do Podman, pela `ponte`. A [página de evidência](docs/evidencias/fase-8/provedores.md) traz o script e o resultado.
 
 ## Estrutura de pastas
 
@@ -418,7 +418,7 @@ O código das fases 1 a 6 está em `main`. O [plano](docs/plano.md) dá o estado
 
 Estas são as principais pendências:
 
-- **Modelo real.** Nenhuma avaliação, proposta ou geração chamou o modelo real. Os valores de `[budget]` e de `[prices]` são provisórios até a fase 1B medir o custo.
+- **Modelo real.** Em 2026-12-12, uma avaliação de um card e uma chamada por schema de consumidor chamaram o modelo real, pelo `claude` do host. Nenhuma proposta ou geração rodou como fluxo com o modelo real, e nenhum gateway rodou com ele. Os valores de `[budget]` e de `[prices]` são provisórios até a fase 1B medir o custo.
 - **Regras de exemplo.** Os 18 Mandates de `mandates/` são de exemplo e levam `example: true`. A unidade 4C espera os prompts Rovo reais do time. Para contar de novo, rode `grep -l "example: true" mandates/*.yaml | wc -l`.
 - **Identidade.** A autenticação OIDC nunca validou um token de um provedor real.
 - **Atlassian.** O OAuth, a leitura e a escrita no Jira e a publicação no Confluence rodaram num site de teste com uma conta só. Falta a aprovação por uma segunda pessoa.
