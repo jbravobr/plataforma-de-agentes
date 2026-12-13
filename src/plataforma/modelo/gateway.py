@@ -27,13 +27,19 @@ def resolve_model(modelos: Mapping[str, str], alias: str) -> str:
         raise ConfigError(f"o nível {alias!r} não está no mapa de modelos") from exc
 
 
+FORA_DO_FORMATO = "a resposta do gateway não está no formato anthropic"
+
+
 def _reply(response: Any) -> Reply:
-    usage = Usage(
-        input_tokens=response.usage.input_tokens, output_tokens=response.usage.output_tokens
-    )
-    if response.stop_reason == "refusal":
-        return Reply("", True, usage, response.content)
-    text = "".join(block.text for block in response.content if block.type == "text")
+    try:
+        usage = Usage(
+            input_tokens=response.usage.input_tokens, output_tokens=response.usage.output_tokens
+        )
+        if response.stop_reason == "refusal":
+            return Reply("", True, usage, response.content)
+        text = "".join(block.text for block in response.content if block.type == "text")
+    except (AttributeError, TypeError) as exc:
+        raise ErroDoProvedor(FORA_DO_FORMATO) from exc
     return Reply(text, False, usage, response.content)
 
 
@@ -71,7 +77,11 @@ class GatewayAnthropic:
         fixos = self._fixos(system, alias, effort)
 
         def send(messages: list[dict[str, Any]]) -> Reply:
-            return _reply(self.client.messages.create(messages=messages, **fixos))
+            try:
+                resposta = self.client.messages.create(messages=messages, **fixos)
+            except ValueError as exc:
+                raise ErroDoProvedor(FORA_DO_FORMATO) from exc
+            return _reply(resposta)
 
         return with_one_repair(send, message, formato.validar, alias)
 

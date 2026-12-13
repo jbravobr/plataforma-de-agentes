@@ -258,6 +258,22 @@ def test_the_gateway_test_explains_a_refusal(plataforma, fake, formato, status, 
 
 
 @pytest.mark.parametrize("formato", ["anthropic", "openai"])
+@pytest.mark.parametrize(
+    "resposta_200", [{"raw": b"<html>login</html>"}, {"body": {}}], ids=["html", "json-vazio"]
+)
+def test_a_gateway_answering_outside_the_contract_is_reported(
+    plataforma, fake, formato, resposta_200
+):
+    fake.reply(**resposta_200)
+
+    pedido = plataforma.post("/api/configuracoes/modelo/teste", json=gateway(fake.url, formato))
+
+    assert pedido.status_code == 200
+    assert pedido.json()["ok"] is False
+    assert pedido.json()["titulo"] == "O gateway respondeu fora do formato"
+
+
+@pytest.mark.parametrize("formato", ["anthropic", "openai"])
 def test_the_gateway_test_says_when_the_gateway_is_unreachable(plataforma, formato):
     url = porta_fechada()
 
