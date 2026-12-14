@@ -12,9 +12,11 @@ Formato dos dados (nenhum segredo entra aqui):
   - Falha{em, titulo, linhas, uso, andamento, rastro}: a resposta não veio, e as linhas dizem por
     quê. `uso` é None quando o provedor não informou o gasto, como no fim anormal do claude.
 - Uso{tokens_entrada, tokens_saida, custo_usd}: o custo é None quando o provedor não o informa.
-- Rastro{skills, fontes, recusas}: SkillUsada{codigo, nome, versao, como, motivo}, com `como`
-  fixa ou escolhida e o motivo da escolha; FonteLida{tipo, id, titulo}, com tipo mandate, jira ou
-  confluence; Recusa{ferramenta, alvo, texto}, o que o agente pediu e não leu, e por quê.
+- Rastro{skills, fontes, recusas, artefatos}: SkillUsada{codigo, nome, versao, como, motivo},
+  com `como` fixa ou escolhida e o motivo da escolha; FonteLida{tipo, id, titulo}, com tipo
+  mandate, jira ou confluence; Recusa{ferramenta, alvo, texto}, o que o agente pediu e não leu, e
+  por quê; Entregue{id, versao, tipo, titulo}, cada artefato que o agente entregou no turno, na
+  versão gravada. O artefato fica no armazém de artefatos, com a conversa como origem.
 
 As mensagens ficam numa tabela, uma linha por mensagem, com o JSON validado. A resposta corre
 numa thread; a tela consulta a conversa até a última mensagem sair de Pensando."""
@@ -43,6 +45,7 @@ from sqlalchemy import (
     update,
 )
 
+from plataforma.artefatos import Autor, Entregue, Origem
 from plataforma.cadastros import AGENTES, Agente, Cadastros, NaoExiste
 from plataforma.configuracoes import utf8
 
@@ -83,6 +86,7 @@ class Rastro(_Formato):
     skills: list[SkillUsada] = []
     fontes: list[FonteLida] = []
     recusas: list[Recusa] = []
+    artefatos: list[Entregue] = []
 
 
 class Arquiteto(_Formato):
@@ -175,11 +179,14 @@ class Ocupada(Exception):
 
 class Turno(NamedTuple):
     """O que a thread recebe para gerar uma resposta: o agente na versão da conversa, o que
-    veio antes da mensagem nova e a mensagem."""
+    veio antes da mensagem nova e a mensagem. `origem` e `autor` vão com cada artefato que o
+    agente entregar no turno."""
 
     agente: Agente
     anteriores: list[Arquiteto | Pensando | Resposta | Falha]
     texto: str
+    origem: Origem
+    autor: Autor
 
 
 Responder = Callable[[Turno, Callable[[Pensando], None]], Final]
@@ -322,7 +329,14 @@ class Conversas:
                 )
             ).inserted_primary_key[0]
             self._acrescentar(c, id_, 0, nova.texto, agora)
-        self._disparar(Turno(agente=agente.conteudo, anteriores=[], texto=nova.texto), id_, 1)
+        turno = Turno(
+            agente=agente.conteudo,
+            anteriores=[],
+            texto=nova.texto,
+            origem=Origem(tipo="conversa", id=id_),
+            autor=Autor(numero=agente.numero, versao=agente.versao, nome=agente.conteudo.nome),
+        )
+        self._disparar(turno, id_, 1)
         return self.ler(id_)
 
     def enviar(self, id_: int, envio: Envio) -> Conversa:
@@ -334,7 +348,15 @@ class Conversas:
             ordem = len(conversa.mensagens)
             with self._banco.begin() as c:
                 self._acrescentar(c, id_, ordem, envio.texto, _agora())
-        turno = Turno(agente=agente, anteriores=conversa.mensagens, texto=envio.texto)
+        turno = Turno(
+            agente=agente,
+            anteriores=conversa.mensagens,
+            texto=envio.texto,
+            origem=Origem(tipo="conversa", id=id_),
+            autor=Autor(
+                numero=conversa.agente.numero, versao=conversa.agente.versao, nome=agente.nome
+            ),
+        )
         self._disparar(turno, id_, ordem + 1)
         return self.ler(id_)
 

@@ -39,7 +39,7 @@ def test_the_database_is_created_in_the_data_folder_with_the_tables(tmp_path):
         (versao,) = banco.execute("select version_num from alembic_version").fetchone()
     assert {"configuracoes", "cadastros", "versoes", "sequencias", "alembic_version"} <= tabelas
     assert {"conversas", "mensagens"} <= tabelas
-    assert versao == "0003"
+    assert versao == "0004"
 
 
 @pytest.mark.skipif(os.name != "posix", reason="a permissão de arquivo só vale no POSIX")

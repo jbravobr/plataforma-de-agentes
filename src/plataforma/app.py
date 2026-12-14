@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from plataforma import agente, conexoes, pacotes
+from plataforma import agente, artefatos, conexoes, pacotes
 from plataforma.banco import abrir, gravar, ler
 from plataforma.cadastros import (
     AGENTES,
@@ -102,16 +102,17 @@ def _pacote_recusado(_: Request, exc: pacotes.PacoteRecusado) -> JSONResponse:
     return JSONResponse({"erro": str(exc), "campos": {}}, status_code=422)
 
 
-async def _corpo(request: Request, limite: int) -> bytes:
-    """O corpo do pedido, sem passar do limite: o arquivo do pacote é dado externo."""
+async def _corpo(request: Request, limite: int, grande: Exception | None = None) -> bytes:
+    """O corpo do pedido, sem passar do limite: o arquivo do pacote e o PNG são dado externo."""
+    grande = grande or pacotes.PacoteGrande(pacotes.GRANDE)
     tamanho = request.headers.get("content-length", "")
     if tamanho.isdigit() and int(tamanho) > limite:
-        raise pacotes.PacoteGrande(pacotes.GRANDE)
+        raise grande
     lido = bytearray()
     async for parte in request.stream():
         lido += parte
         if len(lido) > limite:
-            raise pacotes.PacoteGrande(pacotes.GRANDE)
+            raise grande
     return bytes(lido)
 
 
@@ -148,6 +149,7 @@ def criar_app(
     app.add_exception_handler(Ocupada, _recusa(409))
     app.add_exception_handler(pacotes.PacoteRecusado, _pacote_recusado)
     app.add_exception_handler(pacotes.PacoteGrande, _recusa(413))
+    app.add_exception_handler(artefatos.PngRecusado, _recusa(422))
     app.middleware("http")(_mesma_origem)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*LOCAIS, *hosts])
 
@@ -259,6 +261,7 @@ def criar_app(
 
         return ler_todos
 
+    armazem = artefatos.Artefatos(banco)
     vez_do_claude = threading.Lock()
     ambiente = agente.Ambiente(
         skills=listar(SKILLS),
@@ -268,6 +271,7 @@ def criar_app(
             acesso, escuta_mcp, vez_do_claude, ao_esperar
         ),
         porta_mcp=escuta_mcp.porta,
+        artefatos=armazem,
     )
     conversas = Conversas(banco, cadastros, functools.partial(agente.responder, ambiente=ambiente))
 
@@ -290,6 +294,35 @@ def criar_app(
     @app.post("/api/agentes/{numero}/teste", status_code=201)
     def testar_o_agente(numero: Annotated[Numero, Caminho()]) -> Conversa:
         return conversas.comecar(Nova(agente=numero, texto=agente.PERGUNTA_DE_TESTE))
+
+    @app.get("/api/artefatos/{id_}")
+    def ler_o_artefato(id_: Annotated[Numero, Caminho()]) -> artefatos.Artefato:
+        return armazem.ler(id_)
+
+    arquivo_da_versao = "/api/artefatos/{id_}/versoes/{versao}/{formato}"
+
+    @app.get(arquivo_da_versao)
+    def baixar_o_arquivo(
+        id_: Annotated[Numero, Caminho()],
+        versao: Annotated[Numero, Caminho()],
+        formato: artefatos.FormatoDoArquivo,
+    ) -> Response:
+        nome, dados = armazem.arquivo(id_, versao, formato)
+        return Response(
+            dados,
+            media_type=artefatos.MIDIAS[formato],
+            headers={"Content-Disposition": f'attachment; filename="{nome}"'},
+        )
+
+    @app.put("/api/artefatos/{id_}/versoes/{versao}/png", status_code=204)
+    async def guardar_o_png(
+        request: Request,
+        id_: Annotated[Numero, Caminho()],
+        versao: Annotated[Numero, Caminho()],
+    ) -> None:
+        grande = artefatos.PngRecusado("O PNG passa de 8 MB.")
+        dados = await _corpo(request, artefatos.LIMITE_DO_PNG, grande)
+        await run_in_threadpool(armazem.guardar_png, id_, versao, dados)
 
     if web is not None:
         app.mount("/", StaticFiles(directory=web, html=True), name="web")

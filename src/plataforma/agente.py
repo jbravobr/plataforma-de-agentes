@@ -1,11 +1,16 @@
 """Uma resposta de um agente isolado: as instruções do sistema, as ferramentas de leitura e o
 rastro do que ele usou.
 
-As ferramentas só leem e só existem para as fontes que o cadastro do agente permite. Cada uma
-confere a entrada, limita o tamanho do que devolve e, quando recusa, grava a recusa no rastro
-com a frase que o arquiteto vê. O que vem do Jira e do Confluence chega ao modelo marcado como
-dado, e o prompt do sistema diz que dado não é instrução."""
+As ferramentas de leitura só leem e só existem para as fontes que o cadastro do agente
+permite. Cada uma confere a entrada, limita o tamanho do que devolve e, quando recusa, grava a
+recusa no rastro com a frase que o arquiteto vê. O que vem do Jira e do Confluence chega ao
+modelo marcado como dado, e o prompt do sistema diz que dado não é instrução.
 
+As ferramentas de entrega existem para os artefatos que o cadastro declara, uma por tipo. A
+entrada é o modelo do artefato, validado na fronteira, e a entrega vira um artefato com versão
+no armazém, com a conversa como origem."""
+
+import functools
 import json
 import re
 import threading
@@ -17,10 +22,12 @@ from typing import Any, NamedTuple
 
 import anthropic
 import httpx
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, create_model
 
 from plataforma import conexoes
+from plataforma.artefatos import ESPECIES, Artefatos, Atual, Autor, Entregue, Origem, Recusado
 from plataforma.cadastros import Agente, Cadastro, Mandate, Skill, chave_do_nome
+from plataforma.cadastros import Artefato as TipoDeArtefato
 from plataforma.configuracoes import Atlassian, Gateway, Headless
 from plataforma.conversas import (
     Arquiteto,
@@ -51,6 +58,7 @@ COMENTARIOS = 30
 LIMITE_DA_PAGINA = 40_000
 RESULTADOS_DA_BUSCA = 10
 LIMITE_DO_HISTORICO = 60_000
+LIMITE_DOS_ARTEFATOS = 60_000
 PROFUNDIDADE = 60
 CAMPOS_DO_CARD = "summary,status,issuetype,priority,labels,description,comment,issuelinks"
 CHAVE_DO_CARD = re.compile(r"[A-Z][A-Z0-9_]{0,49}-[1-9][0-9]{0,9}")
@@ -85,12 +93,21 @@ class Rastreio:
         self._skills = list(fixas)
         self._fontes: list[FonteLida] = []
         self._recusas: list[Recusa] = []
+        self._artefatos: list[Entregue] = []
 
     def rastro(self) -> Rastro:
         with self._trava:
             return Rastro(
-                skills=list(self._skills), fontes=list(self._fontes), recusas=list(self._recusas)
+                skills=list(self._skills),
+                fontes=list(self._fontes),
+                recusas=list(self._recusas),
+                artefatos=list(self._artefatos),
             )
+
+    def artefato(self, entregue: Entregue) -> None:
+        with self._trava:
+            self._artefatos.append(entregue)
+        self._mudou()
 
     def passo(self, texto: str) -> None:
         with self._trava:
@@ -606,6 +623,65 @@ def ferramenta_das_skills(
     )
 
 
+class Substitui(BaseModel):
+    substitui: int | None = Field(
+        ge=1,
+        le=2**63 - 1,
+        description="null para um artefato novo; o número de um artefato desta conversa para "
+        "gravar a versão seguinte dele.",
+    )
+
+
+@functools.cache
+def entrada_da_entrega(tipo: TipoDeArtefato) -> type[BaseModel]:
+    """A entrada da ferramenta de entrega: o modelo do artefato e o `substitui`."""
+    especie = ESPECIES[tipo]
+    return create_model(
+        f"Entrega_{tipo}",
+        __base__=(especie.modelo, Substitui),
+        __doc__=especie.descricao,
+    )
+
+
+class Entrega(NamedTuple):
+    """Onde a entrega grava: o armazém, a origem e o autor do turno, e o pedido do arquiteto
+    que vira a nota da versão seguinte."""
+
+    artefatos: Artefatos
+    origem: Origem
+    autor: Autor
+    pedido: str
+
+
+def ferramenta_de_entrega(tipo: TipoDeArtefato, entrega: Entrega, rastreio: Rastreio) -> Ferramenta:
+    especie = ESPECIES[tipo]
+
+    def entregar(entrada: BaseModel) -> str:
+        dados = entrada.model_dump()
+        substitui = dados.pop("substitui")
+        conteudo = especie.modelo.model_validate(dados)
+        titulo = _uma_linha(conteudo.titulo, 80)
+        with rastreio.chamada(especie.ferramenta, titulo, f"Gravando o {especie.nome} {titulo}"):
+            try:
+                entregue = entrega.artefatos.entregar(
+                    entrega.origem,
+                    entrega.autor,
+                    conteudo,
+                    substitui,
+                    "" if substitui is None else _uma_linha(entrega.pedido, 300),
+                )
+            except Recusado as exc:
+                raise OutputError(str(exc)) from exc
+            rastreio.artefato(entregue)
+            return (
+                f"{_frase(especie.nome)[:-1]} gravado: artefato {entregue.id}, versão "
+                f"{entregue.versao}. O arquiteto já o vê na conversa. Na resposta, diga em "
+                "poucas frases o que entregou, sem repetir o conteúdo."
+            )
+
+    return Ferramenta(especie.ferramenta, especie.descricao, entrada_da_entrega(tipo), entregar)
+
+
 # --- As instruções e a mensagem -------------------------------------------------------------
 
 REGRA_DE_FRONTEIRA = (
@@ -626,6 +702,22 @@ REGRA_DA_CONVERSA = (
     '"Arquiteto:". Se houver turnos_omitidos, esse número de turnos do começo da conversa '
     "ficou de fora por tamanho."
 )
+REGRA_DOS_ARTEFATOS = (
+    "Regras da entrega:\n"
+    "- Entregue cada artefato pela ferramenta dele, nunca no texto da resposta.\n"
+    "- O ADR é o registro da atividade. Ele traz o contexto do card, os direcionamentos que o "
+    "arquiteto deu nesta conversa, as decisões com o porquê, as suas suposições com a crítica de "
+    "cada uma, as perguntas e respostas, as pendências e as consequências. Nas perguntas, ponha "
+    "cada porquê do arquiteto com a sua resposta, e cada pergunta sua com a resposta dele, ou "
+    "null se ele ainda não respondeu.\n"
+    "- Um diagrama se descreve pelos campos: nós, ligações, fronteiras, participantes e "
+    "mensagens. A plataforma gera o Mermaid, o draw.io e a imagem. Nunca escreva Mermaid, XML "
+    "ou outro código de diagrama, nem na resposta.\n"
+    "- Para ajustar um artefato, entregue-o de novo inteiro, com substitui igual ao número dele: "
+    "a plataforma grava a versão seguinte. A mensagem traz na lista artefatos a versão mais nova "
+    "de cada artefato desta conversa. Para um artefato novo, use substitui null.\n"
+    "- Se a entrega for recusada, corrija o que a recusa aponta e entregue de novo."
+)
 # Os separadores de linha que o JSON não escapa: escapados, todo o histórico fica numa linha só.
 SEPARADORES = {0x85: "\\u0085", 0x2028: "\\u2028", 0x2029: "\\u2029"}
 
@@ -633,7 +725,8 @@ SEPARADORES = {0x85: "\\u0085", 0x2028: "\\u2028", 0x2029: "\\u2029"}
 def instrucoes(
     agente: Agente, fixas: list[Cadastro[Skill]], catalogo: list[Cadastro[Skill]]
 ) -> str:
-    """O prompt do sistema: as instruções do agente, a regra de fronteira, as fontes e as skills."""
+    """O prompt do sistema: as instruções do agente, a regra de fronteira, as fontes, as skills
+    e os artefatos que ele entrega."""
     fontes = agente.fontes
     tem: list[str] = []
     falta: list[str] = []
@@ -683,6 +776,15 @@ def instrucoes(
             "carregue skill que não serve.\n"
             + "\n".join(f"- {s.conteudo.nome}: {s.conteudo.descricao}" for s in catalogo)
         )
+    if agente.artefatos:
+        partes.append(
+            "# Artefatos que você entrega\n"
+            + "\n".join(
+                f"- {ESPECIES[t].nome}: chame {ESPECIES[t].ferramenta}." for t in agente.artefatos
+            )
+            + "\n\n"
+            + REGRA_DOS_ARTEFATOS
+        )
     return "\n\n".join(partes)
 
 
@@ -690,11 +792,29 @@ def _json(dado: object) -> str:
     return json.dumps(dado, ensure_ascii=False).translate(SEPARADORES)
 
 
-def mensagem_do_turno(anteriores: list[Any], texto: str) -> str:
+def _artefatos(atuais: list[Atual]) -> tuple[list[dict[str, Any]], int]:
+    """A versão mais nova de cada artefato da conversa, do mais novo para trás até o limite."""
+    cabem: list[dict[str, Any]] = []
+    tamanho = 0
+    for atual in reversed(atuais):
+        item = {
+            "artefato": atual.id,
+            "versao": atual.versao,
+            "conteudo": atual.conteudo.model_dump(mode="json"),
+        }
+        tamanho += len(_json(item))
+        if tamanho > LIMITE_DOS_ARTEFATOS:
+            break
+        cabem.append(item)
+    return cabem[::-1], len(atuais) - len(cabem)
+
+
+def mensagem_do_turno(anteriores: list[Any], texto: str, atuais: list[Atual] | None = None) -> str:
     """A mensagem que vai ao modelo: um JSON com os turnos da conversa e, por último, a mensagem
     nova do arquiteto. Só o campo papel diz quem falou; um texto do Jira ou do Confluence que
     imite um turno fica escapado dentro do turno em que veio. As respostas que falharam ficam
-    de fora, e o histórico perde turnos inteiros, a partir do mais antigo."""
+    de fora, e o histórico perde turnos inteiros, a partir do mais antigo. Quando a conversa já
+    tem artefatos, a lista artefatos traz a versão mais nova de cada um."""
     turnos = [
         {"papel": "arquiteto" if isinstance(m, Arquiteto) else "agente", "texto": m.texto}
         for m in anteriores
@@ -711,6 +831,10 @@ def mensagem_do_turno(anteriores: list[Any], texto: str) -> str:
     }
     if omitidos := len(turnos) - cabem:
         mensagem["turnos_omitidos"] = omitidos
+    if atuais:
+        mensagem["artefatos"], fora = _artefatos(atuais)
+        if fora:
+            mensagem["artefatos_omitidos"] = fora
     return _json(mensagem)
 
 
@@ -727,6 +851,7 @@ class Ambiente(NamedTuple):
         [Headless | Gateway, Callable[[str], None]], AbstractContextManager[ProvedorDeModelo]
     ]
     porta_mcp: int
+    artefatos: Artefatos
 
 
 def _uso(usage: Usage) -> Uso:
@@ -782,6 +907,15 @@ def explicar(exc: Exception, acesso: Headless | Gateway, porta_mcp: int) -> tupl
     raise exc
 
 
+def _entregues(entregues: list[Entregue]) -> str:
+    """O texto da resposta quando o agente só entregou artefatos, sem escrever nada."""
+    return (
+        "Entreguei: "
+        + "; ".join(f"{ESPECIES[e.tipo].nome} {e.titulo}, versão {e.versao}" for e in entregues)
+        + "."
+    )
+
+
 def responder(turno: Turno, ao_mudar: Callable[[Pensando], None], ambiente: Ambiente) -> Any:
     """Roda o agente na versão da conversa e devolve a Resposta ou a Falha do turno."""
     agente = turno.agente
@@ -811,6 +945,8 @@ def responder(turno: Turno, ao_mudar: Callable[[Pensando], None], ambiente: Ambi
         )
     if catalogo:
         ferramentas.append(ferramenta_das_skills(catalogo, fixas, rastreio))
+    entrega = Entrega(ambiente.artefatos, turno.origem, turno.autor, turno.texto)
+    ferramentas += [ferramenta_de_entrega(t, entrega, rastreio) for t in agente.artefatos]
 
     def falha(titulo: str, linhas: list[str], uso: Uso | None = None) -> Falha:
         return Falha(
@@ -832,7 +968,11 @@ def responder(turno: Turno, ao_mudar: Callable[[Pensando], None], ambiente: Ambi
         with ambiente.abrir(acesso, rastreio.passo) as provedor:
             desfecho, usage = provedor.executar_agente(
                 instrucoes(agente, fixas, catalogo),
-                mensagem_do_turno(turno.anteriores, turno.texto),
+                mensagem_do_turno(
+                    turno.anteriores,
+                    turno.texto,
+                    ambiente.artefatos.atuais(turno.origem) if agente.artefatos else None,
+                ),
                 ferramentas,
                 agente.nivel,
                 None,
@@ -847,12 +987,13 @@ def responder(turno: Turno, ao_mudar: Callable[[Pensando], None], ambiente: Ambi
             ["O provedor marcou a mensagem como recusada. Reformule e envie de novo."],
             uso,
         )
-    if isinstance(desfecho, SemEntrega) and desfecho.texto.strip():
+    rastro = rastreio.rastro()
+    if isinstance(desfecho, SemEntrega) and (desfecho.texto.strip() or rastro.artefatos):
         return Resposta(
             em=datetime.now(UTC),
-            texto=desfecho.texto.strip(),
+            texto=desfecho.texto.strip() or _entregues(rastro.artefatos),
             uso=uso,
             andamento=list(rastreio.andamento),
-            rastro=rastreio.rastro(),
+            rastro=rastro,
         )
     return falha("O agente terminou sem responder", ["O modelo não escreveu texto."], uso)

@@ -40,6 +40,7 @@ def agente(
     skills=(),
     nivel="rapido",
     instrucoes="Você é o curador de cards.",
+    artefatos=(),
 ):
     return {
         "nome": nome,
@@ -48,7 +49,7 @@ def agente(
         "fontes": {"mandates": mandates, "jira": jira, "confluence": confluence},
         "skills": list(skills),
         "escolher_skills": escolher,
-        "artefatos": [],
+        "artefatos": list(artefatos),
         "nivel": nivel,
     }
 
