@@ -5,6 +5,7 @@ from typing import Annotated, Any
 from urllib.parse import urlsplit
 
 from fastapi import Body, FastAPI, Query, Request
+from fastapi import Path as Caminho
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
@@ -21,6 +22,7 @@ from plataforma.cadastros import (
     EmUso,
     Enviado,
     NaoExiste,
+    Numero,
     Tipo,
     Versao,
 )
@@ -194,8 +196,8 @@ def criar_app(
 
     @app.get("/api/pacotes/exportacao")
     def exportar_pacote(
-        agentes: Annotated[list[int] | None, Query()] = None,
-        skills: Annotated[list[int] | None, Query()] = None,
+        agentes: Annotated[list[Numero] | None, Query()] = None,
+        skills: Annotated[list[Numero] | None, Query()] = None,
     ) -> Response:
         if not agentes and not skills:
             raise CamposInvalidos({"itens": "Marque ao menos um agente ou uma skill."})
@@ -258,21 +260,21 @@ def _rotas_do_cadastro(app: FastAPI, cadastros: Cadastros, tipo: Tipo) -> None:
             return sessao.criar(tipo, enviado.conteudo, enviado.nota)
 
     @app.get(um, response_model=Visto)
-    def ler_um(numero: int):
+    def ler_um(numero: Annotated[Numero, Caminho()]):
         with cadastros.sessao() as sessao:
             return sessao.ler(tipo, numero)
 
     @app.put(um, response_model=Visto)
-    def editar(numero: int, enviado: Corpo):  # type: ignore[valid-type]
+    def editar(numero: Annotated[Numero, Caminho()], enviado: Corpo):  # type: ignore[valid-type]
         with cadastros.sessao() as sessao:
             return sessao.editar(tipo, numero, enviado.conteudo, enviado.nota)
 
     @app.get(f"{um}/versoes", response_model=list[Versao[tipo.modelo]])
-    def versoes(numero: int):
+    def versoes(numero: Annotated[Numero, Caminho()]):
         with cadastros.sessao() as sessao:
             return sessao.versoes(tipo, numero)
 
     @app.delete(um, status_code=204)
-    def excluir(numero: int) -> None:
+    def excluir(numero: Annotated[Numero, Caminho()]) -> None:
         with cadastros.sessao() as sessao:
             sessao.excluir(tipo, numero)

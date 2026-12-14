@@ -59,6 +59,9 @@ def _texto(vazio: str, maximo: int) -> AfterValidator:
 
 T = TypeVar("T")
 
+Numero = Annotated[int, Field(ge=1, le=2**63 - 1)]
+"""O número de um cadastro, dentro do INTEGER do SQLite: acima disso o banco nem procura."""
+
 
 def _sem_repetir(itens: list[T]) -> list[T]:
     return list(dict.fromkeys(itens))
@@ -132,7 +135,7 @@ class AgenteBase(_Formato):
 
 
 class Agente(AgenteBase):
-    skills: Annotated[list[int], Field(max_length=200), AfterValidator(_sem_repetir)]
+    skills: Annotated[list[Numero], Field(max_length=200), AfterValidator(_sem_repetir)]
 
 
 C = TypeVar("C", bound=_Formato)

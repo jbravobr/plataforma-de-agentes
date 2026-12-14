@@ -199,6 +199,31 @@ def test_keeping_both_twice_numbers_the_copy(com_curador):
     assert nomes[-2:] == ["Estimativa de volume (importado)", "Estimativa de volume (importado 2)"]
 
 
+def test_a_copy_never_takes_a_name_the_package_brings(plataforma, outra):
+    a = criar(plataforma, "skills", {**OUTRA, "nome": "A", "instrucoes": "conteúdo de A"})
+    criar(plataforma, "skills", {**OUTRA, "nome": "A (importado)", "instrucoes": "o outro"})
+    criar(plataforma, "agentes", agente("Curador", skills=[a["numero"]]))
+    criar(plataforma, "agentes", agente("Curador (importado)"))
+    arquivo = json.loads(exportar(plataforma, agentes=[1, 2], skills=[2]).content)
+    criar(outra, "skills", {**OUTRA, "nome": "A"})
+    criar(outra, "agentes", agente("Curador"))
+    escolhas = [
+        {"tipo": "skill", "nome": "A", "escolha": "manter_os_dois"},
+        {"tipo": "agente", "nome": "Curador", "escolha": "manter_os_dois"},
+    ]
+
+    resposta = outra.post("/api/pacotes/importacao", json={"pacote": arquivo, "escolhas": escolhas})
+
+    assert resposta.status_code == 200, resposta.text
+    final = {(i["tipo"], i["nome"]): i["nome_final"] for i in resposta.json()["itens"]}
+    assert final[("skill", "A")] == "A (importado 2)"
+    assert final[("agente", "Curador")] == "Curador (importado 2)"
+    skills = {s["numero"]: s["conteudo"] for s in outra.get("/api/skills").json()}
+    agentes = {x["conteudo"]["nome"]: x["conteudo"] for x in outra.get("/api/agentes").json()}
+    fixadas = agentes["Curador (importado 2)"]["skills"]
+    assert [skills[n]["instrucoes"] for n in fixadas] == ["conteúdo de A"]
+
+
 # A fronteira: o arquivo importado é dado externo
 
 

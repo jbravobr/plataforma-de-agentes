@@ -231,10 +231,12 @@ def importar(sessao: Sessao, pacote: Pacote, escolhas: list[EscolhaDoItem]) -> I
     """Skills primeiro, para os agentes acharem o número delas; a resposta segue a ordem da
     prévia. Roda numa sessão só: um item recusado desfaz a importação inteira."""
     escolha = {(e.tipo, chave_do_nome(e.nome)): e.escolha for e in escolhas}
+    nomes_das_skills = {chave_do_nome(s.nome) for s in pacote.skills}
+    nomes_dos_agentes = {chave_do_nome(a.nome) for a in pacote.agentes}
     numero_da_skill: dict[str, int] = {}
     das_skills: list[ItemImportado] = []
     for skill in pacote.skills:
-        item, numero = _um(sessao, SKILLS, "skill", skill, escolha)
+        item, numero = _um(sessao, SKILLS, "skill", skill, escolha, nomes_das_skills)
         numero_da_skill[chave_do_nome(skill.nome)] = numero
         das_skills.append(item)
     dos_agentes = [
@@ -247,6 +249,7 @@ def importar(sessao: Sessao, pacote: Pacote, escolhas: list[EscolhaDoItem]) -> I
                 skills=[numero_da_skill[chave_do_nome(n)] for n in agente.skills],
             ),
             escolha,
+            nomes_dos_agentes,
         )[0]
         for agente in pacote.agentes
     ]
@@ -259,6 +262,7 @@ def _um(
     rotulo: TipoNoPacote,
     conteudo: Skill | Agente,
     escolha: dict[tuple[str, str], Escolha],
+    do_pacote: set[str],
 ) -> tuple[ItemImportado, int]:
     nome = conteudo.nome
     existente = sessao.numero_do_nome(tipo, nome)
@@ -272,7 +276,7 @@ def _um(
             atual = sessao.editar(tipo, existente, conteudo, NOTA)
             return _item(rotulo, nome, "igual" if atual.versao == antes else "substituido", atual)
         case "manter_os_dois":
-            copia = conteudo.model_copy(update={"nome": _nome_livre(sessao, tipo, nome)})
+            copia = conteudo.model_copy(update={"nome": _nome_livre(sessao, tipo, nome, do_pacote)})
             return _item(rotulo, nome, "copia", sessao.criar(tipo, copia, NOTA))
     raise PacoteRecusado(f"Escolha o que fazer com {tipo.o} “{nome}”, que já existe aqui.")
 
@@ -290,12 +294,14 @@ def _item(
     return item, cadastro.numero
 
 
-def _nome_livre(sessao: Sessao, tipo: Tipo, nome: str) -> str:
-    """“Nome (importado)”, ou com um número quando esse também existe, dentro de 120 letras."""
+def _nome_livre(sessao: Sessao, tipo: Tipo, nome: str, do_pacote: set[str]) -> str:
+    """“Nome (importado)”, ou com um número quando esse também existe, aqui ou no próprio
+    pacote (as chaves de `do_pacote`), dentro de 120 letras."""
     n = 1
     while True:
         sufixo = " (importado)" if n == 1 else f" (importado {n})"
         candidato = nome[: 120 - len(sufixo)].rstrip() + sufixo
-        if sessao.numero_do_nome(tipo, candidato) is None:
+        livre = chave_do_nome(candidato) not in do_pacote
+        if livre and sessao.numero_do_nome(tipo, candidato) is None:
             return candidato
         n += 1

@@ -153,6 +153,17 @@ def test_an_agent_cannot_use_a_skill_that_does_not_exist(plataforma):
     assert resposta.json()["campos"] == {"skills": falta}
 
 
+def test_a_number_beyond_sqlite_is_refused_not_a_500(plataforma):
+    grande = 99999999999999999999
+
+    assert plataforma.get(f"/api/skills/{grande}").status_code == 422
+    resposta = plataforma.post("/api/agentes", json={"conteudo": agente(skills=[10**20])})
+    assert resposta.status_code == 422
+    assert list(resposta.json()["campos"]) == ["skills.0"]
+    exportacao = plataforma.get("/api/pacotes/exportacao", params=[("skills", grande)])
+    assert exportacao.status_code == 422
+
+
 def test_confluence_needs_at_least_one_space_or_the_source_turned_off(plataforma):
     sem_espaco = plataforma.post("/api/agentes", json={"conteudo": agente(confluence=[])})
     desligado = criar(plataforma, "agentes", agente(confluence=None))
