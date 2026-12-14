@@ -22,7 +22,7 @@ from test_ponte import espera
 
 from plataforma.modelo import passo as modulo_passo
 from plataforma.modelo import ponte_claude
-from plataforma.modelo.gateway import GatewayAnthropic
+from plataforma.modelo.gateway import FORA_DO_FORMATO, GatewayAnthropic, anthropic_client
 from plataforma.modelo.headless import ESPERA_DO_RESULT, Headless
 from plataforma.modelo.medidor import cobrar, medir, registrar
 from plataforma.modelo.passo import ACEITA, Passo, Retorno
@@ -937,6 +937,37 @@ def test_the_anthropic_turns_keep_the_content_and_answer_every_call():
         "is_error": False,
     }
     assert (ruim["tool_use_id"], ruim["is_error"]) == ("t1", True)
+
+
+FORA_DO_CONTRATO = [
+    pytest.param({"raw": b"<html>login</html>"}, id="html"),
+    pytest.param({"body": {}}, id="json-vazio"),
+    pytest.param(
+        {
+            "body": {
+                "type": "message",
+                "role": "assistant",
+                "stop_reason": "tool_use",
+                "content": [{"type": "tool_use"}],
+                "usage": {"input_tokens": 1, "output_tokens": 1},
+            }
+        },
+        id="tool-use-sem-campos",
+    ),
+]
+
+
+@pytest.mark.parametrize("resposta_200", FORA_DO_CONTRATO)
+def test_an_anthropic_gateway_answering_outside_the_contract_is_a_provider_error(
+    fake, resposta_200
+):
+    fake.reply(**resposta_200)
+    cliente = anthropic_client(fake.url, "chave").with_options(max_retries=0)
+
+    with pytest.raises(ErroDoProvedor, match=FORA_DO_FORMATO):
+        executar(GatewayAnthropic(cliente, MAPA, max_tokens=1000))
+
+    assert len(fake.requests) == 1
 
 
 def test_the_openai_turns_resend_the_calls_and_answer_each_one(fake):

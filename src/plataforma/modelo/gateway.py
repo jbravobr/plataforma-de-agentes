@@ -43,6 +43,19 @@ def _reply(response: Any) -> Reply:
     return Reply(text, False, usage, response.content)
 
 
+def _chamadas(response: Any) -> list[ChamadaDeFerramenta]:
+    """O SDK monta a resposta sem validar: um tool_use sem id ou nome chega com None."""
+    try:
+        blocos = [block for block in response.content if block.type == "tool_use"]
+    except (AttributeError, TypeError) as exc:
+        raise ErroDoProvedor(FORA_DO_FORMATO) from exc
+    chamadas = [ChamadaDeFerramenta(b.id, b.name, b.input) for b in blocos]
+    for id_, nome, argumentos in chamadas:
+        if not (isinstance(id_, str) and isinstance(nome, str) and isinstance(argumentos, dict)):
+            raise ErroDoProvedor(FORA_DO_FORMATO)
+    return chamadas
+
+
 def _resultados(retornos: Retornos) -> list[dict[str, Any]]:
     blocos = [
         {
@@ -105,14 +118,12 @@ class GatewayAnthropic:
         ]
 
         def enviar(messages: list[dict[str, Any]]) -> Turno:
-            response = self.client.messages.create(messages=messages, tools=tools, **fixos)
-            chamadas = [
-                ChamadaDeFerramenta(block.id, block.name, block.input)
-                for block in response.content
-                if block.type == "tool_use"
-            ]
+            try:
+                response = self.client.messages.create(messages=messages, tools=tools, **fixos)
+            except ValueError as exc:
+                raise ErroDoProvedor(FORA_DO_FORMATO) from exc
             turno = {"role": "assistant", "content": response.content}
-            return Turno(_reply(response), turno, chamadas)
+            return Turno(_reply(response), turno, _chamadas(response))
 
         return conduzir(enviar, _resultados, message, ferramentas, alias, limite)
 
