@@ -1,7 +1,10 @@
 """O "Testar conexão" de cada configuração: uma chamada real e mínima, e um resultado que o
-arquiteto entende."""
+arquiteto entende. E a fábrica do provedor que as conversas usam."""
 
+import threading
 import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import anthropic
@@ -12,14 +15,22 @@ from plataforma.configuracoes import Atlassian, Gateway, Headless
 from plataforma.modelo.gateway import GatewayAnthropic, anthropic_client
 from plataforma.modelo.gateway_openai import GatewayOpenAI, openai_client
 from plataforma.modelo.headless import Headless as ProvedorHeadless
-from plataforma.modelo.provedor import TEXTO, ErroDoProvedor, Refused
+from plataforma.modelo.provedor import TEXTO, ErroDoProvedor, ProvedorDeModelo, Refused
+from plataforma.modelo.servidor_mcp import Escuta
 from plataforma.modelo.tipos import Usage
 from plataforma.modelo.transporte_ponte import TransportePonte, ponte_client
 
 NIVEIS_DO_CLAUDE = {"rapido": "haiku", "padrao": "sonnet", "forte": "opus"}
 SISTEMA = "Você responde ao teste de conexão de uma plataforma. Responda só: ok."
 PERGUNTA = "Teste de conexão. Responda só: ok."
-SUBIR_A_PONTE = "uv run python src/plataforma/modelo/ponte_claude.py --endereco <IP do host>"
+PORTA_MCP = 8766
+"""A porta em que a plataforma abre o servidor das ferramentas do agente; a ponte só o aceita
+com a mesma porta na --porta-mcp."""
+SUBIR_A_PONTE = (
+    "uv run python src/plataforma/modelo/ponte_claude.py --endereco <IP do host> "
+    f"--porta-mcp {PORTA_MCP}"
+)
+TOKENS_DA_CONVERSA = 8192
 FORMATOS = {"anthropic": "Anthropic", "openai": "OpenAI"}
 TOKENS_DO_TESTE = 32
 
@@ -128,7 +139,7 @@ def _gateway_recusou(acesso: Gateway, status: int, detalhe: str | None) -> Resul
     )
 
 
-def _sem_conexao(acesso: Gateway) -> Resultado:
+def sem_conexao(acesso: Gateway) -> Resultado:
     return _falha(
         "O gateway não respondeu",
         f"Não consegui conectar em {acesso.url}. Confira a URL e se a rede da empresa "
@@ -136,7 +147,7 @@ def _sem_conexao(acesso: Gateway) -> Resultado:
     )
 
 
-def _detalhe_anthropic(corpo: object) -> str | None:
+def detalhe_anthropic(corpo: object) -> str | None:
     if isinstance(corpo, dict) and isinstance(erro := corpo.get("error"), dict):
         mensagem = erro.get("message")
         return mensagem if isinstance(mensagem, str) else None
@@ -159,13 +170,13 @@ def testar_gateway(acesso: Gateway) -> Resultado:
                 provedor = GatewayOpenAI(http, modelos, max_tokens=TOKENS_DO_TESTE)
                 resposta, uso = provedor.responder_json(SISTEMA, PERGUNTA, TEXTO, "rapido", None)
     except anthropic.APIConnectionError:
-        return _sem_conexao(acesso)
+        return sem_conexao(acesso)
     except anthropic.APIStatusError as exc:
-        return _gateway_recusou(acesso, exc.status_code, _detalhe_anthropic(exc.body))
+        return _gateway_recusou(acesso, exc.status_code, detalhe_anthropic(exc.body))
     except ErroDoProvedor as exc:
         if exc.status is None:
             if isinstance(exc.__cause__, httpx.HTTPError):
-                return _sem_conexao(acesso)
+                return sem_conexao(acesso)
             return _falha("O gateway respondeu fora do formato", f"{exc}.")
         return _gateway_recusou(acesso, exc.status, exc.detalhe)
     segundos = time.monotonic() - inicio
@@ -179,6 +190,51 @@ def testar_gateway(acesso: Gateway) -> Resultado:
             "O teste chama só o nível rápido. Padrão e forte não foram chamados.",
         ],
     )
+
+
+class ProvedorFora(Exception):
+    """O provedor não está ao alcance antes da chamada, com a explicação do Testar conexão."""
+
+    def __init__(self, resultado: Resultado):
+        super().__init__(resultado.titulo)
+        self.resultado = resultado
+
+
+@contextmanager
+def abrir_provedor(
+    acesso: Headless | Gateway,
+    escuta: Escuta,
+    vez: threading.Lock,
+    ao_esperar: Callable[[str], None],
+) -> Iterator[ProvedorDeModelo]:
+    """O provedor do acesso guardado, para o executar_agente das conversas. É o único lugar
+    que escolhe entre headless e gateway.
+
+    No headless, a ponte precisa estar no ar, e o servidor das ferramentas abre sempre em
+    `escuta`, a porta que a ponte aceita. Por isso uma resposta pelo headless espera a outra
+    na `vez`, e `ao_esperar` diz isso ao arquiteto."""
+    if isinstance(acesso, Headless):
+        with ponte_client(acesso.url_da_ponte, acesso.token) as http:
+            transporte = TransportePonte(http)
+            try:
+                transporte.destino()
+            except ErroDoProvedor as exc:
+                raise ProvedorFora(_ponte_fora(acesso.url_da_ponte, exc)) from exc
+            if not vez.acquire(blocking=False):
+                ao_esperar("Esperando outra resposta terminar: o Claude Code atende uma por vez.")
+                vez.acquire()
+            try:
+                yield ProvedorHeadless(transporte, NIVEIS_DO_CLAUDE, escuta)
+            finally:
+                vez.release()
+        return
+    modelos = acesso.modelos.model_dump()
+    if acesso.formato == "anthropic":
+        cliente = anthropic_client(acesso.url, acesso.chave)
+        yield GatewayAnthropic(cliente, modelos, max_tokens=TOKENS_DA_CONVERSA)
+        return
+    with openai_client(acesso.url, acesso.chave) as http:
+        yield GatewayOpenAI(http, modelos, max_tokens=TOKENS_DA_CONVERSA)
 
 
 def testar_atlassian(conta: Atlassian, endereco: str) -> Resultado:

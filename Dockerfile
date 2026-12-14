@@ -25,7 +25,7 @@ ENV PATH=/app/.venv/bin:$PATH PLATAFORMA_DADOS=/dados PLATAFORMA_WEB=/app/web
 USER plataforma
 WORKDIR /app
 VOLUME /dados
-EXPOSE 8000
+EXPOSE 8000 8766
 HEALTHCHECK --interval=30s --timeout=5s \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/saude')"
 CMD ["python", "-m", "plataforma", "--host", "0.0.0.0", "--porta", "8000"]

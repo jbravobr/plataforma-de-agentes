@@ -1,3 +1,5 @@
+import functools
+import threading
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -12,10 +14,11 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from plataforma import conexoes, pacotes
+from plataforma import agente, conexoes, pacotes
 from plataforma.banco import abrir, gravar, ler
 from plataforma.cadastros import (
     AGENTES,
+    MANDATES,
     SKILLS,
     TIPOS,
     Cadastros,
@@ -44,6 +47,8 @@ from plataforma.configuracoes import (
     ver_atlassian,
     ver_modelo,
 )
+from plataforma.conversas import Conversa, Conversas, Envio, Nova, Ocupada, Resumo
+from plataforma.modelo.servidor_mcp import Escuta
 
 CONFIRA = "Confira os campos marcados."
 MENSAGENS = {
@@ -59,6 +64,7 @@ MENSAGENS = {
 MODOS = {"headless", "gateway"}
 LOCAIS = ("localhost", "127.0.0.1")
 ESCRITAS = {"POST", "PUT", "PATCH", "DELETE"}
+ESCUTA_MCP = Escuta("127.0.0.1", conexoes.PORTA_MCP)
 
 
 def _campo(local: Sequence[Any]) -> str:
@@ -125,18 +131,21 @@ def criar_app(
     web: Path | None,
     endereco_do_atlassian: Callable[[str], str] = lambda site: site,
     hosts: Sequence[str] = (),
+    escuta_mcp: Escuta = ESCUTA_MCP,
 ) -> FastAPI:
     """A API em /api e, quando há `web`, a web compilada na raiz.
 
     Só atende pedidos para localhost, 127.0.0.1 e os `hosts` que o operador configurar, contra
-    DNS rebinding. `endereco_do_atlassian` diz para onde vão as chamadas do teste da Atlassian;
-    os testes trocam o site por um servidor falso."""
+    DNS rebinding. `endereco_do_atlassian` diz para onde vão as chamadas à Atlassian; os testes
+    trocam o site por um servidor falso. `escuta_mcp` é onde abre o servidor das ferramentas do
+    agente no headless, na porta que a ponte aceita."""
     banco = abrir(dados)
     app = FastAPI(title="Plataforma de agentes", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_exception_handler(RequestValidationError, _pedido_invalido)
     app.add_exception_handler(CamposInvalidos, _sem_segredo)
     app.add_exception_handler(NaoExiste, _recusa(404))
     app.add_exception_handler(EmUso, _recusa(409))
+    app.add_exception_handler(Ocupada, _recusa(409))
     app.add_exception_handler(pacotes.PacoteRecusado, _pacote_recusado)
     app.add_exception_handler(pacotes.PacoteGrande, _recusa(413))
     app.middleware("http")(_mesma_origem)
@@ -236,6 +245,51 @@ def criar_app(
                 return pacotes.importar(sessao, pacote, pedido.escolhas)
 
         return await run_in_threadpool(importar)
+
+    def site_da_atlassian() -> agente.SiteAtlassian | None:
+        conta = atlassian_guardado()
+        if conta is None:
+            return None
+        return agente.SiteAtlassian(conta, endereco_do_atlassian(conta.site))
+
+    def listar(tipo: Tipo) -> Callable[[], list]:
+        def ler_todos() -> list:
+            with cadastros.sessao() as sessao:
+                return sessao.listar(tipo)
+
+        return ler_todos
+
+    vez_do_claude = threading.Lock()
+    ambiente = agente.Ambiente(
+        skills=listar(SKILLS),
+        fontes=agente.Fontes(mandates=listar(MANDATES), site=site_da_atlassian),
+        modelo=modelo_guardado,
+        abrir=lambda acesso, ao_esperar: conexoes.abrir_provedor(
+            acesso, escuta_mcp, vez_do_claude, ao_esperar
+        ),
+        porta_mcp=escuta_mcp.porta,
+    )
+    conversas = Conversas(banco, cadastros, functools.partial(agente.responder, ambiente=ambiente))
+
+    @app.get("/api/conversas")
+    def listar_as_conversas() -> list[Resumo]:
+        return conversas.listar()
+
+    @app.post("/api/conversas", status_code=201)
+    def comecar_uma_conversa(nova: Nova) -> Conversa:
+        return conversas.comecar(nova)
+
+    @app.get("/api/conversas/{id_}")
+    def ler_a_conversa(id_: Annotated[Numero, Caminho()]) -> Conversa:
+        return conversas.ler(id_)
+
+    @app.post("/api/conversas/{id_}/mensagens", status_code=201)
+    def enviar_mensagem(id_: Annotated[Numero, Caminho()], envio: Envio) -> Conversa:
+        return conversas.enviar(id_, envio)
+
+    @app.post("/api/agentes/{numero}/teste", status_code=201)
+    def testar_o_agente(numero: Annotated[Numero, Caminho()]) -> Conversa:
+        return conversas.comecar(Nova(agente=numero, texto=agente.PERGUNTA_DE_TESTE))
 
     if web is not None:
         app.mount("/", StaticFiles(directory=web, html=True), name="web")

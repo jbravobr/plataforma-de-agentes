@@ -107,7 +107,6 @@ class GatewayAnthropic:
         effort: Effort | None,
         limite: float | None,
     ) -> tuple[Desfecho, Usage]:
-        fixos = self._fixos(system, alias, effort)
         tools = [
             {
                 "name": f.nome,
@@ -116,10 +115,12 @@ class GatewayAnthropic:
             }
             for f in ferramentas
         ]
+        # Sem ferramenta, o pedido não leva a lista: o gateway pode recusar uma lista vazia.
+        fixos = {**self._fixos(system, alias, effort), **({"tools": tools} if tools else {})}
 
         def enviar(messages: list[dict[str, Any]]) -> Turno:
             try:
-                response = self.client.messages.create(messages=messages, tools=tools, **fixos)
+                response = self.client.messages.create(messages=messages, **fixos)
             except ValueError as exc:
                 raise ErroDoProvedor(FORA_DO_FORMATO) from exc
             turno = {"role": "assistant", "content": response.content}

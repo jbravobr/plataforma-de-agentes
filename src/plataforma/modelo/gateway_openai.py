@@ -194,7 +194,8 @@ class GatewayOpenAI:
             }
             for f in ferramentas
         ]
-        request = {**self._fixos(alias, effort), "tools": tools}
+        # Sem ferramenta, o pedido não leva a lista: a API da OpenAI recusa uma lista vazia.
+        request = {**self._fixos(alias, effort), **({"tools": tools} if tools else {})}
 
         def enviar(messages: list[dict[str, Any]]) -> Turno:
             return _turno(self._completar(request, system, messages))

@@ -970,6 +970,21 @@ def test_an_anthropic_gateway_answering_outside_the_contract_is_a_provider_error
     assert len(fake.requests) == 1
 
 
+@pytest.mark.parametrize("formato", ["anthropic", "openai"])
+def test_without_tools_the_gateways_send_no_tool_list(formato, request):
+    if formato == "openai":
+        modelo = OpenAI(request.getfixturevalue("fake"), "pronto")
+    else:
+        modelo = Anthropico("pronto")
+
+    desfecho, _ = modelo.provedor.executar_agente(
+        "Você conversa.", "Oi.", [], "avaliacao-padrao", None, None
+    )
+
+    assert desfecho == SemEntrega("pronto")
+    assert "tools" not in modelo.pedidos[0]
+
+
 def test_the_openai_turns_resend_the_calls_and_answer_each_one(fake):
     modelo = OpenAI(fake, [L, ("ler", {})], [E])
 
