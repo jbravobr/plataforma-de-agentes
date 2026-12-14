@@ -2,6 +2,8 @@
 
 Os três cadastros usam o mesmo mecanismo de versões; os testes parametrizados provam isso."""
 
+import json
+
 import pytest
 from apoio import LOCAL
 from fastapi.testclient import TestClient
@@ -161,6 +163,51 @@ def test_confluence_needs_at_least_one_space_or_the_source_turned_off(plataforma
     }
     assert desligado["conteudo"]["fontes"]["confluence"] is None
     assert com_espacos["conteudo"]["fontes"]["confluence"] == ["ARQ", "PAG"]
+
+
+# O JSON aceita um surrogate solto, que o UTF-8 não codifica. Gravado, ele derrubaria toda leitura
+# do cadastro depois; por isso o texto livre o recusa na entrada.
+QUEBRADO = "Liste os mandates\ud800 que se aplicam."
+INVALIDO = "Este texto tem um caractere inválido."
+
+
+def enviar(api, metodo, caminho, corpo):
+    """O corpo com o escape ASCII (\\ud800), como um cliente qualquer mandaria."""
+    return api.request(
+        metodo, caminho, content=json.dumps(corpo), headers={"Content-Type": "application/json"}
+    )
+
+
+@pytest.mark.parametrize(
+    ("rota", "conteudo", "nota", "campo", "frase"),
+    [
+        ("mandates", {**MANDATE, "titulo": QUEBRADO}, "", "titulo", INVALIDO),
+        ("mandates", {**MANDATE, "categoria": QUEBRADO}, "", "categoria", INVALIDO),
+        ("mandates", {**MANDATE, "texto": QUEBRADO}, "", "texto", INVALIDO),
+        ("skills", {**SKILL, "nome": QUEBRADO}, "", "nome", INVALIDO),
+        ("skills", {**SKILL, "descricao": QUEBRADO}, "", "descricao", INVALIDO),
+        ("skills", {**SKILL, "instrucoes": QUEBRADO}, "", "instrucoes", INVALIDO),
+        ("skills", {**SKILL, "instrucoes": "Outra."}, QUEBRADO, "nota", INVALIDO),
+        ("agentes", {**agente(), "nome": QUEBRADO}, "", "nome", INVALIDO),
+        ("agentes", {**agente(), "descricao": QUEBRADO}, "", "descricao", INVALIDO),
+        ("agentes", {**agente(), "instrucoes": QUEBRADO}, "", "instrucoes", INVALIDO),
+        ("agentes", agente(confluence=["ARQ", "P\ud800"]), "", "fontes.confluence.1", INVALIDO),
+    ],
+)
+def test_text_utf8_cannot_hold_is_refused_and_the_list_still_loads(
+    plataforma, rota, conteudo, nota, campo, frase
+):
+    criado = criar(plataforma, rota, EXEMPLOS[rota][0])
+
+    editado = enviar(
+        plataforma, "PUT", f"/api/{rota}/{criado['numero']}", {"conteudo": conteudo, "nota": nota}
+    )
+    novo = enviar(plataforma, "POST", f"/api/{rota}", {"conteudo": conteudo, "nota": nota})
+
+    assert (editado.status_code, novo.status_code) == (422, 422)
+    assert editado.json()["campos"][campo] == novo.json()["campos"][campo] == frase
+    assert plataforma.get(f"/api/{rota}").json() == [criado]
+    assert len(plataforma.get(f"/api/{rota}/{criado['numero']}/versoes").json()) == 1
 
 
 def test_a_skill_in_use_cannot_be_deleted_and_the_message_says_who_uses_it(plataforma):

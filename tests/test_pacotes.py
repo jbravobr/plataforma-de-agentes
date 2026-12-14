@@ -257,6 +257,35 @@ def test_a_bad_file_is_refused_with_a_sentence_and_nothing_changes(plataforma, a
     assert plataforma.get("/api/skills").json() == []
 
 
+@pytest.mark.parametrize(
+    ("mudanca", "onde"),
+    [
+        ({"skills": [{**SKILL, "instrucoes": "Liste\ud800."}]}, "skills › 1 › instrucoes"),
+        (
+            {"agentes": [{**agente(skills=[]), "instrucoes": "Você\ud800.", "skills": []}]},
+            "agentes › 1 › instrucoes",
+        ),
+    ],
+)
+def test_a_package_with_text_utf8_cannot_hold_is_refused_and_the_lists_still_load(
+    plataforma, mudanca, onde
+):
+    """Um surrogate solto passa pelo JSON. Gravado, derrubaria Skills e Agentes de vez."""
+    arquivo = pacote_valido(**mudanca)
+
+    previa = plataforma.post("/api/pacotes/previa", content=json.dumps(arquivo).encode())
+    importacao = plataforma.post(
+        "/api/pacotes/importacao",
+        content=json.dumps({"pacote": arquivo, "escolhas": []}).encode(),
+    )
+
+    assert (previa.status_code, importacao.status_code) == (422, 422)
+    assert f"{onde}: Este texto tem um caractere inválido." in importacao.json()["erro"]
+    assert plataforma.get("/api/skills").status_code == 200
+    assert plataforma.get("/api/agentes").status_code == 200
+    assert plataforma.get("/api/skills").json() == plataforma.get("/api/agentes").json() == []
+
+
 def test_a_file_over_the_limit_is_refused_before_it_is_read(plataforma):
     grande = json.dumps(pacote_valido(lixo="x" * (2 * 1024 * 1024))).encode()
 

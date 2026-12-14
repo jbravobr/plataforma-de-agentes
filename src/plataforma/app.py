@@ -15,6 +15,7 @@ from plataforma import conexoes, pacotes
 from plataforma.banco import abrir, gravar, ler
 from plataforma.cadastros import (
     AGENTES,
+    CARACTERE_INVALIDO,
     SKILLS,
     TIPOS,
     Cadastros,
@@ -50,6 +51,8 @@ MENSAGENS = {
     "union_tag_invalid": "Escolha Claude Code (headless) ou Gateway corporativo (LiteLLM).",
     "union_tag_not_found": "Escolha Claude Code (headless) ou Gateway corporativo (LiteLLM).",
     "extra_forbidden": "A plataforma não conhece este campo.",
+    # O pydantic recusa sozinho o surrogate solto nos campos com limite ou opções.
+    "string_unicode": CARACTERE_INVALIDO,
 }
 MODOS = {"headless", "gateway"}
 LOCAIS = ("localhost", "127.0.0.1")
