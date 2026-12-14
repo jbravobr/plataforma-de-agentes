@@ -14,6 +14,7 @@ import {
   type ResumoDaConversa,
   type Uso,
 } from "../api";
+import { TextoMarkdown } from "../Markdown";
 import { Cabecalho, ComLeitura, data, mensagem, plural, useLeitura, type Leitura, type Problema } from "../pecas";
 
 // Enquanto o agente pensa, a tela lê a conversa de novo a cada INTERVALO.
@@ -319,7 +320,7 @@ export function MensagemDoChat({ m, agente }: { m: Mensagem; agente: string }) {
           </>
         )}
         <RastroDaResposta rastro={m.rastro} />
-        {m.tipo === "resposta" && <Paragrafos texto={m.texto} />}
+        {m.tipo === "resposta" && <TextoMarkdown texto={m.texto} />}
         {m.tipo === "falha" && (
           <div className="erro" role="alert">
             <p style={{ margin: 0 }}>

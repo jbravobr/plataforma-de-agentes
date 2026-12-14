@@ -143,6 +143,19 @@ input[aria-invalid=true],.suf:has([aria-invalid=true]) span,.seg[aria-invalid=tr
 .passos{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
 .passos li{padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
 .envio{display:grid;gap:12px;max-width:900px}
+/* Peças da U4: o Markdown das respostas e dos documentos. */
+.md{display:grid;gap:10px}
+.md>*{margin:0}
+.md h1,.md h2,.md h3,.md h4,.md h5,.md h6{font-size:17px;border:0;padding:0;margin:8px 0 0;max-width:none}
+.md h1,.md h2{font-size:19px}
+.md ul,.md ol{padding-left:22px;display:grid;gap:4px}
+.md li>p{margin:0}
+.md code{font:14px/1.5 ui-monospace,Consolas,monospace;background:var(--soft);padding:1px 4px}
+.md pre{background:var(--soft);padding:12px 14px;overflow:auto}
+.md pre code{padding:0;background:none}
+.md table{border-top-width:2px;width:auto}
+.md th,.md td{padding:6px 14px 6px 0}
+.md blockquote{border-left:3px solid var(--line);margin:0;padding-left:14px;color:var(--gray)}
 .envio .f{font-weight:600}
 @media(max-width:1000px){.duas{grid-template-columns:minmax(0,1fr)}.campo{grid-template-columns:minmax(0,1fr)}.campo>.rot{padding-top:0}}
 @media(max-width:720px){

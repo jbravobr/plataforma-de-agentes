@@ -193,3 +193,75 @@ def test_a_bridge_that_is_down_shows_a_clear_message(pagina: Page, endereco):
     expect(alerta).to_contain_text("--porta-mcp 8766")
     expect(pagina.locator(".msg[data-estado=falha]")).not_to_contain_text("Uso:")
     capturar(pagina, "erro-ponte-fora.png")
+
+
+RESPOSTA_EM_MARKDOWN = """## Parecer
+
+O **MAN-01** vale para o PSR-482.
+
+- fila de trabalho no RabbitMQ
+- evento no `pagamentos.eventos`
+
+| Mandate | Situação |
+| --- | --- |
+| MAN-01 | atende |
+
+```
+retry: 3
+```
+
+<img src=x onerror="window.__xss = 1">
+<script>window.__xss = 2</script>
+<a href="javascript:window.__xss = 3">raw</a>
+
+Veja [x](javascript:window.__xss=4) e [y](JAVASCRIPT:alert(1)) e [z](data:text/html,<b>oi</b>).
+
+A página [Padrões de mensageria](https://acme.atlassian.net/wiki/x) explica.
+
+![rastreio](https://rastreio.example.com/pixel.png)
+"""
+
+
+def test_the_answer_shows_formatted_markdown_and_nothing_from_the_text_runs(
+    pagina: Page, endereco, fake, atlassian
+):
+    preparar(pagina, endereco, fake, atlassian)
+    criar(pagina, endereco, "agentes", agente())
+    roteirizar(fake, texto(RESPOSTA_EM_MARKDOWN))
+    alertas: list[str] = []
+    pagina.on("dialog", lambda d: (alertas.append(d.message), d.dismiss()))
+    de_fora: list[str] = []
+    pagina.on("request", lambda r: de_fora.append(r.url) if "example.com" in r.url else None)
+
+    pagina.goto(f"{endereco}/#conversa")
+    pagina.get_by_label("Mensagem para Curador de cards").fill("O PSR-482 atende os mandates?")
+    pagina.get_by_role("button", name="Enviar").click()
+
+    resposta = pagina.locator(".msg[data-estado=resposta]")
+    expect(resposta.locator("strong", has_text="MAN-01")).to_be_visible()
+    expect(resposta.get_by_role("heading", name="Parecer")).to_be_visible()
+    expect(resposta.locator("li")).to_have_count(2)
+    expect(resposta.locator("code", has_text="pagamentos.eventos")).to_be_visible()
+    expect(resposta.get_by_role("table")).to_contain_text("MAN-01")
+    expect(resposta.locator("pre")).to_contain_text("retry: 3")
+
+    # O HTML do texto aparece como texto, e nenhum esquema perigoso vira link.
+    expect(resposta).to_contain_text('<img src=x onerror="window.__xss = 1">')
+    expect(resposta).to_contain_text("<script>window.__xss = 2</script>")
+    expect(resposta.locator("img")).to_have_count(0)
+    expect(resposta.locator("script")).to_have_count(0)
+    expect(resposta.locator("a[href^='javascript' i], a[href^='data' i]")).to_have_count(0)
+    for rotulo in ("x", "y", "z"):
+        expect(resposta.get_by_role("link", name=rotulo, exact=True)).to_have_count(0)
+        resposta.get_by_text(rotulo, exact=True).click()
+    expect(resposta).to_contain_text("[imagem: rastreio]")
+
+    externo = resposta.get_by_role("link", name="Padrões de mensageria")
+    expect(externo).to_have_attribute("href", "https://acme.atlassian.net/wiki/x")
+    expect(externo).to_have_attribute("target", "_blank")
+    expect(externo).to_have_attribute("rel", "noopener noreferrer")
+
+    assert pagina.evaluate("window.__xss") is None
+    assert alertas == []
+    assert de_fora == []
+    capturar(pagina, "markdown-na-conversa.png")
