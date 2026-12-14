@@ -1,6 +1,7 @@
 import base64
 import json
 import socket
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 from typing import Literal
@@ -79,6 +80,8 @@ class FakeGateway:
         self.requests: list[dict] = []
         self.replies: list[tuple[int, bytes, dict[str, str]]] = []
         self.models: dict | str | None = None
+        self.atraso = 0.0
+        """Segundos antes de cada resposta, para a tela mostrar o agente pensando."""
         gateway = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -100,6 +103,8 @@ class FakeGateway:
                     }
                 )
                 status, payload, headers = gateway.replies.pop(0)
+                if gateway.atraso:
+                    time.sleep(gateway.atraso)
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(payload)))

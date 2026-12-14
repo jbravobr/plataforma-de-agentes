@@ -97,23 +97,6 @@ export function Excluir({ pergunta, excluir }: { pergunta: string; excluir: () =
   );
 }
 
-// Os botões que a U3 liga: aparecem desabilitados, com a dica de quando chegam.
-export function ChegaNaU3({ id }: { id: string }) {
-  return (
-    <>
-      <button type="button" className="b sm" disabled aria-describedby={id}>
-        Conversar
-      </button>
-      <button type="button" className="b lin sm" disabled aria-describedby={id}>
-        Testar
-      </button>
-      <span className="hint" id={id}>
-        Chega na U3
-      </span>
-    </>
-  );
-}
-
 export const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 export const data = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
 

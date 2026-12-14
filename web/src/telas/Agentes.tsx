@@ -13,7 +13,8 @@ import {
   type Nivel,
   type Skill,
 } from "../api";
-import { Cabecalho, Campo, ChegaNaU3, ComLeitura, Excluir, camposDe, erroDe, mensagem, plural, useLeitura, type Leitura, type Problema } from "../pecas";
+import { Cabecalho, Campo, ComLeitura, Excluir, camposDe, erroDe, mensagem, plural, useLeitura, type Leitura, type Problema } from "../pecas";
+import { ConversarTestar } from "./Conversa";
 import { rotuloDoModelo } from "./Modelo";
 
 const NIVEIS_DO_CLAUDE: Record<Nivel, string> = { rapido: "haiku", padrao: "sonnet", forte: "opus" };
@@ -57,7 +58,7 @@ export function TelaAgentes() {
                     <p className="hint">{resumo(a.conteudo)}</p>
                   </div>
                   <div className="acoes">
-                    <ChegaNaU3 id={`u3-${a.numero}`} />
+                    <ConversarTestar numero={a.numero} nome={a.conteudo.nome} />
                     <a className="b txt" href={`#agente/${a.numero}`} aria-label={`Editar ${a.conteudo.nome}`}>
                       Editar
                     </a>
@@ -123,7 +124,7 @@ export function TelaAgente({ param, modelo, avisar }: PropsTela) {
           </>
         }
         titulo={numero === null ? "Novo agente" : (nome ?? "Agente")}
-        acoes={numero !== null && <ChegaNaU3 id="u3-agente" />}
+        acoes={numero !== null && nome !== null && <ConversarTestar numero={numero} nome={nome} />}
       />
       <ComLeitura leitura={agente}>
         {(a) => (

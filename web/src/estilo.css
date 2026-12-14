@@ -125,6 +125,25 @@ dialog::backdrop{background:rgb(0 0 0 / .55)}
 .msg-campo{margin:0;color:var(--red);font-size:14px;font-weight:600}
 .mapa .msg-campo{grid-column:2}
 input[aria-invalid=true],.suf:has([aria-invalid=true]) span,.seg[aria-invalid=true]{border-color:var(--red)}
+/* Peças da U3: a conversa, o rastro sob a resposta e o andamento. */
+.chat{display:grid;gap:0;border-top:3px solid var(--ink);margin:24px 0 20px}
+.chat.teste{margin:0}
+.msg{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:4px 24px;padding:18px 0;border-bottom:1px solid var(--line)}
+.msg .quem{font-weight:800;font-stretch:112%;margin:0}
+.msg.eu .quem{color:var(--gray)}
+.msg .corpo{max-width:78ch;display:grid;gap:10px;align-content:start}
+.msg .corpo>p{margin:0}
+.meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px}
+.meta b{margin-right:4px}
+.meta .tag{white-space:normal}
+.tag.g{color:var(--gray)}
+.motivo{margin:0}
+.recusas{font-size:14px;color:var(--red)}
+.recusas ul{margin:4px 0 0;padding-left:18px}
+.passos{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.passos li{padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
+.envio{display:grid;gap:12px;max-width:900px}
+.envio .f{font-weight:600}
 @media(max-width:1000px){.duas{grid-template-columns:minmax(0,1fr)}.campo{grid-template-columns:minmax(0,1fr)}.campo>.rot{padding-top:0}}
 @media(max-width:720px){
 .app{grid-template-columns:minmax(0,1fr)}
@@ -134,6 +153,7 @@ input[aria-invalid=true],.suf:has([aria-invalid=true]) span,.seg[aria-invalid=tr
 .aberto #menu{display:flex}
 #menu>.marca{display:none}
 .item{grid-template-columns:minmax(0,1fr)}
+.msg{grid-template-columns:minmax(0,1fr)}
 .sub{padding-left:0}
 table{font-size:15px}
 .stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--gray);font-size:13px;padding-top:2px}

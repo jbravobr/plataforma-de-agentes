@@ -87,9 +87,7 @@ def test_a_mandate_is_deleted_only_after_the_confirmation(pagina, endereco):
     expect(pagina.get_by_role("heading", name="Nenhum mandate ainda")).to_be_visible()
 
 
-def test_an_agent_uses_a_skill_and_the_skill_in_use_cannot_be_deleted(
-    pagina, endereco, atlassian
-):
+def test_an_agent_uses_a_skill_and_the_skill_in_use_cannot_be_deleted(pagina, endereco, atlassian):
     atlassian.espacos([("PAG", "Pagamentos"), ("ARQ", "Arquitetura")])
     conta = {"site": SITE, "email": "ana@acme.com", "token": "token-atlassian"}
     assert pagina.request.put(f"{endereco}/api/configuracoes/atlassian", data=conta).ok
@@ -122,13 +120,14 @@ def test_an_agent_uses_a_skill_and_the_skill_in_use_cannot_be_deleted(
         "Nível forte · lê Mandates, Jira, Confluence (ARQ) · 1 skill fixa e escolhe sozinho"
         " · produz adr"
     )
-    expect(item.get_by_role("button", name="Conversar")).to_be_disabled()
-    expect(item.get_by_role("button", name="Testar")).to_be_disabled()
-    expect(item).to_contain_text("Chega na U3")
+    expect(item.get_by_role("link", name=f"Conversar com {AGENTE}")).to_have_attribute(
+        "href", "#conversa/nova/1"
+    )
+    expect(item.get_by_role("button", name=f"Testar {AGENTE}")).to_be_enabled()
 
     item.get_by_role("link", name=f"Editar {AGENTE}").click()
     expect(pagina.get_by_role("heading", name=AGENTE)).to_be_visible()
-    expect(pagina.get_by_role("button", name="Conversar")).to_be_disabled()
+    expect(pagina.get_by_role("link", name=f"Conversar com {AGENTE}")).to_be_visible()
     expect(pagina.get_by_role("checkbox", name="ARQ · Arquitetura")).to_be_checked()
     expect(pagina.get_by_role("checkbox", name=SKILL)).to_be_checked()
 

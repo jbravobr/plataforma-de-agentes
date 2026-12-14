@@ -1,4 +1,4 @@
-// Cliente da API. Os tipos repetem o contrato da U1 (configurações) e da U2 (cadastros e pacotes).
+// Cliente da API. Os tipos repetem o contrato da U1 (configurações), da U2 (cadastros e pacotes) e da U3 (conversas).
 
 export type Formato = "anthropic" | "openai";
 export type Modelos = { rapido: string; padrao: string; forte: string };
@@ -218,3 +218,51 @@ export const pacotes = {
 
 export const semResposta = (status: number | null) =>
   status === null ? "A plataforma não respondeu. Tente de novo." : `A plataforma não respondeu (status ${status}). Tente de novo.`;
+
+// Conversas (U3): o arquiteto conversa com um agente isolado. A resposta corre no servidor; a
+// tela consulta a conversa até a última mensagem sair de "pensando".
+
+export type Uso = { tokens_entrada: number; tokens_saida: number; custo_usd: number | null };
+export type SkillUsada = { codigo: string; nome: string; versao: number; como: "fixa" | "escolhida"; motivo: string | null };
+export type FonteLida = { tipo: "mandate" | "jira" | "confluence"; id: string; titulo: string };
+export type Recusa = { ferramenta: string; alvo: string; texto: string };
+export type Rastro = { skills: SkillUsada[]; fontes: FonteLida[]; recusas: Recusa[] };
+// O "tipo" diz quem fala e em que estado: o arquiteto, ou o agente pensando, respondido ou em falha.
+export type Mensagem =
+  | { tipo: "arquiteto"; texto: string; em: string }
+  | { tipo: "pensando"; em: string; andamento: string[]; rastro: Rastro }
+  | { tipo: "resposta"; em: string; texto: string; uso: Uso; andamento: string[]; rastro: Rastro }
+  | { tipo: "falha"; em: string; titulo: string; linhas: string[]; uso: Uso | null; andamento: string[]; rastro: Rastro };
+// versao_atual null: o agente foi excluído e a conversa fica só para leitura.
+export type AgenteDaConversa = { numero: number; versao: number; nome: string; versao_atual: number | null };
+export type Conversa = { id: number; agente: AgenteDaConversa; titulo: string; criada_em: string; mensagens: Mensagem[] };
+export type ResumoDaConversa = { id: number; agente: AgenteDaConversa; titulo: string; atualizada_em: string; mensagens: number; respondendo: boolean };
+
+const ou = <T,>(g: Guarda<T>) => (x: unknown): x is T | null => x === null || g(x);
+const eUso: Guarda<Uso> = (x): x is Uso => objeto(x) && numero(x.tokens_entrada) && numero(x.tokens_saida) && (x.custo_usd === null || typeof x.custo_usd === "number");
+const eSkillUsada: Guarda<SkillUsada> = (x): x is SkillUsada =>
+  objeto(x) && texto(x.codigo) && texto(x.nome) && numero(x.versao) && umDe(["fixa", "escolhida"] as const)(x.como) && ou(texto)(x.motivo);
+const eFonteLida: Guarda<FonteLida> = (x): x is FonteLida => objeto(x) && umDe(["mandate", "jira", "confluence"] as const)(x.tipo) && texto(x.id) && texto(x.titulo);
+const eRecusaDoRastro: Guarda<Recusa> = (x): x is Recusa => objeto(x) && texto(x.ferramenta) && texto(x.alvo) && texto(x.texto);
+const eRastro: Guarda<Rastro> = (x): x is Rastro => objeto(x) && lista(eSkillUsada)(x.skills) && lista(eFonteLida)(x.fontes) && lista(eRecusaDoRastro)(x.recusas);
+const doAgente = (x: Record<string, unknown>) => texto(x.em) && lista(texto)(x.andamento) && eRastro(x.rastro);
+const eMensagem: Guarda<Mensagem> = (x): x is Mensagem =>
+  objeto(x) &&
+  ((x.tipo === "arquiteto" && texto(x.texto) && texto(x.em)) ||
+    (x.tipo === "pensando" && doAgente(x)) ||
+    (x.tipo === "resposta" && doAgente(x) && texto(x.texto) && eUso(x.uso)) ||
+    (x.tipo === "falha" && doAgente(x) && texto(x.titulo) && lista(texto)(x.linhas) && ou(eUso)(x.uso)));
+const eAgenteDaConversa: Guarda<AgenteDaConversa> = (x): x is AgenteDaConversa =>
+  objeto(x) && numero(x.numero) && numero(x.versao) && texto(x.nome) && ou(numero)(x.versao_atual);
+const eConversa: Guarda<Conversa> = (x): x is Conversa =>
+  objeto(x) && numero(x.id) && eAgenteDaConversa(x.agente) && texto(x.titulo) && texto(x.criada_em) && lista(eMensagem)(x.mensagens) && x.mensagens.length > 0;
+const eResumo: Guarda<ResumoDaConversa> = (x): x is ResumoDaConversa =>
+  objeto(x) && numero(x.id) && eAgenteDaConversa(x.agente) && texto(x.titulo) && texto(x.atualizada_em) && numero(x.mensagens) && booleano(x.respondendo);
+
+export const conversas = {
+  listar: () => chamar("GET", "conversas", lista(eResumo)),
+  ler: (id: number) => chamar("GET", `conversas/${id}`, eConversa),
+  comecar: (agente: number, texto: string) => chamar("POST", "conversas", eConversa, { agente, texto }),
+  enviar: (id: number, texto: string) => chamar("POST", `conversas/${id}/mensagens`, eConversa, { texto }),
+  testar: (agente: number) => chamar("POST", `agentes/${agente}/teste`, eConversa),
+};

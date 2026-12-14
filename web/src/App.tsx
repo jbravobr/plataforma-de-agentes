@@ -4,6 +4,7 @@ import { Cabecalho, mensagem, type Leitura } from "./pecas";
 import { DENTRO, ROTAS, useRota, type Rota } from "./rotas";
 import { TelaAgente, TelaAgentes } from "./telas/Agentes";
 import { TelaAtlassian } from "./telas/Atlassian";
+import { TelaConversa } from "./telas/Conversa";
 import { TelaMandates } from "./telas/Mandates";
 import { TelaModelo, rotuloDoModelo } from "./telas/Modelo";
 import { TelaPacotes } from "./telas/Pacotes";
@@ -16,6 +17,7 @@ type PropsDeTela = { param: string; modelo: Leitura<ModeloVisto>; salvo: (v: Mod
 
 // O que cada rota sem "unidade" mostra.
 const TELAS: Partial<Record<Rota, (p: PropsDeTela) => ReactNode>> = {
+  conversa: (p) => <TelaConversa param={p.param} avisar={p.avisar} />,
   "configuracoes-modelo": (p) => <TelaModelo leitura={p.modelo} aoSalvar={p.salvo} avisar={p.avisar} />,
   "configuracoes-atlassian": (p) => <TelaAtlassian avisar={p.avisar} />,
   mandates: (p) => <TelaMandates avisar={p.avisar} />,

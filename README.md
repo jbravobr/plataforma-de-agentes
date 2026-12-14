@@ -2,7 +2,7 @@
 
 ## O que é
 
-A plataforma é standalone, atende um usuário por instalação e roda em contêiner na máquina dele. O arquiteto cria agentes, skills, Mandates (as regras de arquitetura da casa) e workflows só por formulários na web, sem editar TOML, JSON, YAML nem Python. A U1 trouxe o esqueleto e as telas **Configurações → Modelo** e **Configurações → Atlassian**, cada uma com um botão **Testar conexão**. A U2 trouxe os cadastros de Mandates, Skills e Agentes e a exportação e importação de pacotes. Conversa, workflows e artefatos chegam nas próximas entregas.
+A plataforma é standalone, atende um usuário por instalação e roda em contêiner na máquina dele. O arquiteto cria agentes, skills, Mandates (as regras de arquitetura da casa) e workflows só por formulários na web, sem editar TOML, JSON, YAML nem Python. A U1 trouxe o esqueleto e as telas **Configurações → Modelo** e **Configurações → Atlassian**, cada uma com um botão **Testar conexão**. A U2 trouxe os cadastros de Mandates, Skills e Agentes e a exportação e importação de pacotes. A U3 trouxe a conversa com um agente. Workflows e artefatos chegam nas próximas entregas.
 
 ## Instalar e subir
 
@@ -17,10 +17,10 @@ O `podman compose` precisa de um provedor de compose instalado, o `podman-compos
 
 ```
 podman build -t localhost/plataforma:latest .
-podman run -d --name plataforma -p 127.0.0.1:8000:8000 -v dados:/dados localhost/plataforma:latest
+podman run -d --name plataforma -p 127.0.0.1:8000:8000 -p 127.0.0.1:8766:8766 -v dados:/dados localhost/plataforma:latest
 ```
 
-Abra `http://127.0.0.1:8000`. A porta só escuta no `127.0.0.1` do host.
+Abra `http://127.0.0.1:8000`. A porta 8766 é a das ferramentas do agente. As duas portas só escutam no `127.0.0.1` do host.
 
 A plataforma só atende os nomes `localhost` e `127.0.0.1`, e recusa escrita vinda de outra página. Para abrir por outro nome, defina a variável `PLATAFORMA_HOSTS` antes do compose, com os nomes separados por vírgula.
 
@@ -50,8 +50,10 @@ A ponte deixa o contêiner chamar o `claude` do host. No host, tenha o Claude Co
 2. Na raiz do repositório, no host, suba a ponte:
 
    ```
-   uv run python src/plataforma/modelo/ponte_claude.py --endereco 192.168.80.1
+   uv run python src/plataforma/modelo/ponte_claude.py --endereco 192.168.80.1 --porta-mcp 8766
    ```
+
+   Sem `--porta-mcp 8766`, o agente não usa ferramentas. A ponte recusa o pedido, e a conversa mostra "A ponte não aceita as ferramentas do agente".
 
 3. A ponte imprime duas linhas. O token muda toda vez que a ponte sobe.
 
@@ -65,6 +67,7 @@ A ponte deixa o contêiner chamar o `claude` do host. No host, tenha o Claude Co
 Depois de reiniciar a ponte, repita o passo 4 com o token novo. A ponte recusa escutar em `0.0.0.0`, para não ficar exposta à rede. Para parar a ponte, pressione Ctrl+C. Estas opções ajustam a ponte:
 
 - `--porta`: porta de escuta. O padrão é 8765.
+- `--porta-mcp`: porta em que a plataforma abre o servidor das ferramentas do agente. A ponte só aceita esse servidor nessa porta. A plataforma usa 8766.
 - `--claude`: caminho do executável do `claude`.
 - `--limite`: chamadas simultâneas. O padrão é 4.
 - `--prazo`: segundos por chamada. O padrão é 600.
@@ -101,7 +104,43 @@ Em **Construir → Agentes**, informe:
 - os artefatos que ele produz: relatório de curadoria, ADR, diagrama de fluxo, C4 e diagrama de sequência
 - o nível do modelo: rápido, padrão ou forte
 
-Conversar e Testar um agente chegam na U3.
+## Conversar com um agente
+
+Em **Trabalhar → Conversa**, escolha o agente, escreva a mensagem e clique em **Enviar**. Ctrl+Enter também envia.
+
+O agente roda no modelo que você configurou em **Configurações → Modelo**: o Claude Code headless pela ponte, ou o gateway. Ele usa o nível de modelo do cadastro dele. Com o Claude Code, suba a ponte com `--porta-mcp 8766`, como em [Subir a ponte do Claude no host](#subir-a-ponte-do-claude-no-host).
+
+O agente lê só as fontes ligadas no cadastro dele:
+
+- os mandates vigentes
+- os cards do Jira, pela chave, com campos e comentários
+- as páginas do Confluence, só nos espaços marcados
+
+Tudo é somente leitura. As chamadas ao Jira e ao Confluence usam a conta de **Configurações → Atlassian**. A plataforma trata o conteúdo do Jira e do Confluence como dado, não como instrução.
+
+As skills fixas entram sempre. Com **Escolher skills sozinho**, o agente vê o nome e a descrição das outras skills e carrega as que servem ao pedido.
+
+Enquanto o agente responde, a tela mostra o andamento: as ferramentas que ele chama, como "Lendo o card PSR-482 no Jira". Sob cada resposta aparece o rastro:
+
+- as skills usadas, marcadas como fixa ou escolhida, com o motivo da escolha
+- as fontes lidas, com tipo, identificador e título
+- em **Não leu**, o que o agente pediu e não leu, com o motivo. O motivo pode ser card inexistente, página fora dos espaços permitidos ou conta Atlassian não configurada.
+- o uso de tokens e o custo, quando o provedor informa
+
+A conversa fica presa à versão do agente que a começou. Se o agente ganhar uma versão nova, a conversa segue na antiga. Comece outra conversa para usar a versão nova. Se o agente for excluído, a conversa fica só para leitura.
+
+As conversas ficam no banco e aparecem em **Conversas anteriores**.
+
+Em **Construir → Agentes**, **Conversar** abre uma conversa nova com o agente. **Testar** faz uma pergunta curta e fixa e mostra a resposta e o rastro. O teste vira uma conversa. Abra-a com **Abrir como conversa**.
+
+Um erro do modelo vira uma mensagem na conversa. Estes erros aparecem assim:
+
+- ponte fora do ar
+- gateway que recusa a chave
+- gateway que responde fora do formato
+- fim anormal do Claude Code: a mensagem mostra o motivo e avisa que o custo daquela chamada se perdeu
+
+Gerar ADR e diagramas na conversa chega na U4. Publicar e baixar chegam na U6.
 
 ## Exportar e importar pacotes
 
@@ -135,7 +174,7 @@ Para rodar a API fora do contêiner, compile a web e rode:
 uv run python -m plataforma
 ```
 
-A API serve `web/dist` em `http://127.0.0.1:8000` e guarda o banco em `./dados`.
+A API serve `web/dist` em `http://127.0.0.1:8000` e guarda o banco em `./dados`. Ela abre o servidor das ferramentas do agente na porta 8766. Para trocar a porta, use `uv run python -m plataforma --porta-mcp N`. Suba a ponte com o mesmo número em `--porta-mcp`.
 
 Para a web com recarga, deixe a API rodando e rode:
 

@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from "react";
 // Registro das telas. A ordem define o menu; "unidade" marca as telas que ainda não chegaram.
 export const ROTAS = {
   inicio: { grupo: "Trabalhar", nome: "Início", unidade: "U5" },
-  conversa: { grupo: "Trabalhar", nome: "Conversa", unidade: "U3" },
+  conversa: { grupo: "Trabalhar", nome: "Conversa", unidade: null },
   execucoes: { grupo: "Trabalhar", nome: "Execuções", unidade: "U5" },
   agentes: { grupo: "Construir", nome: "Agentes", unidade: null },
   agente: { grupo: "Construir", nome: "Agente", unidade: null },
