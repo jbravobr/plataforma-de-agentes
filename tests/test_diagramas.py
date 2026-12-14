@@ -1,0 +1,299 @@
+"""Os conversores do modelo de diagrama para Mermaid e draw.io: o texto exato dos casos de
+referência, o XML no formato mxGraph, a posição das caixas e as recusas na fronteira.
+O teste de navegador (test_telas_artefatos) desenha os mesmos casos com o Mermaid de verdade."""
+
+import xml.etree.ElementTree as ET
+
+import pytest
+from casos_de_diagrama import C4, CASOS, FLUXO, SEQUENCIA
+from pydantic import TypeAdapter, ValidationError
+
+from plataforma.diagramas import Diagrama, para_drawio, para_mermaid
+
+LER = TypeAdapter(Diagrama)
+
+MERMAID_DO_FLUXO = """flowchart LR
+  n_ADQ["Adquirentes"]
+  n_ING["Ingestão de liquidação"]
+  n_FILA[["Fila 'liquidações' ＜RabbitMQ＞; item ＃1;"]]
+  n_CON["Worker de conciliação"]
+  n_CASOU{"Casou com a transação?"}
+  n_RAZ[("Razão de pagamentos")]
+  n_end["Recebíveis"]
+  subgraph f_PAG["Domínio de Pagamentos"]
+    n_ING
+    n_FILA
+    n_CON
+    n_CASOU
+    n_RAZ
+  end
+  n_ADQ -->|"arquivo de liquidação"| n_ING
+  n_ING -.->|"1 mensagem por linha"| n_FILA
+  n_FILA -.-> n_CON
+  n_CON --> n_CASOU
+  n_CASOU -->|"sim"| n_RAZ
+  n_CASOU -.->|"não, de novo em 15 min"| n_FILA
+  n_RAZ -.->|"PagamentoConciliado"| n_end
+  classDef externo stroke-dasharray: 6 4
+  class n_ADQ,n_end externo
+"""
+
+MERMAID_DO_C4 = """C4Container
+  Person(e_fin, "Analista financeiro", "Trata as exceções")
+  System_Ext(e_adq, "Adquirentes", "Enviam o arquivo de liquidação")
+  System_Ext(e_rec, "Recebíveis", "Consome PagamentoConciliado")
+  System_Boundary(f_pag, "Domínio de Pagamentos") {
+    Container(e_ing, "Ingestão de liquidação", "Java, Spring", "Publica uma mensagem por linha")
+    ContainerQueue(e_fila, "Fila 'liquidações' ＜RabbitMQ＞; item ＃1;", "RabbitMQ", "")
+    Container(e_con, "Worker de conciliação", "Java, Spring", "Casa liquidação e transação")
+    ContainerDb(e_raz, "Razão de pagamentos", "PostgreSQL", "")
+  }
+  Rel(e_adq, e_ing, "Arquivo", "SFTP")
+  Rel(e_ing, e_fila, "Publica")
+  Rel(e_fila, e_con, "Entrega", "AMQP")
+  Rel(e_con, e_raz, "Lê e grava")
+  Rel(e_con, e_rec, "PagamentoConciliado", "Kafka")
+  Rel(e_fin, e_raz, "Consulta as exceções", "HTTPS")
+  UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")
+"""
+
+MERMAID_DA_SEQUENCIA = """sequenceDiagram
+  autonumber
+  participant p_ADQ as Adquirente
+  participant p_ING as Ingestão
+  participant p_FILA as Fila conciliacao#59; RabbitMQ
+  participant p_CON as Worker de conciliação
+  participant p_REC as Recebíveis
+  actor p_FIN as Analista financeiro
+  p_ADQ->>p_ING: arquivo de liquidação (SFTP)
+  p_ING-)p_FILA: Fila "liquidações" <RabbitMQ>#59; item #35;1#59;
+  p_ING-->>p_ADQ: recebido
+  alt casou com a transação
+    p_CON->>p_CON: marca conciliada
+    p_CON-)p_REC: PagamentoConciliado
+  else divergência
+    p_CON-)p_FIN: exceção no painel
+  end
+"""
+
+
+@pytest.mark.parametrize(
+    ("caso", "esperado"),
+    [(FLUXO, MERMAID_DO_FLUXO), (C4, MERMAID_DO_C4), (SEQUENCIA, MERMAID_DA_SEQUENCIA)],
+    ids=["fluxo", "c4", "sequencia"],
+)
+def test_the_reference_cases_become_this_exact_mermaid(caso, esperado):
+    diagrama = LER.validate_python(caso)
+    assert para_mermaid(diagrama) == esperado
+    # O mesmo modelo, relido do JSON que o banco guarda, dá o mesmo texto.
+    assert para_mermaid(LER.validate_json(LER.dump_json(diagrama))) == esperado
+
+
+# --- draw.io --------------------------------------------------------------------------------
+
+
+def _celulas(xml: str) -> dict[str, ET.Element]:
+    arquivo = ET.fromstring(xml)
+    assert arquivo.tag == "mxfile"
+    (pagina,) = arquivo.findall("diagram")
+    (modelo,) = pagina.findall("mxGraphModel")
+    (raiz,) = modelo.findall("root")
+    celulas = raiz.findall("mxCell")
+    ids = [c.get("id") for c in celulas]
+    assert len(ids) == len(set(ids)), "id repetido no draw.io"
+    assert celulas[0].attrib == {"id": "0"}
+    assert celulas[1].attrib == {"id": "1", "parent": "0"}
+    return {c.get("id"): c for c in celulas}
+
+
+def _caixas(celulas: dict[str, ET.Element]) -> dict[str, tuple[float, float, float, float]]:
+    """A caixa de cada vértice na folha, somando a posição da caixa-mãe."""
+
+    def caixa(id_: str) -> tuple[float, float, float, float]:
+        celula = celulas[id_]
+        (g,) = celula.findall("mxGeometry")
+        x, y, w, h = (float(g.get(k)) for k in ("x", "y", "width", "height"))
+        pai = celula.get("parent")
+        if pai != "1":
+            px, py, _, _ = caixa(pai)
+            x, y = x + px, y + py
+        return x, y, w, h
+
+    return {i: caixa(i) for i, c in celulas.items() if c.get("vertex") == "1"}
+
+
+def _sobrepoe(a, b) -> bool:
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+def _dentro(a, b) -> bool:
+    return (
+        b[0] <= a[0] and b[1] <= a[1] and a[0] + a[2] <= b[0] + b[2] and a[1] + a[3] <= b[1] + b[3]
+    )
+
+
+@pytest.mark.parametrize("tipo", list(CASOS))
+def test_the_drawio_file_is_well_formed_mxgraph(tipo):
+    celulas = _celulas(para_drawio(LER.validate_python(CASOS[tipo])))
+    for id_, celula in list(celulas.items())[2:]:
+        assert celula.get("parent") in celulas, id_
+        assert (celula.get("vertex") == "1") != (celula.get("edge") == "1"), id_
+        (geometria,) = celula.findall("mxGeometry")
+        assert geometria.get("as") == "geometry"
+        if celula.get("edge") == "1":
+            assert geometria.get("relative") == "1"
+            for ponta in ("source", "target"):
+                if celula.get(ponta) is not None:
+                    assert celulas[celula.get(ponta)].get("vertex") == "1", id_
+            ligada = celula.get("source") is not None and celula.get("target") is not None
+            soltas = {p.get("as") for p in geometria.findall("mxPoint")}
+            assert ligada or soltas == {"sourcePoint", "targetPoint"}, id_
+        else:
+            assert all(float(geometria.get(k)) >= 0 for k in ("x", "y", "width", "height"))
+
+
+@pytest.mark.parametrize("direcao", ["LR", "TB"])
+def test_the_flow_layout_keeps_boxes_apart_and_each_boundary_around_its_members(direcao):
+    caso = {**FLUXO, "direcao": direcao}
+    caso["fronteiras"] = [
+        *FLUXO["fronteiras"],
+        {"id": "FORA", "rotulo": "Fora do domínio", "membros": ["ADQ", "end"]},
+    ]
+    celulas = _celulas(para_drawio(LER.validate_python(caso)))
+    caixas = _caixas(celulas)
+    nos = {i: c for i, c in caixas.items() if i.startswith("n-")}
+    assert set(nos) == {f"n-{n['id']}" for n in FLUXO["nos"]}
+    pares = [(a, b) for a in nos for b in nos if a < b]
+    assert not [p for p in pares if _sobrepoe(nos[p[0]], nos[p[1]])]
+    for fronteira in caso["fronteiras"]:
+        caixa = caixas[f"f-{fronteira['id']}"]
+        membros = {f"n-{m}" for m in fronteira["membros"]}
+        assert all(_dentro(nos[m], caixa) for m in membros)
+        assert not [i for i in nos if i not in membros and _sobrepoe(nos[i], caixa)]
+        assert all(celulas[m].get("parent") == f"f-{fronteira['id']}" for m in membros)
+    ligacoes = [c for c in celulas.values() if c.get("edge") == "1"]
+    assert [(c.get("source"), c.get("target")) for c in ligacoes] == [
+        (f"n-{lig['de']}", f"n-{lig['para']}") for lig in FLUXO["ligacoes"]
+    ]
+
+
+def test_the_c4_drawio_names_each_element_with_its_type_and_technology():
+    celulas = _celulas(para_drawio(LER.validate_python(C4)))
+    assert celulas["e-ing"].get("value") == (
+        "<b>Ingestão de liquidação</b><br>[Contêiner: Java, Spring]<br>"
+        "Publica uma mensagem por linha"
+    )
+    assert celulas["e-fila"].get("value") == (
+        '<b>Fila "liquidações" &lt;RabbitMQ&gt;; item #1;</b><br>[Fila: RabbitMQ]'
+    )
+    assert (
+        celulas["e-fin"].get("value")
+        == "<b>Analista financeiro</b><br>[Pessoa]<br>Trata as exceções"
+    )
+    assert celulas["r-1"].get("value") == "Arquivo<br>[SFTP]"
+    caixas = _caixas(celulas)
+    elementos = [i for i in caixas if i.startswith("e-")]
+    assert not [
+        (a, b) for a in elementos for b in elementos if a < b and _sobrepoe(caixas[a], caixas[b])
+    ]
+
+
+def test_the_sequence_drawio_draws_messages_in_order_between_the_lifelines():
+    celulas = _celulas(para_drawio(LER.validate_python(SEQUENCIA)))
+    vidas = {i: c for i, c in celulas.items() if i.startswith("p-")}
+    assert all("shape=umlLifeline" in c.get("style") for c in vidas.values())
+    assert "participant=umlActor" in vidas["p-FIN"].get("style")
+    mensagens = [c for i, c in celulas.items() if i.startswith("m-")]
+    assert [c.get("value") for c in mensagens] == [
+        "1. arquivo de liquidação (SFTP)",
+        '2. Fila "liquidações" &lt;RabbitMQ&gt;; item #1;',
+        "3. recebido",
+        "4. marca conciliada",
+        "5. PagamentoConciliado",
+        "6. exceção no painel",
+    ]
+    alturas = [float(c.find("mxGeometry/mxPoint").get("y")) for c in mensagens]
+    assert alturas == sorted(alturas) and len(set(alturas)) == len(alturas)
+    (quadro,) = [c for i, c in celulas.items() if i.startswith("b-")]
+    assert quadro.get("value") == "alt" and "shape=umlFrame" in quadro.get("style")
+    rotulos = [c.get("value") for i, c in celulas.items() if i.startswith("c-")]
+    assert rotulos == ["[casou com a transação]", "[divergência]"]
+
+
+# --- Recusas na fronteira -------------------------------------------------------------------
+
+
+def _recusa(caso) -> str:
+    with pytest.raises(ValidationError) as erro:
+        LER.validate_python(caso)
+    return str(erro.value)
+
+
+def test_a_link_to_a_missing_node_is_refused_with_the_reason():
+    caso = {
+        **FLUXO,
+        "ligacoes": [{"de": "ADQ", "para": "SUMIU", "rotulo": None, "assincrona": False}],
+    }
+    assert "a ligação 1 cita o nó SUMIU, que não está em nos" in _recusa(caso)
+
+
+def test_repeated_ids_and_a_node_in_two_boundaries_are_refused():
+    caso = {
+        **FLUXO,
+        "nos": [*FLUXO["nos"], {"id": "ING", "rotulo": "De novo", "forma": "processo"}],
+        "fronteiras": [*FLUXO["fronteiras"], {"id": "B", "rotulo": "Outra", "membros": ["ING"]}],
+    }
+    texto = _recusa(caso)
+    assert "o nó ING aparece duas vezes" in texto
+    assert "ING está nas fronteiras PAG e B; use uma só" in texto
+
+
+def test_a_c4_relation_and_a_boundary_must_cite_existing_elements():
+    caso = {
+        **C4,
+        "relacoes": [{"de": "x", "para": "ing", "rotulo": "Usa", "tecnologia": None}],
+        "fronteiras": [{"id": "pag", "rotulo": "Pagamentos", "membros": ["ing", "nada"]}],
+    }
+    texto = _recusa(caso)
+    assert "a relação 1 cita x, que não está em elementos" in texto
+    assert "a fronteira pag cita nada, que não está em elementos" in texto
+
+
+def test_a_message_inside_a_block_must_cite_a_participant_and_opt_has_one_branch():
+    mensagem = {
+        "tipo": "mensagem",
+        "de": "CON",
+        "para": "NINGUEM",
+        "texto": "x",
+        "seta": "sincrona",
+    }
+    ramo = {"condicao": "sempre", "mensagens": [mensagem]}
+    caso = {**SEQUENCIA, "passos": [{"tipo": "bloco", "operador": "alt", "ramos": [ramo]}]}
+    assert "a mensagem 1 cita NINGUEM, que não está em participantes" in _recusa(caso)
+    caso = {**SEQUENCIA, "passos": [{"tipo": "bloco", "operador": "opt", "ramos": [ramo, ramo]}]}
+    assert "o bloco opt tem um ramo só" in _recusa(caso)
+
+
+@pytest.mark.parametrize("id_", ["1ING", "ING-1", "", "a" * 41, "ção"])
+def test_an_id_outside_the_pattern_is_refused(id_):
+    caso = {
+        **FLUXO,
+        "nos": [{"id": id_, "rotulo": "X", "forma": "processo"}],
+        "ligacoes": [],
+        "fronteiras": [],
+    }
+    assert "String should match pattern" in _recusa(caso)
+
+
+def test_labels_are_one_trimmed_line_and_cannot_be_empty():
+    caso = {
+        **FLUXO,
+        "nos": [{"id": "A", "rotulo": "  dois\n  andares  ", "forma": "processo"}],
+        "ligacoes": [],
+        "fronteiras": [],
+    }
+    assert LER.validate_python(caso).nos[0].rotulo == "dois andares"
+    caso["nos"][0]["rotulo"] = " \n "
+    assert "escreva o texto, ele não pode ficar vazio" in _recusa(caso)
+    caso["nos"][0]["rotulo"] = "\ud800"
+    assert "UTF-8" in _recusa(caso) or "caractere" in _recusa(caso)
