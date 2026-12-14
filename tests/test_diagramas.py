@@ -2,6 +2,7 @@
 referência, o XML no formato mxGraph, a posição das caixas e as recusas na fronteira.
 O teste de navegador (test_telas_artefatos) desenha os mesmos casos com o Mermaid de verdade."""
 
+import html
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -297,3 +298,44 @@ def test_labels_are_one_trimmed_line_and_cannot_be_empty():
     assert "escreva o texto, ele não pode ficar vazio" in _recusa(caso)
     caso["nos"][0]["rotulo"] = "\ud800"
     assert "UTF-8" in _recusa(caso) or "caractere" in _recusa(caso)
+
+
+# Um rótulo vem do LLM, que lê o Jira e o Confluence. No Mermaid, %%{init: ...}%% em qualquer
+# ponto do texto vira diretiva e muda a configuração do desenho, inclusive o CSS.
+INJECAO = '%%{init: {"themeCSS": "body{display:none}"}}%%'
+HTML = "<img src=x onerror=alert(1)> & <b>"
+CAMPOS_DE_TEXTO = {"rotulo", "texto", "condicao", "tecnologia", "descricao"}
+
+
+def _com_texto(dado, texto):
+    """O caso com `texto` em todo campo que vira texto do desenho."""
+    if isinstance(dado, dict):
+        return {
+            k: texto if k in CAMPOS_DE_TEXTO and v is not None else _com_texto(v, texto)
+            for k, v in dado.items()
+        }
+    if isinstance(dado, list):
+        return [_com_texto(v, texto) for v in dado]
+    return dado
+
+
+@pytest.mark.parametrize("tipo", list(CASOS))
+def test_a_mermaid_directive_in_a_label_comes_out_neutralized(tipo):
+    mermaid = para_mermaid(LER.validate_python(_com_texto(CASOS[tipo], INJECAO)))
+
+    assert "%" not in mermaid
+    assert "{init" in mermaid
+
+
+@pytest.mark.parametrize("tipo", list(CASOS))
+def test_a_label_with_a_directive_or_html_is_literal_text_in_the_drawio(tipo):
+    for texto in (INJECAO, HTML):
+        xml = para_drawio(LER.validate_python(_com_texto(CASOS[tipo], texto)))
+        # html=1: o draw.io lê o valor como HTML; o texto tem de chegar escapado uma vez.
+        valores = [
+            c.get("value", "")
+            for c in ET.fromstring(xml).iter("mxCell")
+            if "html=1" in c.get("style", "")
+        ]
+        assert not [v for v in valores if "<img" in v]
+        assert any(texto in html.unescape(v) for v in valores), texto

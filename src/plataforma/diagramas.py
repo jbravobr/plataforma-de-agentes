@@ -27,36 +27,11 @@ import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from typing import Annotated, Literal, TypeAlias
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
-from plataforma.configuracoes import utf8
-
-
-class _Formato(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-
-def _linha(maximo: int) -> AfterValidator:
-    def validar(texto: str) -> str:
-        texto = utf8(" ".join(texto.split()))
-        if not texto:
-            raise ValueError("escreva o texto, ele não pode ficar vazio")
-        if len(texto) > maximo:
-            raise ValueError(f"use até {maximo} caracteres")
-        return texto
-
-    return AfterValidator(validar)
-
-
-def _opcional(maximo: int) -> AfterValidator:
-    def validar(texto: str | None) -> str | None:
-        texto = utf8(" ".join((texto or "").split()))
-        if len(texto) > maximo:
-            raise ValueError(f"use até {maximo} caracteres")
-        return texto or None
-
-    return AfterValidator(validar)
-
+from plataforma.textos import Formato as _Formato
+from plataforma.textos import linha as _linha
+from plataforma.textos import opcional as _opcional
 
 Id = Annotated[
     str,
@@ -271,14 +246,18 @@ Diagrama: TypeAlias = Annotated[Fluxo | C4 | Sequencia, Field(discriminator="tip
 
 # --- Mermaid --------------------------------------------------------------------------------
 
+# O rótulo vem do LLM, que lê o Jira e o Confluence. O Mermaid lê %%{init: ...}%% em qualquer
+# ponto do texto como diretiva, que muda a configuração e o CSS do desenho: o % nunca sai cru.
+# No fluxo e no C4, as entidades #nome; não funcionam dentro das aspas, e o caractere vira o
+# parecido de largura total. Na sequência, # e ; quebram o texto, e as entidades funcionam.
+NO_ROTULO = str.maketrans({'"': "'", "<": "＜", ">": "＞", "%": "％"})
 ENTIDADE = re.compile(r"#(\w+);")
-DA_SEQUENCIA = re.compile(r"[#;]")
+DA_SEQUENCIA = re.compile(r"[#;%]")
 
 
 def _rotulo(texto: str) -> str:
     """Um texto entre aspas no fluxo ou no C4."""
-    texto = texto.replace('"', "'").replace("<", "＜").replace(">", "＞")
-    return ENTIDADE.sub(r"＃\1;", texto)
+    return ENTIDADE.sub(r"＃\1;", texto.translate(NO_ROTULO))
 
 
 def _da_sequencia(texto: str) -> str:
