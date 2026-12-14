@@ -138,8 +138,8 @@ def test_the_agent_delivers_an_adr_and_a_flow_and_the_four_files_download(
     assert erros == []
 
 
-@pytest.mark.parametrize("tipo", ["c4", "sequencia"])
-def test_the_c4_and_the_sequence_reference_diagrams_render_and_get_their_png(
+@pytest.mark.parametrize("tipo", list(CASOS))
+def test_each_reference_diagram_renders_on_its_page_and_gets_its_png(
     pagina: Page, endereco, fake, atlassian, tipo
 ):
     preparar(pagina, endereco, fake, atlassian)
