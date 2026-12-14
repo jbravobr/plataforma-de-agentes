@@ -1,3 +1,4 @@
+import { useMemo, type ReactNode } from "react";
 import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -19,10 +20,22 @@ const PECAS: Components = {
   img: ({ alt }) => <span className="hint">[imagem: {alt || "sem descrição"}]</span>,
 };
 
-export function TextoMarkdown({ texto }: { texto: string }) {
+const TITULOS = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
+
+// Os títulos descem `niveis` níveis: o documento dentro de uma página não disputa o h1 dela.
+const rebaixados = (niveis: number): Components =>
+  Object.fromEntries(
+    TITULOS.map((titulo, i) => {
+      const Novo = TITULOS[Math.min(i + niveis, TITULOS.length - 1)];
+      return [titulo, ({ children }: { children?: ReactNode }) => <Novo>{children}</Novo>];
+    }),
+  );
+
+export function TextoMarkdown({ texto, rebaixar = 0 }: { texto: string; rebaixar?: number }) {
+  const pecas = useMemo(() => (rebaixar ? { ...PECAS, ...rebaixados(rebaixar) } : PECAS), [rebaixar]);
   return (
     <div className="md">
-      <Markdown remarkPlugins={[remarkGfm]} components={PECAS} urlTransform={defaultUrlTransform}>
+      <Markdown remarkPlugins={[remarkGfm]} components={pecas} urlTransform={defaultUrlTransform}>
         {texto}
       </Markdown>
     </div>

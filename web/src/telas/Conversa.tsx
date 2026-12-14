@@ -15,6 +15,7 @@ import {
   type Uso,
 } from "../api";
 import { TextoMarkdown } from "../Markdown";
+import { ArtefatoNaConversa } from "./Artefato";
 import { Cabecalho, ComLeitura, data, mensagem, plural, useLeitura, type Leitura, type Problema } from "../pecas";
 
 // Enquanto o agente pensa, a tela lê a conversa de novo a cada INTERVALO.
@@ -61,8 +62,8 @@ const resumoDoAgente = (a: Agente) => {
   ].join(" · ");
 };
 
-// Gerar artefatos na conversa chega na U4; publicar e baixar, na U6.
-const ARTEFATOS_DEPOIS = "Na conversa, o agente só responde. Gerar ADR e diagramas chega na U4; publicar e baixar, na U6.";
+// O agente entrega os artefatos na conversa; aceitar e publicar no Confluence chega na U6.
+const ARTEFATOS_DEPOIS = "Peça um artefato e o agente o entrega nesta conversa, para ver e baixar. Aceitar e publicar no Confluence chega na U6.";
 
 export function TelaConversa({ param, avisar }: { param: string; avisar: (t: string) => void }) {
   const aberta = /^\d+$/.exec(param);
@@ -321,6 +322,7 @@ export function MensagemDoChat({ m, agente }: { m: Mensagem; agente: string }) {
         )}
         <RastroDaResposta rastro={m.rastro} />
         {m.tipo === "resposta" && <TextoMarkdown texto={m.texto} />}
+        {m.tipo !== "pensando" && m.rastro.artefatos.map((e) => <ArtefatoNaConversa key={`${e.id}-${e.versao}`} entregue={e} />)}
         {m.tipo === "falha" && (
           <div className="erro" role="alert">
             <p style={{ margin: 0 }}>

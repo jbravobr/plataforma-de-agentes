@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 export const ROTAS = {
   inicio: { grupo: "Trabalhar", nome: "Início", unidade: "U5" },
   conversa: { grupo: "Trabalhar", nome: "Conversa", unidade: null },
+  artefato: { grupo: "Trabalhar", nome: "Artefato", unidade: null },
   execucoes: { grupo: "Trabalhar", nome: "Execuções", unidade: "U5" },
   agentes: { grupo: "Construir", nome: "Agentes", unidade: null },
   agente: { grupo: "Construir", nome: "Agente", unidade: null },
@@ -18,7 +19,7 @@ export const ROTAS = {
 export type Rota = keyof typeof ROTAS;
 
 // Telas que não aparecem no menu: o menu marca a tela de onde elas saem.
-export const DENTRO: Partial<Record<Rota, Rota>> = { agente: "agentes" };
+export const DENTRO: Partial<Record<Rota, Rota>> = { agente: "agentes", artefato: "conversa" };
 
 const eRota = (r: string): r is Rota => Object.hasOwn(ROTAS, r);
 

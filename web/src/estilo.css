@@ -157,6 +157,25 @@ input[aria-invalid=true],.suf:has([aria-invalid=true]) span,.seg[aria-invalid=tr
 .md th,.md td{padding:6px 14px 6px 0}
 .md blockquote{border-left:3px solid var(--line);margin:0;padding-left:14px;color:var(--gray)}
 .envio .f{font-weight:600}
+/* O artefato: o documento, o diagrama com as abas e os arquivos para baixar. */
+.art{border:2px solid var(--ink);padding:16px;display:grid;gap:12px;margin-top:12px}
+.art>p{margin:0}
+.art .doc,.art .diag{max-height:420px}
+.visor{display:grid;gap:14px}
+.doc{max-width:76ch;border:1px solid var(--line);padding:20px 24px;overflow:auto}
+.diagrama{display:grid;gap:0}
+.abas{display:flex;gap:0;border-bottom:2px solid var(--ink);flex-wrap:wrap}
+.abas button{min-height:44px;padding:0 16px;border:0;background:transparent;font:600 15px/1.1 var(--f);color:var(--gray)}
+.abas button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.diag{border:1px solid var(--line);border-top:0;padding:16px;overflow:auto;min-height:260px;display:grid;place-items:center safe center;background:#fff;color:#000}
+.diag svg{max-width:none;height:auto}
+.fonte{margin:0;border:1px solid var(--line);border-top:0;background:var(--soft);padding:12px 14px;overflow:auto;max-height:420px;font:13px/1.5 ui-monospace,Consolas,monospace;white-space:pre}
+.arquivos{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}
+.arquivos li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.arquivos li>:first-child{overflow-wrap:anywhere}
+.versoes{display:flex;gap:6px;flex-wrap:wrap}
+.versoes a{padding:6px 12px;border:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.versoes a[aria-current=page]{background:var(--ink);color:var(--bg)}
 @media(max-width:1000px){.duas{grid-template-columns:minmax(0,1fr)}.campo{grid-template-columns:minmax(0,1fr)}.campo>.rot{padding-top:0}}
 @media(max-width:720px){
 .app{grid-template-columns:minmax(0,1fr)}

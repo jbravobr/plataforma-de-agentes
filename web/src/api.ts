@@ -226,7 +226,8 @@ export type Uso = { tokens_entrada: number; tokens_saida: number; custo_usd: num
 export type SkillUsada = { codigo: string; nome: string; versao: number; como: "fixa" | "escolhida"; motivo: string | null };
 export type FonteLida = { tipo: "mandate" | "jira" | "confluence"; id: string; titulo: string };
 export type Recusa = { ferramenta: string; alvo: string; texto: string };
-export type Rastro = { skills: SkillUsada[]; fontes: FonteLida[]; recusas: Recusa[] };
+export type ArtefatoEntregue = { id: number; versao: number; tipo: Artefato; titulo: string };
+export type Rastro = { skills: SkillUsada[]; fontes: FonteLida[]; recusas: Recusa[]; artefatos: ArtefatoEntregue[] };
 // O "tipo" diz quem fala e em que estado: o arquiteto, ou o agente pensando, respondido ou em falha.
 export type Mensagem =
   | { tipo: "arquiteto"; texto: string; em: string }
@@ -244,7 +245,11 @@ const eSkillUsada: Guarda<SkillUsada> = (x): x is SkillUsada =>
   objeto(x) && texto(x.codigo) && texto(x.nome) && numero(x.versao) && umDe(["fixa", "escolhida"] as const)(x.como) && ou(texto)(x.motivo);
 const eFonteLida: Guarda<FonteLida> = (x): x is FonteLida => objeto(x) && umDe(["mandate", "jira", "confluence"] as const)(x.tipo) && texto(x.id) && texto(x.titulo);
 const eRecusaDoRastro: Guarda<Recusa> = (x): x is Recusa => objeto(x) && texto(x.ferramenta) && texto(x.alvo) && texto(x.texto);
-const eRastro: Guarda<Rastro> = (x): x is Rastro => objeto(x) && lista(eSkillUsada)(x.skills) && lista(eFonteLida)(x.fontes) && lista(eRecusaDoRastro)(x.recusas);
+const eTipoDeArtefato = umDe(Object.keys(ARTEFATOS) as Artefato[]);
+const eEntregue: Guarda<ArtefatoEntregue> = (x): x is ArtefatoEntregue =>
+  objeto(x) && numero(x.id) && numero(x.versao) && eTipoDeArtefato(x.tipo) && texto(x.titulo);
+const eRastro: Guarda<Rastro> = (x): x is Rastro =>
+  objeto(x) && lista(eSkillUsada)(x.skills) && lista(eFonteLida)(x.fontes) && lista(eRecusaDoRastro)(x.recusas) && lista(eEntregue)(x.artefatos);
 const doAgente = (x: Record<string, unknown>) => texto(x.em) && lista(texto)(x.andamento) && eRastro(x.rastro);
 const eMensagem: Guarda<Mensagem> = (x): x is Mensagem =>
   objeto(x) &&
@@ -265,4 +270,45 @@ export const conversas = {
   comecar: (agente: number, texto: string) => chamar("POST", "conversas", eConversa, { agente, texto }),
   enviar: (id: number, texto: string) => chamar("POST", `conversas/${id}/mensagens`, eConversa, { texto }),
   testar: (agente: number) => chamar("POST", `agentes/${agente}/teste`, eConversa),
+};
+
+// Artefatos (U4): o que o agente entrega, com as versões. Os arquivos de texto vêm prontos do
+// servidor; o PNG nasce no navegador, do desenho do Mermaid, e sobe uma vez por versão.
+
+export type FormatoDoArquivo = "md" | "mmd" | "drawio" | "png";
+export type ArquivoDoArtefato = { formato: FormatoDoArquivo; nome: string; texto: string | null; pronto: boolean };
+export type Autor = { numero: number; versao: number; nome: string };
+export type VersaoDoArtefato = { versao: number; em: string; nota: string; autor: Autor; titulo: string; arquivos: ArquivoDoArtefato[] };
+export type OrigemDoArtefato = { tipo: "conversa" | "execucao"; id: number };
+export type ArtefatoVisto = { id: number; tipo: Artefato; origem: OrigemDoArtefato; criado_em: string; versoes: VersaoDoArtefato[] };
+
+const eArquivo: Guarda<ArquivoDoArtefato> = (x): x is ArquivoDoArtefato =>
+  objeto(x) && umDe(["md", "mmd", "drawio", "png"] as const)(x.formato) && texto(x.nome) && ou(texto)(x.texto) && booleano(x.pronto);
+const eVersaoDoArtefato: Guarda<VersaoDoArtefato> = (x): x is VersaoDoArtefato =>
+  objeto(x) &&
+  numero(x.versao) &&
+  texto(x.em) &&
+  texto(x.nota) &&
+  objeto(x.autor) &&
+  numero(x.autor.numero) &&
+  numero(x.autor.versao) &&
+  texto(x.autor.nome) &&
+  texto(x.titulo) &&
+  lista(eArquivo)(x.arquivos);
+const eArtefato: Guarda<ArtefatoVisto> = (x): x is ArtefatoVisto =>
+  objeto(x) &&
+  numero(x.id) &&
+  eTipoDeArtefato(x.tipo) &&
+  objeto(x.origem) &&
+  umDe(["conversa", "execucao"] as const)(x.origem.tipo) &&
+  numero(x.origem.id) &&
+  texto(x.criado_em) &&
+  lista(eVersaoDoArtefato)(x.versoes) &&
+  x.versoes.length > 0;
+
+export const urlDoArquivo = (id: number, versao: number, formato: FormatoDoArquivo) => `/api/artefatos/${id}/versoes/${versao}/${formato}`;
+
+export const artefatos = {
+  ler: (id: number) => chamar("GET", `artefatos/${id}`, eArtefato),
+  enviarPng: (id: number, versao: number, png: Blob) => chamar("PUT", `artefatos/${id}/versoes/${versao}/png`, nada, png),
 };
