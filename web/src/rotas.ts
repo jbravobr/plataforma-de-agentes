@@ -12,7 +12,7 @@ export const ROTAS = {
   mandates: { grupo: "Construir", nome: "Mandates", unidade: null },
   "configuracoes-modelo": { grupo: "Configurações", nome: "Modelo", unidade: null },
   "configuracoes-atlassian": { grupo: "Configurações", nome: "Atlassian", unidade: null },
-  pacotes: { grupo: "Configurações", nome: "Pacotes", unidade: "U2" },
+  pacotes: { grupo: "Configurações", nome: "Pacotes", unidade: null },
 } as const;
 
 export type Rota = keyof typeof ROTAS;

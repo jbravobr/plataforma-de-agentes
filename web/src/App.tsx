@@ -6,6 +6,7 @@ import { TelaAgente, TelaAgentes } from "./telas/Agentes";
 import { TelaAtlassian } from "./telas/Atlassian";
 import { TelaMandates } from "./telas/Mandates";
 import { TelaModelo, rotuloDoModelo } from "./telas/Modelo";
+import { TelaPacotes } from "./telas/Pacotes";
 import { TelaSkills } from "./telas/Skills";
 
 const GRUPOS = [...new Set(Object.values(ROTAS).map((r) => r.grupo))];
@@ -21,6 +22,7 @@ const TELAS: Partial<Record<Rota, (p: PropsDeTela) => ReactNode>> = {
   skills: (p) => <TelaSkills avisar={p.avisar} />,
   agentes: () => <TelaAgentes />,
   agente: (p) => <TelaAgente key={p.param} param={p.param} modelo={p.modelo} avisar={p.avisar} />,
+  pacotes: (p) => <TelaPacotes avisar={p.avisar} />,
 };
 
 type Aviso = { id: number; texto: string };

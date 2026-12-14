@@ -166,5 +166,55 @@ export const cadastros = {
   espacos: () => chamar("GET", "atlassian/espacos", eEspacos),
 };
 
+// Pacotes (U2): exportar e importar agentes e skills.
+
+export type TipoNoPacote = "agente" | "skill";
+export type ItemDaPrevia = { tipo: TipoNoPacote; nome: string; existe: boolean };
+export type Escolha = "pular" | "substituir" | "manter_os_dois";
+export type EscolhaDoItem = { tipo: TipoNoPacote; nome: string; escolha: Escolha };
+export type ItemImportado = { tipo: TipoNoPacote; nome: string; desfecho: "novo" | "substituido" | "igual" | "pulado" | "copia"; nome_final: string; codigo: string };
+// O pacote baixado: o nome do arquivo, o texto e os nomes que ele leva.
+export type Baixado = { arquivo: string; texto: string; agentes: string[]; skills: string[] };
+
+const eTipoNoPacote = umDe(["agente", "skill"] as const);
+const ePrevia = (x: unknown): x is { itens: ItemDaPrevia[] } =>
+  objeto(x) && lista((i): i is ItemDaPrevia => objeto(i) && eTipoNoPacote(i.tipo) && texto(i.nome) && booleano(i.existe))(x.itens);
+const eImportados = (x: unknown): x is { itens: ItemImportado[] } =>
+  objeto(x) &&
+  lista(
+    (i): i is ItemImportado =>
+      objeto(i) && eTipoNoPacote(i.tipo) && texto(i.nome) && umDe(["novo", "substituido", "igual", "pulado", "copia"] as const)(i.desfecho) && texto(i.nome_final) && texto(i.codigo),
+  )(x.itens);
+const nomes = (x: unknown) => (Array.isArray(x) ? x.map((i) => (objeto(i) && texto(i.nome) ? i.nome : "")) : []);
+
+async function exportar(agentes: number[], skills: number[]): Promise<Resposta<Baixado>> {
+  const busca = new URLSearchParams([...agentes.map((n) => ["agentes", String(n)]), ...skills.map((n) => ["skills", String(n)])]);
+  let r: Response;
+  try {
+    r = await fetch(`/api/pacotes/exportacao?${busca}`);
+  } catch {
+    return { tipo: "sem-resposta", status: null };
+  }
+  const textoDoCorpo = await r.text().catch(() => "");
+  let json: unknown;
+  try {
+    json = JSON.parse(textoDoCorpo);
+  } catch {
+    return { tipo: "sem-resposta", status: r.status };
+  }
+  const arquivo = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1];
+  if (r.status === 200 && arquivo && objeto(json))
+    return { tipo: "ok", corpo: { arquivo, texto: textoDoCorpo, agentes: nomes(json.agentes), skills: nomes(json.skills) } };
+  if (r.status === 422 && eErroDeValidacao(json)) return { tipo: "invalido", erro: json };
+  if ([404, 413].includes(r.status) && eRecusa(json)) return { tipo: "recusado", erro: json.erro };
+  return { tipo: "sem-resposta", status: r.status };
+}
+
+export const pacotes = {
+  exportar,
+  previa: (arquivo: Blob) => chamar("POST", "pacotes/previa", ePrevia, arquivo),
+  importar: (pacote: unknown, escolhas: EscolhaDoItem[]) => chamar("POST", "pacotes/importacao", eImportados, { pacote, escolhas }),
+};
+
 export const semResposta = (status: number | null) =>
   status === null ? "A plataforma não respondeu. Tente de novo." : `A plataforma não respondeu (status ${status}). Tente de novo.`;

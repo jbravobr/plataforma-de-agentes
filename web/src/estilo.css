@@ -77,12 +77,12 @@ input[type=file]{font:15px var(--f);min-height:44px}
 .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:0 20px}
 .duas{display:grid;grid-template-columns:minmax(280px,1fr) minmax(0,1.7fr);gap:40px;align-items:start}
 .tres{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:28px}
-.tres>fieldset{border:0;border-top:3px solid var(--ink);padding:12px 0 0;margin:0;display:grid;gap:4px;align-content:start}
+.tres>fieldset{border:0;padding:0;margin:0;display:grid;gap:4px;align-content:start}
 .tres legend{font-weight:700;padding:0 0 4px;float:left;width:100%}
 .busca{max-width:420px;margin-bottom:12px}
 .alerta{border-top:3px solid var(--red);background:var(--soft);padding:16px 18px;max-width:80ch;display:grid;gap:10px}
 .confirmar{flex-basis:100%}
-.pilha{padding-top:16px;gap:16px}
+.form.pilha{padding-top:16px;gap:16px}
 table{border-collapse:collapse;width:100%;border-top:3px solid var(--ink)}
 th{font-size:13px;color:var(--gray);text-align:left;font-weight:600;padding:10px 12px 8px 0;border-bottom:1px solid var(--line)}
 td{padding:14px 12px 14px 0;border-bottom:1px solid var(--line);vertical-align:top}

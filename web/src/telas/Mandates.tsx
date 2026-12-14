@@ -228,7 +228,8 @@ function Historico({ mandate, abrir }: { mandate: Cadastro<Mandate>; abrir: numb
                 <li key={v.versao}>
                   <div className="linha">
                     <span>
-                      <b>Versão {v.versao}</b> · {data(v.em)} · {v.nota || (antes ? "Sem nota" : "Primeira versão")}
+                      <b>Versão {v.versao}</b> · {data(v.em)}
+                      {v.nota ? ` · ${v.nota}` : antes ? " · Sem nota" : ""}
                     </span>
                     {antes ? (
                       <button type="button" className="b txt" aria-expanded={aberta} onClick={() => alternar(v.versao)}>

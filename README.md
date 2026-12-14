@@ -2,7 +2,7 @@
 
 ## O que é
 
-A plataforma é standalone, atende um usuário por instalação e roda em contêiner na máquina dele. O arquiteto cria agentes, skills, Mandates (as regras de arquitetura da casa) e workflows só por formulários na web, sem editar TOML, JSON, YAML nem Python. Esta entrega (U1) traz o esqueleto e as telas **Configurações → Modelo** e **Configurações → Atlassian**, cada uma com um botão **Testar conexão**. Cadastros, conversa, workflows e artefatos chegam nas próximas entregas.
+A plataforma é standalone, atende um usuário por instalação e roda em contêiner na máquina dele. O arquiteto cria agentes, skills, Mandates (as regras de arquitetura da casa) e workflows só por formulários na web, sem editar TOML, JSON, YAML nem Python. A U1 trouxe o esqueleto e as telas **Configurações → Modelo** e **Configurações → Atlassian**, cada uma com um botão **Testar conexão**. A U2 trouxe os cadastros de Mandates, Skills e Agentes e a exportação e importação de pacotes. Conversa, workflows e artefatos chegam nas próximas entregas.
 
 ## Instalar e subir
 
@@ -24,9 +24,9 @@ Abra `http://127.0.0.1:8000`. A porta só escuta no `127.0.0.1` do host.
 
 A plataforma só atende os nomes `localhost` e `127.0.0.1`, e recusa escrita vinda de outra página. Para abrir por outro nome, defina a variável `PLATAFORMA_HOSTS` antes do compose, com os nomes separados por vírgula.
 
-Os dados ficam no volume `dados`, montado em `/dados` no contêiner. Eles incluem o banco SQLite com as configurações e os segredos. Parar e subir de novo mantém as configurações.
+Os dados ficam no volume `dados`, montado em `/dados` no contêiner. Eles incluem o banco SQLite com as configurações, os segredos e os cadastros. Parar e subir de novo mantém tudo isso.
 
-Para parar, rode `docker compose down` ou `podman compose down`. Não acrescente `-v`: ele apaga o volume e, com ele, as configurações.
+Para parar, rode `docker compose down` ou `podman compose down`. Não acrescente `-v`: ele apaga o volume e, com ele, as configurações e os cadastros.
 
 ## Escolher o modelo
 
@@ -78,6 +78,44 @@ Em **Configurações → Atlassian**, informe:
 - um API token pessoal, criado em id.atlassian.com, em **Segurança → Tokens de API**
 
 O teste chama `GET /rest/api/3/myself` e faz uma busca mínima no Confluence.
+
+## Cadastrar mandates, skills e agentes
+
+Os três cadastros ficam no menu **Construir**. Uma edição que muda algo gera uma versão. Cada cadastro tem **Excluir**, que pede confirmação na própria página. A exclusão não se desfaz. Os cadastros ficam no mesmo banco SQLite do volume `dados`.
+
+Em **Construir → Mandates**, informe:
+
+- o título
+- a categoria: Integração, Dados, Segurança, Resiliência, Observabilidade ou Plataforma
+- o texto
+
+A instalação começa sem nenhum mandate. Os códigos são sequenciais a partir de `MAN-01`, e um código excluído não volta. **Salvar nova versão** grava a versão com a nota do campo opcional **O que mudou**. O histórico mostra a diferença palavra a palavra entre as versões. Salvar sem mudar nada não cria versão.
+
+Em **Construir → Skills**, informe o nome, a descrição e as instruções. Uma skill é só texto. O agente lê a descrição para decidir se a skill serve. Uma skill fixa em algum agente não pode ser excluída, e a tela diz quais agentes a usam.
+
+Em **Construir → Agentes**, informe:
+
+- o nome, a descrição e as instruções
+- as fontes que o agente lê: Mandates, Jira e Confluence. Os espaços do Confluence vêm da conta que você configurou em **Configurações → Atlassian**.
+- as skills fixas e a chave **Escolher skills sozinho**
+- os artefatos que ele produz: relatório de curadoria, ADR, diagrama de fluxo, C4 e diagrama de sequência
+- o nível do modelo: rápido, padrão ou forte
+
+Conversar e Testar um agente chegam na U3.
+
+## Exportar e importar pacotes
+
+Em **Configurações → Pacotes**, você leva agentes e skills para outra instalação, ou traz os de um colega.
+
+Para exportar, marque os agentes e as skills e clique em **Exportar pacote**. A tela baixa o arquivo `pacote-agentes-AAAA-MM-DD.json`. Um agente leva junto as skills que ele fixa. O pacote nunca leva mandates, configurações nem segredos. Workflows chegam na U5.
+
+Para importar, escolha o arquivo. O arquivo tem limite de 1 MB. A tela mostra cada item do pacote. Para cada nome que já existe, escolha uma opção:
+
+- **Pular**: fica o que já existe.
+- **Substituir**: o item importado vira uma versão nova do que existe.
+- **Manter os dois**: o item importado ganha o sufixo "(importado)" no nome.
+
+Depois clique em **Importar**. A tela lista o que aconteceu com cada item.
 
 ## Segredos
 

@@ -1,17 +1,29 @@
 from collections.abc import Awaitable, Callable, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import urlsplit
 
-from fastapi import Body, FastAPI, Request
+from fastapi import Body, FastAPI, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from plataforma import conexoes
+from plataforma import conexoes, pacotes
 from plataforma.banco import abrir, gravar, ler
-from plataforma.cadastros import TIPOS, Cadastros, EmUso, Enviado, NaoExiste, Tipo, Versao
+from plataforma.cadastros import (
+    AGENTES,
+    SKILLS,
+    TIPOS,
+    Cadastros,
+    EmUso,
+    Enviado,
+    NaoExiste,
+    Tipo,
+    Versao,
+)
 from plataforma.configuracoes import (
     LER_ATLASSIAN,
     LER_MODELO,
@@ -75,6 +87,23 @@ def _recusa(status: int) -> Callable[[Request, Exception], JSONResponse]:
     return lambda _, exc: JSONResponse({"erro": str(exc)}, status_code=status)
 
 
+def _pacote_recusado(_: Request, exc: pacotes.PacoteRecusado) -> JSONResponse:
+    return JSONResponse({"erro": str(exc), "campos": {}}, status_code=422)
+
+
+async def _corpo(request: Request, limite: int) -> bytes:
+    """O corpo do pedido, sem passar do limite: o arquivo do pacote é dado externo."""
+    tamanho = request.headers.get("content-length", "")
+    if tamanho.isdigit() and int(tamanho) > limite:
+        raise pacotes.PacoteGrande(pacotes.GRANDE)
+    lido = bytearray()
+    async for parte in request.stream():
+        lido += parte
+        if len(lido) > limite:
+            raise pacotes.PacoteGrande(pacotes.GRANDE)
+    return bytes(lido)
+
+
 async def _mesma_origem(
     request: Request, seguir: Callable[[Request], Awaitable[Response]]
 ) -> Response:
@@ -103,6 +132,8 @@ def criar_app(
     app.add_exception_handler(CamposInvalidos, _sem_segredo)
     app.add_exception_handler(NaoExiste, _recusa(404))
     app.add_exception_handler(EmUso, _recusa(409))
+    app.add_exception_handler(pacotes.PacoteRecusado, _pacote_recusado)
+    app.add_exception_handler(pacotes.PacoteGrande, _recusa(413))
     app.middleware("http")(_mesma_origem)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*LOCAIS, *hosts])
 
@@ -157,6 +188,49 @@ def criar_app(
     cadastros = Cadastros(banco)
     for tipo in TIPOS:
         _rotas_do_cadastro(app, cadastros, tipo)
+
+    @app.get("/api/pacotes/exportacao")
+    def exportar_pacote(
+        agentes: Annotated[list[int] | None, Query()] = None,
+        skills: Annotated[list[int] | None, Query()] = None,
+    ) -> Response:
+        if not agentes and not skills:
+            raise CamposInvalidos({"itens": "Marque ao menos um agente ou uma skill."})
+        with cadastros.sessao() as sessao:
+            pacote = pacotes.exportar(
+                [sessao.ler(AGENTES, n) for n in dict.fromkeys(agentes or [])],
+                [sessao.ler(SKILLS, n) for n in dict.fromkeys(skills or [])],
+                sessao.listar(SKILLS),
+                datetime.now(UTC),
+            )
+        arquivo = f"pacote-agentes-{pacote.exportado_em:%Y-%m-%d}.json"
+        return Response(
+            pacote.model_dump_json(indent=2),
+            media_type="application/json",
+            headers={"Content-Disposition": f'attachment; filename="{arquivo}"'},
+        )
+
+    @app.post("/api/pacotes/previa")
+    async def previa_do_pacote(request: Request) -> pacotes.Previa:
+        pacote = pacotes.ler(pacotes.json_de(await _corpo(request, pacotes.LIMITE)))
+
+        def ver() -> pacotes.Previa:
+            with cadastros.sessao() as sessao:
+                return pacotes.previa(sessao, pacote)
+
+        return await run_in_threadpool(ver)
+
+    @app.post("/api/pacotes/importacao")
+    async def importar_pacote(request: Request) -> pacotes.Importacao:
+        dados = pacotes.json_de(await _corpo(request, pacotes.LIMITE + 256 * 1024))
+        pedido = pacotes.pedido(dados)
+        pacote = pacotes.ler(pedido.pacote)
+
+        def importar() -> pacotes.Importacao:
+            with cadastros.sessao() as sessao:
+                return pacotes.importar(sessao, pacote, pedido.escolhas)
+
+        return await run_in_threadpool(importar)
 
     if web is not None:
         app.mount("/", StaticFiles(directory=web, html=True), name="web")
