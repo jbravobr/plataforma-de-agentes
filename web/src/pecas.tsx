@@ -1,20 +1,121 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { semResposta, type Resposta, type ResultadoDoTeste } from "./api";
 
 export type Problema = Exclude<Resposta<unknown>, { tipo: "ok" }>;
 export type Leitura<T> = { tipo: "carregando" } | Resposta<T>;
 
-export const mensagem = (p: Problema) => (p.tipo === "invalido" ? p.erro.erro : semResposta(p.status));
+export const mensagem = (p: Problema) => (p.tipo === "invalido" ? p.erro.erro : p.tipo === "recusado" ? p.erro : semResposta(p.status));
 
-export function Cabecalho({ eyebrow, titulo, lead }: { eyebrow: string; titulo: string; lead?: string }) {
+type PropsCabecalho = { eyebrow: ReactNode; titulo: string; lead?: string; acoes?: ReactNode };
+
+export function Cabecalho({ eyebrow, titulo, lead, acoes }: PropsCabecalho) {
   return (
     <header className="cab">
       <p className="eyebrow">{eyebrow}</p>
       <h1>{titulo}</h1>
       {lead && <p className="lead">{lead}</p>}
+      {acoes && <div className="acoes">{acoes}</div>}
     </header>
   );
 }
+
+// Lê uma vez ao montar. "recarregar" lê de novo e devolve a leitura nova.
+export function useLeitura<T>(ler: () => Promise<Resposta<T>>) {
+  const [leitura, setLeitura] = useState<Leitura<T>>({ tipo: "carregando" });
+  const lerAgora = useRef(ler);
+  const recarregar = useCallback(async () => {
+    const r = await lerAgora.current();
+    setLeitura(r);
+    return r;
+  }, []);
+  useEffect(() => {
+    let viva = true;
+    void lerAgora.current().then((r) => viva && setLeitura(r));
+    return () => {
+      viva = false;
+    };
+  }, []);
+  return [leitura, recarregar] as const;
+}
+
+// Os campos com erro de uma resposta 422; vazio para os outros desfechos.
+export const camposDe = (p: Problema | null): Record<string, string> => (p?.tipo === "invalido" ? p.erro.campos : {});
+
+// O erro de um campo ou do primeiro item dele (fontes.confluence.0 conta para fontes.confluence).
+export const erroDe = (campos: Record<string, string>, campo: string) =>
+  campos[campo] ?? Object.entries(campos).find(([k]) => k.startsWith(`${campo}.`))?.[1];
+
+// Excluir com confirmação na própria página. "excluir" devolve o problema, ou null quando deu certo.
+export function Excluir({ pergunta, excluir }: { pergunta: string; excluir: () => Promise<Problema | null> }) {
+  const [estado, setEstado] = useState<"fechado" | "perguntando" | "excluindo">("fechado");
+  const [problema, setProblema] = useState<Problema | null>(null);
+  const cancelar = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (estado === "perguntando") cancelar.current?.focus();
+  }, [estado]);
+  if (estado === "fechado")
+    return (
+      <button type="button" className="b txt" onClick={() => setEstado("perguntando")}>
+        Excluir
+      </button>
+    );
+  return (
+    <div className="alerta confirmar" role="group" aria-label="Confirmar exclusão">
+      <p>{pergunta}</p>
+      {problema && (
+        <div className="erro" role="alert">
+          {mensagem(problema)}
+        </div>
+      )}
+      <div className="acoes">
+        <button
+          type="button"
+          className="b red"
+          disabled={estado === "excluindo"}
+          onClick={async () => {
+            setEstado("excluindo");
+            const p = await excluir();
+            setProblema(p);
+            setEstado(p ? "perguntando" : "fechado");
+          }}
+        >
+          Sim, excluir
+        </button>
+        <button
+          ref={cancelar}
+          type="button"
+          className="b lin"
+          onClick={() => {
+            setProblema(null);
+            setEstado("fechado");
+          }}
+        >
+          Cancelar
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// Os botões que a U3 liga: aparecem desabilitados, com a dica de quando chegam.
+export function ChegaNaU3({ id }: { id: string }) {
+  return (
+    <>
+      <button type="button" className="b sm" disabled aria-describedby={id}>
+        Conversar
+      </button>
+      <button type="button" className="b lin sm" disabled aria-describedby={id}>
+        Testar
+      </button>
+      <span className="hint" id={id}>
+        Chega na U3
+      </span>
+    </>
+  );
+}
+
+export const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+export const data = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
 
 // Mostra a leitura inicial de uma tela: carregando, falha ou o conteúdo.
 export function ComLeitura<T>({ leitura, children }: { leitura: Leitura<T>; children: (v: T) => ReactNode }) {
@@ -63,6 +164,25 @@ export function Campo({ campo, rotulo, dica, erro, children }: PropsCampo) {
         {children(ligar(campo, erro, !!dica))}
         <MsgCampo campo={campo} erro={erro} />
       </div>
+    </div>
+  );
+}
+
+// O campo com o rótulo em cima, como nos formulários de cadastro do protótipo.
+export function CampoEmPilha({ campo, rotulo, dica, erro, children }: PropsCampo) {
+  const id = idDe(campo);
+  return (
+    <div className="f">
+      <div className="rotulo">
+        <label htmlFor={id}>{rotulo}</label>
+        {dica && (
+          <span className="hint" id={`${id}-dica`}>
+            {dica}
+          </span>
+        )}
+      </div>
+      {children(ligar(campo, erro, !!dica))}
+      <MsgCampo campo={campo} erro={erro} />
     </div>
   );
 }

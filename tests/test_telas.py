@@ -2,46 +2,11 @@
 
 Usa a web compilada (npm --prefix web run build) e o Chrome instalado na máquina."""
 
-import threading
-import time
-from pathlib import Path
-
-import pytest
-import uvicorn
 from apoio import porta_fechada
-from playwright.sync_api import Page, expect, sync_playwright
+from playwright.sync_api import Page, expect
 from test_headless import INIT, result
 
-from plataforma.app import criar_app
-
-WEB = Path(__file__).parents[1] / "web" / "dist"
 SITE = "https://acme.atlassian.net"
-
-
-@pytest.fixture
-def endereco(tmp_path, atlassian):
-    if not (WEB / "index.html").exists():
-        pytest.fail("a web não está compilada: rode npm --prefix web run build")
-    app = criar_app(tmp_path / "dados", WEB, lambda site: atlassian.url)
-    servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
-    thread = threading.Thread(target=servidor.run, daemon=True)
-    thread.start()
-    fim = time.monotonic() + 10
-    while not servidor.started and time.monotonic() < fim:
-        time.sleep(0.02)
-    porta = servidor.servers[0].sockets[0].getsockname()[1]
-    yield f"http://127.0.0.1:{porta}"
-    servidor.should_exit = True
-    thread.join(10)
-
-
-@pytest.fixture
-def pagina():
-    expect.set_options(timeout=15_000)
-    with sync_playwright() as playwright:
-        navegador = playwright.chromium.launch(channel="chrome")
-        yield navegador.new_page()
-        navegador.close()
 
 
 def resultado(pagina: Page, estado: str):

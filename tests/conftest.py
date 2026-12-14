@@ -1,14 +1,20 @@
 import threading
+import time
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
+import uvicorn
 from apoio import LOCAL, AtlassianFalsa, Escuta, FakeGateway
 from fastapi.testclient import TestClient
+from playwright.sync_api import expect, sync_playwright
 from roteiro_claude import CLAUDE, Roteiro
 
 from plataforma.app import criar_app
 from plataforma.modelo.ponte_claude import Ponte, ServidorDaPonte
 from plataforma.modelo.transporte_ponte import TransportePonte, ponte_client
+
+WEB = Path(__file__).parents[1] / "web" / "dist"
 
 
 @pytest.fixture
@@ -83,3 +89,29 @@ def plataforma(tmp_path, atlassian):
     app = criar_app(tmp_path / "dados", None, lambda site: atlassian.url)
     with TestClient(app, base_url=LOCAL) as cliente:
         yield cliente
+
+
+@pytest.fixture
+def endereco(tmp_path, atlassian):
+    if not (WEB / "index.html").exists():
+        pytest.fail("a web não está compilada: rode npm --prefix web run build")
+    app = criar_app(tmp_path / "dados", WEB, lambda site: atlassian.url)
+    servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
+    thread = threading.Thread(target=servidor.run, daemon=True)
+    thread.start()
+    fim = time.monotonic() + 10
+    while not servidor.started and time.monotonic() < fim:
+        time.sleep(0.02)
+    porta = servidor.servers[0].sockets[0].getsockname()[1]
+    yield f"http://127.0.0.1:{porta}"
+    servidor.should_exit = True
+    thread.join(10)
+
+
+@pytest.fixture
+def pagina():
+    expect.set_options(timeout=15_000)
+    with sync_playwright() as playwright:
+        navegador = playwright.chromium.launch(channel="chrome")
+        yield navegador.new_page()
+        navegador.close()

@@ -1,4 +1,4 @@
-// Cliente da API de configurações. Os tipos repetem o contrato da U1.
+// Cliente da API. Os tipos repetem o contrato da U1 (configurações) e da U2 (cadastros e pacotes).
 
 export type Formato = "anthropic" | "openai";
 export type Modelos = { rapido: string; padrao: string; forte: string };
@@ -18,11 +18,13 @@ export type AtlassianEnviado = { site: string; email: string; token: string | nu
 export type ResultadoDoTeste = { ok: boolean; titulo: string; linhas: string[] };
 export type ErroDeValidacao = { erro: string; campos: Record<string, string> };
 
-// Desfecho de uma chamada. "sem-resposta" cobre falha de rede (status null),
-// status fora do contrato e corpo que não bate com o contrato.
+// Desfecho de uma chamada. "recusado" é a recusa com uma frase: 404, 409 ou 413.
+// "sem-resposta" cobre falha de rede (status null), status fora do contrato e corpo que não
+// bate com o contrato.
 export type Resposta<T> =
   | { tipo: "ok"; corpo: T }
   | { tipo: "invalido"; erro: ErroDeValidacao }
+  | { tipo: "recusado"; erro: string }
   | { tipo: "sem-resposta"; status: number | null };
 
 type Guarda<T> = (x: unknown) => x is T;
@@ -47,31 +49,121 @@ const eResultado: Guarda<ResultadoDoTeste> = (x): x is ResultadoDoTeste =>
 const eErroDeValidacao: Guarda<ErroDeValidacao> = (x): x is ErroDeValidacao =>
   objeto(x) && texto(x.erro) && objeto(x.campos) && Object.values(x.campos).every(texto);
 
+const eRecusa = (x: unknown): x is { erro: string } => objeto(x) && texto(x.erro);
+
+// Um Blob vai como veio (o arquivo do pacote); o resto vai em JSON.
 // Sem timeout: o teste do headless chama o claude e pode levar uns 2 minutos.
-async function chamar<T>(metodo: "GET" | "PUT" | "POST", caminho: string, guarda: Guarda<T>, corpo?: unknown): Promise<Resposta<T>> {
+async function chamar<T>(metodo: "GET" | "PUT" | "POST" | "DELETE", caminho: string, guarda: Guarda<T>, corpo?: unknown): Promise<Resposta<T>> {
   let r: Response;
   try {
-    r = await fetch(`/api/configuracoes/${caminho}`, {
+    r = await fetch(`/api/${caminho}`, {
       method: metodo,
       headers: corpo === undefined ? undefined : { "Content-Type": "application/json" },
-      body: corpo === undefined ? undefined : JSON.stringify(corpo),
+      body: corpo === undefined ? undefined : corpo instanceof Blob ? corpo : JSON.stringify(corpo),
     });
   } catch {
     return { tipo: "sem-resposta", status: null };
   }
-  const json: unknown = await r.json().catch(() => undefined);
-  if (r.status === 200 && guarda(json)) return { tipo: "ok", corpo: json };
+  const json: unknown = r.status === 204 ? null : await r.json().catch(() => undefined);
+  if ([200, 201, 204].includes(r.status) && guarda(json)) return { tipo: "ok", corpo: json };
   if (r.status === 422 && eErroDeValidacao(json)) return { tipo: "invalido", erro: json };
+  if ([404, 409, 413].includes(r.status) && eRecusa(json)) return { tipo: "recusado", erro: json.erro };
   return { tipo: "sem-resposta", status: r.status };
 }
 
 export const api = {
-  lerModelo: () => chamar("GET", "modelo", eModeloVisto),
-  salvarModelo: (c: ModeloEnviado) => chamar("PUT", "modelo", eModeloVisto, c),
-  testarModelo: (c: ModeloEnviado) => chamar("POST", "modelo/teste", eResultado, c),
-  lerAtlassian: () => chamar("GET", "atlassian", eAtlassianVisto),
-  salvarAtlassian: (c: AtlassianEnviado) => chamar("PUT", "atlassian", eAtlassianVisto, c),
-  testarAtlassian: (c: AtlassianEnviado) => chamar("POST", "atlassian/teste", eResultado, c),
+  lerModelo: () => chamar("GET", "configuracoes/modelo", eModeloVisto),
+  salvarModelo: (c: ModeloEnviado) => chamar("PUT", "configuracoes/modelo", eModeloVisto, c),
+  testarModelo: (c: ModeloEnviado) => chamar("POST", "configuracoes/modelo/teste", eResultado, c),
+  lerAtlassian: () => chamar("GET", "configuracoes/atlassian", eAtlassianVisto),
+  salvarAtlassian: (c: AtlassianEnviado) => chamar("PUT", "configuracoes/atlassian", eAtlassianVisto, c),
+  testarAtlassian: (c: AtlassianEnviado) => chamar("POST", "configuracoes/atlassian/teste", eResultado, c),
+};
+
+// Cadastros (U2): mandates, skills e agentes, com o mesmo formato de versões.
+
+export const CATEGORIAS = ["Integração", "Dados", "Segurança", "Resiliência", "Observabilidade", "Plataforma"] as const;
+export type Categoria = (typeof CATEGORIAS)[number];
+export const NIVEIS = { rapido: "Rápido", padrao: "Padrão", forte: "Forte" } as const;
+export type Nivel = keyof typeof NIVEIS;
+export const ARTEFATOS = {
+  curadoria: "Relatório de curadoria",
+  adr: "ADR",
+  fluxo: "Diagrama de fluxo",
+  c4: "Diagrama C4",
+  sequencia: "Diagrama de sequência",
+} as const;
+export type Artefato = keyof typeof ARTEFATOS;
+
+export type Mandate = { titulo: string; categoria: Categoria; texto: string };
+export type Skill = { nome: string; descricao: string; instrucoes: string };
+// confluence null: a fonte está desligada; a lista: os espaços que o agente lê.
+export type Fontes = { mandates: boolean; jira: boolean; confluence: string[] | null };
+export type Agente = {
+  nome: string;
+  descricao: string;
+  instrucoes: string;
+  fontes: Fontes;
+  escolher_skills: boolean;
+  artefatos: Artefato[];
+  nivel: Nivel;
+  skills: number[];
+};
+export type Cadastro<C> = { numero: number; codigo: string; versao: number; em: string; conteudo: C };
+export type Versao<C> = { versao: number; em: string; nota: string; conteudo: C };
+export type Espacos = { espacos: { chave: string; nome: string }[]; erro: string | null };
+
+const numero = (x: unknown): x is number => Number.isInteger(x);
+const booleano = (x: unknown): x is boolean => typeof x === "boolean";
+const lista =
+  <T>(g: Guarda<T>): Guarda<T[]> =>
+  (x): x is T[] =>
+    Array.isArray(x) && x.every(g);
+const umDe =
+  <K extends string>(chaves: readonly K[]): Guarda<K> =>
+  (x): x is K =>
+    chaves.includes(x as K);
+const nada: Guarda<null> = (x): x is null => x === null;
+
+const eMandate: Guarda<Mandate> = (x): x is Mandate => objeto(x) && texto(x.titulo) && umDe(CATEGORIAS)(x.categoria) && texto(x.texto);
+const eSkill: Guarda<Skill> = (x): x is Skill => objeto(x) && texto(x.nome) && texto(x.descricao) && texto(x.instrucoes);
+const eFontes = (x: unknown): x is Fontes =>
+  objeto(x) && booleano(x.mandates) && booleano(x.jira) && (x.confluence === null || lista(texto)(x.confluence));
+const eAgente: Guarda<Agente> = (x): x is Agente =>
+  objeto(x) &&
+  texto(x.nome) &&
+  texto(x.descricao) &&
+  texto(x.instrucoes) &&
+  eFontes(x.fontes) &&
+  booleano(x.escolher_skills) &&
+  lista(umDe(Object.keys(ARTEFATOS) as Artefato[]))(x.artefatos) &&
+  umDe(Object.keys(NIVEIS) as Nivel[])(x.nivel) &&
+  lista(numero)(x.skills);
+const eCadastro =
+  <C>(g: Guarda<C>): Guarda<Cadastro<C>> =>
+  (x): x is Cadastro<C> =>
+    objeto(x) && numero(x.numero) && texto(x.codigo) && numero(x.versao) && texto(x.em) && g(x.conteudo);
+const eVersao =
+  <C>(g: Guarda<C>): Guarda<Versao<C>> =>
+  (x): x is Versao<C> =>
+    objeto(x) && numero(x.versao) && texto(x.em) && texto(x.nota) && g(x.conteudo);
+const eEspacos: Guarda<Espacos> = (x): x is Espacos =>
+  objeto(x) && lista((e): e is { chave: string; nome: string } => objeto(e) && texto(e.chave) && texto(e.nome))(x.espacos) && (x.erro === null || texto(x.erro));
+
+// Um tipo de cadastro: a rota na API e a guarda do conteúdo.
+export type Tipo<C> = { rota: "mandates" | "skills" | "agentes"; guarda: Guarda<C> };
+export const MANDATES: Tipo<Mandate> = { rota: "mandates", guarda: eMandate };
+export const SKILLS: Tipo<Skill> = { rota: "skills", guarda: eSkill };
+export const AGENTES: Tipo<Agente> = { rota: "agentes", guarda: eAgente };
+
+export const cadastros = {
+  listar: <C>(t: Tipo<C>) => chamar("GET", t.rota, lista(eCadastro(t.guarda))),
+  ler: <C>(t: Tipo<C>, n: number) => chamar("GET", `${t.rota}/${n}`, eCadastro(t.guarda)),
+  versoes: <C>(t: Tipo<C>, n: number) => chamar("GET", `${t.rota}/${n}/versoes`, lista(eVersao(t.guarda))),
+  criar: <C>(t: Tipo<C>, conteudo: C, nota = "") => chamar("POST", t.rota, eCadastro(t.guarda), { conteudo, nota }),
+  editar: <C>(t: Tipo<C>, n: number, conteudo: C, nota = "") => chamar("PUT", `${t.rota}/${n}`, eCadastro(t.guarda), { conteudo, nota }),
+  excluir: <C>(t: Tipo<C>, n: number) => chamar("DELETE", `${t.rota}/${n}`, nada),
+  espacos: () => chamar("GET", "atlassian/espacos", eEspacos),
 };
 
 export const semResposta = (status: number | null) =>
