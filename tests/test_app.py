@@ -36,8 +36,8 @@ def test_the_database_is_created_in_the_data_folder_with_the_tables(tmp_path):
     with sqlite3.connect(dados / ARQUIVO) as banco:
         tabelas = {linha[0] for linha in banco.execute("select name from sqlite_master")}
         (versao,) = banco.execute("select version_num from alembic_version").fetchone()
-    assert {"configuracoes", "alembic_version"} <= tabelas
-    assert versao == "0001"
+    assert {"configuracoes", "cadastros", "versoes", "sequencias", "alembic_version"} <= tabelas
+    assert versao == "0002"
 
 
 @pytest.mark.skipif(os.name != "posix", reason="a permissão de arquivo só vale no POSIX")

@@ -140,7 +140,10 @@ class AtlassianFalsa:
                 falsa.pedidos.append(
                     {"caminho": partes.path, "busca": parse_qs(partes.query), "usuario": usuario}
                 )
-                status, corpo = falsa.respostas.get(partes.path, (404, {"message": "não achei"}))
+                nao_achei = (404, {"message": "não achei"})
+                status, corpo = falsa.respostas.get(
+                    self.path, falsa.respostas.get(partes.path, nao_achei)
+                )
                 dados = json.dumps(corpo).encode()
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
@@ -158,6 +161,18 @@ class AtlassianFalsa:
         eu = {"accountId": "1", "displayName": nome, "emailAddress": "ana@acme.com"}
         self.respostas["/rest/api/3/myself"] = (200, eu)
         self.respostas["/wiki/rest/api/search"] = (200, {"results": [], "totalSize": paginas})
+
+    def espacos(self, *paginas: list[tuple[str, str]]):
+        """Os espaços do Confluence em páginas, cada uma com o link relativo para a próxima."""
+        caminho = "/wiki/api/v2/spaces"
+        for i, pagina in enumerate(paginas):
+            proxima = f"/wiki/api/v2/spaces?cursor={i + 1}" if i + 1 < len(paginas) else None
+            corpo = {
+                "results": [{"id": chave, "key": chave, "name": nome} for chave, nome in pagina],
+                "_links": {"next": proxima} if proxima else {},
+            }
+            self.respostas[caminho] = (200, corpo)
+            caminho = proxima
 
 
 class Escuta:

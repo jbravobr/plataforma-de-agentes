@@ -248,3 +248,61 @@ def testar_atlassian(conta: Atlassian, endereco: str) -> Resultado:
         titulo=f"Conectado a {conta.site}",
         linhas=[jira, f"Confluence: a busca respondeu{paginas}."],
     )
+
+
+class Espaco(BaseModel):
+    chave: str
+    nome: str
+
+
+class Espacos(BaseModel):
+    """Os espaços do Confluence que o editor de agente oferece, ou a frase de por que não há."""
+
+    espacos: list[Espaco]
+    erro: str | None = None
+
+
+PAGINAS_DE_ESPACOS = 8
+CONFIGURE_O_ATLASSIAN = (
+    "Configure o Atlassian em Configurações para escolher os espaços do Confluence."
+)
+
+
+def espacos_do_confluence(conta: Atlassian, endereco: str) -> Espacos:
+    """Lista os espaços ativos, página por página. Só segue o link da próxima página quando ele
+    é um caminho do próprio site: o token não vai para outro host."""
+    achados: list[Espaco] = []
+    caminho: str | None = "/wiki/api/v2/spaces"
+    parametros: dict[str, str | int] | None = {"limit": 250, "status": "current"}
+    with httpx.Client(
+        base_url=endereco,
+        auth=(conta.email, conta.token),
+        headers={"Accept": "application/json"},
+        timeout=httpx.Timeout(20.0, connect=5.0),
+    ) as http:
+        for _ in range(PAGINAS_DE_ESPACOS):
+            if caminho is None or not caminho.startswith("/wiki/"):
+                break
+            try:
+                resposta = http.get(caminho, params=parametros)
+            except httpx.HTTPError as exc:
+                return Espacos(
+                    espacos=[],
+                    erro=f"O Confluence não respondeu ({type(exc).__name__}). Tente de novo.",
+                )
+            if resposta.status_code != 200:
+                return Espacos(
+                    espacos=[],
+                    erro=f"O Confluence respondeu {resposta.status_code} ao listar os espaços. "
+                    "Teste a conexão em Configurações, Atlassian.",
+                )
+            try:
+                corpo = resposta.json()
+                achados += [Espaco(chave=e["key"], nome=e["name"]) for e in corpo["results"]]
+                caminho = (corpo.get("_links") or {}).get("next")
+            except (ValueError, KeyError, TypeError, AttributeError):
+                return Espacos(
+                    espacos=[], erro="O Confluence respondeu num formato que a plataforma não lê."
+                )
+            parametros = None
+    return Espacos(espacos=sorted(achados, key=lambda e: e.chave))

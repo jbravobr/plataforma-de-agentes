@@ -11,6 +11,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from plataforma import conexoes
 from plataforma.banco import abrir, gravar, ler
+from plataforma.cadastros import TIPOS, Cadastros, EmUso, Enviado, NaoExiste, Tipo, Versao
 from plataforma.configuracoes import (
     LER_ATLASSIAN,
     LER_MODELO,
@@ -50,6 +51,8 @@ def _campo(local: Sequence[Any]) -> str:
         partes = partes[1:]
     if partes[:1] and partes[0] in MODOS:
         partes = partes[1:]
+    if partes[:1] == ["conteudo"] and len(partes) > 1:
+        partes = partes[1:]
     return ".".join(partes) or "modo"
 
 
@@ -66,6 +69,10 @@ def _pedido_invalido(_: Request, exc: RequestValidationError) -> JSONResponse:
 
 def _sem_segredo(_: Request, exc: CamposInvalidos) -> JSONResponse:
     return _invalido(exc.campos)
+
+
+def _recusa(status: int) -> Callable[[Request, Exception], JSONResponse]:
+    return lambda _, exc: JSONResponse({"erro": str(exc)}, status_code=status)
 
 
 async def _mesma_origem(
@@ -94,6 +101,8 @@ def criar_app(
     app = FastAPI(title="Plataforma de agentes", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_exception_handler(RequestValidationError, _pedido_invalido)
     app.add_exception_handler(CamposInvalidos, _sem_segredo)
+    app.add_exception_handler(NaoExiste, _recusa(404))
+    app.add_exception_handler(EmUso, _recusa(409))
     app.middleware("http")(_mesma_origem)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*LOCAIS, *hosts])
 
@@ -138,6 +147,55 @@ def criar_app(
         conta = completar_atlassian(enviado, atlassian_guardado())
         return conexoes.testar_atlassian(conta, endereco_do_atlassian(conta.site))
 
+    @app.get("/api/atlassian/espacos")
+    def espacos_do_confluence() -> conexoes.Espacos:
+        conta = atlassian_guardado()
+        if conta is None:
+            return conexoes.Espacos(espacos=[], erro=conexoes.CONFIGURE_O_ATLASSIAN)
+        return conexoes.espacos_do_confluence(conta, endereco_do_atlassian(conta.site))
+
+    cadastros = Cadastros(banco)
+    for tipo in TIPOS:
+        _rotas_do_cadastro(app, cadastros, tipo)
+
     if web is not None:
         app.mount("/", StaticFiles(directory=web, html=True), name="web")
     return app
+
+
+def _rotas_do_cadastro(app: FastAPI, cadastros: Cadastros, tipo: Tipo) -> None:
+    """Listar, criar, ler, editar, ver as versões e excluir: as mesmas seis rotas para cada tipo."""
+    Visto = tipo.visto
+    Corpo = Enviado[tipo.modelo]
+    raiz = f"/api/{tipo.rota}"
+    um = f"{raiz}/{{numero}}"
+
+    @app.get(raiz, response_model=list[Visto])
+    def listar():
+        with cadastros.sessao() as sessao:
+            return sessao.listar(tipo)
+
+    @app.post(raiz, response_model=Visto, status_code=201)
+    def criar(enviado: Corpo):  # type: ignore[valid-type]
+        with cadastros.sessao() as sessao:
+            return sessao.criar(tipo, enviado.conteudo, enviado.nota)
+
+    @app.get(um, response_model=Visto)
+    def ler_um(numero: int):
+        with cadastros.sessao() as sessao:
+            return sessao.ler(tipo, numero)
+
+    @app.put(um, response_model=Visto)
+    def editar(numero: int, enviado: Corpo):  # type: ignore[valid-type]
+        with cadastros.sessao() as sessao:
+            return sessao.editar(tipo, numero, enviado.conteudo, enviado.nota)
+
+    @app.get(f"{um}/versoes", response_model=list[Versao[tipo.modelo]])
+    def versoes(numero: int):
+        with cadastros.sessao() as sessao:
+            return sessao.versoes(tipo, numero)
+
+    @app.delete(um, status_code=204)
+    def excluir(numero: int) -> None:
+        with cadastros.sessao() as sessao:
+            sessao.excluir(tipo, numero)
