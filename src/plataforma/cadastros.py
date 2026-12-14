@@ -38,29 +38,16 @@ from sqlalchemy import (
     update,
 )
 
-from plataforma.configuracoes import CamposInvalidos
+from plataforma.configuracoes import CamposInvalidos, utf8
 
 
 class _Formato(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
-CARACTERE_INVALIDO = "Este texto tem um caractere inválido."
-
-
-def _utf8(texto: str) -> str:
-    """O JSON aceita um surrogate solto ("\\ud800"), que o UTF-8 não codifica. Gravado, ele
-    derrubaria toda leitura do cadastro; por isso o texto livre o recusa na entrada."""
-    try:
-        texto.encode("utf-8")
-    except UnicodeEncodeError:
-        raise PydanticCustomError("campo", CARACTERE_INVALIDO) from None
-    return texto
-
-
 def _texto(vazio: str, maximo: int) -> AfterValidator:
     def validar(texto: str) -> str:
-        texto = _utf8(texto.strip())
+        texto = utf8(texto.strip())
         if not texto:
             raise PydanticCustomError("campo", vazio)
         if len(texto) > maximo:
@@ -78,7 +65,7 @@ def _sem_repetir(itens: list[T]) -> list[T]:
 
 
 def _espaco(chave: str) -> str:
-    chave = _utf8(chave.strip())
+    chave = utf8(chave.strip())
     if not chave or len(chave) > 255 or any(c.isspace() or c == "," for c in chave):
         raise PydanticCustomError("campo", "Use a chave do espaço, como ARQ.")
     return chave

@@ -125,6 +125,33 @@ def test_an_invalid_atlassian_account_names_the_field(plataforma, campo, valor, 
     assert trecho in resposta.json()["campos"][campo]
 
 
+@pytest.mark.parametrize(
+    ("caminho", "corpo", "campo"),
+    [
+        ("atlassian", {**conta(), "email": "ana\ud800@acme.com"}, "email"),
+        ("modelo", headless("http://192.168.80.1:8765/\ud800"), "url_da_ponte"),
+        ("modelo", gateway("https://gw.acme.com/\ud800"), "url"),
+        (
+            "modelo",
+            {**gateway("https://gw.acme.com"), "modelos": {**MAPA, "rapido": "haiku\ud800"}},
+            "modelos.rapido",
+        ),
+    ],
+)
+def test_a_setting_utf8_cannot_hold_is_refused_and_the_screen_still_loads(
+    plataforma, caminho, corpo, campo
+):
+    resposta = plataforma.put(
+        f"/api/configuracoes/{caminho}",
+        content=json.dumps(corpo),
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert resposta.status_code == 422
+    assert resposta.json()["campos"][campo] == "Este texto tem um caractere inválido."
+    assert plataforma.get(f"/api/configuracoes/{caminho}").status_code == 200
+
+
 def test_the_site_is_kept_in_one_form(plataforma):
     corpo = {**conta(), "site": " https://ACME.atlassian.net/ "}
 

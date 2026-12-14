@@ -15,7 +15,6 @@ from plataforma import conexoes, pacotes
 from plataforma.banco import abrir, gravar, ler
 from plataforma.cadastros import (
     AGENTES,
-    CARACTERE_INVALIDO,
     SKILLS,
     TIPOS,
     Cadastros,
@@ -26,6 +25,7 @@ from plataforma.cadastros import (
     Versao,
 )
 from plataforma.configuracoes import (
+    CARACTERE_INVALIDO,
     LER_ATLASSIAN,
     LER_MODELO,
     Atlassian,

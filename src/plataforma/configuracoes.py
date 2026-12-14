@@ -20,6 +20,19 @@ def _invalido(mensagem: str) -> PydanticCustomError:
     return PydanticCustomError("campo", mensagem)
 
 
+CARACTERE_INVALIDO = "Este texto tem um caractere inválido."
+
+
+def utf8(texto: str) -> str:
+    """O JSON aceita um surrogate solto ("\\ud800"), que o UTF-8 não codifica. Gravado, ele
+    derrubaria toda leitura do cadastro; por isso o texto livre o recusa na entrada."""
+    try:
+        texto.encode("utf-8")
+    except UnicodeEncodeError:
+        raise _invalido(CARACTERE_INVALIDO) from None
+    return texto
+
+
 def _da_regra(regra):
     """Reusa uma regra do gateway, que levanta ConfigError, como validador de campo."""
 
@@ -91,16 +104,18 @@ def _nome_de_modelo(texto: str) -> str:
     return texto
 
 
-UrlDaPonte = Annotated[str, AfterValidator(_url_da_ponte)]
+UrlDaPonte = Annotated[str, AfterValidator(utf8), AfterValidator(_url_da_ponte)]
 COLE_O_TOKEN = "Cole o token que a ponte imprimiu ao subir."
-TokenDaPonte = Annotated[str, AfterValidator(_segredo(COLE_O_TOKEN))]
-UrlDoGateway = Annotated[str, AfterValidator(_da_regra(url_do_gateway))]
-ChaveDoGateway = Annotated[str, AfterValidator(_da_regra(chave_do_gateway))]
-NomeDeModelo = Annotated[str, AfterValidator(_nome_de_modelo)]
-Site = Annotated[str, AfterValidator(_site)]
-Email = Annotated[str, AfterValidator(_email)]
+TokenDaPonte = Annotated[str, AfterValidator(utf8), AfterValidator(_segredo(COLE_O_TOKEN))]
+UrlDoGateway = Annotated[str, AfterValidator(utf8), AfterValidator(_da_regra(url_do_gateway))]
+ChaveDoGateway = Annotated[str, AfterValidator(utf8), AfterValidator(_da_regra(chave_do_gateway))]
+NomeDeModelo = Annotated[str, AfterValidator(utf8), AfterValidator(_nome_de_modelo)]
+Site = Annotated[str, AfterValidator(utf8), AfterValidator(_site)]
+Email = Annotated[str, AfterValidator(utf8), AfterValidator(_email)]
 TokenAtlassian = Annotated[
-    str, AfterValidator(_segredo("Cole o API token criado em id.atlassian.com."))
+    str,
+    AfterValidator(utf8),
+    AfterValidator(_segredo("Cole o API token criado em id.atlassian.com.")),
 ]
 Formato = Literal["anthropic", "openai"]
 
