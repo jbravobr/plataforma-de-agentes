@@ -16,7 +16,7 @@ from sqlalchemy.exc import OperationalError
 
 from plataforma import __main__ as principal
 from plataforma.app import criar_app
-from plataforma.banco import ARQUIVO, abrir, gravar
+from plataforma.banco import ARQUIVO, Configuracoes, abrir, cofre, gravar
 
 SITE = "https://acme.atlassian.net"
 MAPA = {"rapido": "claude-haiku", "padrao": "claude-sonnet", "forte": "claude-opus"}
@@ -175,8 +175,9 @@ def test_the_compose_publishes_the_port_only_on_the_loopback():
     ],
 )
 def test_a_saved_model_that_no_longer_validates_does_not_show_the_secret(tmp_path, guardado):
-    app = criar_app(tmp_path / "dados", None)
-    gravar(abrir(tmp_path / "dados"), "modelo", guardado)
+    dados = tmp_path / "dados"
+    app = criar_app(dados, None)
+    Configuracoes(abrir(dados), cofre(dados)).gravar("modelo", guardado)
 
     with TestClient(app, base_url=LOCAL) as cliente, pytest.raises(ValidationError) as erro:
         cliente.get("/api/configuracoes/modelo")

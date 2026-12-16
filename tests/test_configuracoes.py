@@ -50,7 +50,8 @@ def test_the_saved_model_comes_back_without_the_secret(plataforma, tmp_path):
     assert salvo.json() == visto and lido.json() == visto
     with sqlite3.connect(tmp_path / "dados" / ARQUIVO) as banco:
         (dados,) = banco.execute("select dados from configuracoes where nome='modelo'").fetchone()
-    assert json.loads(dados)["token"] == "segredo"
+    assert set(json.loads(dados)["token"]) == {"cifrado"}
+    assert "segredo" not in dados
 
 
 def test_nothing_is_configured_on_a_new_installation(plataforma):

@@ -25,7 +25,7 @@ from plataforma import (
     workflows,
 )
 from plataforma.atlassian import EspacosLidos
-from plataforma.banco import abrir, gravar, ler
+from plataforma.banco import Configuracoes, abrir, cofre
 from plataforma.cadastros import (
     AGENTES,
     MANDATES,
@@ -154,6 +154,7 @@ def criar_app(
     trocam o site por um servidor falso. `escuta_mcp` é onde abre o servidor das ferramentas do
     agente no headless, na porta que a ponte aceita."""
     banco = abrir(dados)
+    configuracoes = Configuracoes(banco, cofre(dados))
     app = FastAPI(title="Plataforma de agentes", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_exception_handler(RequestValidationError, _pedido_invalido)
     app.add_exception_handler(CamposInvalidos, _sem_segredo)
@@ -171,11 +172,11 @@ def criar_app(
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*LOCAIS, *hosts])
 
     def modelo_guardado() -> Headless | Gateway | None:
-        guardado = ler(banco, "modelo")
+        guardado = configuracoes.ler("modelo")
         return None if guardado is None else LER_MODELO.validate_python(guardado)
 
     def atlassian_guardado() -> Atlassian | None:
-        guardado = ler(banco, "atlassian")
+        guardado = configuracoes.ler("atlassian")
         return None if guardado is None else LER_ATLASSIAN.validate_python(guardado)
 
     @app.get("/api/saude")
@@ -189,7 +190,7 @@ def criar_app(
     @app.put("/api/configuracoes/modelo")
     def salvar_o_modelo(enviado: Annotated[ModeloEnviado, Body()]) -> HeadlessVisto | GatewayVisto:
         acesso = completar_modelo(enviado, modelo_guardado())
-        gravar(banco, "modelo", acesso.model_dump())
+        configuracoes.gravar("modelo", acesso.model_dump())
         return ver_modelo(acesso)
 
     @app.post("/api/configuracoes/modelo/teste")
@@ -203,7 +204,7 @@ def criar_app(
     @app.put("/api/configuracoes/atlassian")
     def salvar_a_atlassian(enviado: AtlassianEnviado) -> AtlassianVisto:
         conta = completar_atlassian(enviado, atlassian_guardado())
-        gravar(banco, "atlassian", conta.model_dump())
+        configuracoes.gravar("atlassian", conta.model_dump())
         return ver_atlassian(conta)
 
     @app.post("/api/configuracoes/atlassian/teste")
