@@ -5,6 +5,7 @@ import os
 import socket
 import threading
 import time
+import tracemalloc
 from contextlib import closing, contextmanager
 from contextvars import ContextVar
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -771,7 +772,10 @@ def test_the_relay_passes_only_the_mcp_post_and_drops_the_other_headers():
 
 @pytest.mark.parametrize(
     ("metodo", "caminho", "status"),
-    [(b"POST", b"/outro", b"404"), (b"GET", b"/mcp", b"405"), (b"DELETE", b"/mcp", b"405")],
+    [
+        (b"POST", b"/outro", b"404"),
+        *((m, b"/mcp", b"405") for m in (b"GET", b"DELETE", b"PUT", b"PATCH", b"OPTIONS", b"HEAD")),
+    ],
 )
 def test_the_relay_answers_a_refused_request_whose_body_comes_late(metodo, caminho, status):
     with (
@@ -787,6 +791,31 @@ def test_the_relay_answers_a_refused_request_whose_body_comes_late(metodo, camin
 
     assert resposta.split(b" ")[1] == status
     assert recebidos == []
+
+
+def test_the_relay_drains_a_refused_body_in_blocks_without_holding_it():
+    bloco = b"m" * 65536
+    blocos = 150
+    with (
+        servidor_http(responde(200)) as (porta, recebidos),
+        sem_desvio(pedido_para(porta)) as pedido,
+    ):
+        destino = httpx.URL(pedido.mcp_url)
+        with socket.create_connection((destino.host, destino.port), timeout=10) as conexao:
+            tracemalloc.start()
+            try:
+                cabecalho = f"GET /mcp HTTP/1.1\r\nContent-Length: {len(bloco) * blocos}\r\n\r\n"
+                conexao.sendall(cabecalho.encode("ascii"))
+                for _ in range(blocos):
+                    conexao.sendall(bloco)
+                resposta = conexao.recv(65536)
+                _, pico = tracemalloc.get_traced_memory()
+            finally:
+                tracemalloc.stop()
+
+    assert resposta.split(b" ")[1] == b"405"
+    assert recebidos == []
+    assert pico < 2_000_000
 
 
 def test_the_relay_answers_502_without_the_step_server_and_ends_with_the_call():

@@ -25,7 +25,7 @@ from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import MISSING, dataclass, field, fields, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 PROMPT = "sistema.txt"
 MCP = "mcp.json"
@@ -680,6 +680,17 @@ class Ponte:
             time.sleep(0.02)
 
 
+def _em_blocos(arquivo: BinaryIO, tamanho: int, guardar: bool) -> bytes:
+    """Lê `tamanho` bytes em blocos de 64 KiB. Sem `guardar`, descarta cada bloco: um corpo
+    recusado não fica na memória."""
+    partes = []
+    while tamanho and (parte := arquivo.read(min(tamanho, 65536))):
+        tamanho -= len(parte)
+        if guardar:
+            partes.append(parte)
+    return b"".join(partes)
+
+
 class _Repasse(BaseHTTPRequestHandler):
     """Fica entre o claude e o servidor MCP do worker. O claude segue um redirecionamento 307 ou
     308 para qualquer porta do host, e o worker pode mandar um."""
@@ -690,7 +701,7 @@ class _Repasse(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         self._recusar(405)
 
-    do_DELETE = do_GET
+    do_DELETE = do_PUT = do_PATCH = do_OPTIONS = do_HEAD = do_GET
 
     def do_POST(self) -> None:
         tamanho = self.headers.get("Content-Length", "")
@@ -709,7 +720,7 @@ class _Repasse(BaseHTTPRequestHandler):
         tamanho = self.headers.get("Content-Length", "")
         if tamanho.isascii() and tamanho.isdecimal() and len(tamanho) <= 9:
             try:
-                self.rfile.read(min(int(tamanho), CORPO_MAXIMO))
+                _em_blocos(self.rfile, min(int(tamanho), CORPO_MAXIMO), guardar=False)
             except OSError:
                 self.close_connection = True
                 return
@@ -891,12 +902,7 @@ class _Handler(BaseHTTPRequestHandler):
         return hmac.compare_digest(enviado, f"Bearer {self.server.ponte.token}".encode())
 
     def _corpo(self, tamanho: int, guardar: bool) -> bytes:
-        partes = []
-        while tamanho and (parte := self.rfile.read(min(tamanho, 65536))):
-            tamanho -= len(parte)
-            if guardar:
-                partes.append(parte)
-        return b"".join(partes)
+        return _em_blocos(self.rfile, tamanho, guardar)
 
     def _json(self, status: int, dados: dict[str, Any]) -> None:
         corpo = json.dumps(dados).encode("ascii")
