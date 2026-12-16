@@ -1,25 +1,34 @@
 import { useEffect, useSyncExternalStore } from "react";
 
-// Registro das telas. A ordem define o menu; "unidade" marca as telas que ainda não chegaram.
+// Registro das telas. A ordem define o menu.
 export const ROTAS = {
-  inicio: { grupo: "Trabalhar", nome: "Início", unidade: "U5" },
-  conversa: { grupo: "Trabalhar", nome: "Conversa", unidade: null },
-  artefato: { grupo: "Trabalhar", nome: "Artefato", unidade: null },
-  execucoes: { grupo: "Trabalhar", nome: "Execuções", unidade: "U5" },
-  agentes: { grupo: "Construir", nome: "Agentes", unidade: null },
-  agente: { grupo: "Construir", nome: "Agente", unidade: null },
-  skills: { grupo: "Construir", nome: "Skills", unidade: null },
-  workflows: { grupo: "Construir", nome: "Workflows", unidade: "U5" },
-  mandates: { grupo: "Construir", nome: "Mandates", unidade: null },
-  "configuracoes-modelo": { grupo: "Configurações", nome: "Modelo", unidade: null },
-  "configuracoes-atlassian": { grupo: "Configurações", nome: "Atlassian", unidade: null },
-  pacotes: { grupo: "Configurações", nome: "Pacotes", unidade: null },
+  inicio: { grupo: "Trabalhar", nome: "Início" },
+  conversa: { grupo: "Trabalhar", nome: "Conversa" },
+  artefato: { grupo: "Trabalhar", nome: "Artefato" },
+  execucoes: { grupo: "Trabalhar", nome: "Execuções" },
+  execucao: { grupo: "Trabalhar", nome: "Execução" },
+  revisao: { grupo: "Trabalhar", nome: "Revisão" },
+  agentes: { grupo: "Construir", nome: "Agentes" },
+  agente: { grupo: "Construir", nome: "Agente" },
+  skills: { grupo: "Construir", nome: "Skills" },
+  workflows: { grupo: "Construir", nome: "Workflows" },
+  workflow: { grupo: "Construir", nome: "Workflow" },
+  mandates: { grupo: "Construir", nome: "Mandates" },
+  "configuracoes-modelo": { grupo: "Configurações", nome: "Modelo" },
+  "configuracoes-atlassian": { grupo: "Configurações", nome: "Atlassian" },
+  pacotes: { grupo: "Configurações", nome: "Pacotes" },
 } as const;
 
 export type Rota = keyof typeof ROTAS;
 
 // Telas que não aparecem no menu: o menu marca a tela de onde elas saem.
-export const DENTRO: Partial<Record<Rota, Rota>> = { agente: "agentes", artefato: "conversa" };
+export const DENTRO: Partial<Record<Rota, Rota>> = {
+  agente: "agentes",
+  artefato: "conversa",
+  workflow: "workflows",
+  execucao: "execucoes",
+  revisao: "execucoes",
+};
 
 const eRota = (r: string): r is Rota => Object.hasOwn(ROTAS, r);
 

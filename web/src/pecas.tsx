@@ -6,7 +6,7 @@ export type Leitura<T> = { tipo: "carregando" } | Resposta<T>;
 
 export const mensagem = (p: Problema) => (p.tipo === "invalido" ? p.erro.erro : p.tipo === "recusado" ? p.erro : semResposta(p.status));
 
-type PropsCabecalho = { eyebrow: ReactNode; titulo: string; lead?: string; acoes?: ReactNode };
+type PropsCabecalho = { eyebrow: ReactNode; titulo: string; lead?: ReactNode; acoes?: ReactNode };
 
 export function Cabecalho({ eyebrow, titulo, lead, acoes }: PropsCabecalho) {
   return (

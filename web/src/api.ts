@@ -149,8 +149,8 @@ const eAgente: Guarda<Agente> = (x): x is Agente =>
 const eTipoDeArtefato = umDe(Object.keys(ARTEFATOS) as Artefato[]);
 const eFaseSemAgente = (x: unknown): x is Record<string, unknown> =>
   objeto(x) && texto(x.nome) && texto(x.instrucao) && lista(eTipoDeArtefato)(x.artefatos) && (x.portao === null || (objeto(x.portao) && texto(x.portao.criterio)));
-const eWorkflow: Guarda<Workflow> = (x): x is Workflow =>
-  objeto(x) && texto(x.nome) && texto(x.descricao) && lista((f): f is Fase => eFaseSemAgente(f) && numero(f.agente))(x.fases);
+const eFase: Guarda<Fase> = (f): f is Fase => eFaseSemAgente(f) && numero(f.agente);
+const eWorkflow: Guarda<Workflow> = (x): x is Workflow => objeto(x) && texto(x.nome) && texto(x.descricao) && lista(eFase)(x.fases);
 const eRascunho: Guarda<Rascunho> = (x): x is Rascunho =>
   objeto(x) && texto(x.nome) && texto(x.descricao) && lista((f): f is FaseDoRascunho => eFaseSemAgente(f) && (f.agente === null || numero(f.agente)))(x.fases);
 const eCadastro =
@@ -330,4 +330,115 @@ export const urlDoArquivo = (id: number, versao: number, formato: FormatoDoArqui
 export const artefatos = {
   ler: (id: number) => chamar("GET", `artefatos/${id}`, eArtefato),
   enviarPng: (id: number, versao: number, png: Blob) => chamar("PUT", `artefatos/${id}/versoes/${versao}/png`, nada, png),
+};
+
+// Execuções (U5): um workflow rodando sobre um card, em segundo plano. A tela consulta a
+// execução até ela sair da fila e do andamento. O portão marca a execução e ela segue.
+
+export type EstadoDaExecucao = "na_fila" | "em_andamento" | "esperando_revisao" | "falhou" | "interrompida";
+export const ESTADOS_DA_EXECUCAO: EstadoDaExecucao[] = ["na_fila", "em_andamento", "esperando_revisao", "falhou", "interrompida"];
+export type EstadoDaFase = "na_fila" | "rodando" | "feita" | "falhou" | "interrompida";
+export type Veredito = "atende" | "ressalvas" | "nao_atende" | "sem_veredito";
+export type TipoDeRegistro = "suposicao" | "critica" | "pergunta";
+export type TipoDeEvento = "plataforma" | "fase" | "andamento" | "registro" | "portao" | "artefato" | "falha";
+export type CardDaExecucao = { chave: string; titulo: string | null; origem: "jira" | "colado" };
+export type VereditoDoPortao = { veredito: Veredito; motivo: string };
+export type PassoDaExecucao = {
+  fase: Fase;
+  agente: Autor | null;
+  estado: EstadoDaFase;
+  comecou_em: string | null;
+  terminou_em: string | null;
+  andamento: string[];
+  rastro: Rastro;
+  resumo: string | null;
+  portao: VereditoDoPortao | null;
+  uso: Uso | null;
+};
+export type Registro = { codigo: string; tipo: TipoDeRegistro; texto: string; fase: number; autor: string; em: string };
+export type Evento = { em: string; quem: string; texto: string; tipo: TipoDeEvento };
+export type Execucao = {
+  id: number;
+  workflow: { numero: number; versao: number; nome: string };
+  card: CardDaExecucao;
+  direcionamento: string;
+  estado: EstadoDaExecucao;
+  motivo: string | null;
+  criada_em: string;
+  atualizada_em: string;
+  passos: PassoDaExecucao[];
+  registros: Registro[];
+  linha_do_tempo: Evento[];
+  marcada: boolean;
+};
+export type ResumoDaExecucao = {
+  id: number;
+  workflow: string;
+  card: CardDaExecucao;
+  estado: EstadoDaExecucao;
+  marcada: boolean;
+  fase: { numero: number; de: number; nome: string } | null;
+  perguntas: number;
+  criada_em: string;
+};
+export type Contagem = Record<EstadoDaExecucao, number>;
+// O disparo: sem a conexão Atlassian, o texto do card vai colado.
+export type Disparo = { workflow: number; card: string; direcionamento: string; texto_do_card: string | null };
+
+const eEstadoDaExecucao = umDe(ESTADOS_DA_EXECUCAO);
+const eCardDaExecucao: Guarda<CardDaExecucao> = (x): x is CardDaExecucao =>
+  objeto(x) && texto(x.chave) && ou(texto)(x.titulo) && umDe(["jira", "colado"] as const)(x.origem);
+const eVereditoDoPortao: Guarda<VereditoDoPortao> = (x): x is VereditoDoPortao =>
+  objeto(x) && umDe(["atende", "ressalvas", "nao_atende", "sem_veredito"] as const)(x.veredito) && texto(x.motivo);
+const eAutor: Guarda<Autor> = (x): x is Autor => objeto(x) && numero(x.numero) && numero(x.versao) && texto(x.nome);
+const ePasso: Guarda<PassoDaExecucao> = (x): x is PassoDaExecucao =>
+  objeto(x) &&
+  eFase(x.fase) &&
+  ou(eAutor)(x.agente) &&
+  umDe(["na_fila", "rodando", "feita", "falhou", "interrompida"] as const)(x.estado) &&
+  ou(texto)(x.comecou_em) &&
+  ou(texto)(x.terminou_em) &&
+  lista(texto)(x.andamento) &&
+  eRastro(x.rastro) &&
+  ou(texto)(x.resumo) &&
+  ou(eVereditoDoPortao)(x.portao) &&
+  ou(eUso)(x.uso);
+const eRegistro: Guarda<Registro> = (x): x is Registro =>
+  objeto(x) && texto(x.codigo) && umDe(["suposicao", "critica", "pergunta"] as const)(x.tipo) && texto(x.texto) && numero(x.fase) && texto(x.autor) && texto(x.em);
+const eEvento: Guarda<Evento> = (x): x is Evento =>
+  objeto(x) && texto(x.em) && texto(x.quem) && texto(x.texto) && umDe(["plataforma", "fase", "andamento", "registro", "portao", "artefato", "falha"] as const)(x.tipo);
+const eExecucao: Guarda<Execucao> = (x): x is Execucao =>
+  objeto(x) &&
+  numero(x.id) &&
+  objeto(x.workflow) &&
+  numero(x.workflow.numero) &&
+  numero(x.workflow.versao) &&
+  texto(x.workflow.nome) &&
+  eCardDaExecucao(x.card) &&
+  texto(x.direcionamento) &&
+  eEstadoDaExecucao(x.estado) &&
+  ou(texto)(x.motivo) &&
+  texto(x.criada_em) &&
+  texto(x.atualizada_em) &&
+  lista(ePasso)(x.passos) &&
+  lista(eRegistro)(x.registros) &&
+  lista(eEvento)(x.linha_do_tempo) &&
+  booleano(x.marcada);
+const eResumoDaExecucao: Guarda<ResumoDaExecucao> = (x): x is ResumoDaExecucao =>
+  objeto(x) &&
+  numero(x.id) &&
+  texto(x.workflow) &&
+  eCardDaExecucao(x.card) &&
+  eEstadoDaExecucao(x.estado) &&
+  booleano(x.marcada) &&
+  (x.fase === null || (objeto(x.fase) && numero(x.fase.numero) && numero(x.fase.de) && texto(x.fase.nome))) &&
+  numero(x.perguntas) &&
+  texto(x.criada_em);
+const eContagem: Guarda<Contagem> = (x): x is Contagem => objeto(x) && ESTADOS_DA_EXECUCAO.every((e) => numero(x[e]));
+
+export const execucoes = {
+  listar: () => chamar("GET", "execucoes", lista(eResumoDaExecucao)),
+  ler: (id: number) => chamar("GET", `execucoes/${id}`, eExecucao),
+  contagem: () => chamar("GET", "execucoes/contagem", eContagem),
+  disparar: (d: Disparo) => chamar("POST", "execucoes", eExecucao, d),
 };

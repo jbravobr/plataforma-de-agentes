@@ -32,11 +32,9 @@ function ArtefatoAberto({ id, pedida }: { id: number; pedida: number | null }) {
             <Cabecalho
               eyebrow={
                 <>
-                  {a.origem.tipo === "conversa" ? (
-                    <a href={`#conversa/${a.origem.id}`}>Conversa #{a.origem.id}</a>
-                  ) : (
-                    `${ORIGENS[a.origem.tipo]} #${a.origem.id}`
-                  )}{" "}
+                  <a href={`#${a.origem.tipo}/${a.origem.id}`}>
+                    {ORIGENS[a.origem.tipo]} #{a.origem.id}
+                  </a>{" "}
                   · {ARTEFATOS[a.tipo]}
                 </>
               }
@@ -157,8 +155,9 @@ function Arquivos({ artefato, versao, pngPronto }: { artefato: number; versao: V
   );
 }
 
-// O artefato que o agente entregou numa resposta da conversa, na versão daquela entrega.
-export function ArtefatoNaConversa({ entregue }: { entregue: ArtefatoEntregue }) {
+// O artefato que o agente entregou, na versão daquela entrega: numa resposta da conversa ou numa
+// fase da execução. Abrir desenha o diagrama e gera o PNG que ainda não existe.
+export function ArtefatoEntregueNaTela({ entregue, onde }: { entregue: ArtefatoEntregue; onde: string }) {
   const [leitura] = useLeitura(() => artefatos.ler(entregue.id));
   return (
     <section className="art" aria-label={`${ARTEFATOS[entregue.tipo]}: ${entregue.titulo}`}>
@@ -166,7 +165,7 @@ export function ArtefatoNaConversa({ entregue }: { entregue: ArtefatoEntregue })
         <b>
           {ARTEFATOS[entregue.tipo]} · {entregue.titulo}
         </b>{" "}
-        <span className="hint">versão {entregue.versao}, gerada nesta conversa</span>
+        <span className="hint">{onde}</span>
       </p>
       <ComLeitura leitura={leitura}>
         {(a) => {
