@@ -3,10 +3,10 @@
 Formato dos dados:
 - Adr{tipo="adr", titulo, card, contexto, direcionamentos[texto],
   decisoes[Decisao{decisao, porque, mandates}], suposicoes[Suposicao{suposicao, critica}],
-  perguntas[Pergunta{quem_perguntou, pergunta, resposta}], pendencias[texto],
-  consequencias[texto]}. O ADR é o registro da atividade, não só da decisão. Quem responde a
-  uma pergunta é o outro lado: o agente responde ao arquiteto, e o arquiteto ao agente. Uma
-  pergunta sem resposta (resposta null) aparece também nas pendências.
+  perguntas[Pergunta{quem_perguntou, pergunta, resposta, quem_respondeu}], pendencias[texto],
+  consequencias[texto]}. O ADR é o registro da atividade, não só da decisão. Quem respondeu
+  vem escrito, nunca deduzido de quem perguntou: o arquiteto pode responder à própria pergunta.
+  Uma pergunta sem resposta (resposta null) aparece também nas pendências.
 - Curadoria{tipo="curadoria", titulo, card, pedido, criterios[Criterio{criterio, avaliacao}],
   lacunas[texto], mandates[MandateAplicado{codigo, motivo}], suposicoes, perguntas}. O veredito
   do portão chega com o workflow, na U5.
@@ -14,9 +14,9 @@ Formato dos dados:
 O Markdown sai de uma função pura, com a versão no cabeçalho. O texto de cada item fica numa
 linha só, para que nenhum campo abra uma seção nova no meio do documento."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from plataforma.textos import Formato, linha, opcional, paragrafos
 
@@ -37,15 +37,32 @@ class Suposicao(Formato):
     critica: Texto = Field(description="A crítica: o que pode dar errado se a suposição falhar.")
 
 
+Lado = Literal["arquiteto", "agente"]
+OUTRO: dict[str, Lado] = {"arquiteto": "agente", "agente": "arquiteto"}
+
+
 class Pergunta(Formato):
-    quem_perguntou: Literal["arquiteto", "agente"] = Field(
-        description="arquiteto para um porquê do arquiteto que você respondeu; agente para uma "
-        "pergunta sua ao arquiteto."
+    quem_perguntou: Lado = Field(
+        description="arquiteto para um porquê do arquiteto; agente para uma pergunta sua ao "
+        "arquiteto."
     )
     pergunta: Texto
     resposta: Annotated[str | None, opcional(1_000)] = Field(
         description="A resposta, ou null quando ainda não houve."
     )
+    quem_respondeu: Lado | None = Field(
+        description="Quem deu a resposta: arquiteto ou agente; null sem resposta. Uma pergunta "
+        "que o arquiteto fez e ele mesmo respondeu tem arquiteto nos dois campos."
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _gravada_antes(cls, dados: Any) -> Any:
+        """A pergunta gravada antes deste campo: quem respondeu era o outro lado."""
+        if isinstance(dados, dict) and "quem_respondeu" not in dados:
+            lado = OUTRO.get(dados.get("quem_perguntou")) if dados.get("resposta") else None
+            return {**dados, "quem_respondeu": lado}
+        return dados
 
 
 class Decisao(Formato):
@@ -95,9 +112,6 @@ class Curadoria(Formato):
     perguntas: list[Pergunta] = Field(max_length=40)
 
 
-OUTRO = {"arquiteto": "agente", "agente": "arquiteto"}
-
-
 def _itens(itens: list[str], vazio: str) -> list[str]:
     return [f"- {i}" for i in itens] or [vazio]
 
@@ -112,11 +126,8 @@ def _suposicoes(suposicoes: list[Suposicao]) -> list[str]:
 def _perguntas(perguntas: list[Pergunta]) -> list[str]:
     linhas: list[str] = []
     for p in perguntas:
-        resposta = (
-            f"**Resposta do {OUTRO[p.quem_perguntou]}:** {p.resposta}"
-            if p.resposta
-            else "_Sem resposta._"
-        )
+        quem = p.quem_respondeu or OUTRO[p.quem_perguntou]
+        resposta = f"**Resposta do {quem}:** {p.resposta}" if p.resposta else "_Sem resposta._"
         linhas += [f"- **Pergunta do {p.quem_perguntou}:** {p.pergunta}", f"  - {resposta}"]
     return linhas or ["Nenhuma pergunta registrada."]
 

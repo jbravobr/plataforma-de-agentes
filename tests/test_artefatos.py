@@ -59,6 +59,47 @@ def test_the_adr_and_the_flow_become_markdown_and_mermaid_exactly():
     assert markdown(Curadoria.model_validate(CURADORIA), 3) == MARKDOWN_DA_CURADORIA
 
 
+def test_the_answer_names_who_answered_even_when_the_architect_answers_his_own_question():
+    propria = {
+        "quem_perguntou": "arquiteto",
+        "pergunta": "Por que não Kafka?",
+        "resposta": "Eu mesmo decidi: o time não opera Kafka.",
+        "quem_respondeu": "arquiteto",
+    }
+    do_agente = {
+        "quem_perguntou": "agente",
+        "pergunta": "Qual pico a fila aguenta?",
+        "resposta": "O agente achou o pico no PSR-455: 1,2 milhão.",
+        "quem_respondeu": "agente",
+    }
+
+    texto = markdown(Adr.model_validate({**ADR, "perguntas": [propria, do_agente]}), 1)
+
+    assert "- **Pergunta do arquiteto:** Por que não Kafka?\n" in texto
+    assert "  - **Resposta do arquiteto:** Eu mesmo decidi: o time não opera Kafka." in texto
+    assert "  - **Resposta do agente:** O agente achou o pico no PSR-455" in texto
+    assert texto.count("Resposta do agente") == 1
+
+
+def test_a_question_stored_before_who_answered_existed_reads_as_before():
+    """O ADR gravado antes do campo: quem respondeu era o outro lado de quem perguntou."""
+    antigo = ADR["perguntas"][0]
+    assert "quem_respondeu" not in antigo
+
+    lida = Adr.model_validate(ADR).perguntas
+
+    assert [p.quem_respondeu for p in lida] == ["agente", None]
+
+
+def test_the_delivery_asks_the_model_who_answered_each_question():
+    from plataforma.agente import entrada_da_entrega
+
+    esquema = esquema_estrito(entrada_da_entrega("adr"))
+    pergunta = esquema["$defs"]["Pergunta"]
+    assert "quem_respondeu" in pergunta["required"]
+    assert "ele mesmo respondeu" in pergunta["properties"]["quem_respondeu"]["description"]
+
+
 @pytest.mark.parametrize("tipo", list(ESPECIES))
 def test_each_delivery_tool_has_a_strict_schema(tipo):
     from plataforma.agente import entrada_da_entrega
