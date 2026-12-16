@@ -766,6 +766,26 @@ def test_the_relay_passes_only_the_mcp_post_and_drops_the_other_headers():
     assert (caminho, cabecalhos["Authorization"], corpo) == ("/mcp", "Bearer t", b"[1]")
 
 
+@pytest.mark.parametrize(
+    ("metodo", "caminho", "status"),
+    [(b"POST", b"/outro", b"404"), (b"GET", b"/mcp", b"405"), (b"DELETE", b"/mcp", b"405")],
+)
+def test_a_refused_request_whose_body_comes_late_still_gets_its_answer(metodo, caminho, status):
+    with (
+        servidor_http(responde(200)) as (porta, recebidos),
+        sem_desvio(pedido_para(porta)) as pedido,
+    ):
+        destino = httpx.URL(pedido.mcp_url)
+        with socket.create_connection((destino.host, destino.port), timeout=5) as conexao:
+            conexao.sendall(metodo + b" " + caminho + b" HTTP/1.1\r\nContent-Length: 2\r\n\r\n")
+            time.sleep(0.3)
+            conexao.sendall(b"{}")
+            resposta = conexao.recv(65536)
+
+    assert resposta.split(b" ")[1] == status
+    assert recebidos == []
+
+
 def test_the_relay_answers_502_without_the_step_server_and_ends_with_the_call():
     antes = set(threading.enumerate())
     with sem_desvio(pedido_para(porta_livre())) as pedido:

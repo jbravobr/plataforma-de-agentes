@@ -686,20 +686,32 @@ class _Repasse(BaseHTTPRequestHandler):
     server: "ServidorDeRepasse"
 
     def do_GET(self) -> None:
-        self._responder(405)
+        self._recusar(405)
 
     do_DELETE = do_GET
 
     def do_POST(self) -> None:
         tamanho = self.headers.get("Content-Length", "")
         if self.path != "/mcp":
-            self._responder(404)
+            self._recusar(404)
         elif not (tamanho.isascii() and tamanho.isdecimal()):
             self._responder(411)
         elif len(tamanho) > 9 or int(tamanho) > CORPO_MAXIMO:
             self._responder(413)
         else:
             self._responder(*self._repassar(self.rfile.read(int(tamanho))))
+
+    def _recusar(self, status: int) -> None:
+        """Lê o corpo declarado antes de recusar. No Windows, um corpo que chega depois do
+        fechamento faz o socket mandar RST, e o cliente perde a resposta já enviada."""
+        tamanho = self.headers.get("Content-Length", "")
+        if tamanho.isascii() and tamanho.isdecimal() and len(tamanho) <= 9:
+            try:
+                self.rfile.read(min(int(tamanho), CORPO_MAXIMO))
+            except OSError:
+                self.close_connection = True
+                return
+        self._responder(status)
 
     def _repassar(self, corpo: bytes) -> tuple[int, bytes]:
         cabecalhos = {nome: self.headers[nome] for nome in REPASSADOS if nome in self.headers}
