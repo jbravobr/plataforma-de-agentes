@@ -157,13 +157,54 @@ def test_the_wrong_token_is_unauthorized_and_runs_nothing(
     assert roteiro.chamadas() == []
 
 
-def test_without_the_token_header_a_big_body_still_gets_the_401(subir):
+def test_without_the_token_a_body_up_to_the_limit_still_gets_the_401(subir):
     url = subir().servidor.url + "/responder_json"
-    corpo = b"m" * 5_000_000
+    corpo = b"m" * ponte_claude.CORPO_SEM_TOKEN
 
     status = [httpx.post(url, content=corpo, trust_env=False).status_code for _ in range(10)]
 
     assert status == [401] * 10
+
+
+def _sem_token(subida, tamanho):
+    """Um POST sem o token que declara `tamanho` bytes e ainda não mandou o corpo."""
+    conexao = socket.create_connection(subida.servidor.server_address, timeout=5)
+    conexao.sendall(
+        f"POST /responder_json HTTP/1.1\r\nContent-Length: {tamanho}\r\n\r\n".encode("ascii")
+    )
+    return conexao
+
+
+def _ate_fechar(conexao):
+    """A resposta inteira, até a ponte fechar a conexão; TimeoutError se ela não fecha."""
+    return b"".join(iter(lambda: conexao.recv(65536), b""))
+
+
+def test_without_the_token_a_body_up_to_the_limit_is_read_before_the_401(subir):
+    tamanho = ponte_claude.CORPO_SEM_TOKEN
+    with _sem_token(subir(), tamanho) as conexao:
+        conexao.settimeout(0.3)
+        with pytest.raises(TimeoutError):
+            conexao.recv(1)
+        conexao.settimeout(5)
+        conexao.sendall(b"m" * tamanho)
+        resposta = _ate_fechar(conexao)
+
+    assert resposta.split(b" ")[1] == b"401"
+
+
+def test_without_the_token_a_bigger_body_gets_the_401_without_being_read(subir):
+    with _sem_token(subir(), ponte_claude.CORPO_SEM_TOKEN + 1) as conexao:
+        resposta = _ate_fechar(conexao)
+
+    assert resposta.split(b" ")[1] == b"401"
+
+
+def test_without_the_token_a_body_over_the_maximum_gets_the_401_without_being_read(subir):
+    with _sem_token(subir(), ponte_claude.CORPO_MAXIMO + 1) as conexao:
+        resposta = _ate_fechar(conexao)
+
+    assert resposta.split(b" ")[1] == b"401"
 
 
 @pytest.mark.parametrize(

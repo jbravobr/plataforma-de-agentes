@@ -34,6 +34,8 @@ SERVIDOR_MCP = "passo"
 PRAZO_DA_FERRAMENTA_MS = 600_000
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 CORPO_MAXIMO = 10_000_000
+# Sem o token, a ponte lê no máximo isto do corpo antes de responder 401.
+CORPO_SEM_TOKEN = 1_048_576
 ESPERA_DO_FIM = 5.0
 PRAZO = 600.0
 PASTA = "chamada-"
@@ -862,11 +864,15 @@ class _Handler(BaseHTTPRequestHandler):
         if len(tamanho) > 9:
             self._json(413, {"erro": "corpo grande demais"})
             return
+        autorizado = self._autorizado()
+        if not autorizado and int(tamanho) > CORPO_SEM_TOKEN:
+            # Quem não tem o token não faz a ponte ler um corpo grande.
+            self._json(401, {"erro": "token errado"})
+            return
         if int(tamanho) > CORPO_MAXIMO:
             self._corpo(int(tamanho), guardar=False)
             self._json(413, {"erro": "corpo grande demais"})
             return
-        autorizado = self._autorizado()
         corpo = self._corpo(int(tamanho), guardar=autorizado)
         if not autorizado:
             self._json(401, {"erro": "token errado"})
