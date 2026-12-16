@@ -92,7 +92,7 @@ def test_the_delivery_goes_to_confluence_jira_and_the_zip_and_again_to_the_same_
     [guardado] = falso.comentarios["PSR-482"]
     assert publicada["pagina"]["url"] in str(guardado["body"])
 
-    baixado = api.get(f"{a_entrega}/zip")
+    baixado = api.post(f"{a_entrega}/zip")
     assert baixado.headers["content-disposition"] == 'attachment; filename="psr-482-artefatos.zip"'
     with zipfile.ZipFile(io.BytesIO(baixado.content)) as pacote:
         assert pacote.namelist() == api.get(a_entrega).json()["arquivos"]
@@ -119,7 +119,7 @@ def test_a_failed_step_keeps_the_others_and_never_shows_the_token(api, fake, fal
     id_ = revisada(api, fake)
     gerar_png(api)
     a_entrega = f"/api/execucoes/{id_}/entrega"
-    api.get(f"{a_entrega}/zip")
+    api.post(f"{a_entrega}/zip")
     falso.falhar("POST", "/wiki/api/v2/pages", 500, {"message": f"quebrou com {TOKEN}"})
 
     with caplog.at_level(logging.DEBUG):
@@ -141,6 +141,28 @@ def test_a_failed_step_keeps_the_others_and_never_shows_the_token(api, fake, fal
     assert de_novo["confluence"]["estado"] == "feito" and de_novo["motivo"] is None
 
 
+def test_the_zip_is_a_post_from_the_platform_and_a_get_or_another_site_changes_nothing(
+    api, fake, falso
+):
+    """Baixar o zip muda o estado da entrega e pode fechá-la: é um POST, que a checagem de
+    origem cobre. Uma página de outro site no navegador do arquiteto não marca o download."""
+    id_ = revisada(api, fake, colado="Conciliação fora da janela\nO lote passa da janela.")
+    gerar_png(api)
+    a_entrega = f"/api/execucoes/{id_}/entrega"
+
+    lido = api.get(f"{a_entrega}/zip")
+    de_fora = api.post(f"{a_entrega}/zip", headers={"Origin": "http://outro-site.example"})
+
+    assert lido.status_code == 405
+    assert de_fora.status_code == 403
+    intacta = api.get(a_entrega).json()
+    assert intacta["download"] == {"estado": "pendente"}
+    assert intacta["estado"] == "pronta_para_entrega"
+    baixado = api.post(f"{a_entrega}/zip", headers={"Origin": "http://127.0.0.1"})
+    assert baixado.status_code == 200
+    assert api.get(a_entrega).json()["estado"] == "entregue"
+
+
 def test_a_pasted_card_offers_only_the_download_and_says_why(api, fake, falso):
     id_ = revisada(api, fake, colado="Conciliação fora da janela\nO lote passa da janela.")
     gerar_png(api)
@@ -148,7 +170,7 @@ def test_a_pasted_card_offers_only_the_download_and_says_why(api, fake, falso):
 
     vista = api.get(a_entrega).json()
     recusa = api.post(f"{a_entrega}/confluence", json={"espaco": "ARQ", "pai": None})
-    baixado = api.get(f"{a_entrega}/zip")
+    baixado = api.post(f"{a_entrega}/zip")
 
     assert vista["destinos"] == ["download"]
     assert vista["so_download"].startswith("O card PSR-482 foi colado no disparo")

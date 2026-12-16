@@ -580,17 +580,16 @@ export const revisoes = {
     chamar("POST", `${naRevisao(id)}/artefatos/${artefato}/ajuste`, eVistaDaRevisao, { versao, comentario }),
 };
 
-export const urlDoZip = (id: number) => `/api/${naEntrega(id)}/zip`;
-
 export const entregas = {
   ver: (id: number) => chamar("GET", naEntrega(id), eVistaDaEntrega),
   publicar: (id: number, destino: DestinoNoConfluence) => chamar("POST", `${naEntrega(id)}/confluence`, eVistaDaEntrega, destino),
   comentar: (id: number) => chamar("POST", `${naEntrega(id)}/jira`, eVistaDaEntrega),
   paginas: (espaco: string) => chamar("GET", `atlassian/paginas?espaco=${encodeURIComponent(espaco)}`, ePaginasDoEspaco),
-  // O zip vem como arquivo; uma recusa vem em JSON, com a frase.
+  // O zip vem como arquivo; uma recusa vem em JSON, com a frase. É POST porque baixar muda o
+  // estado da entrega: a checagem de origem da API barra outra página.
   baixar: async (id: number): Promise<{ tipo: "ok"; blob: Blob } | { tipo: "recusado"; erro: string }> => {
     try {
-      const r = await fetch(urlDoZip(id));
+      const r = await fetch(`/api/${naEntrega(id)}/zip`, { method: "POST" });
       if (r.ok) return { tipo: "ok", blob: await r.blob() };
       const json: unknown = await r.json().catch(() => undefined);
       return { tipo: "recusado", erro: eRecusa(json) ? json.erro : semResposta(r.status) };

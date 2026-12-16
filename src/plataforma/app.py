@@ -384,7 +384,8 @@ def criar_app(
     def comentar_no_jira(id_: Annotated[Numero, Caminho()]) -> entrega.VistaDaEntrega:
         return entregas.jira(id_)
 
-    @app.get(a_entrega + "/zip")
+    # Baixar muda o estado da entrega (e pode fechá-la): é POST, coberto pela checagem de origem.
+    @app.post(a_entrega + "/zip")
     def baixar_o_zip(id_: Annotated[Numero, Caminho()]) -> Response:
         nome, dados = entregas.zip(id_)
         return Response(
