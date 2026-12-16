@@ -11,12 +11,14 @@ import logging
 import os
 import shutil
 import sqlite3
+import traceback
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import DBAPIError
 
 from plataforma import banco
 from plataforma.__main__ import main
@@ -281,6 +283,25 @@ def test_an_old_database_migrates_its_secrets_on_its_own(tmp_path, caplog, model
     assert visto.get("token_guardado", visto.get("chave_guardada")) is True
     assert conta["token_guardado"] is True
     assert not any(s in caplog.text for s in SEGREDOS)
+
+
+def test_a_failed_migration_back_does_not_show_the_secret(tmp_path):
+    dados = tmp_path / "dados"
+    config = banco_da_u6(dados, {"modelo": HEADLESS, "atlassian": CONTA})
+    banco.abrir(dados)
+    config.attributes["cofre"] = lambda: banco.cofre(dados)
+    with sqlite3.connect(dados / ARQUIVO) as conexao:
+        conexao.execute(
+            "create trigger trava before update on configuracoes "
+            "begin select raise(abort, 'atualização travada'); end"
+        )
+
+    with pytest.raises(DBAPIError) as erro:
+        command.downgrade(config, "0006")
+
+    textos = (str(erro.value), repr(erro.value), "".join(traceback.format_exception(erro.value)))
+    assert "atualização travada" in textos[0]
+    assert not any(s in texto for s in SEGREDOS for texto in textos)
 
 
 def test_the_migration_back_to_the_u6_opens_the_secrets_again(tmp_path):
