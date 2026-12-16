@@ -167,6 +167,20 @@ def test_the_page_opens_with_the_adr_then_the_documents_then_the_diagrams(tmp_pa
     ]
 
 
+def test_the_jira_comment_lists_the_adr_then_the_documents_then_the_diagrams(tmp_path):
+    """O comentário lista os artefatos na ordem da página, qualquer que seja a ordem em que os
+    agentes entregaram."""
+    pronta = Pronta(tmp_path)
+
+    adf = comentario(pronta.ex, list(reversed(pronta.artefatos)), None)
+
+    (linha,) = [x for x in entregas.texto_do_adf(adf).splitlines() if x.startswith("Artefatos")]
+    assert linha == (
+        f"Artefatos: ADR “{ADR['titulo']}”; relatório de curadoria “{CURADORIA['titulo']}”; "
+        f"diagrama de fluxo “{FLUXO['titulo']}”."
+    )
+
+
 def test_the_jira_comment_keeps_hostile_text_in_text_nodes_and_links_the_page(tmp_path):
     pronta = Pronta(tmp_path, hostil=True)
     pagina = PaginaPublicada(

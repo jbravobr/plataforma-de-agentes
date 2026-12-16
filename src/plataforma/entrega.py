@@ -29,7 +29,7 @@ from typing import Annotated, Any
 from pydantic import Field
 from sqlalchemy import Engine
 
-from plataforma.artefatos import Artefato, Artefatos, Origem
+from plataforma.artefatos import DIAGRAMA, ESPECIES, Artefato, Artefatos, Origem
 from plataforma.atlassian import Anexo, ClienteAtlassian, FalhaNaAtlassian, PaginaDoEspaco
 from plataforma.banco import gravar, ler
 from plataforma.cadastros import _Formato
@@ -198,17 +198,20 @@ def xhtml(markdown: str) -> str:
     return "".join(saida)
 
 
+def na_ordem(artefatos: list[Artefato]) -> list[Artefato]:
+    """A ordem da página e do comentário: o ADR, que dá o título à página, os outros documentos
+    e os diagramas por último, qualquer que seja a ordem em que os agentes entregaram."""
+    return sorted(artefatos, key=lambda a: (a.tipo != "adr", ESPECIES[a.tipo].formatos == DIAGRAMA))
+
+
 def corpo_da_pagina(ex: Execucao, artefatos: list[Artefato]) -> str:
     base = nomes(ex, artefatos)
     partes = [
         f"<p>Entrega da execução {ex.id} do workflow “{escape(ex.workflow.nome)}” sobre o card "
         f"{escape(ex.card.chave)}, revisada e aceita pelo arquiteto na plataforma de agentes.</p>"
     ]
-    textos = {a.id: documento(a, ex, artefatos) for a in artefatos}
-    # A página tem o título do ADR: abre por ele, depois os outros documentos, e os diagramas
-    # por último, qualquer que seja a ordem em que os agentes entregaram.
-    for a in sorted(artefatos, key=lambda a: (a.tipo != "adr", textos[a.id] is None)):
-        texto = textos[a.id]
+    for a in na_ordem(artefatos):
+        texto = documento(a, ex, artefatos)
         if texto is not None:
             partes.append(xhtml(texto))
             continue
@@ -250,7 +253,7 @@ def comentario(ex: Execucao, artefatos: list[Artefato], pagina: PaginaPublicada 
     )
     paragrafos = [
         publicada,
-        [_texto(f"Artefatos: {'; '.join(nome(a) for a in artefatos)}.")],
+        [_texto(f"Artefatos: {'; '.join(nome(a) for a in na_ordem(artefatos))}.")],
         [_texto(f"Perguntas respondidas: {len(respondidas)} de {len(perguntas)}.")],
     ]
     return {
