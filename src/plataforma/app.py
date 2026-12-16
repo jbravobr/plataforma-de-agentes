@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from plataforma import agente, artefatos, conexoes, pacotes
+from plataforma import agente, artefatos, conexoes, pacotes, workflows
 from plataforma.banco import abrir, gravar, ler
 from plataforma.cadastros import (
     AGENTES,
@@ -202,6 +202,13 @@ def criar_app(
         return conexoes.espacos_do_confluence(conta, endereco_do_atlassian(conta.site))
 
     cadastros = Cadastros(banco)
+
+    # Antes das rotas do cadastro: /api/workflows/{numero} pegaria o "modelo" e recusaria.
+    @app.get("/api/workflows/modelo")
+    def modelo_pronto() -> workflows.Rascunho:
+        with cadastros.sessao() as sessao:
+            return workflows.modelo_pronto(sessao.listar(AGENTES), workflows.nome_livre(sessao))
+
     for tipo in TIPOS:
         _rotas_do_cadastro(app, cadastros, tipo)
 

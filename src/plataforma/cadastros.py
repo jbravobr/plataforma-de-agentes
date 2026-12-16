@@ -1,4 +1,4 @@
-"""Mandates, skills e agentes: o conteúdo de cada um e um só mecanismo de versões para os três.
+"""Mandates, skills, agentes e workflows: o conteúdo de cada um e um só mecanismo de versões.
 
 Formato dos dados:
 - Um cadastro é (tipo, numero). O número é sequencial por tipo e nunca volta: excluir o MAN-03
@@ -6,9 +6,13 @@ Formato dos dados:
 - Cada edição grava uma Versao{versao, em, nota, conteudo} com o conteúdo inteiro, validado pelo
   modelo do tipo. A versão atual é a de maior número. Salvar o mesmo conteúdo não cria versão.
 - Uma Referencia(campo, tipo, numero) liga um cadastro a outro: o agente cita as skills fixas pelo
-  número. Gravar exige que a referência exista; excluir é recusado enquanto a versão atual de
-  outro cadastro cita o excluído.
-- Skills e agentes têm nome único, sem diferença de maiúsculas; mandates têm código.
+  número, e cada fase do workflow cita o agente dela. Gravar exige que a referência exista;
+  excluir é recusado enquanto a versão atual de outro cadastro cita o excluído.
+- Workflow{nome, descricao, fases[Fase{nome, agente, instrucao, artefatos, portao}]}: as fases
+  rodam na ordem da lista. `artefatos` são os que a fase espera do agente; `portao` é None ou
+  Portao{criterio}, o veredito que o agente dá no fim da fase. O veredito marca a execução e ela
+  segue (execucoes.py).
+- Skills, agentes e workflows têm nome único, sem diferença de maiúsculas; mandates têm código.
 
 O que muda de um tipo para outro fica no registro `Tipo`, não em ramos espalhados."""
 
@@ -17,9 +21,9 @@ from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Annotated, Generic, Literal, NamedTuple, TypeVar
+from typing import Annotated, Any, Generic, Literal, NamedTuple, TypeVar
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field
 from pydantic_core import PydanticCustomError
 from sqlalchemy import (
     JSON,
@@ -138,6 +142,42 @@ class Agente(AgenteBase):
     skills: Annotated[list[Numero], Field(max_length=200), AfterValidator(_sem_repetir)]
 
 
+FASES = 20
+
+
+def _escolhido(valor: Any) -> Any:
+    if valor is None:
+        raise PydanticCustomError("campo", "Escolha o agente desta fase.")
+    return valor
+
+
+def _fases(fases: Any) -> Any:
+    """Antes de validar cada fase: uma lista longa demais é recusada sem ler as fases."""
+    if isinstance(fases, list) and not fases:
+        raise PydanticCustomError("campo", "Adicione ao menos uma fase.")
+    if isinstance(fases, list) and len(fases) > FASES:
+        raise PydanticCustomError("campo", f"Use até {FASES} fases.")
+    return fases
+
+
+class Portao(_Formato):
+    criterio: Annotated[str, _texto("Escreva o critério do portão.", 1_000)]
+
+
+class Fase(_Formato):
+    nome: Annotated[str, _texto("Dê um nome à fase.", 120)]
+    agente: Annotated[Numero, BeforeValidator(_escolhido)]
+    instrucao: Annotated[str, _texto("Escreva a instrução da fase.", 20_000)]
+    artefatos: Annotated[list[Artefato], Field(max_length=20), AfterValidator(_sem_repetir)]
+    portao: Portao | None
+
+
+class Workflow(_Formato):
+    nome: Annotated[str, _texto("Dê um nome ao workflow.", 120)]
+    descricao: Annotated[str, _texto("Escreva a descrição do workflow.", 2_000)]
+    fases: Annotated[list[Fase], BeforeValidator(_fases)]
+
+
 C = TypeVar("C", bound=_Formato)
 
 
@@ -195,6 +235,18 @@ def _e(nomes: list[str]) -> str:
     return nomes[0] if len(nomes) == 1 else f"{', '.join(nomes[:-1])} e {nomes[-1]}"
 
 
+def _agente_em_uso(nome: str, workflows: list[str]) -> str:
+    if len(workflows) == 1:
+        return (
+            f"O agente “{nome}” está no workflow {workflows[0]}. "
+            "Tire o agente das fases desse workflow antes de excluir."
+        )
+    return (
+        f"O agente “{nome}” está nos workflows {_e(workflows)}. "
+        "Tire o agente das fases desses workflows antes de excluir."
+    )
+
+
 def _skill_em_uso(nome: str, agentes: list[str]) -> str:
     if len(agentes) == 1:
         return (
@@ -229,8 +281,21 @@ AGENTES: Tipo[Agente] = Tipo(
     "um agente",
     nome=lambda a: a.nome,
     referencias=lambda a: (Referencia("skills", SKILLS, n) for n in a.skills),
+    em_uso=_agente_em_uso,
 )
-TIPOS = (MANDATES, SKILLS, AGENTES)
+WORKFLOWS: Tipo[Workflow] = Tipo(
+    "workflow",
+    "workflows",
+    Workflow,
+    lambda n: f"W{n}",
+    "o workflow",
+    "um workflow",
+    nome=lambda w: w.nome,
+    referencias=lambda w: (
+        Referencia(f"fases.{i}.agente", AGENTES, f.agente) for i, f in enumerate(w.fases)
+    ),
+)
+TIPOS = (MANDATES, SKILLS, AGENTES, WORKFLOWS)
 
 
 class NaoExiste(Exception):
