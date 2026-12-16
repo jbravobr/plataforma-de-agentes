@@ -11,6 +11,7 @@ import anthropic
 import httpx
 from pydantic import BaseModel
 
+from plataforma.atlassian import EspacosLidos
 from plataforma.configuracoes import Atlassian, Gateway, Headless
 from plataforma.modelo.gateway import GatewayAnthropic, anthropic_client
 from plataforma.modelo.gateway_openai import GatewayOpenAI, openai_client
@@ -324,10 +325,14 @@ CONFIGURE_O_ATLASSIAN = (
 )
 
 
-def espacos_do_confluence(conta: Atlassian, endereco: str) -> Espacos:
+def espacos_do_confluence(
+    conta: Atlassian, endereco: str, lidos: EspacosLidos | None = None
+) -> Espacos:
     """Lista os espaços ativos, página por página. Só segue o link da próxima página quando ele
-    é um caminho do próprio site: o token não vai para outro host."""
+    é um caminho do próprio site: o token não vai para outro host. A lista inteira fica em
+    `lidos`, para a entrega não ler os espaços de novo."""
     achados: list[Espaco] = []
+    ids: dict[str, str] = {}
     caminho: str | None = "/wiki/api/v2/spaces"
     parametros: dict[str, str | int] | None = {"limit": 250, "status": "current"}
     with httpx.Client(
@@ -355,10 +360,13 @@ def espacos_do_confluence(conta: Atlassian, endereco: str) -> Espacos:
             try:
                 corpo = resposta.json()
                 achados += [Espaco(chave=e["key"], nome=e["name"]) for e in corpo["results"]]
+                ids |= {e["key"]: str(e["id"]) for e in corpo["results"] if "id" in e}
                 caminho = (corpo.get("_links") or {}).get("next")
             except (ValueError, KeyError, TypeError, AttributeError):
                 return Espacos(
                     espacos=[], erro="O Confluence respondeu num formato que a plataforma não lê."
                 )
             parametros = None
+    if lidos is not None:
+        lidos.lembrar(conta.site, ids, lista_inteira=True)
     return Espacos(espacos=sorted(achados, key=lambda e: e.chave))

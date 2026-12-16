@@ -34,6 +34,21 @@ class Espaco(NamedTuple):
     chave: str
 
 
+class EspacosLidos:
+    """O id de cada espaço já lido, por site e chave. A lista dos espaços que a tela pede
+    substitui o que havia do site; a publicação e as páginas do espaço pegam o id daqui e só
+    leem /wiki/api/v2/spaces quando a chave ainda não foi vista."""
+
+    def __init__(self) -> None:
+        self._ids: dict[str, dict[str, str]] = {}
+
+    def lembrar(self, site: str, ids: dict[str, str], lista_inteira: bool = False) -> None:
+        self._ids[site] = dict(ids) if lista_inteira else {**self._ids.get(site, {}), **ids}
+
+    def id_(self, site: str, chave: str) -> str | None:
+        return self._ids.get(site, {}).get(chave)
+
+
 class Pagina(NamedTuple):
     id: str
     titulo: str
@@ -121,8 +136,9 @@ class ClienteAtlassian:
     """As poucas chamadas que a entrega faz. `endereco` é para onde elas vão: o próprio site, ou
     o Atlassian falso nos testes e na prova."""
 
-    def __init__(self, conta: Atlassian, endereco: str):
+    def __init__(self, conta: Atlassian, endereco: str, lidos: EspacosLidos | None = None):
         self._conta = conta
+        self._lidos = EspacosLidos() if lidos is None else lidos
         self._http = httpx.Client(
             base_url=endereco,
             auth=(conta.email, conta.token),
@@ -192,6 +208,8 @@ class ClienteAtlassian:
     # --- o Confluence ---------------------------------------------------------------------
 
     def espaco(self, chave: str) -> Espaco:
+        if (lido := self._lidos.id_(self.site, chave)) is not None:
+            return Espaco(lido, chave)
         acao = f"procurar o espaço {chave}"
         resposta = self._pedir("GET", "/wiki/api/v2/spaces", acao, params={"keys": chave})
         achados = [e for e in self._ler(_Espacos, resposta, acao).results if e.key == chave]
@@ -200,6 +218,7 @@ class ClienteAtlassian:
                 f"O espaço {chave} não existe no Confluence, ou a conta {self._conta.email} não o "
                 "enxerga."
             )
+        self._lidos.lembrar(self.site, {chave: str(achados[0].id)})
         return Espaco(str(achados[0].id), chave)
 
     def paginas(self, chave: str) -> list[PaginaDoEspaco]:

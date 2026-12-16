@@ -24,6 +24,7 @@ from plataforma import (
     revisao,
     workflows,
 )
+from plataforma.atlassian import EspacosLidos
 from plataforma.banco import abrir, gravar, ler
 from plataforma.cadastros import (
     AGENTES,
@@ -209,12 +210,15 @@ def criar_app(
         conta = completar_atlassian(enviado, atlassian_guardado())
         return conexoes.testar_atlassian(conta, endereco_do_atlassian(conta.site))
 
+    # O id de cada espaço lido, para a entrega não ler os espaços de novo a cada passo.
+    lidos = EspacosLidos()
+
     @app.get("/api/atlassian/espacos")
     def espacos_do_confluence() -> conexoes.Espacos:
         conta = atlassian_guardado()
         if conta is None:
             return conexoes.Espacos(espacos=[], erro=conexoes.CONFIGURE_O_ATLASSIAN)
-        return conexoes.espacos_do_confluence(conta, endereco_do_atlassian(conta.site))
+        return conexoes.espacos_do_confluence(conta, endereco_do_atlassian(conta.site), lidos)
 
     cadastros = Cadastros(banco)
 
@@ -366,7 +370,7 @@ def criar_app(
         return revisoes.desfazer_aceite(id_, artefato)
 
     entregas = entrega.Entregas(
-        as_execucoes, armazem, banco, atlassian_guardado, endereco_do_atlassian
+        as_execucoes, armazem, banco, atlassian_guardado, endereco_do_atlassian, lidos
     )
     a_entrega = "/api/execucoes/{id_}/entrega"
 

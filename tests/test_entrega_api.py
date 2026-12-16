@@ -206,3 +206,40 @@ def test_the_parent_page_is_chosen_from_the_space_and_remembered(api, fake, fals
         "espaco": "ARQ",
         "pai": "900",
     }
+
+
+def test_a_publication_from_the_screen_reads_the_spaces_once(api, fake, falso):
+    """A tela lista os espaços, as páginas do escolhido e publica: o id do espaço vem da lista,
+    sem ler /wiki/api/v2/spaces de novo a cada passo."""
+    id_ = revisada(api, fake)
+    gerar_png(api)
+    antes = len(falso.pedidos)
+
+    espacos = api.get("/api/atlassian/espacos").json()
+    paginas = api.get("/api/atlassian/paginas", params={"espaco": "ARQ"}).json()
+    publicada = api.post(
+        f"/api/execucoes/{id_}/entrega/confluence", json={"espaco": "ARQ", "pai": None}
+    ).json()
+
+    assert [e["chave"] for e in espacos["espacos"]] == ["ARQ"]
+    assert paginas["erro"] is None
+    assert publicada["confluence"]["estado"] == "feito"
+    lidas = [p for p in falso.pedidos[antes:] if p["caminho"] == "/wiki/api/v2/spaces"]
+    assert len(lidas) == 1
+
+
+def test_a_publication_without_the_list_reads_the_space_once(api, fake, falso):
+    id_ = revisada(api, fake)
+    gerar_png(api)
+    antes = len(falso.pedidos)
+
+    publicada = api.post(
+        f"/api/execucoes/{id_}/entrega/confluence", json={"espaco": "ARQ", "pai": None}
+    ).json()
+    de_novo = api.post(
+        f"/api/execucoes/{id_}/entrega/confluence", json={"espaco": "ARQ", "pai": None}
+    ).json()
+
+    assert publicada["confluence"]["estado"] == de_novo["confluence"]["estado"] == "feito"
+    lidas = [p for p in falso.pedidos[antes:] if p["caminho"] == "/wiki/api/v2/spaces"]
+    assert len(lidas) == 1

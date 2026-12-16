@@ -30,7 +30,13 @@ from pydantic import Field
 from sqlalchemy import Engine
 
 from plataforma.artefatos import DIAGRAMA, ESPECIES, Artefato, Artefatos, Origem
-from plataforma.atlassian import Anexo, ClienteAtlassian, FalhaNaAtlassian, PaginaDoEspaco
+from plataforma.atlassian import (
+    Anexo,
+    ClienteAtlassian,
+    EspacosLidos,
+    FalhaNaAtlassian,
+    PaginaDoEspaco,
+)
 from plataforma.banco import gravar, ler
 from plataforma.cadastros import _Formato
 from plataforma.configuracoes import Atlassian
@@ -452,12 +458,17 @@ class Entregas:
         banco: Engine,
         conta: Callable[[], Atlassian | None],
         endereco: Callable[[str], str],
+        lidos: EspacosLidos | None = None,
     ):
         self._execucoes = execucoes
         self._artefatos = artefatos
         self._banco = banco
         self._conta = conta
         self._endereco = endereco
+        self._lidos = EspacosLidos() if lidos is None else lidos
+
+    def _cliente(self, conta: Atlassian) -> ClienteAtlassian:
+        return ClienteAtlassian(conta, self._endereco(conta.site), self._lidos)
 
     def artefatos(self, id_: int) -> list[Artefato]:
         return self._artefatos.da_origem(Origem(tipo="execucao", id=id_))
@@ -503,7 +514,7 @@ class Entregas:
         if conta is None:
             return PaginasDoEspaco(paginas=[], erro=CONFIGURE)
         try:
-            with ClienteAtlassian(conta, self._endereco(conta.site)) as cliente:
+            with self._cliente(conta) as cliente:
                 achadas: list[PaginaDoEspaco] = cliente.paginas(espaco)
         except FalhaNaAtlassian as exc:
             return PaginasDoEspaco(paginas=[], erro=str(exc))
@@ -541,7 +552,7 @@ class Entregas:
         pagina, falha = None, None
         try:
             artefatos = self.artefatos(id_)
-            with ClienteAtlassian(conta, self._endereco(conta.site)) as cliente:
+            with self._cliente(conta) as cliente:
                 pagina = publicar_no_confluence(
                     cliente,
                     titulo_da_pagina(ex, artefatos),
@@ -564,7 +575,7 @@ class Entregas:
         feito, falha = None, None
         try:
             adf = comentario(ex, self.artefatos(id_), ex.entrega.pagina)
-            with ClienteAtlassian(conta, self._endereco(conta.site)) as cliente:
+            with self._cliente(conta) as cliente:
                 feito = comentar_no_jira(cliente, ex.card.chave, adf, ex.entrega.comentario)
         except FalhaNaAtlassian as exc:
             falha = f"O Jira não recebeu o comentário. {exc}"
