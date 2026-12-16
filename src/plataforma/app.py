@@ -14,13 +14,15 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from plataforma import agente, artefatos, conexoes, pacotes, workflows
+from plataforma import agente, artefatos, conexoes, execucoes, pacotes, workflows
 from plataforma.banco import abrir, gravar, ler
 from plataforma.cadastros import (
     AGENTES,
     MANDATES,
     SKILLS,
     TIPOS,
+    Agente,
+    Cadastro,
     Cadastros,
     EmUso,
     Enviado,
@@ -281,6 +283,34 @@ def criar_app(
         artefatos=armazem,
     )
     conversas = Conversas(banco, cadastros, functools.partial(agente.responder, ambiente=ambiente))
+
+    def agente_atual(numero: int) -> Cadastro[Agente] | None:
+        try:
+            with cadastros.sessao() as sessao:
+                return sessao.ler(AGENTES, numero)
+        except NaoExiste:
+            return None
+
+    das_execucoes = execucoes.Ambiente(agente=ambiente, agentes=agente_atual)
+    as_execucoes = execucoes.Execucoes(
+        banco, cadastros, functools.partial(execucoes.executar, ambiente=das_execucoes)
+    )
+
+    @app.post("/api/execucoes", status_code=201)
+    def disparar(disparo: execucoes.Disparo) -> execucoes.Execucao:
+        return as_execucoes.disparar(disparo)
+
+    @app.get("/api/execucoes")
+    def listar_as_execucoes() -> list[execucoes.ResumoDaExecucao]:
+        return as_execucoes.listar()
+
+    @app.get("/api/execucoes/contagem")
+    def contar_as_execucoes() -> dict[str, int]:
+        return as_execucoes.contagem()
+
+    @app.get("/api/execucoes/{id_}")
+    def ler_a_execucao(id_: Annotated[Numero, Caminho()]) -> execucoes.Execucao:
+        return as_execucoes.ler(id_)
 
     @app.get("/api/conversas")
     def listar_as_conversas() -> list[Resumo]:
