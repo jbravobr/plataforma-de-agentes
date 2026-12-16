@@ -37,9 +37,24 @@ def criar(api, rota, conteudo):
     return resposta.json()
 
 
-def exportar(api, agentes=(), skills=()):
+def exportar(api, agentes=(), skills=(), workflows=()):
     busca = [("agentes", n) for n in agentes] + [("skills", n) for n in skills]
+    busca += [("workflows", n) for n in workflows]
     return api.get("/api/pacotes/exportacao", params=busca)
+
+
+def workflow(*agentes, nome="Curadoria → Artefatos → Revisão"):
+    fases = [
+        {
+            "nome": f"Fase {n}",
+            "agente": a,
+            "instrucao": "Faça a fase.",
+            "artefatos": ["curadoria"],
+            "portao": {"criterio": "O card está pronto."} if n == 1 else None,
+        }
+        for n, a in enumerate(agentes, 1)
+    ]
+    return {"nome": nome, "descricao": "O caminho padrão.", "fases": fases}
 
 
 @pytest.fixture
@@ -87,7 +102,12 @@ def test_the_package_never_takes_mandates_settings_or_secrets(com_curador, atlas
     texto = exportar(api, agentes=[curador["numero"]], skills=[1, 2]).text
 
     assert set(json.loads(texto)) == {
-        "formato", "versao_do_formato", "exportado_em", "agentes", "skills", "workflows"
+        "formato",
+        "versao_do_formato",
+        "exportado_em",
+        "agentes",
+        "skills",
+        "workflows",
     }
     for proibido in (SEGREDO, "Regra secreta", "MAN-01", "acme.atlassian.net", "192.168.80.1"):
         assert proibido not in texto
@@ -98,7 +118,9 @@ def test_exporting_nothing_or_a_missing_item_is_refused_with_a_sentence(platafor
     perdido = exportar(plataforma, agentes=[9])
 
     assert vazio.status_code == 422
-    assert vazio.json()["campos"] == {"itens": "Marque ao menos um agente ou uma skill."}
+    assert vazio.json()["campos"] == {
+        "itens": "Marque ao menos um agente, uma skill ou um workflow."
+    }
     assert perdido.status_code == 404
     assert perdido.json() == {"erro": "Não achei o agente 9 nesta instalação."}
 
@@ -265,8 +287,15 @@ def pacote_valido(**mudancas):
             "mais de uma skill chamada “checagem de MANDATES”",
         ),
         (
-            json.dumps(pacote_valido(workflows=[{"nome": "Revisão"}])).encode(),
-            "traz workflows, que esta versão da plataforma ainda não importa",
+            json.dumps(
+                pacote_valido(workflows=[{**workflow("Curador de cards"), "fases": []}])
+            ).encode(),
+            "workflows › 1 › fases: Adicione ao menos uma fase.",
+        ),
+        (
+            json.dumps(pacote_valido(workflows=[workflow("Revisor")])).encode(),
+            "O workflow “Curadoria → Artefatos → Revisão” usa o agente “Revisor”, que não está "
+            "no pacote.",
         ),
         (
             json.dumps(pacote_valido(skills=[{**SKILL, "nome": " "}])).encode(),
@@ -345,3 +374,74 @@ def test_an_import_from_another_origin_is_refused(plataforma):
 
     assert resposta.status_code == 403
     assert plataforma.get("/api/skills").json() == []
+
+
+# Workflows no pacote
+
+
+def test_exporting_a_workflow_takes_its_agents_and_their_skills(com_curador):
+    api, curador = com_curador
+    criado = criar(api, "workflows", workflow(curador["numero"], curador["numero"]))
+
+    pacote = json.loads(exportar(api, workflows=[criado["numero"]]).content)
+
+    assert [a["nome"] for a in pacote["agentes"]] == ["Curador de cards"]
+    assert [s["nome"] for s in pacote["skills"]] == ["Checagem de mandates"]
+    (levado,) = pacote["workflows"]
+    assert levado["nome"] == "Curadoria → Artefatos → Revisão"
+    assert [f["agente"] for f in levado["fases"]] == ["Curador de cards", "Curador de cards"]
+    assert levado["fases"][0]["portao"] == {"criterio": "O card está pronto."}
+
+
+def test_a_workflow_moves_to_another_installation_pointing_at_the_new_agents(com_curador, outra):
+    api, curador = com_curador
+    revisor = criar(api, "agentes", agente("Revisor"))
+    criado = criar(api, "workflows", workflow(curador["numero"], revisor["numero"]))
+    arquivo = json.loads(exportar(api, workflows=[criado["numero"]]).content)
+    criar(outra, "agentes", agente("Outro que já existia"))
+
+    previa = outra.post("/api/pacotes/previa", content=json.dumps(arquivo)).json()
+    importado = outra.post("/api/pacotes/importacao", json={"pacote": arquivo, "escolhas": []})
+
+    assert [(i["tipo"], i["nome"]) for i in previa["itens"]] == [
+        ("agente", "Curador de cards"),
+        ("agente", "Revisor"),
+        ("skill", "Checagem de mandates"),
+        ("workflow", "Curadoria → Artefatos → Revisão"),
+    ]
+    assert importado.status_code == 200, importado.text
+    itens = [(i["tipo"], i["desfecho"], i["codigo"]) for i in importado.json()["itens"]]
+    assert itens[-1] == ("workflow", "novo", "W1")
+    trazido = outra.get("/api/workflows/1").json()["conteudo"]
+    nomes = {a["numero"]: a["conteudo"]["nome"] for a in outra.get("/api/agentes").json()}
+    assert [nomes[f["agente"]] for f in trazido["fases"]] == ["Curador de cards", "Revisor"]
+
+
+def test_a_workflow_follows_the_choice_made_for_its_agent(com_curador, outra):
+    api, curador = com_curador
+    criado = criar(api, "workflows", workflow(curador["numero"]))
+    arquivo = json.loads(exportar(api, workflows=[criado["numero"]]).content)
+    existente = criar(outra, "agentes", agente("Curador de cards"))
+    criar(outra, "workflows", workflow(existente["numero"]))
+    escolhas = [
+        {"tipo": "agente", "nome": "Curador de cards", "escolha": "manter_os_dois"},
+        {
+            "tipo": "workflow",
+            "nome": "Curadoria → Artefatos → Revisão",
+            "escolha": "substituir",
+        },
+    ]
+
+    importado = outra.post(
+        "/api/pacotes/importacao", json={"pacote": arquivo, "escolhas": escolhas}
+    )
+
+    assert importado.status_code == 200, importado.text
+    desfechos = {i["tipo"]: i["desfecho"] for i in importado.json()["itens"]}
+    assert desfechos["workflow"] == "substituido"
+    copia = next(
+        a["numero"]
+        for a in outra.get("/api/agentes").json()
+        if a["conteudo"]["nome"] == "Curador de cards (importado)"
+    )
+    assert outra.get("/api/workflows/1").json()["conteudo"]["fases"][0]["agente"] == copia

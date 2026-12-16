@@ -1,11 +1,12 @@
-"""O pacote que leva agentes e skills de uma instalação para outra.
+"""O pacote que leva agentes, skills e workflows de uma instalação para outra.
 
 Formato, versão 1: um arquivo JSON
   {formato: "plataforma-de-agentes/pacote", versao_do_formato: 1, exportado_em,
-   agentes: [AgenteNoPacote], skills: [Skill], workflows: []}
-- O agente no pacote cita as skills pelo nome, porque o número muda de uma instalação para outra.
-  Exportar um agente leva junto as skills que ele fixa.
-- Workflows têm o lugar reservado e chegam na U5; até lá a lista vai e volta vazia.
+   agentes: [AgenteNoPacote], skills: [Skill], workflows: [WorkflowNoPacote]}
+- O agente no pacote cita as skills pelo nome, e a fase do workflow cita o agente pelo nome,
+  porque o número muda de uma instalação para outra. Exportar um workflow leva junto os agentes
+  das fases, e exportar um agente leva junto as skills que ele fixa.
+- A lista workflows existia vazia desde a U2; o formato continua na versão 1.
 - O pacote não tem lugar para mandates, configurações nem segredos: o modelo recusa campo a mais.
 
 O arquivo importado é dado externo. `ler` confere JSON, formato, versão e campos e devolve um
@@ -20,31 +21,41 @@ import json
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, Field, ValidationError, model_validator
+from pydantic import AfterValidator, BeforeValidator, Field, ValidationError, model_validator
 from pydantic_core import PydanticCustomError
 
 from plataforma.cadastros import (
     AGENTES,
     SKILLS,
+    WORKFLOWS,
     Agente,
     AgenteBase,
     Cadastro,
+    Fase,
+    FaseBase,
     NomeDaSkill,
     Sessao,
     Skill,
     Tipo,
+    Workflow,
+    WorkflowBase,
     _Formato,
     _sem_repetir,
+    _texto,
     chave_do_nome,
+    fases_na_medida,
 )
 
 FORMATO = "plataforma-de-agentes/pacote"
 VERSAO = 1
 LIMITE = 1024 * 1024
 NOTA = "Importada de um pacote"
-TipoNoPacote = Literal["agente", "skill"]
+TipoNoPacote = Literal["agente", "skill", "workflow"]
 Escolha = Literal["pular", "substituir", "manter_os_dois"]
 Desfecho = Literal["novo", "substituido", "igual", "pulado", "copia"]
+
+
+NomeDoAgente = Annotated[str, _texto("Diga o nome do agente da fase.", 120)]
 
 
 class PacoteRecusado(Exception):
@@ -55,19 +66,19 @@ class PacoteGrande(PacoteRecusado):
     pass
 
 
-GRANDE = "O pacote passa de 1 MB. Exporte menos agentes e skills por pacote."
-
-
-def _sem_workflows(workflows: list[Any]) -> list[Any]:
-    if workflows:
-        raise PydanticCustomError(
-            "campo", "Este pacote traz workflows, que esta versão da plataforma ainda não importa."
-        )
-    return workflows
+GRANDE = "O pacote passa de 1 MB. Exporte menos agentes, skills e workflows por pacote."
 
 
 class AgenteNoPacote(AgenteBase):
     skills: Annotated[list[NomeDaSkill], Field(max_length=200), AfterValidator(_sem_repetir)]
+
+
+class FaseNoPacote(FaseBase):
+    agente: NomeDoAgente
+
+
+class WorkflowNoPacote(WorkflowBase):
+    fases: Annotated[list[FaseNoPacote], BeforeValidator(fases_na_medida)]
 
 
 class Pacote(_Formato):
@@ -76,13 +87,14 @@ class Pacote(_Formato):
     exportado_em: datetime
     agentes: Annotated[list[AgenteNoPacote], Field(max_length=500)]
     skills: Annotated[list[Skill], Field(max_length=500)]
-    workflows: Annotated[list[Any], AfterValidator(_sem_workflows)]
+    workflows: Annotated[list[WorkflowNoPacote], Field(max_length=500)] = []
 
     @model_validator(mode="after")
     def _coerente(self) -> "Pacote":
         grupos = (
             ("mais de um agente chamado", [a.nome for a in self.agentes]),
             ("mais de uma skill chamada", [s.nome for s in self.skills]),
+            ("mais de um workflow chamado", [w.nome for w in self.workflows]),
         )
         for frase, nomes in grupos:
             vistos: set[str] = set()
@@ -97,6 +109,15 @@ class Pacote(_Formato):
                     raise PydanticCustomError(
                         "campo",
                         f"O agente “{agente.nome}” fixa a skill “{nome}”, que não está no pacote.",
+                    )
+        agentes = {chave_do_nome(a.nome) for a in self.agentes}
+        for workflow in self.workflows:
+            for fase in workflow.fases:
+                if chave_do_nome(fase.agente) not in agentes:
+                    raise PydanticCustomError(
+                        "campo",
+                        f"O workflow “{workflow.nome}” usa o agente “{fase.agente}”, que não está "
+                        "no pacote.",
                     )
         return self
 
@@ -185,13 +206,18 @@ def ler(dados: Any) -> Pacote:
 def exportar(
     agentes: list[Cadastro[Agente]],
     skills: list[Cadastro[Skill]],
-    todas: list[Cadastro[Skill]],
+    workflows: list[Cadastro[Workflow]],
+    todos_os_agentes: list[Cadastro[Agente]],
+    todas_as_skills: list[Cadastro[Skill]],
     agora: datetime,
 ) -> Pacote:
-    """Os agentes e as skills escolhidos, mais as skills que esses agentes fixam, na ordem dos
-    números."""
-    nome_da_skill = {s.numero: s.conteudo for s in todas}
-    fixas = (n for a in agentes for n in a.conteudo.skills)
+    """Os itens escolhidos, mais os agentes que esses workflows usam e as skills que os agentes
+    fixam, na ordem dos números."""
+    agente_do_numero = {a.numero: a for a in todos_os_agentes}
+    usados = (f.agente for w in workflows for f in w.conteudo.fases)
+    levados = [agente_do_numero[n] for n in sorted({*(a.numero for a in agentes), *usados})]
+    nome_da_skill = {s.numero: s.conteudo for s in todas_as_skills}
+    fixas = (n for a in levados for n in a.conteudo.skills)
     numeros = sorted({*(s.numero for s in skills), *fixas})
     return Pacote(
         formato=FORMATO,
@@ -202,10 +228,22 @@ def exportar(
                 **a.conteudo.model_dump(exclude={"skills"}),
                 skills=[nome_da_skill[n].nome for n in a.conteudo.skills],
             )
-            for a in agentes
+            for a in levados
         ],
         skills=[nome_da_skill[n] for n in numeros],
-        workflows=[],
+        workflows=[
+            WorkflowNoPacote(
+                **w.conteudo.model_dump(exclude={"fases"}),
+                fases=[
+                    FaseNoPacote(
+                        **f.model_dump(exclude={"agente"}),
+                        agente=agente_do_numero[f.agente].conteudo.nome,
+                    )
+                    for f in w.conteudo.fases
+                ],
+            )
+            for w in workflows
+        ],
     )
 
 
@@ -224,12 +262,14 @@ def _itens(pacote: Pacote) -> list[tuple[TipoNoPacote, Tipo, str]]:
     return [
         *(("agente", AGENTES, a.nome) for a in pacote.agentes),
         *(("skill", SKILLS, s.nome) for s in pacote.skills),
+        *(("workflow", WORKFLOWS, w.nome) for w in pacote.workflows),
     ]
 
 
 def importar(sessao: Sessao, pacote: Pacote, escolhas: list[EscolhaDoItem]) -> Importacao:
-    """Skills primeiro, para os agentes acharem o número delas; a resposta segue a ordem da
-    prévia. Roda numa sessão só: um item recusado desfaz a importação inteira."""
+    """Skills primeiro, para os agentes acharem o número delas, e agentes antes dos workflows,
+    pelo mesmo motivo; a resposta segue a ordem da prévia. Roda numa sessão só: um item recusado
+    desfaz a importação inteira."""
     escolha = {(e.tipo, chave_do_nome(e.nome)): e.escolha for e in escolhas}
     nomes_das_skills = {chave_do_nome(s.nome) for s in pacote.skills}
     nomes_dos_agentes = {chave_do_nome(a.nome) for a in pacote.agentes}
@@ -239,8 +279,10 @@ def importar(sessao: Sessao, pacote: Pacote, escolhas: list[EscolhaDoItem]) -> I
         item, numero = _um(sessao, SKILLS, "skill", skill, escolha, nomes_das_skills)
         numero_da_skill[chave_do_nome(skill.nome)] = numero
         das_skills.append(item)
-    dos_agentes = [
-        _um(
+    numero_do_agente: dict[str, int] = {}
+    dos_agentes: list[ItemImportado] = []
+    for agente in pacote.agentes:
+        item, numero = _um(
             sessao,
             AGENTES,
             "agente",
@@ -250,17 +292,38 @@ def importar(sessao: Sessao, pacote: Pacote, escolhas: list[EscolhaDoItem]) -> I
             ),
             escolha,
             nomes_dos_agentes,
+        )
+        numero_do_agente[chave_do_nome(agente.nome)] = numero
+        dos_agentes.append(item)
+    nomes_dos_workflows = {chave_do_nome(w.nome) for w in pacote.workflows}
+    dos_workflows = [
+        _um(
+            sessao,
+            WORKFLOWS,
+            "workflow",
+            Workflow(
+                **workflow.model_dump(exclude={"fases"}),
+                fases=[
+                    Fase(
+                        **fase.model_dump(exclude={"agente"}),
+                        agente=numero_do_agente[chave_do_nome(fase.agente)],
+                    )
+                    for fase in workflow.fases
+                ],
+            ),
+            escolha,
+            nomes_dos_workflows,
         )[0]
-        for agente in pacote.agentes
+        for workflow in pacote.workflows
     ]
-    return Importacao(itens=[*dos_agentes, *das_skills])
+    return Importacao(itens=[*dos_agentes, *das_skills, *dos_workflows])
 
 
 def _um(
     sessao: Sessao,
     tipo: Tipo,
     rotulo: TipoNoPacote,
-    conteudo: Skill | Agente,
+    conteudo: Skill | Agente | Workflow,
     escolha: dict[tuple[str, str], Escolha],
     do_pacote: set[str],
 ) -> tuple[ItemImportado, int]:

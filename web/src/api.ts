@@ -109,6 +109,13 @@ export type Agente = {
   nivel: Nivel;
   skills: number[];
 };
+// Workflow (U5): fases em ordem; o portão fica no fim da fase e só marca a execução.
+export type Portao = { criterio: string };
+export type Fase = { nome: string; agente: number; instrucao: string; artefatos: Artefato[]; portao: Portao | null };
+export type Workflow = { nome: string; descricao: string; fases: Fase[] };
+// O modelo pronto: a fase pode vir sem agente quando nenhum cadastrado serve.
+export type FaseDoRascunho = Omit<Fase, "agente"> & { agente: number | null };
+export type Rascunho = { nome: string; descricao: string; fases: FaseDoRascunho[] };
 export type Cadastro<C> = { numero: number; codigo: string; versao: number; em: string; conteudo: C };
 export type Versao<C> = { versao: number; em: string; nota: string; conteudo: C };
 export type Espacos = { espacos: { chave: string; nome: string }[]; erro: string | null };
@@ -139,6 +146,13 @@ const eAgente: Guarda<Agente> = (x): x is Agente =>
   lista(umDe(Object.keys(ARTEFATOS) as Artefato[]))(x.artefatos) &&
   umDe(Object.keys(NIVEIS) as Nivel[])(x.nivel) &&
   lista(numero)(x.skills);
+const eTipoDeArtefato = umDe(Object.keys(ARTEFATOS) as Artefato[]);
+const eFaseSemAgente = (x: unknown): x is Record<string, unknown> =>
+  objeto(x) && texto(x.nome) && texto(x.instrucao) && lista(eTipoDeArtefato)(x.artefatos) && (x.portao === null || (objeto(x.portao) && texto(x.portao.criterio)));
+const eWorkflow: Guarda<Workflow> = (x): x is Workflow =>
+  objeto(x) && texto(x.nome) && texto(x.descricao) && lista((f): f is Fase => eFaseSemAgente(f) && numero(f.agente))(x.fases);
+const eRascunho: Guarda<Rascunho> = (x): x is Rascunho =>
+  objeto(x) && texto(x.nome) && texto(x.descricao) && lista((f): f is FaseDoRascunho => eFaseSemAgente(f) && (f.agente === null || numero(f.agente)))(x.fases);
 const eCadastro =
   <C>(g: Guarda<C>): Guarda<Cadastro<C>> =>
   (x): x is Cadastro<C> =>
@@ -151,10 +165,11 @@ const eEspacos: Guarda<Espacos> = (x): x is Espacos =>
   objeto(x) && lista((e): e is { chave: string; nome: string } => objeto(e) && texto(e.chave) && texto(e.nome))(x.espacos) && (x.erro === null || texto(x.erro));
 
 // Um tipo de cadastro: a rota na API e a guarda do conteúdo.
-export type Tipo<C> = { rota: "mandates" | "skills" | "agentes"; guarda: Guarda<C> };
+export type Tipo<C> = { rota: "mandates" | "skills" | "agentes" | "workflows"; guarda: Guarda<C> };
 export const MANDATES: Tipo<Mandate> = { rota: "mandates", guarda: eMandate };
 export const SKILLS: Tipo<Skill> = { rota: "skills", guarda: eSkill };
 export const AGENTES: Tipo<Agente> = { rota: "agentes", guarda: eAgente };
+export const WORKFLOWS: Tipo<Workflow> = { rota: "workflows", guarda: eWorkflow };
 
 export const cadastros = {
   listar: <C>(t: Tipo<C>) => chamar("GET", t.rota, lista(eCadastro(t.guarda))),
@@ -164,19 +179,20 @@ export const cadastros = {
   editar: <C>(t: Tipo<C>, n: number, conteudo: C, nota = "") => chamar("PUT", `${t.rota}/${n}`, eCadastro(t.guarda), { conteudo, nota }),
   excluir: <C>(t: Tipo<C>, n: number) => chamar("DELETE", `${t.rota}/${n}`, nada),
   espacos: () => chamar("GET", "atlassian/espacos", eEspacos),
+  modeloDeWorkflow: () => chamar("GET", "workflows/modelo", eRascunho),
 };
 
-// Pacotes (U2): exportar e importar agentes e skills.
+// Pacotes (U2, workflows na U5): exportar e importar agentes, skills e workflows.
 
-export type TipoNoPacote = "agente" | "skill";
+export type TipoNoPacote = "agente" | "skill" | "workflow";
 export type ItemDaPrevia = { tipo: TipoNoPacote; nome: string; existe: boolean };
 export type Escolha = "pular" | "substituir" | "manter_os_dois";
 export type EscolhaDoItem = { tipo: TipoNoPacote; nome: string; escolha: Escolha };
 export type ItemImportado = { tipo: TipoNoPacote; nome: string; desfecho: "novo" | "substituido" | "igual" | "pulado" | "copia"; nome_final: string; codigo: string };
 // O pacote baixado: o nome do arquivo, o texto e os nomes que ele leva.
-export type Baixado = { arquivo: string; texto: string; agentes: string[]; skills: string[] };
+export type Baixado = { arquivo: string; texto: string; agentes: string[]; skills: string[]; workflows: string[] };
 
-const eTipoNoPacote = umDe(["agente", "skill"] as const);
+const eTipoNoPacote = umDe(["agente", "skill", "workflow"] as const);
 const ePrevia = (x: unknown): x is { itens: ItemDaPrevia[] } =>
   objeto(x) && lista((i): i is ItemDaPrevia => objeto(i) && eTipoNoPacote(i.tipo) && texto(i.nome) && booleano(i.existe))(x.itens);
 const eImportados = (x: unknown): x is { itens: ItemImportado[] } =>
@@ -187,8 +203,12 @@ const eImportados = (x: unknown): x is { itens: ItemImportado[] } =>
   )(x.itens);
 const nomes = (x: unknown) => (Array.isArray(x) ? x.map((i) => (objeto(i) && texto(i.nome) ? i.nome : "")) : []);
 
-async function exportar(agentes: number[], skills: number[]): Promise<Resposta<Baixado>> {
-  const busca = new URLSearchParams([...agentes.map((n) => ["agentes", String(n)]), ...skills.map((n) => ["skills", String(n)])]);
+async function exportar(agentes: number[], skills: number[], workflows: number[]): Promise<Resposta<Baixado>> {
+  const busca = new URLSearchParams([
+    ...agentes.map((n) => ["agentes", String(n)]),
+    ...skills.map((n) => ["skills", String(n)]),
+    ...workflows.map((n) => ["workflows", String(n)]),
+  ]);
   let r: Response;
   try {
     r = await fetch(`/api/pacotes/exportacao?${busca}`);
@@ -204,7 +224,7 @@ async function exportar(agentes: number[], skills: number[]): Promise<Resposta<B
   }
   const arquivo = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1];
   if (r.status === 200 && arquivo && objeto(json))
-    return { tipo: "ok", corpo: { arquivo, texto: textoDoCorpo, agentes: nomes(json.agentes), skills: nomes(json.skills) } };
+    return { tipo: "ok", corpo: { arquivo, texto: textoDoCorpo, agentes: nomes(json.agentes), skills: nomes(json.skills), workflows: nomes(json.workflows) } };
   if (r.status === 422 && eErroDeValidacao(json)) return { tipo: "invalido", erro: json };
   if ([404, 413].includes(r.status) && eRecusa(json)) return { tipo: "recusado", erro: json.erro };
   return { tipo: "sem-resposta", status: r.status };
@@ -245,7 +265,6 @@ const eSkillUsada: Guarda<SkillUsada> = (x): x is SkillUsada =>
   objeto(x) && texto(x.codigo) && texto(x.nome) && numero(x.versao) && umDe(["fixa", "escolhida"] as const)(x.como) && ou(texto)(x.motivo);
 const eFonteLida: Guarda<FonteLida> = (x): x is FonteLida => objeto(x) && umDe(["mandate", "jira", "confluence"] as const)(x.tipo) && texto(x.id) && texto(x.titulo);
 const eRecusaDoRastro: Guarda<Recusa> = (x): x is Recusa => objeto(x) && texto(x.ferramenta) && texto(x.alvo) && texto(x.texto);
-const eTipoDeArtefato = umDe(Object.keys(ARTEFATOS) as Artefato[]);
 const eEntregue: Guarda<ArtefatoEntregue> = (x): x is ArtefatoEntregue =>
   objeto(x) && numero(x.id) && numero(x.versao) && eTipoDeArtefato(x.tipo) && texto(x.titulo);
 const eRastro: Guarda<Rastro> = (x): x is Rastro =>

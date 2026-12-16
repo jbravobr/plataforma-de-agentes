@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   AGENTES,
   SKILLS,
+  WORKFLOWS,
   cadastros,
   pacotes,
   type Baixado,
@@ -12,7 +13,7 @@ import {
 } from "../api";
 import { Cabecalho, ComLeitura, mensagem, plural, useLeitura, type Problema } from "../pecas";
 
-const TIPO = { agente: "Agente", skill: "Skill" } as const;
+const TIPO = { agente: "Agente", skill: "Skill", workflow: "Workflow" } as const;
 const ESCOLHAS: [Escolha, string][] = [
   ["pular", "Pular"],
   ["substituir", "Substituir"],
@@ -22,6 +23,7 @@ const ESCOLHAS: [Escolha, string][] = [
 export function TelaPacotes({ avisar }: { avisar: (t: string) => void }) {
   const [agentes, recarregarAgentes] = useLeitura(() => cadastros.listar(AGENTES));
   const [skills, recarregarSkills] = useLeitura(() => cadastros.listar(SKILLS));
+  const [workflows, recarregarWorkflows] = useLeitura(() => cadastros.listar(WORKFLOWS));
   return (
     <>
       <Cabecalho
@@ -30,13 +32,20 @@ export function TelaPacotes({ avisar }: { avisar: (t: string) => void }) {
         lead="Leve agentes, skills e workflows para outra instalação, ou traga os de um colega. Mandates, configurações e tokens ficam fora do pacote."
       />
       <h2>Exportar</h2>
-      <ComLeitura leitura={agentes}>{(as) => <ComLeitura leitura={skills}>{(ss) => <Exportar agentes={as} skills={ss} />}</ComLeitura>}</ComLeitura>
+      <ComLeitura leitura={agentes}>
+        {(as) => (
+          <ComLeitura leitura={skills}>
+            {(ss) => <ComLeitura leitura={workflows}>{(ws) => <Exportar agentes={as} skills={ss} workflows={ws} />}</ComLeitura>}
+          </ComLeitura>
+        )}
+      </ComLeitura>
       <h2>Importar</h2>
       <Importar
         avisar={avisar}
         importado={() => {
           void recarregarAgentes();
           void recarregarSkills();
+          void recarregarWorkflows();
         }}
       />
     </>
@@ -52,7 +61,9 @@ function baixar({ arquivo, texto }: Baixado) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function Exportar({ agentes, skills }: { agentes: Cadastro<{ nome: string }>[]; skills: Cadastro<{ nome: string }>[] }) {
+type Itens = Cadastro<{ nome: string }>[];
+
+function Exportar({ agentes, skills, workflows }: { agentes: Itens; skills: Itens; workflows: Itens }) {
   // Tudo começa marcado, como no protótipo; o conjunto guarda o que o arquiteto desmarcou.
   const [fora, setFora] = useState<Set<string>>(new Set());
   const [baixado, setBaixado] = useState<Baixado | null>(null);
@@ -63,7 +74,7 @@ function Exportar({ agentes, skills }: { agentes: Cadastro<{ nome: string }>[]; 
     else novo.add(chave);
     setFora(novo);
   };
-  const grupo = (titulo: string, prefixo: string, itens: Cadastro<{ nome: string }>[]) => (
+  const grupo = (titulo: string, prefixo: string, itens: Itens) => (
     <fieldset>
       <legend>{titulo}</legend>
       {itens.length ? (
@@ -79,14 +90,15 @@ function Exportar({ agentes, skills }: { agentes: Cadastro<{ nome: string }>[]; 
     </fieldset>
   );
   const escolhidos = (prefixo: string, itens: Cadastro<unknown>[]) => itens.map((i) => i.numero).filter((n) => !fora.has(`${prefixo}${n}`));
-  const marcadas = new Set(skills.filter((s) => !fora.has(`s${s.numero}`)).map((s) => s.conteudo.nome));
-  const junto = baixado?.skills.filter((n) => !marcadas.has(n)) ?? [];
+  const marcados = (prefixo: string, itens: Itens) => new Set(itens.filter((i) => !fora.has(`${prefixo}${i.numero}`)).map((i) => i.conteudo.nome));
+  const [agentesMarcados, skillsMarcadas] = [marcados("a", agentes), marcados("s", skills)];
+  const junto = baixado ? [...baixado.agentes.filter((n) => !agentesMarcados.has(n)), ...baixado.skills.filter((n) => !skillsMarcadas.has(n))] : [];
   return (
     <form
       style={{ display: "grid", gap: 16 }}
       onSubmit={async (e) => {
         e.preventDefault();
-        const r = await pacotes.exportar(escolhidos("a", agentes), escolhidos("s", skills));
+        const r = await pacotes.exportar(escolhidos("a", agentes), escolhidos("s", skills), escolhidos("w", workflows));
         if (r.tipo !== "ok") {
           setBaixado(null);
           return setProblema(r);
@@ -99,10 +111,7 @@ function Exportar({ agentes, skills }: { agentes: Cadastro<{ nome: string }>[]; 
       <div className="tres">
         {grupo("Agentes", "a", agentes)}
         {grupo("Skills", "s", skills)}
-        <fieldset>
-          <legend>Workflows</legend>
-          <p className="hint">Chega na U5.</p>
-        </fieldset>
+        {grupo("Workflows", "w", workflows)}
       </div>
       {problema && (
         <div className="erro" role="alert">
@@ -120,11 +129,12 @@ function Exportar({ agentes, skills }: { agentes: Cadastro<{ nome: string }>[]; 
             <b>{baixado.arquivo}</b> · baixado
           </p>
           <p>
-            {plural(baixado.agentes.length, "agente", "agentes")}, {plural(baixado.skills.length, "skill", "skills")} e 0 workflows.
+            {plural(baixado.agentes.length, "agente", "agentes")}, {plural(baixado.skills.length, "skill", "skills")} e{" "}
+            {plural(baixado.workflows.length, "workflow", "workflows")}.
           </p>
           {junto.length > 0 && <p className="hint">Entraram junto porque são usados: {junto.join(", ")}.</p>}
           <ul>
-            {[...baixado.agentes, ...baixado.skills].map((n, i) => (
+            {[...baixado.agentes, ...baixado.skills, ...baixado.workflows].map((n, i) => (
               <li key={i}>{n}</li>
             ))}
           </ul>

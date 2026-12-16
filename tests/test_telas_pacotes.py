@@ -33,7 +33,7 @@ def test_the_architect_exports_a_real_file_and_imports_it_back_choosing_each_con
     criar(pagina, endereco, "skills", SKILL)
     criar(pagina, endereco, "agentes", AGENTE)
     pagina.goto(f"{endereco}/#pacotes")
-    expect(pagina.get_by_text("Chega na U5.")).to_be_visible()
+    expect(pagina.get_by_role("group", name="Workflows")).to_contain_text("Nenhum cadastrado.")
 
     pagina.get_by_role("checkbox", name="Checagem de mandates").uncheck()
     with pagina.expect_download() as baixando:
@@ -79,3 +79,37 @@ def test_a_file_that_is_not_a_package_is_refused_on_the_screen(pagina, endereco)
         "Este arquivo não é um pacote da plataforma de agentes: não é JSON."
     )
     expect(pagina.locator("tbody tr")).to_have_count(0)
+
+
+def test_a_workflow_goes_out_with_its_agent_and_comes_back_as_a_workflow(
+    pagina, endereco, tmp_path
+):
+    criar(pagina, endereco, "skills", SKILL)
+    criar(pagina, endereco, "agentes", AGENTE)
+    fase = {
+        "nome": "Curadoria",
+        "agente": 1,
+        "instrucao": "Cure o card.",
+        "artefatos": ["curadoria"],
+        "portao": {"criterio": "O card está pronto."},
+    }
+    workflow = {"nome": "Só curadoria", "descricao": "Cura o card.", "fases": [fase]}
+    criar(pagina, endereco, "workflows", workflow)
+    pagina.goto(f"{endereco}/#pacotes")
+
+    pagina.get_by_role("checkbox", name="Curador de cards").uncheck()
+    pagina.get_by_role("checkbox", name="Checagem de mandates").uncheck()
+    with pagina.expect_download() as baixando:
+        pagina.get_by_role("button", name="Exportar pacote").click()
+    arquivo = tmp_path / baixando.value.suggested_filename
+    baixando.value.save_as(arquivo)
+
+    pronto = pagina.get_by_role("status").filter(has_text="baixado")
+    expect(pronto).to_contain_text("1 agente, 1 skill e 1 workflow.")
+    expect(pronto).to_contain_text(
+        "Entraram junto porque são usados: Curador de cards, Checagem de mandates."
+    )
+    pagina.get_by_label("Arquivo do pacote").set_input_files(arquivo)
+    linha = pagina.locator("tbody tr").filter(has_text="Só curadoria")
+    expect(linha).to_contain_text("Workflow")
+    expect(linha).to_contain_text("Já existe")

@@ -21,6 +21,7 @@ from plataforma.cadastros import (
     MANDATES,
     SKILLS,
     TIPOS,
+    WORKFLOWS,
     Agente,
     Cadastro,
     Cadastros,
@@ -218,13 +219,16 @@ def criar_app(
     def exportar_pacote(
         agentes: Annotated[list[Numero] | None, Query()] = None,
         skills: Annotated[list[Numero] | None, Query()] = None,
+        workflows: Annotated[list[Numero] | None, Query()] = None,
     ) -> Response:
-        if not agentes and not skills:
-            raise CamposInvalidos({"itens": "Marque ao menos um agente ou uma skill."})
+        if not agentes and not skills and not workflows:
+            raise CamposInvalidos({"itens": "Marque ao menos um agente, uma skill ou um workflow."})
         with cadastros.sessao() as sessao:
             pacote = pacotes.exportar(
                 [sessao.ler(AGENTES, n) for n in dict.fromkeys(agentes or [])],
                 [sessao.ler(SKILLS, n) for n in dict.fromkeys(skills or [])],
+                [sessao.ler(WORKFLOWS, n) for n in dict.fromkeys(workflows or [])],
+                sessao.listar(AGENTES),
                 sessao.listar(SKILLS),
                 datetime.now(UTC),
             )

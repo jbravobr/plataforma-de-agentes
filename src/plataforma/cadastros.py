@@ -151,7 +151,7 @@ def _escolhido(valor: Any) -> Any:
     return valor
 
 
-def _fases(fases: Any) -> Any:
+def fases_na_medida(fases: Any) -> Any:
     """Antes de validar cada fase: uma lista longa demais é recusada sem ler as fases."""
     if isinstance(fases, list) and not fases:
         raise PydanticCustomError("campo", "Adicione ao menos uma fase.")
@@ -164,18 +164,27 @@ class Portao(_Formato):
     criterio: Annotated[str, _texto("Escreva o critério do portão.", 1_000)]
 
 
-class Fase(_Formato):
+class FaseBase(_Formato):
+    """A fase sem o agente, que cada lado cita do seu jeito: o banco pelo número, o pacote
+    pelo nome."""
+
     nome: Annotated[str, _texto("Dê um nome à fase.", 120)]
-    agente: Annotated[Numero, BeforeValidator(_escolhido)]
     instrucao: Annotated[str, _texto("Escreva a instrução da fase.", 20_000)]
     artefatos: Annotated[list[Artefato], Field(max_length=20), AfterValidator(_sem_repetir)]
     portao: Portao | None
 
 
-class Workflow(_Formato):
+class Fase(FaseBase):
+    agente: Annotated[Numero, BeforeValidator(_escolhido)]
+
+
+class WorkflowBase(_Formato):
     nome: Annotated[str, _texto("Dê um nome ao workflow.", 120)]
     descricao: Annotated[str, _texto("Escreva a descrição do workflow.", 2_000)]
-    fases: Annotated[list[Fase], BeforeValidator(_fases)]
+
+
+class Workflow(WorkflowBase):
+    fases: Annotated[list[Fase], BeforeValidator(fases_na_medida)]
 
 
 C = TypeVar("C", bound=_Formato)
