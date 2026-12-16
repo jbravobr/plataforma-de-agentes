@@ -24,7 +24,7 @@ Abra `http://127.0.0.1:8000`. A porta 8766 é a das ferramentas do agente. As du
 
 A plataforma só atende os nomes `localhost` e `127.0.0.1`, e recusa escrita vinda de outra página. Para abrir por outro nome, defina a variável `PLATAFORMA_HOSTS` antes do compose, com os nomes separados por vírgula.
 
-Os dados ficam no volume `dados`, montado em `/dados` no contêiner. Eles incluem o banco SQLite com as configurações, os segredos e os cadastros. Parar e subir de novo mantém tudo isso.
+Os dados ficam no volume `dados`, montado em `/dados` no contêiner. Eles incluem o banco SQLite com as configurações, os segredos cifrados e os cadastros. A chave da cifra fica no arquivo `chave-dos-segredos`, no mesmo volume. Parar e subir de novo mantém tudo isso. Veja [Segredos](#segredos) para a chave e o backup.
 
 Para parar, rode `docker compose down` ou `podman compose down`. Não acrescente `-v`: ele apaga o volume e, com ele, as configurações e os cadastros.
 
@@ -158,7 +158,45 @@ Depois clique em **Importar**. A tela lista o que aconteceu com cada item.
 
 ## Segredos
 
-O token da ponte, a chave do gateway e o API token ficam no SQLite do volume. O banco não tem cifra. Só a permissão do arquivo o protege: só o dono lê. A web nunca recebe um segredo de volta. A tela mostra "Guardado" e deixa trocar o valor. O segredo guardado só vai para a URL ou o site em que foi guardado. Se você muda o endereço, a tela pede o segredo de novo. Não compartilhe o volume nem cópias dele.
+O token da ponte, a chave do gateway e o API token da Atlassian ficam cifrados no SQLite do volume. A cifra é AES-256-GCM, da biblioteca `cryptography`, com um nonce (valor aleatório de uso único) para cada segredo.
+
+A web nunca recebe um segredo de volta. A tela mostra "Guardado" e deixa trocar o valor. O segredo guardado só vai para a URL ou o site em que foi guardado. Se você muda o endereço, a tela pede o segredo de novo. O arquiteto não configura nada da cifra.
+
+### A chave
+
+A chave fica no arquivo `chave-dos-segredos`, na pasta de dados, ao lado do `plataforma.sqlite`. No contêiner, a pasta é `/dados`. A plataforma cria o arquivo na primeira subida. O arquivo e o banco têm leitura só para o dono (permissão 0600).
+
+O operador pode trazer a própria chave na variável de ambiente `PLATAFORMA_CHAVE`. Quando a variável existe, ela tem precedência sobre o arquivo, e a plataforma não escreve o arquivo. O valor são 32 bytes aleatórios em base64 urlsafe. Este comando gera um valor:
+
+```
+python -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"
+```
+
+Defina a variável no host antes do compose, que a repassa ao contêiner. No `podman run`, use `-e PLATAFORMA_CHAVE`. Vazia, a variável não conta, e vale o arquivo.
+
+Uma chave inválida, na variável ou no arquivo, impede a plataforma de subir. A mensagem diz se o problema está na variável ou no arquivo, e nunca mostra o valor.
+
+### O que a cifra protege
+
+A cifra protege o arquivo do banco que sai do volume sem a chave. É o caso de uma cópia, de um backup ou de um banco anexado a um chamado. Ela não protege contra quem lê o volume inteiro ou o ambiente do contêiner, porque a chave está no volume ou no ambiente. Não compartilhe o volume.
+
+Se a plataforma abre um banco sem a chave dele, os segredos contam como não configurados, e a tela pede cada segredo de novo. O log diz qual configuração ficou assim e nunca mostra o segredo.
+
+### Banco e cópias de antes da cifra
+
+Um banco que já existe migra sozinho na primeira subida desta versão. Os segredos em claro viram cifrados, e o texto claro não sobra no arquivo.
+
+Cópias do banco feitas antes desta versão guardam os segredos em claro. Se elas existirem, troque os segredos:
+
+- API token da Atlassian: crie outro em id.atlassian.com e revogue o antigo.
+- Chave do gateway: peça outra a quem administra o gateway.
+- Token da ponte: não precisa de ação. Ele muda sozinho cada vez que a ponte sobe.
+
+### Backup
+
+Para restaurar os segredos, guarde o arquivo `chave-dos-segredos` junto com o banco. Guardados juntos, a cifra não protege o backup. Para ter essa proteção, guarde a chave à parte. Se você usa `PLATAFORMA_CHAVE`, a chave é o valor da variável, então guarde esse valor no lugar do arquivo.
+
+Sem a chave, o restante dos dados volta, e o arquiteto digita os segredos de novo nas telas.
 
 ## Desenvolver e testar
 
