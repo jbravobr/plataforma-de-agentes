@@ -18,6 +18,7 @@ from alembic import command
 from alembic.config import Config
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi.testclient import TestClient
+from sqlalchemy.engine import Connection
 from sqlalchemy.exc import DBAPIError
 
 from plataforma import banco
@@ -73,10 +74,12 @@ def guardadas(dados):
     return {nome: json.loads(texto) for nome, texto in linhas}
 
 
-def em_claro(dados):
-    """Os segredos que aparecem em claro em algum arquivo da pasta de dados, fora a chave."""
+def em_claro(dados, textos=SEGREDOS):
+    """Os textos que aparecem em algum arquivo da pasta de dados, fora a chave: o banco e, quando
+    existem, o diário, o -wal e o -shm. Sem VACUUM antes, que esconderia o que sobrou nas
+    páginas livres."""
     arquivos = [a for a in dados.iterdir() if a.name != ARQUIVO_DA_CHAVE]
-    return {s for s in SEGREDOS for a in arquivos if s.encode() in a.read_bytes()}
+    return {s for s in textos for a in arquivos if s.encode() in a.read_bytes()}
 
 
 # O arquivo do banco não mostra o segredo
@@ -244,8 +247,9 @@ def test_an_invalid_key_file_stops_the_start_without_showing_it(tmp_path, valor)
 # A migração dos bancos que já existem
 
 
-def banco_da_u6(dados, linhas):
-    """Um banco na versão 0006, de antes da cifra, com os segredos em claro."""
+def banco_da_u6(dados, linhas, diario="delete"):
+    """Um banco na versão 0006, de antes da cifra, com os segredos em claro. `diario` é o
+    journal_mode, que fica gravado no arquivo."""
     dados.mkdir(parents=True)
     url = f"sqlite:///{(dados / ARQUIVO).as_posix()}"
     config = Config()
@@ -253,6 +257,7 @@ def banco_da_u6(dados, linhas):
     config.set_main_option("sqlalchemy.url", url)
     command.upgrade(config, "0006")
     with sqlite3.connect(dados / ARQUIVO) as conexao:
+        conexao.execute(f"pragma journal_mode={diario}")
         for nome, conteudo in linhas.items():
             conexao.execute(
                 "insert into configuracoes (nome, dados, atualizado_em) values (?, ?, ?)",
@@ -261,10 +266,13 @@ def banco_da_u6(dados, linhas):
     return config
 
 
+@pytest.mark.parametrize("diario", ["delete", "wal"])
 @pytest.mark.parametrize(("modelo", "campo"), [(HEADLESS, "token"), (GATEWAY, "chave")])
-def test_an_old_database_migrates_its_secrets_on_its_own(tmp_path, caplog, modelo, campo):
+def test_an_old_database_migrates_its_secrets_on_its_own(tmp_path, caplog, modelo, campo, diario):
+    """O texto claro não sobra em nenhum arquivo do banco: nem no .sqlite, nem no -wal e no
+    -shm, quando o banco usa WAL."""
     dados = tmp_path / "dados"
-    banco_da_u6(dados, {"modelo": modelo, "atlassian": CONTA})
+    banco_da_u6(dados, {"modelo": modelo, "atlassian": CONTA}, diario)
     assert em_claro(dados) == {modelo[campo], TOKEN_ATLASSIAN}
     with sqlite3.connect(dados / ARQUIVO) as conexao:
         (versao,) = conexao.execute("select version_num from alembic_version").fetchone()
@@ -277,12 +285,28 @@ def test_an_old_database_migrates_its_secrets_on_its_own(tmp_path, caplog, model
     linhas = guardadas(dados)
     assert set(linhas["modelo"][campo]) == {"cifrado"}
     assert set(linhas["atlassian"]["token"]) == {"cifrado"}
-    with sqlite3.connect(dados / ARQUIVO) as conexao:
-        conexao.execute("vacuum")
     assert em_claro(dados) == set()
     assert visto.get("token_guardado", visto.get("chave_guardada")) is True
     assert conta["token_guardado"] is True
     assert not any(s in caplog.text for s in SEGREDOS)
+
+
+def test_a_crash_before_the_vacuum_still_leaves_no_secret_in_clear(tmp_path, monkeypatch):
+    dados = tmp_path / "dados"
+    banco_da_u6(dados, {"modelo": HEADLESS, "atlassian": CONTA})
+    executar = Connection.exec_driver_sql
+
+    def cair_no_vacuum(self, sql, *args, **kwargs):
+        if sql == "VACUUM":
+            raise RuntimeError("a plataforma caiu antes do VACUUM")
+        return executar(self, sql, *args, **kwargs)
+
+    monkeypatch.setattr(Connection, "exec_driver_sql", cair_no_vacuum)
+    with pytest.raises(RuntimeError):
+        banco.abrir(dados)
+
+    assert set(guardadas(dados)["atlassian"]["token"]) == {"cifrado"}
+    assert em_claro(dados) == set()
 
 
 def test_a_failed_migration_back_does_not_show_the_secret(tmp_path):

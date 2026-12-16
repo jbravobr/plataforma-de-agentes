@@ -4,6 +4,9 @@ O token da ponte e a chave do gateway (na linha modelo) e o API token da Atlassi
 atlassian) viram {"cifrado": ...}, com o cofre que a plataforma passa à migração. A volta para a
 0006 os decifra. Um banco sem segredo guardado migra sem precisar da chave.
 
+O env.py liga o secure_delete antes dos UPDATEs e, quando a ida cifrou algum texto claro, roda
+VACUUM e o checkpoint do -wal depois do commit: o texto claro não sobra no arquivo.
+
 Revision ID: 0007
 Revises: 0006
 """
@@ -41,6 +44,7 @@ def _reescrever(precisa: Callable[[object], bool], mudar: Callable[[object, obje
         if not any(precisa(dados.get(campo)) for campo in SEGREDOS[nome]):
             continue
         cofre = cofre or _cofre()
+        context.config.attributes["compactar"] = True
         novos = {
             campo: mudar(cofre, valor) if campo in SEGREDOS[nome] and precisa(valor) else valor
             for campo, valor in dados.items()
