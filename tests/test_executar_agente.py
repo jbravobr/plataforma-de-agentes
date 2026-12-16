@@ -5,6 +5,7 @@ import os
 import socket
 import threading
 import time
+import tracemalloc
 from contextlib import closing, contextmanager
 from contextvars import ContextVar
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,25 +13,22 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from apoio import FakeClient
 from provedor_fake import USAGE, ProvedorFake
 from pydantic import BaseModel
 from roteiro_claude import CLAUDE, MODELOS
-from test_gateway_openai import fake, provedor  # noqa: F401
+from test_gateway_openai import provedor
 from test_headless import INIT, result
-from test_llm_evaluator import ALIAS_IS_THE_MODEL, FakeClient
-from test_ponte import espera, subir  # noqa: F401
+from test_ponte import espera
 
-from plataforma.config import ConfigError, ModelsConfig
-from plataforma.evaluation.ports import Usage
-from plataforma.evaluation.prompt import OutputError
 from plataforma.modelo import passo as modulo_passo
 from plataforma.modelo import ponte_claude
-from plataforma.modelo.escolha import _escuta
-from plataforma.modelo.gateway import GatewayAnthropic
+from plataforma.modelo.gateway import FORA_DO_FORMATO, GatewayAnthropic, anthropic_client
 from plataforma.modelo.headless import ESPERA_DO_RESULT, Headless
 from plataforma.modelo.medidor import cobrar, medir, registrar
 from plataforma.modelo.passo import ACEITA, Passo, Retorno
 from plataforma.modelo.ponte_claude import PedidoDeAgente, montar, sem_desvio
+from plataforma.modelo.ponte_claude import executar as executar_claude
 from plataforma.modelo.provedor import (
     Entregue,
     ErroDoProvedor,
@@ -40,8 +38,7 @@ from plataforma.modelo.provedor import (
     SemEntrega,
 )
 from plataforma.modelo.servidor_mcp import SO_O_HOST, TEXTO_MAXIMO, Escuta, servir
-from plataforma.modelo.transporte_local import TransporteLocal
-from plataforma.runs.worker import error_code
+from plataforma.modelo.tipos import OutputError, Usage
 
 CONECTADO = {**INIT, "mcp_servers": [{"name": "passo", "status": "connected"}]}
 LER = {"chama": "ler", "argumentos": {"card": "PSR-1"}}
@@ -83,18 +80,12 @@ def porta_livre():
         return servidor.getsockname()[1]
 
 
-@pytest.fixture(params=["local", "ponte"])
-def headless(request, roteiro):
-    if request.param == "local":
-        return lambda **opcoes: Headless(
-            TransporteLocal(CLAUDE, roteiro.raiz), MODELOS, {}, **opcoes
-        )
-    subida = request.getfixturevalue("subir")
-
-    def pela_ponte(**opcoes):
+@pytest.fixture
+def headless(roteiro, subir):
+    def pela_ponte(prazo=30.0, **opcoes):
         porta = porta_livre()
-        transporte = subida(portas_mcp={porta}).transporte()
-        return Headless(transporte, MODELOS, {}, Escuta("127.0.0.1", porta), **opcoes)
+        transporte = subir(prazo=prazo, portas_mcp={porta}).transporte()
+        return Headless(transporte, MODELOS, Escuta("127.0.0.1", porta), **opcoes)
 
     return pela_ponte
 
@@ -109,6 +100,55 @@ def test_a_tool_outside_the_step_or_a_bad_argument_goes_back_to_the_model():
         assert erro and texto.startswith("Recusado: ")
     assert lidos == []
     assert passo.chamar("ler", '{"card": "PSR-1"}') == Retorno("ok")
+
+
+@pytest.mark.parametrize(
+    ("argumentos", "frase"),
+    [
+        ({}, "Recusado: card: falta este campo."),
+        ({"card": 3}, "Recusado: card: use texto."),
+        ({"card": "PSR-1", "nota": "x"}, "Recusado: nota: este campo não existe; tire-o."),
+        ("{", "Recusado: a entrada não é um JSON válido."),
+        ("[]", "Recusado: a entrada precisa ser um objeto JSON."),
+    ],
+)
+def test_a_bad_argument_goes_back_as_a_short_sentence_in_portuguese(argumentos, frase):
+    class Estrita(BaseModel):
+        model_config = {"extra": "forbid"}
+        card: str
+
+    passo = Passo([Ferramenta("ler", "Lê um card.", Estrita, lambda e: "ok")])
+
+    assert passo.chamar("ler", argumentos) == Retorno(frase, True)
+
+
+def test_a_refused_delivery_names_each_field_and_hides_the_pydantic_text():
+    from plataforma.agente import entrada_da_entrega
+
+    passo = Passo([Ferramenta("entregar_adr", "Entrega.", entrada_da_entrega("adr"), str)])
+    adr = {
+        "titulo": "Fila",
+        "card": "psr 482",
+        "contexto": "x",
+        "direcionamentos": [],
+        "decisoes": [],
+        "suposicoes": [{"suposicao": " ", "critica": "x"}],
+        "perguntas": [],
+        "pendencias": [],
+        "consequencias": ["x" * 1_001],
+        "substitui": None,
+    }
+
+    texto, erro = passo.chamar("entregar_adr", adr)
+
+    assert erro
+    assert texto.startswith("Recusado: ")
+    assert "card: não segue o formato " in texto
+    assert "decisoes: use ao menos 1 item" in texto
+    assert "suposicoes.0.suposicao: escreva o texto, ele não pode ficar vazio" in texto
+    assert "consequencias.0: use até 1000 caracteres" in texto
+    for cru in ("validation error", "errors.pydantic.dev", "type=", "input_value", "Value error"):
+        assert cru not in texto
 
 
 def test_a_refused_delivery_keeps_the_step_open_and_an_accepted_one_ends_it():
@@ -364,12 +404,12 @@ def test_the_command_carries_the_step_server_and_keeps_the_fixed_options(roteiro
 
 def test_both_transports_run_the_same_agent_command_with_the_same_files(
     roteiro,
-    subir,  # noqa: F811
+    subir,
 ):
     roteiro.passos({"linhas": [FIM]}, {"linhas": [FIM]})
     pedido = PedidoDeAgente("s", "m", "opus", "http://127.0.0.1:9/mcp", "t", "high", 0.5)
 
-    local = list(TransporteLocal(CLAUDE, roteiro.raiz)(pedido))
+    local = list(executar_claude(CLAUDE, roteiro.raiz, pedido))
     pela_ponte = list(subir(portas_mcp={9}).transporte()(pedido))
 
     assert pela_ponte == local
@@ -396,11 +436,10 @@ def test_without_a_ceiling_the_call_has_no_budget(roteiro, headless):
 def test_without_room_in_the_ceiling_the_claude_does_not_run(roteiro, headless, limite):
     roteiro.passos({"linhas": [CONECTADO, ENTREGAR, FIM]})
 
-    with pytest.raises(LimiteEsgotado) as erro:
+    with pytest.raises(LimiteEsgotado):
         executar(headless(), limite=limite)
 
     assert roteiro.chamadas() == []
-    assert error_code(erro.value) == "budget_exceeded"
 
 
 def test_the_budget_cut_before_the_delivery_is_a_budget_failure_with_its_cost(roteiro, headless):
@@ -528,12 +567,11 @@ def test_an_exit_without_result_before_the_delivery_is_an_error(roteiro, headles
     assert medidor.gasto()["usage"] == USAGE
 
 
-def test_the_deadline_of_the_call_ends_the_step(roteiro):
+def test_the_deadline_of_the_call_ends_the_step(roteiro, headless):
     roteiro.passos({"linhas": [CONECTADO, LER], "dorme": 60})
-    transporte = TransporteLocal(CLAUDE, roteiro.raiz, 2.0)
 
     with pytest.raises(ErroDoProvedor, match="passou do prazo de 2 s"):
-        executar(Headless(transporte, MODELOS, {}))
+        executar(headless(prazo=2.0))
 
 
 def test_a_message_like_a_command_is_wrapped_in_the_agent_too(roteiro, headless):
@@ -606,7 +644,7 @@ AGENTE = {
 )
 def test_the_bridge_refuses_an_agent_request_outside_the_list(
     roteiro,
-    subir,  # noqa: F811
+    subir,
     troca,
 ):
     roteiro.passos({"linhas": [FIM]})
@@ -620,7 +658,7 @@ def test_the_bridge_refuses_an_agent_request_outside_the_list(
 
 def test_the_bridge_accepts_the_agent_request_and_each_path_has_its_fields(
     roteiro,
-    subir,  # noqa: F811
+    subir,
 ):
     roteiro.passos({"linhas": [FIM]})
     cliente = subir(portas_mcp={8766}).cliente()
@@ -632,7 +670,7 @@ def test_the_bridge_accepts_the_agent_request_and_each_path_has_its_fields(
 @pytest.mark.parametrize("portas", [set(), {8765, 8767}])
 def test_the_bridge_refuses_a_step_server_on_a_port_the_operator_did_not_give(
     roteiro,
-    subir,  # noqa: F811
+    subir,
     portas,
 ):
     roteiro.passos({"linhas": [FIM]})
@@ -640,17 +678,20 @@ def test_the_bridge_refuses_a_step_server_on_a_port_the_operator_did_not_give(
 
     resposta = cliente.post("/executar_agente", json=AGENTE)
 
-    assert (resposta.status_code, "--porta-mcp" in resposta.json()["erro"]) == (400, True)
+    assert resposta.status_code == 400
+    assert resposta.json()["erro"] == (
+        "a ponte não aceita o servidor MCP na porta 8766; suba a ponte com --porta-mcp 8766"
+    )
     assert roteiro.chamadas() == []
     corpo = {"sistema": "s", "mensagem": "m", "modelo": "opus"}
     assert cliente.post("/responder_json", json=corpo).status_code == 200
 
 
-def test_a_step_on_a_port_outside_the_bridge_says_what_to_fix(roteiro, subir):  # noqa: F811
+def test_a_step_on_a_port_outside_the_bridge_says_what_to_fix(roteiro, subir):
     roteiro.passos({"linhas": [FIM]})
 
     with pytest.raises(ErroDoProvedor, match="--porta-mcp"):
-        executar(Headless(subir().transporte(), MODELOS, {}))
+        executar(Headless(subir().transporte(), MODELOS))
     assert roteiro.chamadas() == []
 
 
@@ -729,6 +770,54 @@ def test_the_relay_passes_only_the_mcp_post_and_drops_the_other_headers():
     assert (caminho, cabecalhos["Authorization"], corpo) == ("/mcp", "Bearer t", b"[1]")
 
 
+@pytest.mark.parametrize(
+    ("metodo", "caminho", "status"),
+    [
+        (b"POST", b"/outro", b"404"),
+        *((m, b"/mcp", b"405") for m in (b"GET", b"DELETE", b"PUT", b"PATCH", b"OPTIONS", b"HEAD")),
+    ],
+)
+def test_the_relay_answers_a_refused_request_whose_body_comes_late(metodo, caminho, status):
+    with (
+        servidor_http(responde(200)) as (porta, recebidos),
+        sem_desvio(pedido_para(porta)) as pedido,
+    ):
+        destino = httpx.URL(pedido.mcp_url)
+        with socket.create_connection((destino.host, destino.port), timeout=5) as conexao:
+            conexao.sendall(metodo + b" " + caminho + b" HTTP/1.1\r\nContent-Length: 2\r\n\r\n")
+            time.sleep(0.3)
+            conexao.sendall(b"{}")
+            resposta = conexao.recv(65536)
+
+    assert resposta.split(b" ")[1] == status
+    assert recebidos == []
+
+
+def test_the_relay_drains_a_refused_body_in_blocks_without_holding_it():
+    bloco = b"m" * 65536
+    blocos = 150
+    with (
+        servidor_http(responde(200)) as (porta, recebidos),
+        sem_desvio(pedido_para(porta)) as pedido,
+    ):
+        destino = httpx.URL(pedido.mcp_url)
+        with socket.create_connection((destino.host, destino.port), timeout=10) as conexao:
+            tracemalloc.start()
+            try:
+                cabecalho = f"GET /mcp HTTP/1.1\r\nContent-Length: {len(bloco) * blocos}\r\n\r\n"
+                conexao.sendall(cabecalho.encode("ascii"))
+                for _ in range(blocos):
+                    conexao.sendall(bloco)
+                resposta = conexao.recv(65536)
+                _, pico = tracemalloc.get_traced_memory()
+            finally:
+                tracemalloc.stop()
+
+    assert resposta.split(b" ")[1] == b"405"
+    assert recebidos == []
+    assert pico < 2_000_000
+
+
 def test_the_relay_answers_502_without_the_step_server_and_ends_with_the_call():
     antes = set(threading.enumerate())
     with sem_desvio(pedido_para(porta_livre())) as pedido:
@@ -773,16 +862,7 @@ def test_the_ceiling_reaches_the_command_as_a_plain_number(tmp_path):
     assert float(argv[argv.index("--max-budget-usd") + 1]) == 0.1 + 0.2
 
 
-def test_the_container_chooses_where_the_step_server_listens():
-    assert _escuta({}) == _escuta({"LLM_MCP_PORTA": " ", "LLM_MCP_ENDERECO": ""}) == SO_O_HOST
-    env = {"LLM_MCP_ENDERECO": " 0.0.0.0 ", "LLM_MCP_PORTA": " 8766 "}
-    assert _escuta(env) == Escuta("0.0.0.0", 8766)
-
-
-@pytest.mark.parametrize("porta", ["x", "-1", "65536", "８７６６"])
-def test_a_bad_step_port_names_the_variable(porta):
-    with pytest.raises(ConfigError, match="LLM_MCP_PORTA"):
-        _escuta({"LLM_MCP_PORTA": porta})
+MAPA = {"avaliacao-padrao": "avaliacao-padrao"}
 
 
 class Anthropico:
@@ -790,9 +870,7 @@ class Anthropico:
 
     def __init__(self, *turnos, stop="end_turn"):
         self.cliente = FakeClient(*(self._resposta(t, stop) for t in turnos))
-        self.provedor = GatewayAnthropic(
-            self.cliente, ModelsConfig(evaluation="m"), ALIAS_IS_THE_MODEL, max_tokens=1000
-        )
+        self.provedor = GatewayAnthropic(self.cliente, MAPA, max_tokens=1000)
 
     def _resposta(self, turno, stop):
         if isinstance(turno, str):
@@ -817,7 +895,7 @@ class OpenAI:
         self.gateway = gateway
         for turno in turnos:
             gateway.reply(body=self._resposta(turno, stop))
-        self.provedor = provedor(gateway)
+        self.provedor = provedor(gateway, MAPA)
 
     def _resposta(self, turno, stop):
         message = {"role": "assistant", "content": turno if isinstance(turno, str) else None}
@@ -962,7 +1040,53 @@ def test_the_anthropic_turns_keep_the_content_and_answer_every_call():
     assert (ruim["tool_use_id"], ruim["is_error"]) == ("t1", True)
 
 
-def test_the_openai_turns_resend_the_calls_and_answer_each_one(fake):  # noqa: F811
+FORA_DO_CONTRATO = [
+    pytest.param({"raw": b"<html>login</html>"}, id="html"),
+    pytest.param({"body": {}}, id="json-vazio"),
+    pytest.param(
+        {
+            "body": {
+                "type": "message",
+                "role": "assistant",
+                "stop_reason": "tool_use",
+                "content": [{"type": "tool_use"}],
+                "usage": {"input_tokens": 1, "output_tokens": 1},
+            }
+        },
+        id="tool-use-sem-campos",
+    ),
+]
+
+
+@pytest.mark.parametrize("resposta_200", FORA_DO_CONTRATO)
+def test_an_anthropic_gateway_answering_outside_the_contract_is_a_provider_error(
+    fake, resposta_200
+):
+    fake.reply(**resposta_200)
+    cliente = anthropic_client(fake.url, "chave").with_options(max_retries=0)
+
+    with pytest.raises(ErroDoProvedor, match=FORA_DO_FORMATO):
+        executar(GatewayAnthropic(cliente, MAPA, max_tokens=1000))
+
+    assert len(fake.requests) == 1
+
+
+@pytest.mark.parametrize("formato", ["anthropic", "openai"])
+def test_without_tools_the_gateways_send_no_tool_list(formato, request):
+    if formato == "openai":
+        modelo = OpenAI(request.getfixturevalue("fake"), "pronto")
+    else:
+        modelo = Anthropico("pronto")
+
+    desfecho, _ = modelo.provedor.executar_agente(
+        "Você conversa.", "Oi.", [], "avaliacao-padrao", None, None
+    )
+
+    assert desfecho == SemEntrega("pronto")
+    assert "tools" not in modelo.pedidos[0]
+
+
+def test_the_openai_turns_resend_the_calls_and_answer_each_one(fake):
     modelo = OpenAI(fake, [L, ("ler", {})], [E])
 
     executar(modelo.provedor)
@@ -983,7 +1107,7 @@ def test_the_openai_turns_resend_the_calls_and_answer_each_one(fake):  # noqa: F
     assert ruim["tool_call_id"] == "t1" and ruim["content"].startswith("Recusado: ")
 
 
-def test_the_wait_for_the_running_handler_survives_a_dead_claude(roteiro):
+def test_the_wait_for_the_running_handler_survives_a_dead_claude(roteiro, headless):
     roteiro.passos({"linhas": [CONECTADO, LER], "dorme": 60})
     estado = []
 
@@ -993,8 +1117,7 @@ def test_the_wait_for_the_running_handler_survives_a_dead_claude(roteiro):
         estado.append("acabou")
         return "tarde"
 
-    provedor = Headless(TransporteLocal(CLAUDE, roteiro.raiz, 4.0), MODELOS, {})
     with pytest.raises(ErroDoProvedor, match="passou do prazo"):
-        executar(provedor, ferramentas(ler=ler))
+        executar(headless(prazo=4.0), ferramentas(ler=ler))
 
     assert estado == ["começou", "acabou"]

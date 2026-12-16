@@ -3,7 +3,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
-from plataforma.evaluation.ports import Usage
+from plataforma.modelo.tipos import Usage
 
 
 class Medidor:

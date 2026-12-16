@@ -4,19 +4,14 @@ import getpass
 import json
 import os
 import re
-import signal
 import sys
-import threading
 import time
 from pathlib import Path
 
 import pytest
+from apoio import VALID, Avaliacao
 from roteiro_claude import CLAUDE, MODELOS
-from test_llm_evaluator import VALID
 
-from plataforma.config import ConfigError
-from plataforma.evaluation.ports import Usage
-from plataforma.evaluation.prompt import ModelOutput, OutputError, parse_json, repair_message
 from plataforma.modelo import ponte_claude
 from plataforma.modelo.esquema import esquema_estrito
 from plataforma.modelo.headless import Headless
@@ -31,7 +26,7 @@ from plataforma.modelo.ponte_claude import (
     raiz_padrao,
 )
 from plataforma.modelo.provedor import TEXTO, ErroDoProvedor, Refused, formato_json
-from plataforma.modelo.transporte_local import TransporteLocal
+from plataforma.modelo.tipos import ConfigError, OutputError, Usage, parse_json, repair_message
 
 INIT = {"type": "system", "subtype": "init", "mcp_servers": []}
 SAIU = (
@@ -72,7 +67,7 @@ def result(
 
 
 def ask(provedor, formato=None, message="Avalie o card.", effort="medium"):
-    formato = formato or formato_json(ModelOutput)
+    formato = formato or formato_json(Avaliacao)
     return provedor.responder_json(
         "Você é avaliador.", message, formato, "avaliacao-padrao", effort
     )
@@ -83,7 +78,7 @@ def test_structured_output_becomes_the_answer_with_cost_and_all_input_tokens(rot
 
     answer, usage = ask(roteiro.provedor())
 
-    assert isinstance(answer, ModelOutput)
+    assert isinstance(answer, Avaliacao)
     assert usage == Usage(input_tokens=2002, output_tokens=159, cost_usd=0.0125)
 
 
@@ -103,7 +98,7 @@ def test_the_command_is_fixed_and_carries_model_effort_and_strict_schema(roteiro
         "--effort",
         "medium",
         "--json-schema",
-        json.dumps(esquema_estrito(ModelOutput), ensure_ascii=False),
+        json.dumps(esquema_estrito(Avaliacao), ensure_ascii=False),
     ]
     assert chamada["arquivos"] == {"sistema.txt": "Você é avaliador."}
     assert chamada["stdin"] == "Avalie o card ação."
@@ -146,10 +141,10 @@ def test_text_mode_sends_no_schema_and_reads_the_result_text(roteiro):
     assert "--effort" not in argv
 
 
-def test_llm_model_wins_over_the_alias_table(roteiro):
+def test_the_model_of_the_level_reaches_the_command(roteiro):
     roteiro.passos({"linhas": [result(texto="ok")]})
 
-    ask(roteiro.provedor({"LLM_MODEL": "claude-haiku-5-5"}), formato=TEXTO)
+    ask(roteiro.provedor({"avaliacao-padrao": "claude-haiku-5-5"}), formato=TEXTO)
 
     argv = roteiro.chamadas()[0]["argv"]
     assert argv[argv.index("--model") + 1] == "claude-haiku-5-5"
@@ -165,7 +160,7 @@ def test_a_result_with_nonzero_exit_code_still_counts(roteiro):
 
     answer, _ = ask(roteiro.provedor())
 
-    assert isinstance(answer, ModelOutput)
+    assert isinstance(answer, Avaliacao)
 
 
 def test_an_exit_without_result_is_a_provider_error_with_stderr(roteiro):
@@ -213,12 +208,12 @@ def test_the_repair_is_a_new_call_with_original_message_previous_answer_and_repa
 
     answer, usage = ask(roteiro.provedor())
 
-    assert isinstance(answer, ModelOutput)
+    assert isinstance(answer, Avaliacao)
     assert usage.cost_usd == 0.025
     primeira, segunda = roteiro.chamadas()
     assert primeira["cwd"] != segunda["cwd"]
     with pytest.raises(OutputError) as erro:
-        parse_json('{"findings": "nada"}', ModelOutput)
+        parse_json('{"findings": "nada"}', Avaliacao)
     assert segunda["stdin"] == (
         'Mensagem original:\nAvalie o card.\n\nSua resposta anterior:\n{"findings": "nada"}\n\n'
         + repair_message(erro.value)
@@ -322,7 +317,7 @@ def test_a_claude_that_does_not_start_is_a_provider_error(tmp_path):
     transporte = functools.partial(executar, [str(tmp_path / "nao-existe.exe")], tmp_path / "raiz")
 
     with pytest.raises(ErroDoProvedor) as erro:
-        ask(Headless(transporte, MODELOS, {}), formato=TEXTO)
+        ask(Headless(transporte, MODELOS), formato=TEXTO)
 
     motivo = re.fullmatch(r"o claude não iniciou: FileNotFoundError: (.+)", str(erro.value))
     assert motivo and motivo[1] != "None"
@@ -343,7 +338,7 @@ def test_a_root_that_cannot_be_created_is_a_provider_error_without_the_path(tmp_
     transporte = functools.partial(executar, CLAUDE, tmp_path / "arquivo" / "raiz")
 
     with pytest.raises(ErroDoProvedor) as erro:
-        ask(Headless(transporte, MODELOS, {}), formato=TEXTO)
+        ask(Headless(transporte, MODELOS), formato=TEXTO)
 
     assert re.match(r"a pasta da chamada não foi criada: \w+Error: (?!None)", str(erro.value))
     assert tmp_path.name not in str(erro.value)
@@ -462,65 +457,6 @@ def test_the_call_folder_is_private_even_under_a_readable_root(roteiro):
     assert modo == 0o700
 
 
-def test_the_local_claude_uses_the_host_login_and_not_the_platform_key(roteiro, monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "chave-do-litellm")
-    roteiro.passos({"linhas": [result(texto="ok")]})
-
-    list(TransporteLocal(CLAUDE, roteiro.raiz)(Pedido("s", "m", "opus")))
-
-    assert roteiro.chamadas()[0]["chave"] is None
-
-
-@pytest.mark.skipif(os.name != "posix", reason="o SIGCHLD só existe no POSIX")
-def test_the_local_transport_answers_with_sigchld_ignored(roteiro, monkeypatch):
-    sinais = []
-    monkeypatch.setattr(ponte_claude.os, "killpg", lambda grupo, sinal: sinais.append(grupo))
-    roteiro.passos({"linhas": [INIT, result(texto="ok")]})
-    anterior = signal.signal(signal.SIGCHLD, signal.SIG_IGN)
-    try:
-        eventos = list(TransporteLocal(CLAUDE, roteiro.raiz)(Pedido("s", "m", "opus")))
-    finally:
-        signal.signal(signal.SIGCHLD, anterior)
-
-    assert eventos[-1] == Resultado(result(texto="ok"), 0)
-    assert sinais == []
-
-
-def test_the_local_transport_kills_a_call_past_the_deadline(roteiro):
-    roteiro.passos({"linhas": [INIT], "dorme": 20, "filho": True})
-    inicio = time.monotonic()
-
-    with pytest.raises(ErroDoProvedor, match="passou do prazo de 1 s"):
-        ask(Headless(TransporteLocal(CLAUDE, roteiro.raiz, 1.0), MODELOS, {}), formato=TEXTO)
-
-    assert time.monotonic() - inicio < 6
-    assert list(roteiro.raiz.iterdir()) == []
-
-
-def test_the_local_transport_keeps_a_result_read_before_the_deadline(roteiro):
-    roteiro.passos({"linhas": [result(texto="ok")], "dorme": 20})
-
-    answer, usage = ask(
-        Headless(TransporteLocal(CLAUDE, roteiro.raiz, 1.0), MODELOS, {}), formato=TEXTO
-    )
-
-    assert answer == "ok"
-    assert usage.cost_usd == 0.0125
-
-
-def test_the_local_transport_leaves_no_timer_behind(roteiro):
-    roteiro.passos({"linhas": [result(texto="ok")]}, {"linhas": [], "stderr": "caiu", "codigo": 1})
-    transporte = TransporteLocal(CLAUDE, roteiro.raiz)
-    pedido = Pedido("s", "m", "opus")
-
-    assert isinstance(list(transporte(pedido))[-1], Resultado)
-    assert list(transporte(pedido)) == [saiu("caiu")]
-
-    assert transporte.prazo == 600.0
-    relogios = [t for t in threading.enumerate() if isinstance(t, threading.Timer)]
-    assert all(relogio.finished.is_set() for relogio in relogios)
-
-
 def test_the_error_keeps_only_the_first_500_characters_of_the_reason(roteiro):
     roteiro.passos(
         {"linhas": [result(is_error=True, texto="a" * 500 + "b" * 500, status=404)], "codigo": 1}
@@ -562,7 +498,7 @@ def test_structured_output_wins_over_the_result_text(roteiro):
 
     answer, _ = ask(roteiro.provedor())
 
-    assert isinstance(answer, ModelOutput)
+    assert isinstance(answer, Avaliacao)
 
 
 def test_text_mode_with_null_result_is_empty_text(roteiro):
@@ -573,13 +509,8 @@ def test_text_mode_with_null_result_is_empty_text(roteiro):
     assert answer == ""
 
 
-def test_a_blank_llm_model_falls_back_to_the_alias_table(roteiro):
-    assert roteiro.provedor({"LLM_MODEL": "  "}).model("avaliacao-padrao") == "opus"
-    assert roteiro.provedor({"LLM_MODEL": " haiku "}).model("avaliacao-padrao") == "haiku"
-
-
 def test_a_transport_without_result_or_error_is_a_provider_error():
-    provedor = Headless(lambda pedido: iter([Progresso({"type": "system"})]), MODELOS, {})
+    provedor = Headless(lambda pedido: iter([Progresso({"type": "system"})]), MODELOS)
 
     with pytest.raises(ErroDoProvedor, match="sem result nem erro"):
         ask(provedor, formato=TEXTO)

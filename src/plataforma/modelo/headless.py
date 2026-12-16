@@ -7,8 +7,6 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel, ValidationError
 
-from plataforma.config import ConfigError, Effort
-from plataforma.evaluation.ports import Usage
 from plataforma.modelo.esquema import esquema_estrito
 from plataforma.modelo.medidor import registrar
 from plataforma.modelo.passo import Falha, Fim, Passo, exigir_espaco
@@ -37,6 +35,7 @@ from plataforma.modelo.provedor import (
     with_one_repair,
 )
 from plataforma.modelo.servidor_mcp import SO_O_HOST, Escuta, servir
+from plataforma.modelo.tipos import ConfigError, Effort, Usage
 
 logger = logging.getLogger(__name__)
 
@@ -123,23 +122,19 @@ class Headless:
         self,
         transporte: Transporte,
         modelos: Mapping[str, str],
-        env: Mapping[str, str],
         escuta: Escuta = SO_O_HOST,
         espera_do_result: float = ESPERA_DO_RESULT,
     ):
         self._transporte = transporte
         self._modelos = dict(modelos)
-        self._env = dict(env)
         self._escuta = escuta
         self._espera_do_result = espera_do_result
 
     def model(self, alias: str) -> str:
-        if model := self._env.get("LLM_MODEL", "").strip():
-            return model
         try:
             return self._modelos[alias]
         except KeyError as exc:
-            raise ConfigError(f"o alias {alias!r} não está em [models.headless]") from exc
+            raise ConfigError(f"o nível {alias!r} não está no mapa de modelos") from exc
 
     def destino(self) -> str:
         return self._transporte.destino()

@@ -1,0 +1,22 @@
+services:
+  plataforma:
+    build: .
+    image: localhost/plataforma:latest
+    # Só no loopback do host: a plataforma não fica exposta à rede. A 8766 é a porta das
+    # ferramentas do agente; o claude do host chega a ela pela ponte, subida com --porta-mcp 8766.
+    ports:
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8766:8766"
+    environment:
+      # Nomes extras pelos quais você abre a plataforma, separados por vírgula.
+      # localhost e 127.0.0.1 já valem.
+      PLATAFORMA_HOSTS: ${PLATAFORMA_HOSTS:-}
+      # Opcional: a chave dos segredos, que tem precedência sobre o arquivo chave-dos-segredos
+      # do volume. Vazia, vale o arquivo, que a plataforma cria sozinha.
+      PLATAFORMA_CHAVE: ${PLATAFORMA_CHAVE:-}
+    volumes:
+      - dados:/dados
+    restart: unless-stopped
+
+volumes:
+  dados:

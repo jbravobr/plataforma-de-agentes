@@ -1,31 +1,26 @@
 [project]
 name = "plataforma"
 version = "0.1.0"
-description = "Plataforma de agentes: avaliação de issues Jira contra Mandates e gabaritos de qualidade"
+description = "Plataforma de agentes para arquitetos de soluções"
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "alembic>=1.14",
     "anthropic>=2.14,<3",
-    "cryptography>=43",
+    "cryptography>=44",
     "fastapi>=0.115",
     "httpx>=0.28",
     "httpx2>=2.0,<3",
-    "langgraph>=1.2,<2",
-    "langgraph-checkpoint-postgres>=3",
-    "psycopg[binary]>=3.2",
     "pydantic>=2.11,<3",
-    "pyjwt[crypto]>=2.9",
-    "pyyaml>=6.0",
     "sqlalchemy>=2.0,<3",
-    "typer>=0.15",
     "uvicorn>=0.32",
 ]
 
 [project.scripts]
-plataforma = "plataforma.cli:app"
+plataforma = "plataforma.__main__:main"
 
 [dependency-groups]
 dev = [
+    "playwright>=1.50",
     "pytest>=8",
     "ruff>=0.12",
 ]
@@ -37,13 +32,11 @@ build-backend = "uv_build"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
-markers = [
-    "postgres: precisa de TEST_DATABASE_URL; cria e apaga bancos próprios, pula sem a variável",
-]
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+extend-exclude = [".audit"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]

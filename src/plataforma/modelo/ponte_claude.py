@@ -25,7 +25,7 @@ from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import MISSING, dataclass, field, fields, replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 PROMPT = "sistema.txt"
 MCP = "mcp.json"
@@ -34,6 +34,8 @@ SERVIDOR_MCP = "passo"
 PRAZO_DA_FERRAMENTA_MS = 600_000
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 CORPO_MAXIMO = 10_000_000
+# Sem o token, a ponte lê no máximo isto do corpo antes de responder 401.
+CORPO_SEM_TOKEN = 1_048_576
 ESPERA_DO_FIM = 5.0
 PRAZO = 600.0
 PASTA = "chamada-"
@@ -678,6 +680,17 @@ class Ponte:
             time.sleep(0.02)
 
 
+def _em_blocos(arquivo: BinaryIO, tamanho: int, guardar: bool) -> bytes:
+    """Lê `tamanho` bytes em blocos de 64 KiB. Sem `guardar`, descarta cada bloco: um corpo
+    recusado não fica na memória."""
+    partes = []
+    while tamanho and (parte := arquivo.read(min(tamanho, 65536))):
+        tamanho -= len(parte)
+        if guardar:
+            partes.append(parte)
+    return b"".join(partes)
+
+
 class _Repasse(BaseHTTPRequestHandler):
     """Fica entre o claude e o servidor MCP do worker. O claude segue um redirecionamento 307 ou
     308 para qualquer porta do host, e o worker pode mandar um."""
@@ -686,20 +699,32 @@ class _Repasse(BaseHTTPRequestHandler):
     server: "ServidorDeRepasse"
 
     def do_GET(self) -> None:
-        self._responder(405)
+        self._recusar(405)
 
-    do_DELETE = do_GET
+    do_DELETE = do_PUT = do_PATCH = do_OPTIONS = do_HEAD = do_GET
 
     def do_POST(self) -> None:
         tamanho = self.headers.get("Content-Length", "")
         if self.path != "/mcp":
-            self._responder(404)
+            self._recusar(404)
         elif not (tamanho.isascii() and tamanho.isdecimal()):
             self._responder(411)
         elif len(tamanho) > 9 or int(tamanho) > CORPO_MAXIMO:
             self._responder(413)
         else:
             self._responder(*self._repassar(self.rfile.read(int(tamanho))))
+
+    def _recusar(self, status: int) -> None:
+        """Lê o corpo declarado antes de recusar. No Windows, um corpo que chega depois do
+        fechamento faz o socket mandar RST, e o cliente perde a resposta já enviada."""
+        tamanho = self.headers.get("Content-Length", "")
+        if tamanho.isascii() and tamanho.isdecimal() and len(tamanho) <= 9:
+            try:
+                _em_blocos(self.rfile, min(int(tamanho), CORPO_MAXIMO), guardar=False)
+            except OSError:
+                self.close_connection = True
+                return
+        self._responder(status)
 
     def _repassar(self, corpo: bytes) -> tuple[int, bytes]:
         cabecalhos = {nome: self.headers[nome] for nome in REPASSADOS if nome in self.headers}
@@ -770,10 +795,10 @@ def _conferir_agente(dados: dict[str, Any], portas_mcp: Collection[int]) -> None
     if not url:
         raise PedidoInvalido("mcp_url precisa ser http://127.0.0.1:<porta>/mcp")
     # Com qualquer porta, quem tem o token usaria o claude para chegar a outro servidor do host.
-    if int(url[1]) not in portas_mcp:
+    if (porta := int(url[1])) not in portas_mcp:
         raise PedidoInvalido(
-            f"a ponte não aceita o servidor MCP na porta {int(url[1])}; "
-            "suba a ponte com --porta-mcp igual a LLM_MCP_PORTA"
+            f"a ponte não aceita o servidor MCP na porta {porta}; "
+            f"suba a ponte com --porta-mcp {porta}"
         )
     if not TOKEN_DO_MCP.fullmatch(dados["mcp_token"]):
         raise PedidoInvalido("mcp_token tem caractere fora da lista")
@@ -850,11 +875,15 @@ class _Handler(BaseHTTPRequestHandler):
         if len(tamanho) > 9:
             self._json(413, {"erro": "corpo grande demais"})
             return
+        autorizado = self._autorizado()
+        if not autorizado and int(tamanho) > CORPO_SEM_TOKEN:
+            # Quem não tem o token não faz a ponte ler um corpo grande.
+            self._json(401, {"erro": "token errado"})
+            return
         if int(tamanho) > CORPO_MAXIMO:
             self._corpo(int(tamanho), guardar=False)
             self._json(413, {"erro": "corpo grande demais"})
             return
-        autorizado = self._autorizado()
         corpo = self._corpo(int(tamanho), guardar=autorizado)
         if not autorizado:
             self._json(401, {"erro": "token errado"})
@@ -873,12 +902,7 @@ class _Handler(BaseHTTPRequestHandler):
         return hmac.compare_digest(enviado, f"Bearer {self.server.ponte.token}".encode())
 
     def _corpo(self, tamanho: int, guardar: bool) -> bytes:
-        partes = []
-        while tamanho and (parte := self.rfile.read(min(tamanho, 65536))):
-            tamanho -= len(parte)
-            if guardar:
-                partes.append(parte)
-        return b"".join(partes)
+        return _em_blocos(self.rfile, tamanho, guardar)
 
     def _json(self, status: int, dados: dict[str, Any]) -> None:
         corpo = json.dumps(dados).encode("ascii")
@@ -1015,8 +1039,9 @@ def main(argumentos: Sequence[str] | None = None) -> None:
         type=int,
         action="append",
         default=[],
-        help="porta do servidor MCP do worker, igual a LLM_MCP_PORTA; repita para mais de uma. "
-        "Sem ela, a ponte recusa o executar_agente",
+        help="porta do servidor MCP que a ponte aceita: a porta das ferramentas do agente na "
+        "plataforma, 8766 por padrão; repita para mais de uma. Sem ela, a ponte recusa o "
+        "executar_agente",
     )
     opcoes = parser.parse_args(argumentos)
     if opcoes.limite < 1:

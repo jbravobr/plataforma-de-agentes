@@ -1,20 +1,11 @@
+import "@fontsource-variable/archivo/wdth.css";
+import "./estilo.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter } from "react-router";
-import { AppProviders } from "./app/providers";
-import { AppRoutes } from "./app/routes";
-import "@fontsource/ibm-plex-sans/latin-400.css";
-import "@fontsource/ibm-plex-sans/latin-500.css";
-import "@fontsource/ibm-plex-sans/latin-600.css";
-import "@fontsource/ibm-plex-mono/latin-400.css";
-import "./styles.css";
+import { App } from "./App";
 
-createRoot(document.getElementById("root")!).render(
+createRoot(document.getElementById("raiz")!).render(
   <StrictMode>
-    <AppProviders>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
-    </AppProviders>
+    <App />
   </StrictMode>,
 );

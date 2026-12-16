@@ -3,10 +3,8 @@ from typing import Any, Generic, NamedTuple, Protocol, TypeAlias, TypeVar
 
 from pydantic import BaseModel
 
-from plataforma.config import Effort
-from plataforma.evaluation.ports import Usage
-from plataforma.evaluation.prompt import OutputError, parse_json, repair_message
 from plataforma.modelo.medidor import registrar
+from plataforma.modelo.tipos import Effort, OutputError, Usage, parse_json, repair_message
 
 T = TypeVar("T")
 M = TypeVar("M", bound=BaseModel)

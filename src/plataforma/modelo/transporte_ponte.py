@@ -94,10 +94,9 @@ class TransportePonte:
         try:
             resposta = self._http.get("/saude")
         except httpx.HTTPError as exc:
-            raise ErroDoProvedor(f"{self._sem_conexao(exc)}; confira LLM_PONTE_URL") from exc
+            raise ErroDoProvedor(self._sem_conexao(exc)) from exc
         if resposta.status_code != 200:
-            dica = "; confira LLM_PONTE_TOKEN" if resposta.status_code == 401 else ""
-            raise ErroDoProvedor(f"{_recusa(resposta).texto}{dica}")
+            raise ErroDoProvedor(_recusa(resposta).texto, status=resposta.status_code)
         try:
             versao = resposta.json()["versao"]
         except (ValueError, KeyError, TypeError) as exc:

@@ -32,6 +32,6 @@ class Roteiro:
             for r in [json.loads(p.read_text(encoding="utf-8"))]
         ]
 
-    def provedor(self, env=None, **opcoes):
+    def provedor(self, modelos=MODELOS, **opcoes):
         transporte = functools.partial(executar, CLAUDE, self.raiz)
-        return Headless(transporte, MODELOS, env or {}, **opcoes)
+        return Headless(transporte, modelos, **opcoes)

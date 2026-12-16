@@ -1,165 +1,80 @@
 import json
-import logging
 import re
-import threading
 from collections import Counter
 from enum import StrEnum
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-import anthropic
-import httpx
 import pytest
-import typer
-from builders import mandate, snapshot
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from apoio import VALID, Avaliacao, completion
 from pydantic import BaseModel, ConfigDict, Field, RootModel
-from test_llm_evaluator import VALID
 
-from plataforma.api.errors import _status_and_code, install_error_handlers, install_request_context
-from plataforma.builder.assistant import BuilderReply
-from plataforma.cli.common import EXIT_ERROR, boundary
-from plataforma.config import ConfigError, ModelsConfig
-from plataforma.evaluation.llm import LlmEvaluator
-from plataforma.evaluation.ports import Claims, EvaluatorFailure, Usage
-from plataforma.evaluation.prompt import ModelOutput
-from plataforma.generators.adr import AdrDraft
-from plataforma.generators.diagrams import DIAGRAM_TYPES
-from plataforma.generators.dr import DrDraft
 from plataforma.modelo import gateway_openai
 from plataforma.modelo.esquema import esquema_estrito
 from plataforma.modelo.gateway import anthropic_client
 from plataforma.modelo.gateway_openai import GatewayOpenAI, openai_client
-from plataforma.modelo.provedor import TEXTO, ErroDoProvedor, Pergunta
-from plataforma.proposals.prompt import ProposalOutput
-from plataforma.runs.worker import log_failure
+from plataforma.modelo.provedor import TEXTO, ErroDoProvedor, Refused, formato_json
+from plataforma.modelo.tipos import ConfigError, Usage
 
-SNAP = snapshot("PSR-1")
-MANDATES = [mandate("ARQ-014", version=3)]
-SCHEMAS = [ModelOutput, ProposalOutput, AdrDraft, DrDraft, BuilderReply, *DIAGRAM_TYPES.values()]
+SCHEMAS = [Avaliacao]
+MAPA = {"rapido": "modelo-rapido"}
 
 
-def completion(content=None, refusal=None, finish_reason="stop"):
-    message = {"role": "assistant", "content": content, "refusal": refusal}
-    return {
-        "choices": [{"index": 0, "message": message, "finish_reason": finish_reason}],
-        "usage": {"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
-    }
+def provedor(fake, modelos=MAPA):
+    return GatewayOpenAI(openai_client(fake.url, "chave"), modelos, max_tokens=1000)
 
 
-class FakeGateway:
-    def __init__(self):
-        self.requests: list[dict] = []
-        self.replies: list[tuple[int, bytes, dict[str, str]]] = []
-        self.models: dict | str | None = None
-        gateway = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_GET(self):
-                found = self.path == "/v1/models" and gateway.models is not None
-                payload = json.dumps(gateway.models).encode()
-                self.send_response(200 if found else 404)
-                self.send_header("Content-Length", str(len(payload)))
-                self.end_headers()
-                self.wfile.write(payload)
-
-            def do_POST(self):
-                body = self.rfile.read(int(self.headers["Content-Length"]))
-                gateway.requests.append(
-                    {
-                        "path": self.path,
-                        "authorization": self.headers["Authorization"],
-                        "body": json.loads(body),
-                    }
-                )
-                status, payload, headers = gateway.replies.pop(0)
-                self.send_response(status)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(payload)))
-                for name, value in headers.items():
-                    self.send_header(name, value)
-                self.end_headers()
-                self.wfile.write(payload)
-
-            def log_message(self, *args):
-                pass
-
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
-
-    def reply(self, status=200, body=None, raw=None, headers=None):
-        payload = raw if raw is not None else json.dumps(body).encode()
-        self.replies.append((status, payload, headers or {}))
-
-
-@pytest.fixture
-def fake():
-    gateway = FakeGateway()
-    thread = threading.Thread(target=gateway.server.serve_forever, daemon=True)
-    thread.start()
-    yield gateway
-    gateway.server.shutdown()
-    gateway.server.server_close()
-
-
-def provedor(fake, env=None):
-    env = {"LLM_BASE_URL": fake.url, "LLM_API_KEY": "chave", **(env or {})}
-    return GatewayOpenAI(
-        openai_client(env), ModelsConfig(evaluation="avaliacao"), env, max_tokens=1000
+def avaliar(fake, effort="high"):
+    return provedor(fake).responder_json(
+        "Você revisa.", "Avalie o card.", formato_json(Avaliacao), "rapido", effort
     )
 
 
-def evaluator(fake, env=None, effort="high"):
-    question = Pergunta(
-        provedor(fake, env), system="Você revisa.", alias="avaliacao", effort=effort
-    )
-    return LlmEvaluator(question, prompt_version="teste@v1")
-
-
-def test_the_evaluator_asks_the_openai_gateway_for_its_strict_schema(fake):
+def test_the_openai_gateway_gets_the_strict_schema_of_the_answer(fake):
     fake.reply(body=completion(VALID))
 
-    result = evaluator(fake).evaluate(SNAP, MANDATES)
+    answer, usage = avaliar(fake)
 
-    assert isinstance(result, Claims)
-    assert result.usage == Usage(input_tokens=100, output_tokens=20)
+    assert isinstance(answer, Avaliacao)
+    assert usage == Usage(input_tokens=100, output_tokens=20)
     [request] = fake.requests
     assert request["path"] == "/v1/chat/completions"
     assert request["authorization"] == "Bearer chave"
     body = request["body"]
-    assert (body["model"], body["reasoning_effort"]) == ("avaliacao", "high")
+    assert (body["model"], body["reasoning_effort"]) == ("modelo-rapido", "high")
     assert body["max_completion_tokens"] == 1000
     assert [m["role"] for m in body["messages"]] == ["system", "user"]
     assert body["messages"][0]["content"] == "Você revisa."
     assert body["response_format"] == {
         "type": "json_schema",
         "json_schema": {
-            "name": "ModelOutput",
-            "schema": esquema_estrito(ModelOutput),
+            "name": "Avaliacao",
+            "schema": esquema_estrito(Avaliacao),
             "strict": True,
         },
     }
 
 
-def test_llm_model_wins_over_the_alias_and_no_effort_sends_none(fake):
+def test_no_effort_sends_none(fake):
     fake.reply(body=completion(VALID))
 
-    evaluator(fake, {"LLM_MODEL": "gpt-x"}, effort=None).evaluate(SNAP, MANDATES)
+    avaliar(fake, effort=None)
 
-    body = fake.requests[0]["body"]
-    assert body["model"] == "gpt-x"
-    assert "reasoning_effort" not in body
+    assert "reasoning_effort" not in fake.requests[0]["body"]
+
+
+def test_a_level_outside_the_map_is_a_config_error(fake):
+    with pytest.raises(ConfigError, match="'forte'"):
+        provedor(fake).model("forte")
 
 
 def test_the_repair_resends_the_answer_as_the_assistant_turn(fake):
     fake.reply(body=completion("não é json"))
     fake.reply(body=completion(VALID))
 
-    result = evaluator(fake).evaluate(SNAP, MANDATES)
+    answer, usage = avaliar(fake)
 
-    assert isinstance(result, Claims)
-    assert result.usage == Usage(input_tokens=200, output_tokens=40)
+    assert isinstance(answer, Avaliacao)
+    assert usage == Usage(input_tokens=200, output_tokens=40)
     first, repair = (request["body"]["messages"] for request in fake.requests)
     assert [m["role"] for m in repair] == ["system", "user", "assistant", "user"]
     assert repair[:2] == first
@@ -173,16 +88,16 @@ def test_the_repair_resends_the_answer_as_the_assistant_turn(fake):
 def test_a_refusal_is_a_refusal(fake, reply):
     fake.reply(body=reply)
 
-    result = evaluator(fake).evaluate(SNAP, MANDATES)
+    answer, _ = avaliar(fake)
 
-    assert isinstance(result, EvaluatorFailure) and result.reason == "llm_refusal"
+    assert isinstance(answer, Refused)
     assert len(fake.requests) == 1
 
 
 def test_text_mode_sends_no_response_format(fake):
     fake.reply(body=completion("qualquer texto"))
 
-    answer, _ = provedor(fake).responder_json("s", "m", TEXTO, "avaliacao", None)
+    answer, _ = provedor(fake).responder_json("s", "m", TEXTO, "rapido", None)
 
     assert answer == "qualquer texto"
     assert "response_format" not in fake.requests[0]["body"]
@@ -198,25 +113,20 @@ def test_text_mode_sends_no_response_format(fake):
         (200, json.dumps({**completion(VALID), "choices": []}).encode(), "formato openai"),
     ],
 )
-def test_a_gateway_failure_is_a_provider_error_that_runs_record_as_llm_error(
-    fake, status, raw, message, caplog
-):
+def test_a_gateway_failure_is_a_provider_error(fake, status, raw, message):
     fake.reply(status, raw=raw)
 
-    with pytest.raises(ErroDoProvedor, match=message) as caught:
-        evaluator(fake).evaluate(SNAP, MANDATES)
-
-    assert log_failure(caught.value) == "llm_error"
-    assert message in caplog.records[-1].cause
+    with pytest.raises(ErroDoProvedor, match=message):
+        avaliar(fake)
 
 
 def test_a_null_content_goes_to_the_repair_without_an_empty_turn(fake):
     fake.reply(body=completion(None))
     fake.reply(body=completion(VALID))
 
-    result = evaluator(fake).evaluate(SNAP, MANDATES)
+    answer, _ = avaliar(fake)
 
-    assert isinstance(result, Claims)
+    assert isinstance(answer, Avaliacao)
     turns = fake.requests[1]["body"]["messages"]
     assert turns[2] == {"role": "assistant", "content": "(resposta vazia)"}
 
@@ -239,7 +149,7 @@ def test_a_passing_failure_is_tried_again_twice(fake, monkeypatch, status, heade
     fake.reply(status, raw=b"{}", headers=headers)
     fake.reply(body=completion("ok"))
 
-    answer, usage = provedor(fake).responder_json("s", "m", TEXTO, "avaliacao", None)
+    answer, usage = provedor(fake).responder_json("s", "m", TEXTO, "rapido", None)
 
     assert answer == "ok"
     assert usage == Usage(input_tokens=100, output_tokens=20)
@@ -253,7 +163,7 @@ def test_only_a_passing_failure_is_tried_again(fake, monkeypatch, status, calls)
         fake.reply(status, raw=b"{}")
 
     with pytest.raises(ErroDoProvedor, match=f"respondeu {status}") as caught:
-        provedor(fake).responder_json("s", "m", TEXTO, "avaliacao", None)
+        provedor(fake).responder_json("s", "m", TEXTO, "rapido", None)
 
     assert caught.value.status == status
     assert len(fake.requests) == calls
@@ -272,7 +182,7 @@ def test_the_gateway_message_stays_out_of_the_error_text(fake, raw, detail):
     fake.reply(400, raw=raw)
 
     with pytest.raises(ErroDoProvedor) as caught:
-        provedor(fake).responder_json("s", "m", TEXTO, "avaliacao", None)
+        provedor(fake).responder_json("s", "m", TEXTO, "rapido", None)
 
     assert str(caught.value) == "o gateway respondeu 400"
     assert caught.value.detalhe == detail
@@ -281,32 +191,33 @@ def test_the_gateway_message_stays_out_of_the_error_text(fake, raw, detail):
 def test_an_empty_refusal_with_an_answer_is_the_answer(fake):
     fake.reply(body=completion(VALID, refusal=""))
 
-    assert isinstance(evaluator(fake).evaluate(SNAP, MANDATES), Claims)
+    answer, _ = avaliar(fake)
+
+    assert isinstance(answer, Avaliacao)
 
 
 @pytest.mark.parametrize(
-    "env",
+    ("url", "chave"),
     [
-        {},
-        {"LLM_BASE_URL": "http://gw"},
-        {"LLM_API_KEY": "k"},
-        {"LLM_BASE_URL": "  ", "LLM_API_KEY": "k"},
-        {"LLM_BASE_URL": "http://gw", "LLM_API_KEY": "  "},
-        {"LLM_BASE_URL": "http://gw", "LLM_API_KEY": "sk-SEGREDO\u200b"},
-        {"LLM_BASE_URL": "http://gw", "LLM_API_KEY": "sk-SEGREDO\nresto"},
-        {"LLM_BASE_URL": "http://gw", "LLM_API_KEY": "sk-SEGREDO\x00"},
-        {"LLM_BASE_URL": "http://gw", "LLM_API_KEY": "sk-SEGREDOé"},
+        ("", "k"),
+        ("  ", "k"),
+        ("http://gw", ""),
+        ("http://gw", "  "),
+        ("http://gw", "sk-SEGREDO\u200b"),
+        ("http://gw", "sk-SEGREDO\nresto"),
+        ("http://gw", "sk-SEGREDO\x00"),
+        ("http://gw", "sk-SEGREDOé"),
     ],
 )
-def test_the_openai_client_needs_a_printable_ascii_key_and_a_url(env):
+def test_the_openai_client_needs_a_printable_ascii_key_and_a_url(url, chave):
     with pytest.raises(ConfigError) as caught:
-        openai_client(env)
+        openai_client(url, chave)
 
     assert "SEGREDO" not in str(caught.value)
 
 
 def test_the_openai_client_trims_and_waits_5_seconds_to_connect():
-    client = openai_client({"LLM_BASE_URL": " http://gw ", "LLM_API_KEY": " k "})
+    client = openai_client(" http://gw ", " k ")
 
     assert (client.timeout.connect, client.timeout.read) == (5.0, 600.0)
     assert client.headers["Authorization"] == "Bearer k"
@@ -320,19 +231,19 @@ BAD_URLS = [
 
 
 def test_a_url_with_a_credential_would_replace_the_key_and_is_refused():
-    with pytest.raises(ConfigError, match="LLM_BASE_URL") as caught:
-        openai_client({"LLM_BASE_URL": "https://ana:senha@gw", "LLM_API_KEY": "k"})
+    with pytest.raises(ConfigError, match="usuário e senha") as caught:
+        openai_client("https://ana:senha@gw", "k")
 
-    assert "senha" not in str(caught.value) and "ana" not in str(caught.value)
+    assert "senha@" not in str(caught.value) and "ana" not in str(caught.value)
 
 
 @pytest.mark.parametrize("client", [openai_client, anthropic_client])
 @pytest.mark.parametrize("url", BAD_URLS)
 def test_a_bad_base_url_is_a_config_error_without_the_credential(client, url):
-    with pytest.raises(ConfigError, match="LLM_BASE_URL") as caught:
-        client({"LLM_BASE_URL": url, "LLM_API_KEY": "k"})
+    with pytest.raises(ConfigError, match="URL do gateway") as caught:
+        client(url, "k")
 
-    assert "senha" not in str(caught.value)
+    assert "senha@" not in str(caught.value) and "u:" not in str(caught.value)
 
 
 def test_no_connection_is_a_provider_error(fake):
@@ -340,7 +251,7 @@ def test_no_connection_is_a_provider_error(fake):
     fake.server.server_close()
 
     with pytest.raises(ErroDoProvedor) as caught:
-        evaluator(fake).evaluate(SNAP, MANDATES)
+        avaliar(fake)
 
     assert re.match(
         rf"sem conexão com {re.escape(fake.url)} \(ConnectError: .+\)", str(caught.value)
@@ -352,7 +263,7 @@ def test_a_redirect_is_an_error_and_is_not_followed(fake):
     fake.reply(body=completion("do destino"))
 
     with pytest.raises(ErroDoProvedor, match="respondeu 307"):
-        provedor(fake).responder_json("s", "m", TEXTO, "avaliacao", None)
+        provedor(fake).responder_json("s", "m", TEXTO, "rapido", None)
 
     assert [request["path"] for request in fake.requests] == ["/v1/chat/completions"]
 
@@ -410,46 +321,6 @@ def words(schema, wanted):
         for key in node
         if key in wanted
     )
-
-
-def test_a_provider_error_is_llm_error_in_the_api_and_exit_2_in_the_cli():
-    error = ErroDoProvedor("o gateway respondeu 500")
-
-    assert _status_and_code(error) == (502, "llm_error")
-    with pytest.raises(typer.Exit) as exited, boundary():
-        raise error
-    assert exited.value.exit_code == EXIT_ERROR
-
-
-@pytest.mark.parametrize(
-    "erro",
-    [
-        ErroDoProvedor("o claude saiu com código 1 sem result: C:\\Users\\fulano\\segredo"),
-        anthropic.APIConnectionError(
-            message="segredo do gateway", request=httpx.Request("GET", "http://x")
-        ),
-    ],
-)
-def test_the_api_hides_the_provider_detail_and_the_log_keeps_it(erro, caplog):
-    app = FastAPI()
-    install_request_context(app)
-    install_error_handlers(app)
-
-    @app.get("/falha")
-    def falha():
-        raise erro
-
-    with caplog.at_level(logging.WARNING), TestClient(app) as cliente:
-        resposta = cliente.get("/falha")
-
-    corpo = resposta.json()
-    assert (resposta.status_code, corpo["code"]) == (502, "llm_error")
-    assert corpo["message"] == "o modelo de linguagem não respondeu"
-    assert "segredo" not in resposta.text
-    (registro,) = [r for r in caplog.records if r.getMessage() == "o provedor de modelo falhou"]
-    assert (registro.request_id, registro.error) == (corpo["request_id"], type(erro).__name__)
-    detalhe = getattr(registro, "cause", "")
-    assert ("segredo" in detalhe) is isinstance(erro, ErroDoProvedor)
 
 
 class _Sub(BaseModel):
