@@ -152,6 +152,21 @@ def test_the_page_body_is_well_formed_whatever_the_model_writes(tmp_path, texto)
     assert negrito in "".join(raiz.itertext()), "um par de ** vira negrito, como no .md"
 
 
+def test_the_page_opens_with_the_adr_then_the_documents_then_the_diagrams(tmp_path):
+    """A página tem o título do ADR: ela abre por ele, qualquer que seja a ordem em que os
+    agentes entregaram. Cada seção começa em maiúscula."""
+    pronta = Pronta(tmp_path)
+
+    corpo = corpo_da_pagina(pronta.ex, list(reversed(pronta.artefatos)))
+
+    secoes = [h.text for h in _xml(corpo).iter("h2")]
+    assert secoes == [
+        ADR["titulo"],
+        CURADORIA["titulo"],
+        f"Diagrama de fluxo “{FLUXO['titulo']}”",
+    ]
+
+
 def test_the_jira_comment_keeps_hostile_text_in_text_nodes_and_links_the_page(tmp_path):
     pronta = Pronta(tmp_path, hostil=True)
     pagina = PaginaPublicada(

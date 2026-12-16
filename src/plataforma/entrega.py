@@ -204,14 +204,18 @@ def corpo_da_pagina(ex: Execucao, artefatos: list[Artefato]) -> str:
         f"<p>Entrega da execução {ex.id} do workflow “{escape(ex.workflow.nome)}” sobre o card "
         f"{escape(ex.card.chave)}, revisada e aceita pelo arquiteto na plataforma de agentes.</p>"
     ]
-    for a in artefatos:
-        texto = documento(a, ex, artefatos)
+    textos = {a.id: documento(a, ex, artefatos) for a in artefatos}
+    # A página tem o título do ADR: abre por ele, depois os outros documentos, e os diagramas
+    # por último, qualquer que seja a ordem em que os agentes entregaram.
+    for a in sorted(artefatos, key=lambda a: (a.tipo != "adr", textos[a.id] is None)):
+        texto = textos[a.id]
         if texto is not None:
             partes.append(xhtml(texto))
             continue
         arquivo = escape(base[a.id], quote=True)
+        rotulo = nome(a)
         partes += [
-            f"<h2>{escape(nome(a))}</h2>",
+            f"<h2>{escape(rotulo[:1].upper() + rotulo[1:])}</h2>",
             f'<p><ac:image ac:alt="{escape(a.versoes[-1].titulo, quote=True)}">'
             f'<ri:attachment ri:filename="{arquivo}.png" /></ac:image></p>',
             f"<p>Para editar: {arquivo}.drawio (draw.io) e {arquivo}.mmd (Mermaid), anexados a "
