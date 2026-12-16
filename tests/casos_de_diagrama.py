@@ -164,3 +164,56 @@ SEQUENCIA = {
 }
 
 CASOS = {"fluxo": FLUXO, "c4": C4, "sequencia": SEQUENCIA}
+
+
+def _ligacao(de: str, para: str, rotulo: str | None = None) -> dict:
+    return {"de": de, "para": para, "rotulo": rotulo, "assincrona": False}
+
+
+# Um fluxo feito para o roteamento do draw.io, fora de CASOS: ligações que pulam camadas, que
+# voltam para trás (inclusive para a primeira camada), um laço no próprio nó, um cruzamento
+# A->D e B->C entre duas linhas, um losango com três saídas e duas fronteiras com várias linhas.
+EMARANHADO = {
+    "tipo": "fluxo",
+    "titulo": "Roteamento difícil",
+    "direcao": "LR",
+    "nos": [
+        {"id": "IN", "rotulo": "Início", "forma": "inicio_fim"},
+        {"id": "A", "rotulo": "Lê o arquivo", "forma": "processo"},
+        {"id": "B", "rotulo": "Lê a API", "forma": "processo"},
+        {"id": "C", "rotulo": "Fila de entrada", "forma": "fila"},
+        {"id": "D", "rotulo": "Base de apoio", "forma": "banco"},
+        {"id": "E", "rotulo": "Casou?", "forma": "decisao"},
+        {"id": "F", "rotulo": "Grava", "forma": "processo"},
+        {"id": "G", "rotulo": "Sistema de exceções", "forma": "externo"},
+        {"id": "H", "rotulo": "Revisão manual", "forma": "processo"},
+        {"id": "FIM", "rotulo": "Fim", "forma": "inicio_fim"},
+    ],
+    "ligacoes": [
+        _ligacao("IN", "A"),
+        _ligacao("IN", "B"),
+        _ligacao("A", "C"),
+        _ligacao("A", "D"),
+        _ligacao("B", "C"),
+        _ligacao("B", "D"),
+        _ligacao("C", "E"),
+        _ligacao("D", "E"),
+        _ligacao("E", "F", "sim"),
+        _ligacao("E", "G", "não"),
+        _ligacao("E", "H", "talvez"),
+        _ligacao("F", "FIM"),
+        _ligacao("G", "FIM"),
+        _ligacao("H", "FIM"),
+        _ligacao("E", "A", "de novo"),
+        _ligacao("F", "F", "repete"),
+        _ligacao("IN", "FIM", "nada a fazer"),
+        _ligacao("G", "IN", "recomeça"),
+        _ligacao("A", "E", "atalho"),
+        _ligacao("H", "C", "devolve"),
+        _ligacao("B", "H", "direto"),
+    ],
+    "fronteiras": [
+        {"id": "X", "rotulo": "Entrada", "membros": ["A", "B", "C", "D"]},
+        {"id": "Y", "rotulo": "Saídas", "membros": ["F", "G", "H"]},
+    ],
+}

@@ -3,10 +3,16 @@ referência, o XML no formato mxGraph, a posição das caixas e as recusas na fr
 O teste de navegador (test_telas_artefatos) desenha os mesmos casos com o Mermaid de verdade."""
 
 import html
+import json
+import os
+import subprocess
+import sys
 import xml.etree.ElementTree as ET
+from itertools import pairwise
+from pathlib import Path
 
 import pytest
-from casos_de_diagrama import C4, CASOS, FLUXO, SEQUENCIA
+from casos_de_diagrama import C4, CASOS, EMARANHADO, FLUXO, SEQUENCIA
 from pydantic import TypeAdapter, ValidationError
 
 from plataforma.diagramas import Diagrama, para_drawio, para_mermaid
@@ -219,6 +225,151 @@ def test_the_sequence_drawio_draws_messages_in_order_between_the_lifelines():
     assert quadro.get("value") == "alt" and "shape=umlFrame" in quadro.get("style")
     rotulos = [c.get("value") for i, c in celulas.items() if i.startswith("c-")]
     assert rotulos == ["[casou com a transação]", "[divergência]"]
+
+
+# --- draw.io: a linha de cada ligação -------------------------------------------------------
+
+# Os casos com ligações entre caixas, nas duas direções do fluxo.
+COM_LIGACOES = {
+    "fluxo-LR": FLUXO,
+    "fluxo-TB": {**FLUXO, "direcao": "TB"},
+    "c4": C4,
+    "emaranhado-LR": EMARANHADO,
+    "emaranhado-TB": {**EMARANHADO, "direcao": "TB"},
+}
+
+Ponto = tuple[float, float]
+
+
+def _estilo(celula: ET.Element) -> dict[str, str]:
+    return dict(p.split("=", 1) for p in celula.get("style", "").split(";") if "=" in p)
+
+
+def _porta(estilo: dict[str, str], caixa, papel: str) -> Ponto:
+    """Onde a linha toca a caixa, como o draw.io calcula com o perímetro desligado: a fração
+    da caixa (exitX, exitY) mais o deslocamento em pixels (exitDx, exitDy)."""
+    x, y, w, h = caixa
+    return (
+        x + w * float(estilo[f"{papel}X"]) + float(estilo.get(f"{papel}Dx", 0)),
+        y + h * float(estilo[f"{papel}Y"]) + float(estilo.get(f"{papel}Dy", 0)),
+    )
+
+
+def _linha(aresta: ET.Element, caixas) -> list[Ponto] | str:
+    """A linha que o draw.io desenha: porta de saída, pontos do caminho e porta de entrada,
+    ligados em reta. Se o arquivo deixa a rota ou a porta por conta do draw.io, devolve o
+    motivo: aí a linha desenhada não está no arquivo e não dá para conferir."""
+    estilo = _estilo(aresta)
+    if estilo.get("edgeStyle", "none") != "none":
+        return f"edgeStyle={estilo['edgeStyle']}: o draw.io traça a rota sozinho"
+    for papel in ("exit", "entry"):
+        if not {f"{papel}X", f"{papel}Y"} <= estilo.keys():
+            return f"sem {papel}X e {papel}Y: o draw.io escolhe onde a linha toca a caixa"
+        if estilo.get(f"{papel}Perimeter") != "0":
+            return f"sem {papel}Perimeter=0: o draw.io leva a porta para o contorno"
+    caminho = [
+        (float(p.get("x")), float(p.get("y")))
+        for p in aresta.findall("mxGeometry/Array[@as='points']/mxPoint")
+    ]
+    saida = _porta(estilo, caixas[aresta.get("source")], "exit")
+    return [saida, *caminho, _porta(estilo, caixas[aresta.get("target")], "entry")]
+
+
+def _atravessa(p: Ponto, q: Ponto, caixa) -> bool:
+    """O segmento p-q passa pelo interior da caixa. Correr pela borda não conta."""
+    x, y, w, h = caixa
+    t0, t1 = 0.0, 1.0
+    for inicio, passo, menor, maior in (
+        (p[0], q[0] - p[0], x, x + w),
+        (p[1], q[1] - p[1], y, y + h),
+    ):
+        if passo == 0:
+            if not menor < inicio < maior:
+                return False
+            continue
+        a, b = (menor - inicio) / passo, (maior - inicio) / passo
+        t0, t1 = max(t0, min(a, b)), min(t1, max(a, b))
+    return t0 < t1
+
+
+def _sobrepostos(segmentos: list[tuple[str, Ponto, Ponto]]) -> list[str]:
+    """Os pares de ligações diferentes com segmentos que correm um sobre o outro."""
+    achados = []
+    for n, (a, p, q) in enumerate(segmentos):
+        for b, r, s in segmentos[n + 1 :]:
+            for fixo in (0, 1):
+                livre = 1 - fixo
+                if a == b or not p[fixo] == q[fixo] == r[fixo] == s[fixo]:
+                    continue
+                comeco = max(min(p[livre], q[livre]), min(r[livre], s[livre]))
+                fim = min(max(p[livre], q[livre]), max(r[livre], s[livre]))
+                if comeco < fim:
+                    achados.append(f"{a} e {b} correm juntas em {p}-{q} e {r}-{s}")
+    return achados
+
+
+@pytest.mark.parametrize("caso", list(COM_LIGACOES))
+def test_no_drawio_line_crosses_a_box_that_is_not_one_of_its_ends(caso):
+    celulas = _celulas(para_drawio(LER.validate_python(COM_LIGACOES[caso])))
+    caixas = _caixas(celulas)
+    # A fronteira não conta: a linha cruza a borda dela para chegar a um membro.
+    nos = {i: c for i, c in caixas.items() if "container=1" not in celulas[i].get("style")}
+    problemas: list[str] = []
+    segmentos: list[tuple[str, Ponto, Ponto]] = []
+    for id_, aresta in celulas.items():
+        if aresta.get("edge") != "1":
+            continue
+        linha = _linha(aresta, caixas)
+        if isinstance(linha, str):
+            problemas.append(f"{id_}: {linha}")
+            continue
+        pontas = {aresta.get("source"), aresta.get("target")}
+        for p, q in pairwise(linha):
+            if p[0] != q[0] and p[1] != q[1]:
+                problemas.append(f"{id_}: o segmento {p}-{q} não é horizontal nem vertical")
+            problemas += [
+                f"{id_}: o segmento {p}-{q} atravessa {no}"
+                for no, caixa in nos.items()
+                if no not in pontas and _atravessa(p, q, caixa)
+            ]
+            segmentos.append((id_, p, q))
+    problemas += _sobrepostos(segmentos)
+    assert not problemas, "\n".join(problemas)
+
+
+@pytest.mark.parametrize("caso", list(COM_LIGACOES))
+def test_the_same_model_gives_the_same_drawio_byte_for_byte(caso):
+    modelo = LER.validate_python(COM_LIGACOES[caso])
+    xml = para_drawio(modelo)
+    assert para_drawio(modelo) == xml
+    assert para_drawio(LER.validate_json(LER.dump_json(modelo))) == xml
+
+
+GERAR_EM_OUTRO_PROCESSO = """
+import json, sys
+from pydantic import TypeAdapter
+from plataforma.diagramas import Diagrama, para_drawio
+casos = json.load(sys.stdin)
+ler = TypeAdapter(Diagrama)
+print(json.dumps({k: para_drawio(ler.validate_python(c)) for k, c in casos.items()}))
+"""
+
+
+def test_the_drawio_does_not_depend_on_the_process_hash_seed():
+    # A ordem de um set de textos muda com o PYTHONHASHSEED; o arquivo não pode mudar junto.
+    esperado = {k: para_drawio(LER.validate_python(c)) for k, c in COM_LIGACOES.items()}
+    for semente in ("0", "1"):
+        saida = subprocess.run(
+            [sys.executable, "-c", GERAR_EM_OUTRO_PROCESSO],
+            input=json.dumps(COM_LIGACOES),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env={**os.environ, "PYTHONHASHSEED": semente, "PYTHONIOENCODING": "utf-8"},
+            cwd=Path(__file__).parent,
+            check=True,
+        )
+        assert json.loads(saida.stdout) == esperado, semente
 
 
 # --- Recusas na fronteira -------------------------------------------------------------------

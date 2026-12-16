@@ -22,10 +22,11 @@ menor e maior viram caracteres parecidos; na sequência, as entidades funcionam 
 parse."""
 
 import html
+import math
 import re
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
-from typing import Annotated, Literal, TypeAlias
+from typing import Annotated, Literal, NamedTuple, TypeAlias
 
 from pydantic import Field, model_validator
 
@@ -373,6 +374,11 @@ MARGEM = 40
 FOLGA = 30
 TOPO_DA_FRONTEIRA = 30
 ENTRE_FAIXAS = 40
+# Entre duas linhas paralelas no mesmo vão ou corredor.
+ENTRE_TRILHOS = 10
+# Entre duas portas no mesmo lado, e a menor distância de uma porta até a quina.
+ENTRE_PORTAS = 20
+PONTA_DO_LADO = 10
 
 
 class _Folha:
@@ -482,6 +488,119 @@ def _camadas(ids: list[str], arestas: list[tuple[str, str]]) -> dict[str, int]:
 
 
 Caixa: TypeAlias = tuple[int, int, int, int]
+Ponto: TypeAlias = tuple[int, int]
+
+# O roteamento trabalha em dois eixos: "a" segue as camadas (x no LR, y no TB) e "b" as cruza.
+# Os nós ficam numa grade, com a camada no eixo a e a linha no eixo b (uma linha por vaga de
+# cada faixa). Entre duas camadas há um vão; entre duas linhas, um corredor. Nenhum nó fica num
+# vão nem num corredor: a linha que corre por eles não atravessa caixa nenhuma. Uma ligação sai
+# e entra por um dos lados da caixa: "fim" e "inicio" olham a camada seguinte e a anterior;
+# "antes" e "depois" olham a linha de cima e a de baixo (no TB, a da esquerda e a da direita).
+Lado = Literal["fim", "inicio", "antes", "depois"]
+Pista: TypeAlias = tuple[Literal["a", "b"], int]
+
+
+class _Plano(NamedTuple):
+    """O caminho de uma ligação na grade, antes das coordenadas: o lado por onde sai, o lado
+    por onde entra e as pistas por onde corre, na ordem. A pista ("a", c) é o vão entre as
+    camadas c e c+1; ("b", k) é o corredor logo acima da linha k, e o de número igual ao total
+    de linhas fica abaixo de todas."""
+
+    saida: Lado
+    entrada: Lado
+    pistas: tuple[Pista, ...]
+
+
+class _Rota(NamedTuple):
+    """A linha de uma ligação no draw.io: o trecho do estilo que fixa as portas de saída e de
+    entrada, e os pontos do caminho. A linha liga porta, pontos e porta em reta, e cada trecho
+    é horizontal ou vertical."""
+
+    portas: str
+    pontos: tuple[Ponto, ...]
+
+
+def _plano(cs: int, ct: int, rs: int, rt: int) -> _Plano:
+    """A ligação para a camada seguinte sai pela frente, sobe ou desce no vão e entra por trás.
+    As outras (as que pulam camadas, as que voltam e os laços) saem pelo lado que olha a linha
+    do destino, correm no corredor colado à origem e, se o corredor do destino for outro, trocam
+    de corredor no vão ao lado do destino."""
+    if ct == cs + 1:
+        return _Plano("fim", "inicio", () if rs == rt else (("a", cs),))
+    saida: Lado = "depois" if rt > rs else "antes"
+    entrada: Lado = "depois" if rs > rt else "antes"
+    ks, kt = rs + (saida == "depois"), rt + (entrada == "depois")
+    if ks == kt:
+        return _Plano(saida, entrada, (("b", ks),))
+    return _Plano(saida, entrada, (("b", ks), ("a", ct - 1 if ct > cs else ct), ("b", kt)))
+
+
+def _defronte(lado: Lado, camada: int, linha: int) -> tuple[str, int, int]:
+    """Os dois lados que se olham através de um vão, ou de um corredor, dividem as posições das
+    portas: duas ligações diferentes nunca correm na mesma altura junto de um vão."""
+    match lado:
+        case "fim":
+            return ("a", camada, linha)
+        case "inicio":
+            return ("a", camada - 1, linha)
+        case "antes":
+            return ("b", linha, camada)
+        case "depois":
+            return ("b", linha + 1, camada)
+
+
+def _espalhar(quantas: int, comprimento: int) -> list[int]:
+    """Os desvios do meio do lado para `quantas` portas, ENTRE_PORTAS uma da outra, ou mais
+    juntas quando o lado não comporta, sem chegar a PONTA_DO_LADO da quina."""
+    if quantas == 1:
+        return [0]
+    passo = max(1, min(ENTRE_PORTAS, (comprimento - 2 * PONTA_DO_LADO) // (quantas - 1)))
+    primeiro = -(passo * (quantas - 1)) // 2
+    return [primeiro + n * passo for n in range(quantas)]
+
+
+def _ordem_na_pista(pontas: list[tuple[int, int]]) -> tuple[int, ...]:
+    """A chave que ordena os trilhos de uma pista para cruzar menos linhas. Cada ponta é a
+    posição ao longo da pista e o lado de onde a linha chega (-1, o de coordenada menor; +1, o
+    outro). Em U, a mais larga corre por fora; em Z, a ordem que evita cruzar as vizinhas."""
+    (p, lado_p), (q, lado_q) = pontas
+    if lado_p == lado_q:
+        return (0, abs(p - q)) if lado_p < 0 else (2, -abs(p - q))
+    menor, maior = (p, q) if lado_p < 0 else (q, p)
+    return (1, maior < menor, menor if maior < menor else -menor)
+
+
+def _recuo(estilo: str, lado: int, fundo: int, desvio: int) -> int:
+    """Quanto a porta entra na caixa para cair no contorno da forma, e não no retângulo: o
+    losango estreita até a ponta e o canto arredondado curva. `lado` é o comprimento do lado da
+    porta; `fundo`, o da caixa na direção em que a linha sai."""
+    d = abs(desvio)
+    if estilo.startswith("rhombus"):
+        return round(d * fundo / lado)
+    if "rounded=1" not in estilo:
+        return 0
+    arco = re.search(r"arcSize=(\d+)", estilo)
+    raio = min(lado, fundo) * (int(arco.group(1)) if arco else 15) / 100
+    alem = min(d - (lado / 2 - raio), raio)
+    return round(raio - math.sqrt(raio * raio - alem * alem)) if alem > 0 else 0
+
+
+# Para cada lado: a fração da caixa no meio do lado, nos eixos a e b, e o sinal do recuo.
+LADOS: dict[Lado, tuple[float, float, int]] = {
+    "fim": (1, 0.5, -1),
+    "inicio": (0, 0.5, 1),
+    "antes": (0.5, 0, 1),
+    "depois": (0.5, 1, -1),
+}
+
+
+def _porta(papel: str, lado: Lado, desvio: int, recuo: int, em_linha: bool) -> str:
+    """O trecho do estilo que fixa a porta: o draw.io põe a linha em x + w*exitX + exitDx e
+    y + h*exitY + exitDy, sem levar o ponto para o perímetro."""
+    fa, fb, sinal = LADOS[lado]
+    da, db = (sinal * recuo, desvio) if lado in ("fim", "inicio") else (desvio, sinal * recuo)
+    fx, fy, dx, dy = (fa, fb, da, db) if em_linha else (fb, fa, db, da)
+    return f"{papel}X={fx:g};{papel}Y={fy:g};{papel}Dx={dx};{papel}Dy={dy};{papel}Perimeter=0;"
 
 
 def _distribuir(
@@ -491,45 +610,183 @@ def _distribuir(
     em_linha: bool,
     w: int,
     h: int,
-) -> tuple[dict[str, tuple[int, int]], dict[str, Caixa]]:
-    """A posição de cada nó e a caixa de cada fronteira. As camadas seguem o sentido das
-    ligações; cada fronteira ocupa uma faixa própria no outro eixo, para que nenhuma caixa
-    cubra um nó de fora."""
+    estilos: dict[str, str],
+) -> tuple[dict[str, tuple[int, int]], dict[str, Caixa], list[_Rota]]:
+    """A posição de cada nó, a caixa de cada fronteira e a rota de cada ligação. As camadas
+    seguem o sentido das ligações; cada fronteira ocupa uma faixa própria no outro eixo, para
+    que nenhuma caixa cubra um nó de fora. Cada ligação ganha um trilho só dela em cada pista
+    por onde passa; o vão ou o corredor só cresce quando os trilhos não cabem nele."""
     camada = _camadas(ids, arestas)
     faixa_de = {m: n + 1 for n, f in enumerate(fronteiras) for m in f.membros}
-    passo_camada = w + 140 if em_linha else h + 90
-    tamanho, vao = (h, 40) if em_linha else (w, 50)
     vagas: dict[tuple[int, int], int] = {}
     lugar: dict[str, tuple[int, int]] = {}
     for i in ids:
         chave = (faixa_de.get(i, 0), camada[i])
         lugar[i] = (chave[0], vagas.get(chave, 0))
         vagas[chave] = lugar[i][1] + 1
-    inicio: dict[int, int] = {}
-    cursor = MARGEM
-    for faixa in range(len(fronteiras) + 1):
-        vagas_da_faixa = max((v for (f, _), v in vagas.items() if f == faixa), default=0)
-        if not vagas_da_faixa:
-            continue
-        antes = FOLGA + (TOPO_DA_FRONTEIRA if em_linha else 0) if faixa else 0
-        inicio[faixa] = cursor + antes
-        cursor = inicio[faixa] + vagas_da_faixa * (tamanho + vao) - vao
-        cursor += (FOLGA if faixa else 0) + ENTRE_FAIXAS
-    # O eixo das camadas começa depois da folga e do título de uma caixa de fronteira.
-    comeco = MARGEM + FOLGA + TOPO_DA_FRONTEIRA
+    linhas = sorted(set(lugar.values()))
+    linha = {i: linhas.index(lugar[i]) for i in ids}
+    comp_a, comp_b = (w, h) if em_linha else (h, w)
+    planos = [_plano(camada[de], camada[para], linha[de], linha[para]) for de, para in arestas]
+    na_pista: dict[Pista, list[int]] = {}
+    for n, plano in enumerate(planos):
+        for pista in plano.pistas:
+            na_pista.setdefault(pista, []).append(n)
+
+    def livre(base: int, pista: Pista) -> int:
+        trilhos = len(na_pista.get(pista, []))
+        return max(base, ENTRE_TRILHOS * (trilhos + 1)) if trilhos else base
+
+    # Onde correm os trilhos de cada pista: o começo e a largura da parte livre, fora da folga
+    # e do título das fronteiras. O título fica em cima, no eixo y.
+    faixa_livre: dict[Pista, tuple[int, int]] = {}
+    topo_a, topo_b = (0, TOPO_DA_FRONTEIRA) if em_linha else (TOPO_DA_FRONTEIRA, 0)
+    abrem = {min(camada[m] for m in f.membros) for f in fronteiras}
+    fecham = {max(camada[m] for m in f.membros) for f in fronteiras}
+    inicio_a = [MARGEM + FOLGA + TOPO_DA_FRONTEIRA]
+    for c in range(max(camada.values())):
+        perto = FOLGA if c in fecham else 0
+        longe = FOLGA + topo_a if c + 1 in abrem else 0
+        largura = livre((140 if em_linha else 90) - perto - longe, ("a", c))
+        faixa_livre[("a", c)] = (inicio_a[c] + comp_a + perto, largura)
+        inicio_a.append(inicio_a[c] + comp_a + perto + largura + longe)
+    inicio_b: list[int] = []
+    b = 0
+    anterior: int | None = None
+    for k, (faixa, _) in enumerate(linhas):
+        if faixa == anterior:
+            perto, base, longe = 0, (40 if em_linha else 50), 0
+        else:
+            perto = FOLGA if anterior else 0
+            base = ENTRE_FAIXAS if k else MARGEM
+            longe = FOLGA + topo_b if faixa else 0
+        largura = livre(base, ("b", k))
+        faixa_livre[("b", k)] = (b + perto, largura)
+        inicio_b.append(b + perto + largura + longe)
+        b = inicio_b[-1] + comp_b
+        anterior = faixa
+    b += FOLGA if anterior else 0
+    faixa_livre[("b", len(linhas))] = (b, livre(0, ("b", len(linhas))))
+
     posicao: dict[str, tuple[int, int]] = {}
     for i in ids:
-        faixa, vaga = lugar[i]
-        ao_longo = comeco + camada[i] * passo_camada
-        atravessado = inicio[faixa] + vaga * (tamanho + vao)
-        posicao[i] = (ao_longo, atravessado) if em_linha else (atravessado, ao_longo)
+        pa, pb = inicio_a[camada[i]], inicio_b[linha[i]]
+        posicao[i] = (pa, pb) if em_linha else (pb, pa)
     caixas: dict[str, Caixa] = {}
     for f in fronteiras:
         xs = [posicao[m][0] for m in f.membros]
         ys = [posicao[m][1] for m in f.membros]
         x0, y0 = min(xs) - FOLGA, min(ys) - FOLGA - TOPO_DA_FRONTEIRA
         caixas[f.id] = (x0, y0, max(xs) + w + FOLGA - x0, max(ys) + h + FOLGA - y0)
-    return posicao, caixas
+
+    # As portas. Uma ponta é (ligação, "s") para a saída e (ligação, "t") para a entrada. A
+    # ligação reta entre vizinhas na mesma linha usa a mesma vaga dos dois lados do vão.
+    ordem_das_vagas: dict[tuple[str, int, int], dict[tuple[int, str], tuple[int, int, str]]] = {}
+    vaga_da_ponta: dict[tuple[int, str], tuple[tuple[str, int, int], tuple[int, str]]] = {}
+    for n, ((de, para), plano) in enumerate(zip(arestas, planos, strict=True)):
+        for papel, no, outro, lado in (
+            ("s", de, para, plano.saida),
+            ("t", para, de, plano.entrada),
+        ):
+            par = _defronte(lado, camada[no], linha[no])
+            if par[0] == "a":
+                vaga = (n, "s") if linha[de] == linha[para] else (n, papel)
+                chave = (linha[outro], n, "")
+            else:
+                rumo = 2 * plano.pistas[1][1] + 1 if len(plano.pistas) == 3 else 2 * camada[outro]
+                vaga, chave = (n, papel), (rumo, n, papel)
+            ordem_das_vagas.setdefault(par, {})[vaga] = chave
+            vaga_da_ponta[(n, papel)] = (par, vaga)
+    desvio_da_vaga = {}
+    for par, chaves in ordem_das_vagas.items():
+        ordem = sorted(chaves, key=chaves.__getitem__)
+        comprimento = comp_b if par[0] == "a" else comp_a
+        desvios = _espalhar(len(ordem), comprimento)
+        # A primeira ligação reta do par vai para o meio do lado, se as outras ainda cabem.
+        meio = next((d for v, d in zip(ordem, desvios, strict=True) if not planos[v[0]].pistas), 0)
+        if max(abs(d - meio) for d in desvios) <= comprimento // 2 - PONTA_DO_LADO:
+            desvios = [d - meio for d in desvios]
+        for vaga, d in zip(ordem, desvios, strict=True):
+            desvio_da_vaga[(par, vaga)] = d
+
+    def ponta(n: int, papel: str) -> tuple[str, Lado, int, int]:
+        """O nó, o lado, o desvio e a posição da porta ao longo do lado (no eixo b para os lados
+        fim e inicio, no eixo a para antes e depois)."""
+        no = arestas[n][0 if papel == "s" else 1]
+        lado = planos[n].saida if papel == "s" else planos[n].entrada
+        d = desvio_da_vaga[vaga_da_ponta[(n, papel)]]
+        if lado in ("fim", "inicio"):
+            return no, lado, d, inicio_b[linha[no]] + comp_b // 2 + d
+        return no, lado, d, inicio_a[camada[no]] + comp_a // 2 + d
+
+    def no_corredor(n: int, papel: str) -> tuple[int, int]:
+        _, lado, _, posicao_da_porta = ponta(n, papel)
+        return posicao_da_porta, -1 if lado == "depois" else 1
+
+    # Os trilhos: primeiro os corredores (a troca de corredor conta no meio do vão), depois os
+    # vãos, que já sabem a altura dos trilhos nos corredores.
+    trilho: dict[tuple[Pista, int], int] = {}
+
+    def assentar(pista: Pista, pontas: dict[int, list[tuple[int, int]]]) -> None:
+        comeco, largura = faixa_livre[pista]
+        ordem = sorted(pontas, key=lambda n: (_ordem_na_pista(pontas[n]), n))
+        for posto, n in enumerate(ordem, 1):
+            trilho[(pista, n)] = comeco + largura * posto // (len(ordem) + 1)
+
+    for pista, quais in na_pista.items():
+        if pista[0] != "b":
+            continue
+        pontas = {}
+        for n in quais:
+            plano = planos[n]
+            if len(plano.pistas) == 1:
+                pontas[n] = [no_corredor(n, "s"), no_corredor(n, "t")]
+                continue
+            comeco, largura = faixa_livre[plano.pistas[1]]
+            meio, ks, kt = comeco + largura // 2, plano.pistas[0][1], plano.pistas[2][1]
+            pontas[n] = (
+                [no_corredor(n, "s"), (meio, 1 if kt > ks else -1)]
+                if pista == plano.pistas[0]
+                else [(meio, -1 if ks < kt else 1), no_corredor(n, "t")]
+            )
+        assentar(pista, pontas)
+    for pista, quais in na_pista.items():
+        if pista[0] != "a":
+            continue
+        pontas = {}
+        for n in quais:
+            plano = planos[n]
+            if len(plano.pistas) == 1:
+                pontas[n] = [(ponta(n, "s")[3], -1), (ponta(n, "t")[3], 1)]
+                continue
+            frente = 1 if camada[arestas[n][1]] > camada[arestas[n][0]] else -1
+            pontas[n] = [
+                (trilho[(plano.pistas[0], n)], -frente),
+                (trilho[(plano.pistas[2], n)], frente),
+            ]
+        assentar(pista, pontas)
+
+    rotas: list[_Rota] = []
+    for n, plano in enumerate(planos):
+        saida, entrada = ponta(n, "s"), ponta(n, "t")
+        portas = ""
+        for papel, (no, lado, d, _) in (("exit", saida), ("entry", entrada)):
+            lado_da_porta, fundo = (
+                (comp_b, comp_a) if lado in ("fim", "inicio") else (comp_a, comp_b)
+            )
+            portas += _porta(papel, lado, d, _recuo(estilos[no], lado_da_porta, fundo, d), em_linha)
+        s, t = saida[3], entrada[3]
+        match [trilho[(pista, n)] for pista in plano.pistas]:
+            case []:
+                pontos = []
+            case [vao] if plano.pistas[0][0] == "a":
+                pontos = [(vao, s), (vao, t)]
+            case [corredor]:
+                pontos = [(s, corredor), (t, corredor)]
+            case [k1, vao, k2]:
+                pontos = [(s, k1), (vao, k1), (vao, k2), (t, k2)]
+        rotas.append(_Rota(portas, tuple(p if em_linha else (p[1], p[0]) for p in pontos)))
+    return posicao, caixas, rotas
 
 
 ESTILO_DA_FRONTEIRA = (
@@ -545,12 +802,14 @@ def _com_fronteiras(
     fronteiras: list[Fronteira],
     em_linha: bool,
     tamanho: tuple[int, int],
+    estilos: dict[str, str],
     desenhar: Callable[[str, int, int, int, int, str], None],
-) -> None:
-    """Põe as fronteiras e os nós na folha. Um nó dentro de uma fronteira é filho dela, com a
-    posição relativa à caixa, e anda junto quando a caixa anda no draw.io."""
+) -> list[_Rota]:
+    """Põe as fronteiras e os nós na folha e devolve a rota de cada ligação. Um nó dentro de
+    uma fronteira é filho dela, com a posição relativa à caixa, e anda junto quando a caixa anda
+    no draw.io."""
     w, h = tamanho
-    posicao, caixas = _distribuir(ids, arestas, fronteiras, em_linha, w, h)
+    posicao, caixas, rotas = _distribuir(ids, arestas, fronteiras, em_linha, w, h, estilos)
     dono = {m: f.id for f in fronteiras for m in f.membros}
     for f in fronteiras:
         folha.vertice(
@@ -563,6 +822,7 @@ def _com_fronteiras(
             desenhar(i, x - x0, y - y0, w, h, f"f-{dono[i]}")
         else:
             desenhar(i, x, y, w, h, "1")
+    return rotas
 
 
 ESTILOS_DO_FLUXO: dict[Forma, str] = {
@@ -573,40 +833,34 @@ ESTILOS_DO_FLUXO: dict[Forma, str] = {
     "inicio_fim": "rounded=1;whiteSpace=wrap;html=1;arcSize=50;",
     "externo": "rounded=0;whiteSpace=wrap;html=1;dashed=1;",
 }
-LIGACAO = "edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;"
-LIGACAO_ASSINCRONA = (
-    "edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=open;endFill=0;"
-)
-RELACAO_C4 = "edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;endArrow=block;endFill=1;"
-
-
-def _de_volta(arestas: list[tuple[str, str]], ids: list[str], em_linha: bool) -> list[str]:
-    """O estilo extra de cada aresta: a que volta para uma camada anterior sai e entra por cima
-    (ou pela esquerda, de cima para baixo), em vez de atravessar os nós do caminho."""
-    camada = _camadas(ids, arestas)
-    volta = (
-        "exitX=0.5;exitY=0;entryX=0.5;entryY=0;"
-        if em_linha
-        else "exitX=0;exitY=0.5;entryX=0;entryY=0.5;"
-    )
-    return [volta if camada[para] <= camada[de] else "" for de, para in arestas]
+# Sem edgeStyle, o draw.io liga porta, pontos e porta em reta: a linha desenhada é a da rota.
+LIGACAO = "rounded=0;html=1;endArrow=block;endFill=1;"
+LIGACAO_ASSINCRONA = "rounded=0;html=1;dashed=1;endArrow=open;endFill=0;"
+RELACAO_C4 = "rounded=0;html=1;dashed=1;endArrow=block;endFill=1;"
 
 
 def _drawio_fluxo(d: Fluxo) -> str:
     folha = _Folha()
     por_id = {n.id: n for n in d.nos}
+    estilos = {n.id: ESTILOS_DO_FLUXO[n.forma] for n in d.nos}
 
     def desenhar(i: str, x: int, y: int, w: int, h: int, pai: str) -> None:
-        no = por_id[i]
-        folha.vertice(f"n-{i}", _html(no.rotulo), ESTILOS_DO_FLUXO[no.forma], x, y, w, h, pai)
+        folha.vertice(f"n-{i}", _html(por_id[i].rotulo), estilos[i], x, y, w, h, pai)
 
     arestas = [(lig.de, lig.para) for lig in d.ligacoes]
-    em_linha = d.direcao == "LR"
-    _com_fronteiras(folha, list(por_id), arestas, d.fronteiras, em_linha, (160, 70), desenhar)
-    voltas = _de_volta(arestas, list(por_id), em_linha)
-    for n, (lig, volta) in enumerate(zip(d.ligacoes, voltas, strict=True), 1):
-        estilo = (LIGACAO_ASSINCRONA if lig.assincrona else LIGACAO) + volta
-        folha.aresta(f"l-{n}", _html(lig.rotulo or ""), estilo, f"n-{lig.de}", f"n-{lig.para}")
+    rotas = _com_fronteiras(
+        folha, list(por_id), arestas, d.fronteiras, d.direcao == "LR", (160, 70), estilos, desenhar
+    )
+    for n, (lig, rota) in enumerate(zip(d.ligacoes, rotas, strict=True), 1):
+        estilo = (LIGACAO_ASSINCRONA if lig.assincrona else LIGACAO) + rota.portas
+        folha.aresta(
+            f"l-{n}",
+            _html(lig.rotulo or ""),
+            estilo,
+            f"n-{lig.de}",
+            f"n-{lig.para}",
+            pelo_caminho=rota.pontos,
+        )
     return folha.xml(d.titulo)
 
 
@@ -629,26 +883,36 @@ ESTILOS_DO_C4: dict[TipoC4, tuple[str, str]] = {
 def _drawio_c4(d: C4) -> str:
     folha = _Folha()
     por_id = {e.id: e for e in d.elementos}
+    estilos = {
+        e.id: f"{ESTILOS_DO_C4[e.tipo][1]}whiteSpace=wrap;html=1;fontColor=#ffffff;"
+        for e in d.elementos
+    }
 
     def desenhar(i: str, x: int, y: int, w: int, h: int, pai: str) -> None:
         e = por_id[i]
-        nome, estilo = ESTILOS_DO_C4[e.tipo]
+        nome = ESTILOS_DO_C4[e.tipo][0]
         tipo = (
             f"[{nome}: {e.tecnologia}]"
             if e.tecnologia and e.tipo in COM_TECNOLOGIA
             else f"[{nome}]"
         )
         valor = f"<b>{html.escape(e.rotulo, quote=False)}</b><br>{_html(tipo, e.descricao or '')}"
-        folha.vertice(
-            f"e-{i}", valor, f"{estilo}whiteSpace=wrap;html=1;fontColor=#ffffff;", x, y, w, h, pai
-        )
+        folha.vertice(f"e-{i}", valor, estilos[i], x, y, w, h, pai)
 
     arestas = [(r.de, r.para) for r in d.relacoes]
-    _com_fronteiras(folha, list(por_id), arestas, d.fronteiras, True, (220, 110), desenhar)
-    voltas = _de_volta(arestas, list(por_id), True)
-    for n, (r, volta) in enumerate(zip(d.relacoes, voltas, strict=True), 1):
+    rotas = _com_fronteiras(
+        folha, list(por_id), arestas, d.fronteiras, True, (220, 110), estilos, desenhar
+    )
+    for n, (r, rota) in enumerate(zip(d.relacoes, rotas, strict=True), 1):
         rotulo = _html(r.rotulo, f"[{r.tecnologia}]" if r.tecnologia else "")
-        folha.aresta(f"r-{n}", rotulo, RELACAO_C4 + volta, f"e-{r.de}", f"e-{r.para}")
+        folha.aresta(
+            f"r-{n}",
+            rotulo,
+            RELACAO_C4 + rota.portas,
+            f"e-{r.de}",
+            f"e-{r.para}",
+            pelo_caminho=rota.pontos,
+        )
     return folha.xml(d.titulo)
 
 
