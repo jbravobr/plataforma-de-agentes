@@ -144,10 +144,11 @@ def adr_da_revisao(adr: Adr, ex: Execucao, artefatos: list[Artefato]) -> Adr:
             case Corrigida(correcao=correcao):
                 conferidas.append(f"Corrigiu a suposição {r.codigo} ({r.texto}): {correcao}")
     ajustes = [
-        f"Pediu ajuste no {ESPECIES[a.tipo].nome} “{v.titulo}” (versão {v.versao - 1}): {v.nota}"
+        f"Pediu ajuste no {ESPECIES[a.tipo].nome} “{antes.titulo}” (versão {antes.versao}): "
+        f"{depois.nota}"
         for a in artefatos
-        for v in a.versoes
-        if v.nota
+        for antes, depois in zip(a.versoes, a.versoes[1:], strict=False)
+        if depois.nota
     ]
     return adr.model_copy(
         update={
