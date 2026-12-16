@@ -16,7 +16,7 @@ import {
   type TipoDeRegistro,
   type Veredito,
 } from "../api";
-import { Cabecalho, ComLeitura, plural, useLeitura, type Leitura } from "../pecas";
+import { Cabecalho, ComLeitura, mensagem, plural, useLeitura, type Leitura, type Problema } from "../pecas";
 import { ArtefatoEntregueNaTela } from "./Artefato";
 import { Disparar } from "./Disparo";
 
@@ -182,10 +182,12 @@ export function TelaExecucao({ param, avisar }: { param: string; avisar: (t: str
 }
 
 function ExecucaoAberta({ id, avisar }: { id: number; avisar: (t: string) => void }) {
-  const leitura = useAoVivo(() => execucoes.ler(id), (x) => ativa(x.estado), id);
+  // Cada retomada volta a ler a execução ao vivo até ela parar de novo.
+  const [rodada, setRodada] = useState(0);
+  const leitura = useAoVivo(() => execucoes.ler(id), (x) => ativa(x.estado), `${id}:${rodada}`);
   const [agentes] = useLeitura(() => cadastros.listar(AGENTES));
   const nomes = new Map(agentes.tipo === "ok" ? agentes.corpo.map((a) => [a.numero, a.conteudo.nome]) : []);
-  return <ComLeitura leitura={leitura}>{(x) => <Detalhe x={x} nomes={nomes} avisar={avisar} />}</ComLeitura>;
+  return <ComLeitura leitura={leitura}>{(x) => <Detalhe x={x} nomes={nomes} avisar={avisar} retomada={() => setRodada((r) => r + 1)} />}</ComLeitura>;
 }
 
 const custo = (x: Execucao) => {
@@ -194,10 +196,23 @@ const custo = (x: Execucao) => {
   return usos.reduce((s, u) => s + (u.custo_usd ?? 0), 0);
 };
 
-function Detalhe({ x, nomes, avisar }: { x: Execucao; nomes: Map<number, string>; avisar: (t: string) => void }) {
+type PropsDoDetalhe = { x: Execucao; nomes: Map<number, string>; avisar: (t: string) => void; retomada: () => void };
+
+function Detalhe({ x, nomes, avisar, retomada }: PropsDoDetalhe) {
   const perguntas = x.registros.filter((r) => r.tipo === "pergunta").length;
   const gasto = custo(x);
   const parou = x.estado === "falhou" || x.estado === "interrompida";
+  const [recusa, setRecusa] = useState<Problema | null>(null);
+  const [retomando, setRetomando] = useState(false);
+  const retomar = async () => {
+    setRetomando(true);
+    const r = await execucoes.retomar(x.id);
+    setRetomando(false);
+    if (r.tipo !== "ok") return setRecusa(r);
+    setRecusa(null);
+    avisar(`Execução #${x.id} retomada.`);
+    retomada();
+  };
   return (
     <>
       <Cabecalho
@@ -226,6 +241,13 @@ function Detalhe({ x, nomes, avisar }: { x: Execucao; nomes: Map<number, string>
             <a className="b lin" href={`#revisao/${x.id}`}>
               {x.estado === "entregue" ? "Ver a revisão e a entrega" : "Abrir a revisão"}
             </a>
+          ) : x.estado === "interrompida" ? (
+            <>
+              <button type="button" className="b red" disabled={retomando} onClick={() => void retomar()}>
+                Retomar
+              </button>
+              <Disparar avisar={avisar} workflow={x.workflow.numero} card={x.card.chave} rotulo="Disparar de novo" classe="b lin" />
+            </>
           ) : parou ? (
             <Disparar avisar={avisar} workflow={x.workflow.numero} card={x.card.chave} rotulo="Disparar de novo" />
           ) : null
@@ -235,7 +257,12 @@ function Detalhe({ x, nomes, avisar }: { x: Execucao; nomes: Map<number, string>
         <div className="alerta" role="alert">
           <h3>{x.estado === "falhou" ? "A execução parou" : "A execução foi interrompida"}</h3>
           <p>{x.motivo}</p>
-          <p className="hint">Os agentes só param quando é impossível seguir. Resolva o motivo e dispare de novo.</p>
+          {recusa && <p className="erro">{mensagem(recusa)}</p>}
+          <p className="hint">
+            {x.estado === "falhou"
+              ? "Os agentes só param quando é impossível seguir. Resolva o motivo e dispare de novo."
+              : "Retomar segue da fase que parou. As fases concluídas, os registros e os artefatos ficam."}
+          </p>
         </div>
       )}
       {x.direcionamento && (

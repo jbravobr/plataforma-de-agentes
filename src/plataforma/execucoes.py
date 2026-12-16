@@ -5,11 +5,13 @@ Formato dos dados (nenhum segredo entra aqui):
   origem jira|colado}, direcionamento, estado, motivo, criada_em, atualizada_em, passos,
   registros, linha_do_tempo}. O workflow fica preso à versão do disparo.
 - `estado` segue a máquina TRANSICOES: na_fila → em_andamento → esperando_revisao | falhou |
-  interrompida. Na revisão (U6): esperando_revisao ⇄ pronta_para_entrega, esperando_revisao →
-  em_ajuste → esperando_revisao, pronta_para_entrega → entregando → entregue |
-  pronta_para_entrega. Uma transição fora da tabela levanta TransicaoInvalida. `motivo` diz, numa
-  frase que o arquiteto lê, por que a execução falhou ou foi interrompida, ou por que o último
-  ajuste ou a última entrega não saiu.
+  interrompida, e interrompida → em_andamento quando o arquiteto retoma. Na revisão (U6):
+  esperando_revisao ⇄ pronta_para_entrega, esperando_revisao → em_ajuste → esperando_revisao,
+  pronta_para_entrega → entregando → entregue | pronta_para_entrega. Uma transição fora da
+  tabela levanta TransicaoInvalida. `motivo` diz, numa frase que o arquiteto lê, por que a
+  execução falhou ou foi interrompida, ou por que o último ajuste ou a última entrega não saiu.
+- `texto_do_card` é o card como as fases o leem (o texto do Jira ou o colado), guardado ao ler
+  o card: a retomada não lê o card de novo.
 - PassoDaExecucao{fase: Fase, agente: Autor | None, estado, comecou_em, terminou_em, andamento,
   rastro, resumo, portao: VereditoDoPortao | None, uso}: uma por fase do workflow, na ordem. O
   agente entra quando a fase começa, na versão atual do cadastro naquele momento. O resumo é o
@@ -36,12 +38,13 @@ U6 confere o `pronto` antes de publicar.
 As funções que mudam a Execucao são puras (Execucao, agora) → Execucao. O executor chama o
 agente de cada fase e aplica essas funções por um Acompanhamento, que grava cada mudança para a
 tela consultar. A thread é a casca: quando a plataforma reinicia, a execução que estava na fila
-ou em andamento vira interrompida, nunca fica presa."""
+ou em andamento vira interrompida, nunca fica presa. Retomada, ela segue da fase que parou: as
+fases feitas, os registros e os artefatos ficam, e o modelo não roda de novo para elas."""
 
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, NamedTuple, TypeAlias
 
@@ -64,6 +67,7 @@ from sqlalchemy import update as atualizar
 from plataforma import agente as agentes
 from plataforma.artefatos import ESPECIES, Autor, Origem
 from plataforma.cadastros import (
+    AGENTES,
     WORKFLOWS,
     Agente,
     Cadastro,
@@ -104,7 +108,7 @@ TRANSICOES: dict[EstadoDaExecucao, frozenset[EstadoDaExecucao]] = {
     "entregando": frozenset({"pronta_para_entrega", "entregue"}),
     "entregue": frozenset({"esperando_revisao", "pronta_para_entrega", "entregando"}),
     "falhou": frozenset(),
-    "interrompida": frozenset(),
+    "interrompida": frozenset({"em_andamento"}),
 }
 ATIVOS: frozenset[EstadoDaExecucao] = frozenset({"na_fila", "em_andamento"})
 """Os estados de quem ainda roda: uma execução neles quando a plataforma sobe foi interrompida."""
@@ -146,7 +150,10 @@ TipoDeEvento = Literal[
 ]
 PLATAFORMA = "Plataforma"
 REGISTROS_POR_FASE = 40
-REINICIOU = "A plataforma reiniciou durante a execução. Dispare o workflow de novo."
+REINICIOU = (
+    "A plataforma reiniciou durante a execução. Retome para seguir da fase que parou, sem refazer "
+    "as fases feitas."
+)
 
 
 class WorkflowDaExecucao(_Formato):
@@ -303,6 +310,7 @@ class Execucao(_Formato):
     linha_do_tempo: list[Evento]
     revisao: Revisao = Revisao()
     entrega: Entrega = Entrega()
+    texto_do_card: str | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -453,14 +461,15 @@ def comecar(ex: Execucao, agora: datetime) -> Execucao:
     )
 
 
-def card_lido(ex: Execucao, agora: datetime, titulo: str) -> Execucao:
+def card_lido(ex: Execucao, agora: datetime, titulo: str, texto: str) -> Execucao:
     card = ex.card.model_copy(update={"titulo": titulo})
     lido = (
         f"Leu o card {card.chave} no Jira: {titulo}."
         if card.origem == "jira"
         else f"Usou o texto do card {card.chave} colado no disparo: {titulo}."
     )
-    return _evento(ex.model_copy(update={"card": card}), agora, PLATAFORMA, lido, "plataforma")
+    ex = ex.model_copy(update={"card": card, "texto_do_card": texto})
+    return _evento(ex, agora, PLATAFORMA, lido, "plataforma")
 
 
 def comecar_fase(ex: Execucao, agora: datetime, i: int, autor: Autor) -> Execucao:
@@ -573,6 +582,46 @@ def interromper(ex: Execucao, agora: datetime) -> Execucao:
     if i is not None:
         ex = _no_passo(ex, i, estado="interrompida", terminou_em=agora)
     return _evento(ex, agora, PLATAFORMA, REINICIOU, "falha")
+
+
+class NaoRetoma(Exception):
+    """A execução não pode ser retomada; a frase diz por quê ao arquiteto."""
+
+
+def retomar(ex: Execucao, agora: datetime, agentes: Collection[int]) -> Execucao:
+    """interrompida → em_andamento. As fases feitas ficam como estão; a que parou volta para a
+    fila e roda de novo, com o andamento, os registros e os artefatos que ela já tinha.
+    `agentes` são os números dos agentes que ainda existem."""
+    if ex.estado != "interrompida":
+        raise NaoRetoma(
+            "Só uma execução interrompida é retomada. Atualize a tela para ver como esta está."
+        )
+    if ex.card.origem == "colado" and ex.texto_do_card is None:
+        raise NaoRetoma(
+            "Não dá para retomar: a plataforma reiniciou antes de guardar o texto colado do card "
+            f"{ex.card.chave}. Dispare o workflow de novo com o texto."
+        )
+    faltam = [(i, p) for i, p in enumerate(ex.passos) if p.estado != "feita"]
+    for i, p in faltam:
+        if p.fase.agente not in agentes:
+            raise NaoRetoma(
+                f"Não dá para retomar: o agente {p.fase.agente} da fase {i + 1}, {p.fase.nome}, "
+                "foi excluído. Dispare o workflow de novo com outro agente nessa fase."
+            )
+    passos = [
+        p.model_copy(update={"estado": "na_fila", "terminou_em": None})
+        if p.estado == "interrompida"
+        else p
+        for p in ex.passos
+    ]
+    ex = _estado(ex.model_copy(update={"passos": passos}), "em_andamento")
+    texto = (
+        f"Retomou a execução na fase {faltam[0][0] + 1} de {len(ex.passos)}, "
+        f"{faltam[0][1].fase.nome}. As fases feitas ficam como estão."
+        if faltam
+        else "Retomou a execução."
+    )
+    return _evento(ex, agora, PLATAFORMA, texto, "plataforma")
 
 
 REINICIOU_NO_AJUSTE = "A plataforma reiniciou durante o ajuste. Peça o ajuste de novo."
@@ -809,11 +858,17 @@ def _motivo(falhou: agentes.ProvedorFalhou, fase: str) -> str:
 
 
 def executar(acompanhamento: Acompanhamento, colado: str | None, ambiente: Ambiente) -> Execucao:
-    """Roda as fases na ordem até a revisão. Só para quando é impossível seguir: card que não
-    se lê, agente excluído ou provedor fora depois das tentativas."""
-    acompanhamento.mudar(comecar)
-    chave = acompanhamento.atual.card.chave
-    if colado is not None:
+    """Roda as fases que faltam, na ordem, até a revisão. A execução nova começa e lê o card; a
+    retomada segue com o card guardado e pula as fases feitas, sem chamar o modelo para elas. Só
+    para quando é impossível seguir: card que não se lê, agente excluído ou provedor fora depois
+    das tentativas."""
+    if acompanhamento.atual.estado == "na_fila":
+        acompanhamento.mudar(comecar)
+    ex = acompanhamento.atual
+    chave = ex.card.chave
+    if ex.texto_do_card is not None:
+        card = agentes.CardLido(chave, ex.card.titulo or chave, ex.texto_do_card)
+    elif colado is not None:
         card = _card_colado(chave, colado)
     else:
         try:
@@ -821,8 +876,11 @@ def executar(acompanhamento: Acompanhamento, colado: str | None, ambiente: Ambie
         except OutputError as exc:
             motivo = _sem_card(chave, exc)
             return acompanhamento.mudar(falhar, motivo)
-    acompanhamento.mudar(card_lido, card.titulo)
+    if ex.texto_do_card is None:
+        acompanhamento.mudar(card_lido, card.titulo, card.texto)
     for i, passo in enumerate(acompanhamento.atual.passos):
+        if passo.estado == "feita":
+            continue
         cadastro = ambiente.agentes(passo.fase.agente)
         if cadastro is None:
             motivo = (
@@ -845,7 +903,8 @@ def executar(acompanhamento: Acompanhamento, colado: str | None, ambiente: Ambie
 # --- A casca: o banco e as threads ----------------------------------------------------------
 
 Rodar: TypeAlias = Callable[[Acompanhamento, str | None], Execucao]
-"""Roda uma execução do começo ao fim: na plataforma, `executar` com o ambiente dela."""
+"""Roda uma execução até o fim, nova ou retomada: na plataforma, `executar` com o ambiente
+dela."""
 
 META = MetaData()
 EXECUCOES = Table(
@@ -900,22 +959,33 @@ class Execucoes:
             ).inserted_primary_key[0]
             ex = nova(id_, workflow, disparo.card, disparo.direcionamento, origem, agora)
             c.execute(atualizar(EXECUCOES).where(EXECUCOES.c.id == id_).values(dados=_gravavel(ex)))
+        self._em_segundo_plano(ex, disparo.texto_do_card)
+        return ex
+
+    def retomar(self, id_: int) -> Execucao:
+        """Retoma a execução interrompida da fase que parou, numa thread nova."""
+        with self._cadastros.sessao() as sessao:
+            existentes = {a.numero for a in sessao.listar(AGENTES)}
+        ex = self.mudar(id_, lambda ex, agora: retomar(ex, agora, existentes))
+        self._em_segundo_plano(ex, None)
+        return ex
+
+    def _em_segundo_plano(self, ex: Execucao, colado: str | None) -> None:
         acompanhamento = Acompanhamento(ex, self._gravar)
 
         def rodar() -> None:
             try:
-                self._rodar(acompanhamento, disparo.texto_do_card)
+                self._rodar(acompanhamento, colado)
             except Exception as exc:
                 # A thread é a fronteira: sem isto, a execução ficaria em andamento para sempre.
-                logger.exception("a execução %s falhou", id_)
+                logger.exception("a execução %s falhou", ex.id)
                 motivo = falha_inesperada(exc)
                 try:
                     acompanhamento.mudar(falhar, motivo)
                 except Exception:
-                    logger.exception("a execução %s não gravou a falha", id_)
+                    logger.exception("a execução %s não gravou a falha", ex.id)
 
-        threading.Thread(target=rodar, name=f"execucao-{id_}", daemon=True).start()
-        return ex
+        threading.Thread(target=rodar, name=f"execucao-{ex.id}", daemon=True).start()
 
     def ler(self, id_: int) -> Execucao:
         with self._banco.connect() as c:

@@ -70,7 +70,7 @@ FORA: dict[EstadoDaExecucao, str] = {
     "em_ajuste": "Um agente está refazendo um artefato. Espere a nova versão chegar.",
     "entregando": "A entrega está em curso. Espere ela terminar.",
     "falhou": "A execução parou antes da revisão. Dispare o workflow de novo.",
-    "interrompida": "A execução foi interrompida antes da revisão. Dispare o workflow de novo.",
+    "interrompida": "A execução foi interrompida antes da revisão. Retome-a na tela da execução.",
 }
 
 

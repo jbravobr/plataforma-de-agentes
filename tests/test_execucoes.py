@@ -2,6 +2,7 @@
 que grava e sobrevive ao reinício. O executor é puro o bastante para rodar sem servidor: o
 provedor falso responde cada chamada ao modelo e o banco é um SQLite numa pasta temporária."""
 
+import functools
 import itertools
 import json
 import threading
@@ -13,7 +14,7 @@ from casos_de_documento import ADR, CURADORIA
 from provedor_fake import ProvedorFake
 
 from plataforma import agente as agentes
-from plataforma.artefatos import Artefatos
+from plataforma.artefatos import Artefatos, Origem
 from plataforma.banco import abrir
 from plataforma.cadastros import AGENTES, WORKFLOWS, Agente, Cadastro, Cadastros, Workflow
 from plataforma.configuracoes import Gateway
@@ -24,10 +25,12 @@ from plataforma.execucoes import (
     Ambiente,
     Disparo,
     Execucoes,
+    NaoRetoma,
     TransicaoInvalida,
     executar,
     falhar,
     nova,
+    retomar,
     terminar,
     transicao,
 )
@@ -60,6 +63,8 @@ VALIDAS = {
     ("em_andamento", "esperando_revisao"),
     ("em_andamento", "falhou"),
     ("em_andamento", "interrompida"),
+    # A retomada (U7).
+    ("interrompida", "em_andamento"),
     # A revisão e a entrega (U6).
     ("esperando_revisao", "em_ajuste"),
     ("esperando_revisao", "pronta_para_entrega"),
@@ -576,3 +581,195 @@ def test_the_dispatch_pins_the_workflow_version_and_lists_the_newest_first(tmp_p
     assert primeira.direcionamento == "x"
     assert segunda.card.origem == "jira"
     assert [r.id for r in execucoes.listar()] == [segunda.id, primeira.id]
+
+
+# A retomada (U7): a execução interrompida segue da fase que parou
+
+
+class Bloqueio:
+    """O provedor de cada fase. Na chamada `na_chamada`, espera a plataforma "cair"; depois de
+    `quebrar`, a thread antiga, que no processo real morreu, só falha."""
+
+    def __init__(self, na_chamada):
+        self.na_chamada = na_chamada
+        self.chamadas = 0
+        self.entrou = threading.Event()
+        self.solta = threading.Event()
+        self.quebrar = False
+        self.provedor = None
+
+    def abrir(self, acesso, ao_esperar):
+        self.chamadas += 1
+        if self.chamadas == self.na_chamada:
+            self.entrou.set()
+            self.solta.wait(10)
+        if self.quebrar:
+            raise RuntimeError("a plataforma caiu")
+        return nullcontext(self.provedor)
+
+
+def com_os_agentes(banco, fases=TRES_FASES):
+    cadastros = Cadastros(banco)
+    with cadastros.sessao() as sessao:
+        for numero in sorted(AGENTES_DAS_FASES):
+            sessao.criar(AGENTES, AGENTES_DAS_FASES[numero].conteudo)
+        workflow = sessao.criar(WORKFLOWS, Workflow(nome="W", descricao="D", fases=list(fases)))
+    return cadastros, workflow.numero
+
+
+def parar_a_thread(id_):
+    for thread in threading.enumerate():
+        if thread.name == f"execucao-{id_}":
+            thread.join(10)
+
+
+def interrompida_na_fase_2(tmp_path, atlassian, *respostas):
+    """Dispara o workflow de três fases sobre o card do Jira, deixa a fase 1 terminar e reinicia
+    a plataforma no meio da fase 2. Devolve a montagem, o bloqueio, o Execucoes depois do
+    reinício e o id."""
+    from apoio_conversa import card
+
+    atlassian.conta()
+    atlassian.respostas["/rest/api/3/issue/PSR-482"] = (200, card())
+    conta = {"site": "https://acme.atlassian.net", "email": "ana@acme.com", "token": "t"}
+    site = agentes.SiteAtlassian(agentes.Atlassian.model_validate(conta), atlassian.url)
+    bloqueio = Bloqueio(na_chamada=2)
+    montagem = Montagem(tmp_path, *respostas, abrir_provedor=bloqueio.abrir, site=site)
+    bloqueio.provedor = montagem.provedor
+    cadastros, numero = com_os_agentes(montagem.banco)
+    rodar = functools.partial(executar, ambiente=montagem.ambiente)
+
+    antes = Execucoes(montagem.banco, cadastros, rodar)
+    id_ = antes.disparar(Disparo(workflow=numero, card="PSR-482")).id
+    assert bloqueio.entrou.wait(10)
+    depois = Execucoes(montagem.banco, cadastros, rodar)
+    bloqueio.quebrar = True
+    bloqueio.solta.set()
+    parar_a_thread(id_)
+    bloqueio.quebrar = False
+    return montagem, cadastros, depois, id_
+
+
+def test_an_interrupted_execution_resumes_from_the_phase_that_stopped(tmp_path, atlassian):
+    montagem, cadastros, depois, id_ = interrompida_na_fase_2(
+        tmp_path,
+        atlassian,
+        [
+            ("entregar_curadoria", entrega(CURADORIA)),
+            ("registrar", {"tipo": "pergunta", "texto": "Quem opera a fila?"}),
+            portao("atende"),
+        ],
+        "Curadoria feita.",
+        [("entregar_adr", entrega(ADR))],
+        "ADR entregue.",
+        [portao("atende")],
+        "Revisão feita.",
+    )
+    parada = depois.ler(id_)
+    assert parada.estado == "interrompida"
+    assert [p.estado for p in parada.passos] == ["feita", "interrompida", "na_fila"]
+    chamadas_antes = len(montagem.provedor.calls)
+
+    retomada = depois.retomar(id_)
+    fim = esperar(depois, id_)
+
+    assert retomada.estado == "em_andamento"
+    assert [p.estado for p in retomada.passos] == ["feita", "na_fila", "na_fila"]
+    assert fim.estado == "esperando_revisao"
+    assert [p.estado for p in fim.passos] == ["feita", "feita", "feita"]
+    assert fim.passos[0] == parada.passos[0]
+    assert [(r.codigo, r.fase) for r in fim.registros] == [("P1", 1)]
+    novas = montagem.provedor.calls[chamadas_antes:]
+    fases = {json.loads(c["messages"][0]["content"])["fase"]["numero"] for c in novas}
+    assert fases == {2, 3}
+    assert montagem.provedor._replies == []
+    entregues = montagem.artefatos.da_origem(Origem(tipo="execucao", id=id_))
+    assert [(a.tipo, len(a.versoes)) for a in entregues] == [("curadoria", 1), ("adr", 1)]
+    lidas = [p for p in atlassian.pedidos if p["caminho"] == "/rest/api/3/issue/PSR-482"]
+    assert len(lidas) == 1
+    assert "Retomou a execução na fase 2 de 3, Artefatos. As fases feitas ficam como estão." in [
+        e.texto for e in fim.linha_do_tempo
+    ]
+
+
+def test_a_resumed_execution_keeps_its_workflow_version_even_if_the_workflow_was_deleted(
+    tmp_path, atlassian
+):
+    montagem, cadastros, depois, id_ = interrompida_na_fase_2(
+        tmp_path,
+        atlassian,
+        [portao("atende")],
+        "Curadoria feita.",
+        "Artefatos feitos.",
+        [portao("atende")],
+        "Revisão feita.",
+    )
+    with cadastros.sessao() as sessao:
+        sessao.excluir(WORKFLOWS, depois.ler(id_).workflow.numero)
+
+    depois.retomar(id_)
+
+    assert esperar(depois, id_).estado == "esperando_revisao"
+
+
+def test_resuming_with_the_agent_of_a_pending_phase_deleted_is_refused_with_the_reason(
+    tmp_path, atlassian
+):
+    montagem, cadastros, depois, id_ = interrompida_na_fase_2(
+        tmp_path, atlassian, [portao("atende")], "Curadoria feita."
+    )
+    with cadastros.sessao() as sessao:
+        sessao.excluir(WORKFLOWS, depois.ler(id_).workflow.numero)
+        sessao.excluir(AGENTES, 3)
+
+    with pytest.raises(NaoRetoma) as recusa:
+        depois.retomar(id_)
+
+    assert str(recusa.value) == (
+        "Não dá para retomar: o agente 3 da fase 3, Revisão, foi excluído. Dispare o workflow de "
+        "novo com outro agente nessa fase."
+    )
+    assert depois.ler(id_).estado == "interrompida"
+
+
+def test_only_an_interrupted_execution_is_resumed_and_only_once(tmp_path, atlassian):
+    montagem, cadastros, depois, id_ = interrompida_na_fase_2(
+        tmp_path,
+        atlassian,
+        [portao("atende")],
+        "Curadoria feita.",
+        "Artefatos feitos.",
+        [portao("atende")],
+        "Revisão feita.",
+    )
+    depois.retomar(id_)
+
+    with pytest.raises(NaoRetoma, match="Só uma execução interrompida é retomada."):
+        depois.retomar(id_)
+    assert esperar(depois, id_).estado == "esperando_revisao"
+    with pytest.raises(NaoRetoma, match="Só uma execução interrompida é retomada."):
+        depois.retomar(id_)
+
+
+def test_a_pasted_card_interrupted_before_it_was_read_cannot_be_resumed():
+    workflow = cadastro_do_workflow(*TRES_FASES)
+    ex = nova(1, workflow, "PSR-482", "", "colado", AGORA).model_copy(
+        update={"estado": "interrompida"}
+    )
+
+    with pytest.raises(NaoRetoma) as recusa:
+        retomar(ex, AGORA, {1, 2, 3})
+
+    assert str(recusa.value) == (
+        "Não dá para retomar: a plataforma reiniciou antes de guardar o texto colado do card "
+        "PSR-482. Dispare o workflow de novo com o texto."
+    )
+
+
+def test_the_card_read_is_kept_so_a_resumed_execution_does_not_read_it_again(tmp_path):
+    montagem = Montagem(tmp_path, "Curado.")
+
+    fim = montagem.rodar(fase("Curadoria", 1))
+
+    assert fim.texto_do_card.startswith("Card PSR-482, colado pelo arquiteto no disparo.")
+    assert CARD in fim.texto_do_card

@@ -8,12 +8,21 @@ ambiente, os testes gravam as telas nessa pasta."""
 
 import os
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from apoio_conversa import EMAIL, MAPA, SITE, agente, card, chamadas, roteirizar, texto
 from casos_de_diagrama import FLUXO
 from casos_de_documento import CURADORIA
 from playwright.sync_api import Page, expect
+from sqlalchemy import insert
+
+from plataforma import execucoes
+from plataforma.artefatos import Autor
+from plataforma.banco import abrir
+from plataforma.cadastros import AGENTES, WORKFLOWS, Agente, Cadastros, Workflow
+from plataforma.conversas import Uso
 
 CAPTURAS = os.environ.get("U5_CAPTURAS")
 
@@ -193,3 +202,86 @@ def test_without_atlassian_the_card_is_pasted_and_a_stop_shows_its_reason(pagina
     expect(linha).to_have_count(1)
     expect(linha).to_contain_text("Falhou")
     expect(linha).to_contain_text("Fase 1 de 1: Curadoria")
+
+
+AGORA = datetime(2026, 12, 16, 10, 0, tzinfo=UTC)
+COLADO = "Conciliação fora da janela noturna\nO lote passa da janela no fim do mês."
+
+
+@pytest.fixture
+def interrompida(tmp_path):
+    """Antes de a plataforma subir: o banco com a execução 1 rodando a fase 2, como se a
+    plataforma tivesse caído no meio dela. Ao subir, ela vira interrompida."""
+    banco = abrir(tmp_path / "dados")
+    cadastros = Cadastros(banco)
+    fases = [
+        {"nome": "Curadoria", "agente": 1, "instrucao": "Cure.", "artefatos": [], "portao": None},
+        {"nome": "Fluxo", "agente": 2, "instrucao": "Desenhe.", "artefatos": [], "portao": None},
+    ]
+    with cadastros.sessao() as sessao:
+        curador = sessao.criar(AGENTES, Agente.model_validate(agente("Curador")))
+        redator = sessao.criar(AGENTES, Agente.model_validate(agente("Redator")))
+        workflow = sessao.criar(WORKFLOWS, Workflow(nome="Rápido", descricao="Dois.", fases=fases))
+    autores = [Autor(numero=a.numero, versao=1, nome=a.conteudo.nome) for a in (curador, redator)]
+    ex = execucoes.nova(1, workflow, "PSR-482", "", "colado", AGORA)
+    ex = execucoes.comecar(ex, AGORA)
+    ex = execucoes.card_lido(ex, AGORA, "Conciliação fora da janela noturna", COLADO)
+    ex = execucoes.comecar_fase(ex, AGORA, 0, autores[0])
+    uso = Uso(tokens_entrada=10, tokens_saida=2, custo_usd=0.001)
+    ex = execucoes.terminar_fase(ex, AGORA, 0, "Curadoria feita antes da queda.", uso)
+    ex = execucoes.comecar_fase(ex, AGORA, 1, autores[1])
+    with banco.begin() as c:
+        c.execute(
+            insert(execucoes.EXECUCOES).values(
+                id=1, criada_em=AGORA, dados=ex.model_dump(mode="json", exclude={"marcada"})
+            )
+        )
+    banco.dispose()
+
+
+def test_the_architect_resumes_an_interrupted_execution_from_the_phase_that_stopped(
+    interrompida, pagina: Page, endereco, fake
+):
+    api = pagina.request
+    modelo = {"modo": "gateway", "url": fake.url, "chave": "k", "formato": "openai"}
+    assert api.put(f"{endereco}/api/configuracoes/modelo", data={**modelo, "modelos": MAPA}).ok
+    roteirizar(fake, texto("Fluxo desenhado depois da retomada."))
+    pagina.goto(f"{endereco}/#execucao/1")
+
+    alerta = pagina.get_by_role("alert")
+    expect(alerta).to_contain_text("A execução foi interrompida")
+    expect(alerta).to_contain_text(execucoes.REINICIOU)
+    expect(pagina.get_by_role("group", name="Fase 2: Fluxo")).to_contain_text("Interrompida")
+    capturar(pagina, "execucao-interrompida.png")
+    pagina.get_by_role("button", name="Retomar").click()
+
+    expect(pagina.get_by_text("Execução #1 retomada.")).to_be_visible()
+    expect(pagina.locator(".cab")).to_contain_text("Aguardando você", timeout=30_000)
+    expect(pagina.get_by_role("group", name="Fase 1: Curadoria")).to_contain_text("Concluída")
+    expect(pagina.get_by_role("group", name="Fase 2: Fluxo")).to_contain_text("Concluída")
+    expect(pagina.get_by_label("Diário da atividade")).to_contain_text(
+        "Retomou a execução na fase 2 de 2, Fluxo. As fases feitas ficam como estão."
+    )
+    capturar(pagina, "execucao-retomada.png")
+    (pedido,) = fake.requests
+    assert '"numero": 2' in pedido["body"]["messages"][-1]["content"]
+    fim = api.get(f"{endereco}/api/execucoes/1").json()
+    assert fim["passos"][0]["resumo"] == "Curadoria feita antes da queda."
+
+
+def test_a_resume_that_is_impossible_shows_why_and_the_execution_stays_interrupted(
+    interrompida, pagina: Page, endereco
+):
+    api = pagina.request
+    assert api.delete(f"{endereco}/api/workflows/1").ok
+    assert api.delete(f"{endereco}/api/agentes/2").ok
+    pagina.goto(f"{endereco}/#execucao/1")
+
+    pagina.get_by_role("button", name="Retomar").click()
+
+    expect(pagina.get_by_role("alert")).to_contain_text(
+        "Não dá para retomar: o agente 2 da fase 2, Fluxo, foi excluído. Dispare o workflow de "
+        "novo com outro agente nessa fase."
+    )
+    expect(pagina.locator(".cab")).to_contain_text("Interrompida")
+    assert api.get(f"{endereco}/api/execucoes/1").json()["estado"] == "interrompida"

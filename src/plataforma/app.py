@@ -165,6 +165,7 @@ def criar_app(
     app.add_exception_handler(artefatos.PngRecusado, _recusa(422))
     app.add_exception_handler(revisao.ForaDaRevisao, _recusa(409))
     app.add_exception_handler(execucoes.Mudou, _recusa(409))
+    app.add_exception_handler(execucoes.NaoRetoma, _recusa(409))
     app.add_exception_handler(entrega.ForaDaEntrega, _recusa(409))
     app.middleware("http")(_mesma_origem)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*LOCAIS, *hosts])
@@ -331,6 +332,10 @@ def criar_app(
     @app.get("/api/execucoes/{id_}")
     def ler_a_execucao(id_: Annotated[Numero, Caminho()]) -> execucoes.Execucao:
         return as_execucoes.ler(id_)
+
+    @app.post("/api/execucoes/{id_}/retomada")
+    def retomar_a_execucao(id_: Annotated[Numero, Caminho()]) -> execucoes.Execucao:
+        return as_execucoes.retomar(id_)
 
     revisoes = revisao.Revisoes(
         as_execucoes, armazem, functools.partial(revisao.executar_ajuste, ambiente=das_execucoes)

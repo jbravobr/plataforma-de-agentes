@@ -454,6 +454,7 @@ export const execucoes = {
   ler: (id: number) => chamar("GET", `execucoes/${id}`, eExecucao),
   contagem: () => chamar("GET", "execucoes/contagem", eContagem),
   disparar: (d: Disparo) => chamar("POST", "execucoes", eExecucao, d),
+  retomar: (id: number) => chamar("POST", `execucoes/${id}/retomada`, eExecucao),
 };
 
 // A revisão e a entrega (U6). A revisão lista as perguntas sem resposta primeiro; cada

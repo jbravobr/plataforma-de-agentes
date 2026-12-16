@@ -102,3 +102,21 @@ def test_without_a_model_the_execution_fails_with_a_reason_the_architect_reads(p
         "O provedor falhou na fase Curadoria: O modelo não está configurado. Escolha o modelo em "
         "Configurações, Modelo, e teste a conexão."
     )
+
+
+def test_only_an_interrupted_execution_is_resumed_through_the_api(plataforma):
+    numero = criar(plataforma, "agentes", agente())
+    w = criar(plataforma, "workflows", workflow(numero))
+    criada = plataforma.post(
+        "/api/execucoes", json={"workflow": w, "card": "PSR-1", "texto_do_card": "Card."}
+    ).json()
+    assert esperar(plataforma, criada["id"])["estado"] == "falhou"
+
+    recusa = plataforma.post(f"/api/execucoes/{criada['id']}/retomada")
+    ausente = plataforma.post("/api/execucoes/999/retomada")
+
+    assert recusa.status_code == 409
+    assert recusa.json() == {
+        "erro": "Só uma execução interrompida é retomada. Atualize a tela para ver como esta está."
+    }
+    assert ausente.status_code == 404
