@@ -335,12 +335,25 @@ export const artefatos = {
 // Execuções (U5): um workflow rodando sobre um card, em segundo plano. A tela consulta a
 // execução até ela sair da fila e do andamento. O portão marca a execução e ela segue.
 
-export type EstadoDaExecucao = "na_fila" | "em_andamento" | "esperando_revisao" | "falhou" | "interrompida";
-export const ESTADOS_DA_EXECUCAO: EstadoDaExecucao[] = ["na_fila", "em_andamento", "esperando_revisao", "falhou", "interrompida"];
+// A revisão (U6) estende a máquina: em_ajuste enquanto um agente refaz um artefato,
+// pronta_para_entrega com tudo aceito e respondido, entregando durante um envio e entregue.
+export const ESTADOS_DA_EXECUCAO = [
+  "na_fila",
+  "em_andamento",
+  "esperando_revisao",
+  "em_ajuste",
+  "pronta_para_entrega",
+  "entregando",
+  "entregue",
+  "falhou",
+  "interrompida",
+] as const;
+export type EstadoDaExecucao = (typeof ESTADOS_DA_EXECUCAO)[number];
 export type EstadoDaFase = "na_fila" | "rodando" | "feita" | "falhou" | "interrompida";
 export type Veredito = "atende" | "ressalvas" | "nao_atende" | "sem_veredito";
 export type TipoDeRegistro = "suposicao" | "critica" | "pergunta";
-export type TipoDeEvento = "plataforma" | "fase" | "andamento" | "registro" | "portao" | "artefato" | "falha";
+export const TIPOS_DE_EVENTO = ["plataforma", "fase", "andamento", "registro", "portao", "artefato", "falha", "revisao"] as const;
+export type TipoDeEvento = (typeof TIPOS_DE_EVENTO)[number];
 export type CardDaExecucao = { chave: string; titulo: string | null; origem: "jira" | "colado" };
 export type VereditoDoPortao = { veredito: Veredito; motivo: string };
 export type PassoDaExecucao = {
@@ -406,7 +419,7 @@ const ePasso: Guarda<PassoDaExecucao> = (x): x is PassoDaExecucao =>
 const eRegistro: Guarda<Registro> = (x): x is Registro =>
   objeto(x) && texto(x.codigo) && umDe(["suposicao", "critica", "pergunta"] as const)(x.tipo) && texto(x.texto) && numero(x.fase) && texto(x.autor) && texto(x.em);
 const eEvento: Guarda<Evento> = (x): x is Evento =>
-  objeto(x) && texto(x.em) && texto(x.quem) && texto(x.texto) && umDe(["plataforma", "fase", "andamento", "registro", "portao", "artefato", "falha"] as const)(x.tipo);
+  objeto(x) && texto(x.em) && texto(x.quem) && texto(x.texto) && umDe(TIPOS_DE_EVENTO)(x.tipo);
 const eExecucao: Guarda<Execucao> = (x): x is Execucao =>
   objeto(x) &&
   numero(x.id) &&

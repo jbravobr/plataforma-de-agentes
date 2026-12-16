@@ -5,8 +5,11 @@ Formato dos dados (nenhum segredo entra aqui):
   origem jira|colado}, direcionamento, estado, motivo, criada_em, atualizada_em, passos,
   registros, linha_do_tempo}. O workflow fica preso à versão do disparo.
 - `estado` segue a máquina TRANSICOES: na_fila → em_andamento → esperando_revisao | falhou |
-  interrompida. Uma transição fora da tabela levanta TransicaoInvalida. `motivo` diz por que a
-  execução falhou ou foi interrompida, numa frase que o arquiteto lê.
+  interrompida. Na revisão (U6): esperando_revisao ⇄ pronta_para_entrega, esperando_revisao →
+  em_ajuste → esperando_revisao, pronta_para_entrega → entregando → entregue |
+  pronta_para_entrega. Uma transição fora da tabela levanta TransicaoInvalida. `motivo` diz, numa
+  frase que o arquiteto lê, por que a execução falhou ou foi interrompida, ou por que o último
+  ajuste ou a última entrega não saiu.
 - PassoDaExecucao{fase: Fase, agente: Autor | None, estado, comecou_em, terminou_em, andamento,
   rastro, resumo, portao: VereditoDoPortao | None, uso}: uma por fase do workflow, na ordem. O
   agente entra quando a fase começa, na versão atual do cadastro naquele momento. O resumo é o
@@ -17,6 +20,13 @@ Formato dos dados (nenhum segredo entra aqui):
   registram pela ferramenta registrar, e as críticas que a própria plataforma registra (fase sem
   o artefato esperado, portão sem veredito, modelo que recusou a fase). O código é S1, C1, P1.
 - Evento{em, quem, texto, tipo}: a linha do tempo, na ordem em que as coisas aconteceram.
+- Revisao{respostas: {P1: Resposta{texto, em}}, suposicoes: {S1: Confirmada | Corrigida},
+  decisoes: {número do artefato: DecisaoDeArtefato}}: o que o arquiteto decidiu. A decisão é
+  Aceito{versao} ou Ajuste{versao, comentario}; o aceite vale só para a versão aceita, e o Ajuste
+  só existe enquanto a execução está em_ajuste.
+- Entrega{confluence, jira, download: Pendente | Feito{em} | Falhou{em, motivo}, pagina,
+  comentario}: um estado por destino. A página e o comentário guardam onde a entrega saiu, para
+  publicar de novo no mesmo lugar. O card colado só tem o download.
 
 Os artefatos ficam no armazém de artefatos, com a execução como origem, e o rastro de cada passo
 cita a versão entregue. O PNG de um diagrama nasce no navegador (U4): numa execução, ele fica
@@ -74,16 +84,34 @@ logger = logging.getLogger(__name__)
 
 # --- A máquina de estados -------------------------------------------------------------------
 
-EstadoDaExecucao = Literal["na_fila", "em_andamento", "esperando_revisao", "falhou", "interrompida"]
+EstadoDaExecucao = Literal[
+    "na_fila",
+    "em_andamento",
+    "esperando_revisao",
+    "em_ajuste",
+    "pronta_para_entrega",
+    "entregando",
+    "entregue",
+    "falhou",
+    "interrompida",
+]
 TRANSICOES: dict[EstadoDaExecucao, frozenset[EstadoDaExecucao]] = {
     "na_fila": frozenset({"em_andamento", "falhou", "interrompida"}),
     "em_andamento": frozenset({"esperando_revisao", "falhou", "interrompida"}),
-    "esperando_revisao": frozenset(),
+    "esperando_revisao": frozenset({"em_ajuste", "pronta_para_entrega"}),
+    "em_ajuste": frozenset({"esperando_revisao"}),
+    "pronta_para_entrega": frozenset({"esperando_revisao", "entregando"}),
+    "entregando": frozenset({"pronta_para_entrega", "entregue"}),
+    "entregue": frozenset({"esperando_revisao", "pronta_para_entrega", "entregando"}),
     "falhou": frozenset(),
     "interrompida": frozenset(),
 }
 ATIVOS: frozenset[EstadoDaExecucao] = frozenset({"na_fila", "em_andamento"})
 """Os estados de quem ainda roda: uma execução neles quando a plataforma sobe foi interrompida."""
+NA_REVISAO: frozenset[EstadoDaExecucao] = frozenset(
+    {"esperando_revisao", "pronta_para_entrega", "entregue"}
+)
+"""Os estados em que o arquiteto responde, decide os artefatos e entrega."""
 
 
 class TransicaoInvalida(Exception):
@@ -113,7 +141,9 @@ REGISTROS: dict[TipoDeRegistro, tuple[str, str]] = {
     "critica": ("C", "a crítica"),
     "pergunta": ("P", "a pergunta"),
 }
-TipoDeEvento = Literal["plataforma", "fase", "andamento", "registro", "portao", "artefato", "falha"]
+TipoDeEvento = Literal[
+    "plataforma", "fase", "andamento", "registro", "portao", "artefato", "falha", "revisao"
+]
 PLATAFORMA = "Plataforma"
 REGISTROS_POR_FASE = 40
 REINICIOU = "A plataforma reiniciou durante a execução. Dispare o workflow de novo."
@@ -165,6 +195,100 @@ class Evento(_Formato):
     tipo: TipoDeEvento
 
 
+class Resposta(_Formato):
+    texto: str
+    em: datetime
+
+
+class Confirmada(_Formato):
+    tipo: Literal["confirmada"] = "confirmada"
+    em: datetime
+
+
+class Corrigida(_Formato):
+    tipo: Literal["corrigida"] = "corrigida"
+    correcao: str
+    em: datetime
+
+
+ConferenciaDaSuposicao: TypeAlias = Annotated[Confirmada | Corrigida, Field(discriminator="tipo")]
+
+
+class Aceito(_Formato):
+    tipo: Literal["aceito"] = "aceito"
+    versao: int
+    em: datetime
+
+
+class Ajuste(_Formato):
+    tipo: Literal["ajuste"] = "ajuste"
+    versao: int
+    comentario: str
+    em: datetime
+
+
+DecisaoDeArtefato: TypeAlias = Annotated[Aceito | Ajuste, Field(discriminator="tipo")]
+
+
+class Revisao(_Formato):
+    respostas: dict[str, Resposta] = {}
+    suposicoes: dict[str, ConferenciaDaSuposicao] = {}
+    decisoes: dict[int, DecisaoDeArtefato] = {}
+
+
+Destino = Literal["confluence", "jira", "download"]
+DESTINOS: dict[Literal["jira", "colado"], tuple[Destino, ...]] = {
+    "jira": ("confluence", "jira"),
+    "colado": ("download",),
+}
+"""Os destinos que fazem a execução entregue, pela origem do card. O card colado não tem página
+nem comentário: sem a conexão Atlassian, só o download."""
+
+
+class Pendente(_Formato):
+    estado: Literal["pendente"] = "pendente"
+
+
+class Feito(_Formato):
+    estado: Literal["feito"] = "feito"
+    em: datetime
+
+
+class Falhou(_Formato):
+    estado: Literal["falhou"] = "falhou"
+    em: datetime
+    motivo: str
+
+
+EstadoDoDestino: TypeAlias = Annotated[Pendente | Feito | Falhou, Field(discriminator="estado")]
+
+
+class PaginaPublicada(_Formato):
+    id: str
+    titulo: str
+    url: str
+    versao: int
+    espaco: str
+    pai: str | None
+
+
+class ComentarioPublicado(_Formato):
+    id: str
+    url: str
+
+
+class Entrega(_Formato):
+    confluence: EstadoDoDestino = Pendente()
+    jira: EstadoDoDestino = Pendente()
+    download: EstadoDoDestino = Pendente()
+    pagina: PaginaPublicada | None = None
+    comentario: ComentarioPublicado | None = None
+
+
+def entregue_em_tudo(ex: "Execucao", entrega: Entrega) -> bool:
+    return all(isinstance(getattr(entrega, d), Feito) for d in DESTINOS[ex.card.origem])
+
+
 class Execucao(_Formato):
     id: int
     workflow: WorkflowDaExecucao
@@ -177,6 +301,8 @@ class Execucao(_Formato):
     passos: list[PassoDaExecucao]
     registros: list[Registro]
     linha_do_tempo: list[Evento]
+    revisao: Revisao = Revisao()
+    entrega: Entrega = Entrega()
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -449,6 +575,37 @@ def interromper(ex: Execucao, agora: datetime) -> Execucao:
     return _evento(ex, agora, PLATAFORMA, REINICIOU, "falha")
 
 
+REINICIOU_NO_AJUSTE = "A plataforma reiniciou durante o ajuste. Peça o ajuste de novo."
+REINICIOU_NA_ENTREGA = (
+    "A plataforma reiniciou durante a entrega. Confira o que saiu e tente de novo o que falta."
+)
+
+
+def ajuste_interrompido(ex: Execucao, agora: datetime) -> Execucao:
+    """O ajuste não volta sozinho: o artefato fica para decidir e o arquiteto pede de novo."""
+    decisoes = {n: d for n, d in ex.revisao.decisoes.items() if not isinstance(d, Ajuste)}
+    ex = ex.model_copy(update={"revisao": ex.revisao.model_copy(update={"decisoes": decisoes})})
+    ex = _estado(ex, "esperando_revisao", REINICIOU_NO_AJUSTE)
+    return _evento(ex, agora, PLATAFORMA, REINICIOU_NO_AJUSTE, "falha")
+
+
+def entrega_interrompida(ex: Execucao, agora: datetime) -> Execucao:
+    """O destino que estava saindo fica como estava; a tela mostra o que saiu e o que falta."""
+    alvo = "entregue" if entregue_em_tudo(ex, ex.entrega) else "pronta_para_entrega"
+    ex = _estado(ex, alvo, REINICIOU_NA_ENTREGA)
+    return _evento(ex, agora, PLATAFORMA, REINICIOU_NA_ENTREGA, "falha")
+
+
+AO_REINICIAR: dict[EstadoDaExecucao, Callable[[Execucao, datetime], Execucao]] = {
+    "na_fila": interromper,
+    "em_andamento": interromper,
+    "em_ajuste": ajuste_interrompido,
+    "entregando": entrega_interrompida,
+}
+"""Os estados de quem tinha uma thread ou um pedido rodando quando a plataforma caiu, e o que
+cada um vira ao subir: nenhuma execução fica presa."""
+
+
 # --- As ferramentas da execução -------------------------------------------------------------
 
 
@@ -716,14 +873,20 @@ def falha_inesperada(exc: BaseException) -> str:
     )
 
 
+class Mudou(Exception):
+    """A execução mudou entre a leitura e a gravação; o pedido pode ser feito de novo."""
+
+
 class Execucoes:
-    """As execuções no banco e as threads que as rodam. Só a thread de uma execução a grava, e
-    só enquanto ela está ativa: depois de terminar ou ser interrompida, nada a muda."""
+    """As execuções no banco e as threads que as rodam. A thread de uma execução a grava só
+    enquanto ela está ativa (ou em ajuste, a thread do ajuste); a revisão e a entrega gravam por
+    `mudar`, uma mudança por vez."""
 
     def __init__(self, banco: Engine, cadastros: Cadastros, rodar: Rodar):
         self._banco = banco
         self._cadastros = cadastros
         self._rodar = rodar
+        self._vez = threading.Lock()
         self._interromper_as_que_pararam()
 
     def disparar(self, disparo: Disparo) -> Execucao:
@@ -772,7 +935,32 @@ class Execucoes:
             linhas = c.execute(select(estado, func.count()).group_by(estado)).all()
         return {**dict.fromkeys(TRANSICOES, 0), **dict(linhas)}
 
-    def _gravar(self, ex: Execucao) -> None:
+    def mudar(self, id_: int, mudanca: Callable[[Execucao, datetime], Execucao]) -> Execucao:
+        """Lê, aplica `mudanca(execucao, agora)` e grava, uma mudança por vez. A gravação só vale
+        se o estado gravado ainda é o lido: uma thread que mudou a execução no meio ganha."""
+        with self._vez:
+            antes = self.ler(id_)
+            depois = mudanca(antes, datetime.now(UTC))
+            if depois == antes:
+                return antes
+            with self._banco.begin() as c:
+                gravou = c.execute(
+                    atualizar(EXECUCOES)
+                    .where(
+                        EXECUCOES.c.id == id_,
+                        EXECUCOES.c.dados["estado"].as_string() == antes.estado,
+                    )
+                    .values(dados=_gravavel(depois))
+                ).rowcount
+            if not gravou:
+                raise Mudou("A execução mudou enquanto o pedido chegava. Tente de novo.")
+            return depois
+
+    def gravar_enquanto(self, estados: frozenset[EstadoDaExecucao]) -> Callable[[Execucao], None]:
+        """A gravação de uma thread: só enquanto o estado gravado é um de `estados`."""
+        return lambda ex: self._gravar(ex, estados)
+
+    def _gravar(self, ex: Execucao, enquanto: frozenset[EstadoDaExecucao] = ATIVOS) -> None:
         """Grava só enquanto a execução gravada está ativa: uma thread atrasada não desfaz o
         fim nem a interrupção."""
         with self._banco.begin() as c:
@@ -780,22 +968,23 @@ class Execucoes:
                 atualizar(EXECUCOES)
                 .where(
                     EXECUCOES.c.id == ex.id,
-                    EXECUCOES.c.dados["estado"].as_string().in_(ATIVOS),
+                    EXECUCOES.c.dados["estado"].as_string().in_(enquanto),
                 )
                 .values(dados=_gravavel(ex))
             )
 
     def _interromper_as_que_pararam(self) -> None:
-        """Uma execução ativa quando a plataforma sobe é de uma thread que já morreu."""
+        """Uma execução que rodava quando a plataforma sobe é de uma thread que já morreu."""
         agora = datetime.now(UTC)
         with self._banco.begin() as c:
-            ativas = c.execute(
+            paradas = c.execute(
                 select(EXECUCOES.c.id, EXECUCOES.c.dados).where(
-                    EXECUCOES.c.dados["estado"].as_string().in_(ATIVOS)
+                    EXECUCOES.c.dados["estado"].as_string().in_(AO_REINICIAR)
                 )
             ).all()
-            for id_, dados in ativas:
-                parada = interromper(_ler(dados), agora)
+            for id_, dados in paradas:
+                ex = _ler(dados)
+                parada = AO_REINICIAR[ex.estado](ex, agora)
                 c.execute(
                     atualizar(EXECUCOES)
                     .where(EXECUCOES.c.id == id_)

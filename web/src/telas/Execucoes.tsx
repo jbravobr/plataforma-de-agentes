@@ -25,10 +25,16 @@ const INTERVALO = 1000;
 const ATIVOS: EstadoDaExecucao[] = ["na_fila", "em_andamento"];
 const ativa = (estado: EstadoDaExecucao) => ATIVOS.includes(estado);
 
+// Os estados em que a execução espera o arquiteto, na revisão ou na entrega.
+export const NA_REVISAO: EstadoDaExecucao[] = ["esperando_revisao", "em_ajuste", "pronta_para_entrega", "entregando"];
 const ESTADOS: Record<EstadoDaExecucao, [string, string]> = {
   na_fila: ["Na fila", "dot"],
   em_andamento: ["Em andamento", "dot"],
   esperando_revisao: ["Aguardando você", "r"],
+  em_ajuste: ["Em ajuste", "dot"],
+  pronta_para_entrega: ["Pronta para entregar", "r"],
+  entregando: ["Entregando", "dot"],
+  entregue: ["Entregue", "g"],
   falhou: ["Falhou", "k"],
   interrompida: ["Interrompida", "k"],
 };
@@ -50,8 +56,9 @@ const FONTES: Record<FonteLida["tipo"], string> = { jira: "Jira", confluence: "C
 const FILTROS = {
   todas: { rotulo: "Todas", estados: null },
   andamento: { rotulo: "Em andamento", estados: ATIVOS },
-  revisao: { rotulo: "Aguardando você", estados: ["esperando_revisao"] },
+  revisao: { rotulo: "Aguardando você", estados: NA_REVISAO },
   paradas: { rotulo: "Paradas", estados: ["falhou", "interrompida"] },
+  entregues: { rotulo: "Entregues", estados: ["entregue"] },
 } as const satisfies Record<string, { rotulo: string; estados: readonly EstadoDaExecucao[] | null }>;
 type Filtro = keyof typeof FILTROS;
 
@@ -96,8 +103,8 @@ const faseDoResumo = (r: ResumoDaExecucao) => {
   if (r.fase) return `Fase ${r.fase.numero} de ${r.fase.de}: ${r.fase.nome}`;
   if (r.estado === "na_fila") return "Na fila";
   if (r.estado === "em_andamento") return "Lendo o card";
-  if (r.estado === "esperando_revisao") return "Todas as fases concluídas";
-  return "Antes da primeira fase";
+  if (r.estado === "falhou" || r.estado === "interrompida") return "Antes da primeira fase";
+  return "Todas as fases concluídas";
 };
 
 export function TelaExecucoes({ avisar }: { avisar: (t: string) => void }) {
@@ -214,6 +221,10 @@ function Detalhe({ x, nomes, avisar }: { x: Execucao; nomes: Map<number, string>
           x.estado === "esperando_revisao" ? (
             <a className="b red" href={`#revisao/${x.id}`}>
               Revisar agora{perguntas ? ` (${plural(perguntas, "pergunta", "perguntas")})` : ""}
+            </a>
+          ) : NA_REVISAO.includes(x.estado) || x.estado === "entregue" ? (
+            <a className="b lin" href={`#revisao/${x.id}`}>
+              {x.estado === "entregue" ? "Ver a revisão e a entrega" : "Abrir a revisão"}
             </a>
           ) : parou ? (
             <Disparar avisar={avisar} workflow={x.workflow.numero} card={x.card.chave} rotulo="Disparar de novo" />
@@ -438,7 +449,7 @@ export function TelaInicio({ avisar }: { avisar: (t: string) => void }) {
       <ComLeitura leitura={lista}>
         {(rs) => {
           const andamento = rs.filter((r) => ativa(r.estado));
-          const revisar = rs.filter((r) => r.estado === "esperando_revisao");
+          const revisar = rs.filter((r) => NA_REVISAO.includes(r.estado));
           const paradas = rs.filter((r) => r.estado === "falhou" || r.estado === "interrompida");
           return (
             <>

@@ -44,7 +44,7 @@ function useParaRevisar(rota: Rota, param: string) {
   const [n, setN] = useState(0);
   useEffect(() => {
     let viva = true;
-    const ler = () => void execucoes.contagem().then((r) => viva && r.tipo === "ok" && setN(r.corpo.esperando_revisao));
+    const ler = () => void execucoes.contagem().then((r) => viva && r.tipo === "ok" && setN(r.corpo.esperando_revisao + r.corpo.pronta_para_entrega));
     ler();
     const vez = setInterval(ler, CONTAGEM);
     return () => {

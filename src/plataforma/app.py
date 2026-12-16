@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from plataforma import agente, artefatos, conexoes, execucoes, pacotes, workflows
+from plataforma import agente, artefatos, conexoes, execucoes, pacotes, revisao, workflows
 from plataforma.banco import abrir, gravar, ler
 from plataforma.cadastros import (
     AGENTES,
@@ -153,6 +153,8 @@ def criar_app(
     app.add_exception_handler(pacotes.PacoteRecusado, _pacote_recusado)
     app.add_exception_handler(pacotes.PacoteGrande, _recusa(413))
     app.add_exception_handler(artefatos.PngRecusado, _recusa(422))
+    app.add_exception_handler(revisao.ForaDaRevisao, _recusa(409))
+    app.add_exception_handler(execucoes.Mudou, _recusa(409))
     app.middleware("http")(_mesma_origem)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*LOCAIS, *hosts])
 
@@ -315,6 +317,51 @@ def criar_app(
     @app.get("/api/execucoes/{id_}")
     def ler_a_execucao(id_: Annotated[Numero, Caminho()]) -> execucoes.Execucao:
         return as_execucoes.ler(id_)
+
+    revisoes = revisao.Revisoes(
+        as_execucoes, armazem, functools.partial(revisao.executar_ajuste, ambiente=das_execucoes)
+    )
+    a_revisao = "/api/execucoes/{id_}/revisao"
+    o_artefato = a_revisao + "/artefatos/{artefato}"
+    Codigo = Annotated[str, Caminho(pattern=revisao.CODIGO.pattern)]
+
+    @app.get(a_revisao)
+    def ver_a_revisao(id_: Annotated[Numero, Caminho()]) -> revisao.VistaDaRevisao:
+        return revisoes.ver(id_)
+
+    @app.put(a_revisao + "/perguntas/{codigo}")
+    def responder(
+        id_: Annotated[Numero, Caminho()], codigo: Codigo, enviada: revisao.RespostaEnviada
+    ) -> revisao.VistaDaRevisao:
+        return revisoes.responder(id_, codigo, enviada)
+
+    @app.put(a_revisao + "/suposicoes/{codigo}")
+    def conferir(
+        id_: Annotated[Numero, Caminho()], codigo: Codigo, enviada: revisao.ConferenciaEnviada
+    ) -> revisao.VistaDaRevisao:
+        return revisoes.conferir(id_, codigo, enviada)
+
+    @app.put(o_artefato + "/aceite")
+    def aceitar(
+        id_: Annotated[Numero, Caminho()],
+        artefato: Annotated[Numero, Caminho()],
+        enviado: revisao.AceiteEnviado,
+    ) -> revisao.VistaDaRevisao:
+        return revisoes.aceitar(id_, artefato, enviado)
+
+    @app.delete(o_artefato + "/aceite")
+    def desfazer_o_aceite(
+        id_: Annotated[Numero, Caminho()], artefato: Annotated[Numero, Caminho()]
+    ) -> revisao.VistaDaRevisao:
+        return revisoes.desfazer_aceite(id_, artefato)
+
+    @app.post(o_artefato + "/ajuste")
+    def pedir_ajuste(
+        id_: Annotated[Numero, Caminho()],
+        artefato: Annotated[Numero, Caminho()],
+        enviado: revisao.AjusteEnviado,
+    ) -> revisao.VistaDaRevisao:
+        return revisoes.pedir_ajuste(id_, artefato, enviado)
 
     @app.get("/api/conversas")
     def listar_as_conversas() -> list[Resumo]:

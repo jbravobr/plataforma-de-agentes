@@ -42,7 +42,17 @@ ACESSO = Gateway(
     modelos={"rapido": "r", "padrao": "p", "forte": "f"},
 )
 CARD = "Conciliação fora da janela noturna\nO lote passa da janela no fim do mês. Pico de 1,2 mi."
-ESTADOS = ["na_fila", "em_andamento", "esperando_revisao", "falhou", "interrompida"]
+ESTADOS = [
+    "na_fila",
+    "em_andamento",
+    "esperando_revisao",
+    "em_ajuste",
+    "pronta_para_entrega",
+    "entregando",
+    "entregue",
+    "falhou",
+    "interrompida",
+]
 VALIDAS = {
     ("na_fila", "em_andamento"),
     ("na_fila", "falhou"),
@@ -50,6 +60,17 @@ VALIDAS = {
     ("em_andamento", "esperando_revisao"),
     ("em_andamento", "falhou"),
     ("em_andamento", "interrompida"),
+    # A revisão e a entrega (U6).
+    ("esperando_revisao", "em_ajuste"),
+    ("esperando_revisao", "pronta_para_entrega"),
+    ("em_ajuste", "esperando_revisao"),
+    ("pronta_para_entrega", "esperando_revisao"),
+    ("pronta_para_entrega", "entregando"),
+    ("entregando", "pronta_para_entrega"),
+    ("entregando", "entregue"),
+    ("entregue", "esperando_revisao"),
+    ("entregue", "pronta_para_entrega"),
+    ("entregue", "entregando"),
 }
 
 

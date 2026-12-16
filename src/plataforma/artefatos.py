@@ -359,6 +359,16 @@ class Artefatos:
             ).all()
         return [Atual(i, v, LER_CONTEUDO.validate_python(dados)) for i, v, dados in linhas]
 
+    def da_origem(self, origem: Origem) -> list[Artefato]:
+        """Os artefatos da origem, com as versões, do mais antigo ao mais novo."""
+        with self._banco.connect() as c:
+            ids = c.scalars(
+                select(ARTEFATOS.c.id)
+                .where(ARTEFATOS.c.origem_tipo == origem.tipo, ARTEFATOS.c.origem_id == origem.id)
+                .order_by(ARTEFATOS.c.id)
+            ).all()
+        return [self.ler(id_) for id_ in ids]
+
     def arquivo(self, id_: int, versao: int, formato: FormatoDoArquivo) -> tuple[str, bytes]:
         """O nome e os bytes de um arquivo para baixar."""
         artefato = self.ler(id_)

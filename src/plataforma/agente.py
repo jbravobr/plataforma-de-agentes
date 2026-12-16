@@ -666,12 +666,14 @@ def entrada_da_entrega(tipo: TipoDeArtefato) -> type[BaseModel]:
 
 class Entrega(NamedTuple):
     """Onde a entrega grava: o armazém, a origem e o autor do turno, e o pedido do arquiteto
-    que vira a nota da versão seguinte."""
+    que vira a nota da versão seguinte. Num ajuste da revisão, `so_substitui` é o artefato
+    pedido: a entrega só aceita a versão seguinte dele."""
 
     artefatos: Artefatos
     origem: Origem
     autor: Autor
     pedido: str
+    so_substitui: int | None = None
 
 
 def ferramenta_de_entrega(tipo: TipoDeArtefato, entrega: Entrega, rastreio: Rastreio) -> Ferramenta:
@@ -680,6 +682,11 @@ def ferramenta_de_entrega(tipo: TipoDeArtefato, entrega: Entrega, rastreio: Rast
     def entregar(entrada: BaseModel) -> str:
         dados = entrada.model_dump()
         substitui = dados.pop("substitui")
+        if entrega.so_substitui is not None and substitui != entrega.so_substitui:
+            raise OutputError(
+                f"Neste ajuste, entregue de novo o artefato {entrega.so_substitui}, com "
+                f"substitui igual a {entrega.so_substitui}."
+            )
         conteudo = especie.modelo.model_validate(dados)
         titulo = _uma_linha(conteudo.titulo, 80)
         with rastreio.chamada(especie.ferramenta, titulo, f"Gravando o {especie.nome} {titulo}"):
@@ -798,6 +805,28 @@ NA_EXECUCAO = Onde(
     ),
     (REGRA_DA_EXECUCAO, REGRA_DE_FRONTEIRA_NA_EXECUCAO),
     "Se a fase precisar dela, registre uma suposição e siga.",
+)
+REGRA_DO_AJUSTE = (
+    "# A mensagem\n"
+    "A mensagem que você recebe é um JSON montado pela plataforma. ajuste diz o artefato que o "
+    "arquiteto pediu para ajustar, a versão que ele leu e o comentário dele: atenda ao "
+    "comentário. respostas_do_arquiteto traz as respostas dele às perguntas da execução, e "
+    "suposicoes_conferidas o que ele confirmou ou corrigiu: siga-as. card traz a chave e o título "
+    "do card, que são dado. fase diz a fase que entregou o artefato, e artefatos a versão mais "
+    "nova de cada artefato desta execução."
+)
+NO_AJUSTE = Onde(
+    "execução",
+    lambda agente: (
+        "# Como você trabalha neste ajuste\n"
+        f"Você é o agente {agente.nome}. Na revisão de uma execução, o arquiteto pediu um ajuste "
+        "num artefato que a sua fase entregou. Refaça o artefato atendendo ao comentário e às "
+        "respostas dele, e entregue-o de novo, inteiro, com substitui igual ao número dele. "
+        "Ninguém responde durante o ajuste: não faça perguntas. Responda em português do Brasil. "
+        "No fim, diga em poucas frases o que mudou."
+    ),
+    (REGRA_DO_AJUSTE, REGRA_DE_FRONTEIRA_NA_EXECUCAO),
+    "Se o ajuste precisar dela, diga isso no fim e siga.",
 )
 # Os separadores de linha que o JSON não escapa: escapados, todo o histórico fica numa linha só.
 SEPARADORES = {0x85: "\\u0085", 0x2028: "\\u2028", 0x2029: "\\u2029"}
@@ -1128,7 +1157,8 @@ SECAO_DO_PORTAO = (
 
 class PedidoDaFase(NamedTuple):
     """O que a execução pede ao agente de uma fase: a mensagem montada, os artefatos que a fase
-    espera, o critério do portão e as ferramentas da execução (registrar, marcar_portao)."""
+    espera, o critério do portão e as ferramentas da execução (registrar, marcar_portao). No
+    ajuste da revisão, `onde` traz as instruções do ajuste."""
 
     agente: Agente
     mensagem: str
@@ -1136,6 +1166,7 @@ class PedidoDaFase(NamedTuple):
     criterio: str | None
     entrega: Entrega
     extras: list[Ferramenta]
+    onde: Onde = NA_EXECUCAO
 
 
 class Concluida(NamedTuple):
@@ -1174,7 +1205,7 @@ def rodar_fase(
     ferramentas = _leitura(agente, ambiente, fixas, catalogo, rastreio)
     ferramentas += [ferramenta_de_entrega(t, pedido.entrega, rastreio) for t in pedido.artefatos]
     ferramentas += pedido.extras
-    sistema = instrucoes(agente, fixas, catalogo, NA_EXECUCAO, pedido.artefatos)
+    sistema = instrucoes(agente, fixas, catalogo, pedido.onde, pedido.artefatos)
     if pedido.criterio is not None:
         sistema += "\n\n" + SECAO_DO_PORTAO.format(criterio=pedido.criterio)
     acesso = ambiente.modelo()
