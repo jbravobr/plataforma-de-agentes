@@ -220,6 +220,18 @@ def test_the_key_in_the_environment_wins_and_no_key_file_is_written(tmp_path, mo
     assert decifrar(chave, cifrado) == TOKEN_DA_PONTE
 
 
+def test_an_empty_key_variable_counts_as_absent(tmp_path, monkeypatch):
+    """O compose repassa PLATAFORMA_CHAVE vazia quando o host não a define."""
+    monkeypatch.setenv(VARIAVEL_DA_CHAVE, "")
+    dados = tmp_path / "dados"
+
+    with cliente(dados) as api:
+        configurar(api)
+
+    cifrado = guardadas(dados)["modelo"]["token"]["cifrado"]
+    assert decifrar((dados / ARQUIVO_DA_CHAVE).read_bytes(), cifrado) == TOKEN_DA_PONTE
+
+
 INVALIDAS = ["chave-ruim", "x" * 44, base64.urlsafe_b64encode(b"k" * 16).decode(), ""]
 
 

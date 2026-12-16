@@ -11,6 +11,9 @@ services:
       # Nomes extras pelos quais você abre a plataforma, separados por vírgula.
       # localhost e 127.0.0.1 já valem.
       PLATAFORMA_HOSTS: ${PLATAFORMA_HOSTS:-}
+      # Opcional: a chave dos segredos, que tem precedência sobre o arquivo chave-dos-segredos
+      # do volume. Vazia, vale o arquivo, que a plataforma cria sozinha.
+      PLATAFORMA_CHAVE: ${PLATAFORMA_CHAVE:-}
     volumes:
       - dados:/dados
     restart: unless-stopped
