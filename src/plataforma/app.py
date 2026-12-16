@@ -14,7 +14,16 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from plataforma import agente, artefatos, conexoes, execucoes, pacotes, revisao, workflows
+from plataforma import (
+    agente,
+    artefatos,
+    conexoes,
+    entrega,
+    execucoes,
+    pacotes,
+    revisao,
+    workflows,
+)
 from plataforma.banco import abrir, gravar, ler
 from plataforma.cadastros import (
     AGENTES,
@@ -155,6 +164,7 @@ def criar_app(
     app.add_exception_handler(artefatos.PngRecusado, _recusa(422))
     app.add_exception_handler(revisao.ForaDaRevisao, _recusa(409))
     app.add_exception_handler(execucoes.Mudou, _recusa(409))
+    app.add_exception_handler(entrega.ForaDaEntrega, _recusa(409))
     app.middleware("http")(_mesma_origem)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*LOCAIS, *hosts])
 
@@ -354,6 +364,40 @@ def criar_app(
         id_: Annotated[Numero, Caminho()], artefato: Annotated[Numero, Caminho()]
     ) -> revisao.VistaDaRevisao:
         return revisoes.desfazer_aceite(id_, artefato)
+
+    entregas = entrega.Entregas(
+        as_execucoes, armazem, banco, atlassian_guardado, endereco_do_atlassian
+    )
+    a_entrega = "/api/execucoes/{id_}/entrega"
+
+    @app.get(a_entrega)
+    def ver_a_entrega(id_: Annotated[Numero, Caminho()]) -> entrega.VistaDaEntrega:
+        return entregas.ver(id_)
+
+    @app.post(a_entrega + "/confluence")
+    def publicar_no_confluence(
+        id_: Annotated[Numero, Caminho()], destino: entrega.DestinoNoConfluence
+    ) -> entrega.VistaDaEntrega:
+        return entregas.confluence(id_, destino)
+
+    @app.post(a_entrega + "/jira")
+    def comentar_no_jira(id_: Annotated[Numero, Caminho()]) -> entrega.VistaDaEntrega:
+        return entregas.jira(id_)
+
+    @app.get(a_entrega + "/zip")
+    def baixar_o_zip(id_: Annotated[Numero, Caminho()]) -> Response:
+        nome, dados = entregas.zip(id_)
+        return Response(
+            dados,
+            media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="{nome}"'},
+        )
+
+    @app.get("/api/atlassian/paginas")
+    def paginas_do_espaco(
+        espaco: Annotated[str, Query(pattern=entrega.CHAVE_DO_ESPACO)],
+    ) -> entrega.PaginasDoEspaco:
+        return entregas.paginas(espaco)
 
     @app.post(o_artefato + "/ajuste")
     def pedir_ajuste(
