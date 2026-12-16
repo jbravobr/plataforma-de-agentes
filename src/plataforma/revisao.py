@@ -382,8 +382,8 @@ def mensagem_do_ajuste(ex: Execucao, i: int, a: Artefato, ajuste: Ajuste) -> dic
             "de": len(ex.passos),
             "nome": passo.fase.nome,
             "instrucao": passo.fase.instrucao,
-            "resumo": passo.resumo,
         },
+        "resumo_da_fase": passo.resumo,
         "card": {"chave": ex.card.chave, "titulo": ex.card.titulo, "origem": ex.card.origem},
         "direcionamento_do_arquiteto": ex.direcionamento or None,
         "ajuste": {
@@ -393,14 +393,14 @@ def mensagem_do_ajuste(ex: Execucao, i: int, a: Artefato, ajuste: Ajuste) -> dic
             "comentario": ajuste.comentario,
         },
         "respostas_do_arquiteto": [
-            {"codigo": r.codigo, "pergunta": r.texto, "resposta": resposta.texto}
+            {"codigo": r.codigo, "pergunta_do_agente": r.texto, "resposta": resposta.texto}
             for r in ex.registros
             if (resposta := ex.revisao.respostas.get(r.codigo)) is not None
         ],
         "suposicoes_conferidas": [
             {
                 "codigo": r.codigo,
-                "suposicao": r.texto,
+                "suposicao_do_agente": r.texto,
                 "conferencia": c.tipo,
                 "correcao": c.correcao if isinstance(c, Corrigida) else None,
             }
