@@ -770,7 +770,7 @@ def test_the_relay_passes_only_the_mcp_post_and_drops_the_other_headers():
     ("metodo", "caminho", "status"),
     [(b"POST", b"/outro", b"404"), (b"GET", b"/mcp", b"405"), (b"DELETE", b"/mcp", b"405")],
 )
-def test_a_refused_request_whose_body_comes_late_still_gets_its_answer(metodo, caminho, status):
+def test_the_relay_answers_a_refused_request_whose_body_comes_late(metodo, caminho, status):
     with (
         servidor_http(responde(200)) as (porta, recebidos),
         sem_desvio(pedido_para(porta)) as pedido,
