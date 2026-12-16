@@ -101,6 +101,55 @@ def test_a_tool_outside_the_step_or_a_bad_argument_goes_back_to_the_model():
     assert passo.chamar("ler", '{"card": "PSR-1"}') == Retorno("ok")
 
 
+@pytest.mark.parametrize(
+    ("argumentos", "frase"),
+    [
+        ({}, "Recusado: card: falta este campo."),
+        ({"card": 3}, "Recusado: card: use texto."),
+        ({"card": "PSR-1", "nota": "x"}, "Recusado: nota: este campo não existe; tire-o."),
+        ("{", "Recusado: a entrada não é um JSON válido."),
+        ("[]", "Recusado: a entrada precisa ser um objeto JSON."),
+    ],
+)
+def test_a_bad_argument_goes_back_as_a_short_sentence_in_portuguese(argumentos, frase):
+    class Estrita(BaseModel):
+        model_config = {"extra": "forbid"}
+        card: str
+
+    passo = Passo([Ferramenta("ler", "Lê um card.", Estrita, lambda e: "ok")])
+
+    assert passo.chamar("ler", argumentos) == Retorno(frase, True)
+
+
+def test_a_refused_delivery_names_each_field_and_hides_the_pydantic_text():
+    from plataforma.agente import entrada_da_entrega
+
+    passo = Passo([Ferramenta("entregar_adr", "Entrega.", entrada_da_entrega("adr"), str)])
+    adr = {
+        "titulo": "Fila",
+        "card": "psr 482",
+        "contexto": "x",
+        "direcionamentos": [],
+        "decisoes": [],
+        "suposicoes": [{"suposicao": " ", "critica": "x"}],
+        "perguntas": [],
+        "pendencias": [],
+        "consequencias": ["x" * 1_001],
+        "substitui": None,
+    }
+
+    texto, erro = passo.chamar("entregar_adr", adr)
+
+    assert erro
+    assert texto.startswith("Recusado: ")
+    assert "card: não segue o formato " in texto
+    assert "decisoes: use ao menos 1 item" in texto
+    assert "suposicoes.0.suposicao: escreva o texto, ele não pode ficar vazio" in texto
+    assert "consequencias.0: use até 1000 caracteres" in texto
+    for cru in ("validation error", "errors.pydantic.dev", "type=", "input_value", "Value error"):
+        assert cru not in texto
+
+
 def test_a_refused_delivery_keeps_the_step_open_and_an_accepted_one_ends_it():
     fins = []
     passo = Passo(ferramentas(), fins.append)

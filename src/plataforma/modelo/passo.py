@@ -21,6 +21,70 @@ from plataforma.modelo.provedor import (
 from plataforma.modelo.tipos import OutputError, Usage
 
 ACEITA = "Entrega aceita. O passo terminou. Responda só: fim."
+PROBLEMAS = 6
+
+
+def _itens(n: int) -> str:
+    return f"{n} item" if n == 1 else f"{n} itens"
+
+
+# O problema de cada tipo de erro do pydantic, numa frase curta que o modelo entende.
+FRASES: dict[str, Callable[[dict[str, Any]], str]] = {
+    "missing": lambda _: "falta este campo",
+    "string_type": lambda _: "use texto",
+    "int_type": lambda _: "use um número inteiro",
+    "int_parsing": lambda _: "use um número inteiro",
+    "int_from_float": lambda _: "use um número inteiro",
+    "bool_type": lambda _: "use true ou false",
+    "bool_parsing": lambda _: "use true ou false",
+    "list_type": lambda _: "use uma lista",
+    "model_type": lambda _: "use um objeto",
+    "model_attributes_type": lambda _: "use um objeto",
+    "dict_type": lambda _: "use um objeto",
+    "extra_forbidden": lambda _: "este campo não existe; tire-o",
+    "string_too_short": lambda c: f"use ao menos {c['min_length']} caracteres",
+    "string_too_long": lambda c: f"use até {c['max_length']} caracteres",
+    "too_short": lambda c: f"use ao menos {_itens(c['min_length'])}",
+    "too_long": lambda c: f"use até {_itens(c['max_length'])}",
+    "string_pattern_mismatch": lambda c: f"não segue o formato {c['pattern']}",
+    "literal_error": lambda c: f"use um destes valores: {c['expected'].replace(' or ', ' ou ')}",
+    "greater_than_equal": lambda c: f"use um número a partir de {c['ge']}",
+    "greater_than": lambda c: f"use um número maior que {c['gt']}",
+    "less_than_equal": lambda c: f"use um número até {c['le']}",
+    "less_than": lambda c: f"use um número menor que {c['lt']}",
+    "union_tag_invalid": lambda c: f"use um destes tipos: {c['expected_tags']}",
+    "union_tag_not_found": lambda c: f"falta o campo {c['discriminator']}",
+    "string_unicode": lambda _: "o texto tem um caractere que o UTF-8 não guarda",
+}
+
+
+def _problema(erro: dict[str, Any]) -> str:
+    tipo = erro["type"]
+    if tipo in FRASES:
+        return FRASES[tipo](erro.get("ctx", {}))
+    if tipo in ("value_error", "assertion_error"):
+        # O texto é nosso, do validador do modelo: só tira o prefixo do pydantic.
+        return str(erro.get("ctx", {}).get("error", erro["msg"]))
+    if tipo == "campo":
+        return erro["msg"]
+    return "valor recusado"
+
+
+def recusa_da_validacao(exc: ValidationError) -> str:
+    """A recusa que volta ao modelo: o campo e o problema de cada erro, sem o texto do pydantic."""
+    erros = exc.errors(include_url=False, include_input=False)
+    if erros[0]["type"] == "json_invalid":
+        return "Recusado: a entrada não é um JSON válido."
+    if not erros[0]["loc"] and erros[0]["type"] in ("model_type", "model_attributes_type"):
+        return "Recusado: a entrada precisa ser um objeto JSON."
+    partes = []
+    for erro in erros[:PROBLEMAS]:
+        campo = ".".join(str(p) for p in erro["loc"])
+        problema = _problema(erro).rstrip(".")
+        partes.append(f"{campo}: {problema}" if campo else problema)
+    if len(erros) > PROBLEMAS:
+        partes.append(f"e mais {len(erros) - PROBLEMAS} problemas")
+    return f"Recusado: {'; '.join(partes)}."
 
 
 class Falha(NamedTuple):
@@ -72,7 +136,7 @@ class Passo:
                 else:
                     entrada = ferramenta.entrada.model_validate(argumentos)
             except ValidationError as exc:
-                return Retorno(f"Recusado: {exc}", True)
+                return Retorno(recusa_da_validacao(exc), True)
             try:
                 saida = self._contexto.run(ferramenta.handler, entrada)
             except OutputError as exc:
