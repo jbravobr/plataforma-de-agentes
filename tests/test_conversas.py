@@ -620,6 +620,8 @@ def test_a_bridge_without_the_tools_port_says_how_to_start_it(pela_ponte, roteir
 
     assert falha["titulo"] == "A ponte não aceita as ferramentas do agente"
     assert f"Suba a ponte de novo com --porta-mcp {porta}." in falha["linhas"][0]
+    assert f"suba a ponte com --porta-mcp {porta}" in falha["linhas"][1]
+    assert not any("LLM_MCP_PORTA" in linha for linha in falha["linhas"])
     assert roteiro.chamadas() == []
 
 

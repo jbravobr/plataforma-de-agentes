@@ -918,6 +918,15 @@ def test_without_options_the_defaults_and_the_claude_of_the_path_apply(monkeypat
     assert ponte.portas_mcp == set()
 
 
+def test_the_help_names_the_tools_port_of_the_platform(capsys):
+    with pytest.raises(SystemExit):
+        main(["--help"])
+
+    ajuda = " ".join(capsys.readouterr().out.split())
+    assert "LLM_MCP_PORTA" not in ajuda
+    assert "a porta das ferramentas do agente na plataforma, 8766 por padrão" in ajuda
+
+
 def test_a_second_bridge_on_the_same_port_is_refused(subir):
     subida = subir()
 

@@ -784,10 +784,10 @@ def _conferir_agente(dados: dict[str, Any], portas_mcp: Collection[int]) -> None
     if not url:
         raise PedidoInvalido("mcp_url precisa ser http://127.0.0.1:<porta>/mcp")
     # Com qualquer porta, quem tem o token usaria o claude para chegar a outro servidor do host.
-    if int(url[1]) not in portas_mcp:
+    if (porta := int(url[1])) not in portas_mcp:
         raise PedidoInvalido(
-            f"a ponte não aceita o servidor MCP na porta {int(url[1])}; "
-            "suba a ponte com --porta-mcp igual a LLM_MCP_PORTA"
+            f"a ponte não aceita o servidor MCP na porta {porta}; "
+            f"suba a ponte com --porta-mcp {porta}"
         )
     if not TOKEN_DO_MCP.fullmatch(dados["mcp_token"]):
         raise PedidoInvalido("mcp_token tem caractere fora da lista")
@@ -1033,8 +1033,9 @@ def main(argumentos: Sequence[str] | None = None) -> None:
         type=int,
         action="append",
         default=[],
-        help="porta do servidor MCP do worker, igual a LLM_MCP_PORTA; repita para mais de uma. "
-        "Sem ela, a ponte recusa o executar_agente",
+        help="porta do servidor MCP que a ponte aceita: a porta das ferramentas do agente na "
+        "plataforma, 8766 por padrão; repita para mais de uma. Sem ela, a ponte recusa o "
+        "executar_agente",
     )
     opcoes = parser.parse_args(argumentos)
     if opcoes.limite < 1:

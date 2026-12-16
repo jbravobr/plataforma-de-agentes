@@ -677,7 +677,10 @@ def test_the_bridge_refuses_a_step_server_on_a_port_the_operator_did_not_give(
 
     resposta = cliente.post("/executar_agente", json=AGENTE)
 
-    assert (resposta.status_code, "--porta-mcp" in resposta.json()["erro"]) == (400, True)
+    assert resposta.status_code == 400
+    assert resposta.json()["erro"] == (
+        "a ponte não aceita o servidor MCP na porta 8766; suba a ponte com --porta-mcp 8766"
+    )
     assert roteiro.chamadas() == []
     corpo = {"sistema": "s", "mensagem": "m", "modelo": "opus"}
     assert cliente.post("/responder_json", json=corpo).status_code == 200
