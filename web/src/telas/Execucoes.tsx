@@ -21,7 +21,7 @@ import { ArtefatoEntregueNaTela } from "./Artefato";
 import { Disparar } from "./Disparo";
 
 // Enquanto uma execução está na fila ou em andamento, a tela lê de novo a cada INTERVALO.
-const INTERVALO = 1000;
+export const INTERVALO = 1000;
 const ATIVOS: EstadoDaExecucao[] = ["na_fila", "em_andamento"];
 const ativa = (estado: EstadoDaExecucao) => ATIVOS.includes(estado);
 
@@ -65,9 +65,9 @@ type Filtro = keyof typeof FILTROS;
 const quando = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR");
 const reais = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
-const tag = (texto: string, classe = "") => <span className={`tag ${classe}`}>{texto}</span>;
+export const tag = (texto: string, classe = "") => <span className={`tag ${classe}`}>{texto}</span>;
 
-function Estado({ estado, marcada }: { estado: EstadoDaExecucao; marcada: boolean }) {
+export function Estado({ estado, marcada }: { estado: EstadoDaExecucao; marcada: boolean }) {
   const [texto, classe] = ESTADOS[estado];
   return (
     <>
@@ -396,33 +396,6 @@ function Artefatos({ passos }: { passos: PassoDaExecucao[] }) {
       {[...ultimos.values()].map(({ entregue, fase }) => (
         <ArtefatoEntregueNaTela key={entregue.id} entregue={entregue} onde={`versão ${entregue.versao}, entregue na fase ${fase}, ${passos[fase - 1].fase.nome}`} />
       ))}
-    </>
-  );
-}
-
-// A revisão (aceitar artefatos, responder às perguntas, publicar) é da U6.
-export function TelaRevisao({ param }: { param: string }) {
-  const id = /^\d+$/.test(param) ? Number(param) : null;
-  return (
-    <>
-      <Cabecalho
-        eyebrow={
-          <>
-            <a href="#execucoes">Execuções</a> · {id !== null ? <a href={`#execucao/${id}`}>#{id}</a> : null} · Revisão
-          </>
-        }
-        titulo="Revisão"
-      />
-      <div className="vazio">
-        <p>Em breve, na U6: aceitar cada artefato, responder às perguntas, publicar no Confluence e comentar no card.</p>
-        {id !== null && (
-          <p>
-            <a className="b lin" href={`#execucao/${id}`}>
-              Ver a execução
-            </a>
-          </p>
-        )}
-      </div>
     </>
   );
 }

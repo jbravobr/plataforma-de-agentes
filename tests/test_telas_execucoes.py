@@ -159,7 +159,8 @@ def test_the_architect_dispatches_follows_the_run_and_sees_what_the_agents_left(
 
     pagina.get_by_role("link", name="Revisar agora (1 pergunta)").click()
     expect(pagina).to_have_url(f"{endereco}/#revisao/1")
-    expect(pagina.get_by_text("Em breve, na U6")).to_be_visible()
+    expect(pagina.get_by_role("heading", name="Fase 1 · Curadoria")).to_be_visible()
+    expect(pagina.locator(".q").first).to_contain_text("Quem opera a fila?")
 
 
 def test_without_atlassian_the_card_is_pasted_and_a_stop_shows_its_reason(pagina: Page, endereco):

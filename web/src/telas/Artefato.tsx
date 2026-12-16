@@ -60,7 +60,8 @@ function ArtefatoAberto({ id, pedida }: { id: number; pedida: number | null }) {
 
 // O conteúdo de uma versão e os arquivos dela. O documento aparece em Markdown; o diagrama,
 // desenhado, com as abas do fonte Mermaid e do draw.io.
-export function VisorDoArtefato({ artefato, versao }: { artefato: ArtefatoVisto; versao: VersaoDoArtefato }) {
+// `aoGerarPng` avisa quem mostra o visor, como a revisão, que espera o PNG para liberar a entrega.
+export function VisorDoArtefato({ artefato, versao, aoGerarPng }: { artefato: ArtefatoVisto; versao: VersaoDoArtefato; aoGerarPng?: () => void }) {
   const md = arquivo(versao, "md")?.texto;
   const [pngPronto, setPngPronto] = useState(arquivo(versao, "png")?.pronto ?? false);
   return (
@@ -70,7 +71,15 @@ export function VisorDoArtefato({ artefato, versao }: { artefato: ArtefatoVisto;
           <TextoMarkdown texto={md} rebaixar={1} />
         </div>
       ) : (
-        <Diagrama artefato={artefato.id} versao={versao} aoGerarPng={() => setPngPronto(true)} pngPronto={pngPronto} />
+        <Diagrama
+          artefato={artefato.id}
+          versao={versao}
+          aoGerarPng={() => {
+            setPngPronto(true);
+            aoGerarPng?.();
+          }}
+          pngPronto={pngPronto}
+        />
       )}
       <Arquivos artefato={artefato.id} versao={versao} pngPronto={pngPronto} />
     </div>

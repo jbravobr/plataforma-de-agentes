@@ -6,7 +6,8 @@ import { TelaAgente, TelaAgentes } from "./telas/Agentes";
 import { TelaArtefato } from "./telas/Artefato";
 import { TelaAtlassian } from "./telas/Atlassian";
 import { TelaConversa } from "./telas/Conversa";
-import { TelaExecucao, TelaExecucoes, TelaInicio, TelaRevisao } from "./telas/Execucoes";
+import { TelaExecucao, TelaExecucoes, TelaInicio } from "./telas/Execucoes";
+import { TelaRevisao } from "./telas/Revisao";
 import { TelaMandates } from "./telas/Mandates";
 import { TelaModelo, rotuloDoModelo } from "./telas/Modelo";
 import { TelaPacotes } from "./telas/Pacotes";
@@ -23,7 +24,7 @@ const TELAS: Record<Rota, (p: PropsDeTela) => ReactNode> = {
   inicio: (p) => <TelaInicio avisar={p.avisar} />,
   execucoes: (p) => <TelaExecucoes avisar={p.avisar} />,
   execucao: (p) => <TelaExecucao key={p.param} param={p.param} avisar={p.avisar} />,
-  revisao: (p) => <TelaRevisao param={p.param} />,
+  revisao: (p) => <TelaRevisao key={p.param} param={p.param} avisar={p.avisar} />,
   workflows: (p) => <TelaWorkflows avisar={p.avisar} />,
   workflow: (p) => <TelaWorkflow key={p.param} param={p.param} avisar={p.avisar} />,
   conversa: (p) => <TelaConversa param={p.param} avisar={p.avisar} />,

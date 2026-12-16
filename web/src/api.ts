@@ -455,3 +455,147 @@ export const execucoes = {
   contagem: () => chamar("GET", "execucoes/contagem", eContagem),
   disparar: (d: Disparo) => chamar("POST", "execucoes", eExecucao, d),
 };
+
+// A revisão e a entrega (U6). A revisão lista as perguntas sem resposta primeiro; cada
+// artefato está aceito na versão mais nova, sendo refeito ou para decidir. A entrega tem um
+// estado por destino.
+export type Situacao = "aceito" | "refazendo" | "para_decidir";
+export type RespostaDoArquiteto = { texto: string; em: string };
+export type Conferencia = { tipo: "confirmada"; em: string } | { tipo: "corrigida"; correcao: string; em: string };
+export type PerguntaNaRevisao = { codigo: string; texto: string; fase: number; nome_da_fase: string; autor: string; resposta: RespostaDoArquiteto | null };
+export type SuposicaoNaRevisao = { codigo: string; texto: string; fase: number; nome_da_fase: string; autor: string; conferencia: Conferencia | null };
+export type ArtefatoNaRevisao = {
+  id: number;
+  tipo: Artefato;
+  titulo: string;
+  versao: number;
+  versoes: number;
+  autor: string;
+  nota: string;
+  situacao: Situacao;
+  fase: number | null;
+  png_pronto: boolean;
+  documento: string | null;
+};
+export type VistaDaRevisao = {
+  id: number;
+  estado: EstadoDaExecucao;
+  motivo: string | null;
+  card: CardDaExecucao;
+  workflow: string;
+  perguntas: PerguntaNaRevisao[];
+  suposicoes: SuposicaoNaRevisao[];
+  artefatos: ArtefatoNaRevisao[];
+  pendencias: string[];
+};
+export type Destino = "confluence" | "jira" | "download";
+export type EstadoDoDestino = { estado: "pendente" } | { estado: "feito"; em: string } | { estado: "falhou"; em: string; motivo: string };
+export type PaginaPublicada = { id: string; titulo: string; url: string; versao: number; espaco: string; pai: string | null };
+export type DestinoNoConfluence = { espaco: string; pai: string | null };
+export type VistaDaEntrega = {
+  estado: EstadoDaExecucao;
+  motivo: string | null;
+  destinos: Destino[];
+  so_download: string | null;
+  confluence: EstadoDoDestino;
+  jira: EstadoDoDestino;
+  download: EstadoDoDestino;
+  pagina: PaginaPublicada | null;
+  comentario: { id: string; url: string } | null;
+  titulo_da_pagina: string | null;
+  anexos: string[];
+  arquivos: string[];
+  zip: string;
+  comentario_previsto: string | null;
+  destino_sugerido: DestinoNoConfluence | null;
+};
+export type PaginasDoEspaco = { paginas: { id: string; titulo: string }[]; erro: string | null };
+
+const eRespostaDoArquiteto = (x: unknown): x is RespostaDoArquiteto => objeto(x) && texto(x.texto) && texto(x.em);
+const eConferencia = (x: unknown): x is Conferencia =>
+  objeto(x) && texto(x.em) && (x.tipo === "confirmada" || (x.tipo === "corrigida" && texto(x.correcao)));
+const doRegistro = (x: Record<string, unknown>) => texto(x.codigo) && texto(x.texto) && numero(x.fase) && texto(x.nome_da_fase) && texto(x.autor);
+const ePerguntaNaRevisao = (x: unknown): x is PerguntaNaRevisao => objeto(x) && doRegistro(x) && ou(eRespostaDoArquiteto)(x.resposta);
+const eSuposicaoNaRevisao = (x: unknown): x is SuposicaoNaRevisao => objeto(x) && doRegistro(x) && ou(eConferencia)(x.conferencia);
+const eArtefatoNaRevisao = (x: unknown): x is ArtefatoNaRevisao =>
+  objeto(x) &&
+  numero(x.id) &&
+  eTipoDeArtefato(x.tipo) &&
+  texto(x.titulo) &&
+  numero(x.versao) &&
+  numero(x.versoes) &&
+  texto(x.autor) &&
+  texto(x.nota) &&
+  umDe(["aceito", "refazendo", "para_decidir"] as const)(x.situacao) &&
+  ou(numero)(x.fase) &&
+  booleano(x.png_pronto) &&
+  ou(texto)(x.documento);
+const eVistaDaRevisao = (x: unknown): x is VistaDaRevisao =>
+  objeto(x) &&
+  numero(x.id) &&
+  eEstadoDaExecucao(x.estado) &&
+  ou(texto)(x.motivo) &&
+  eCardDaExecucao(x.card) &&
+  texto(x.workflow) &&
+  lista(ePerguntaNaRevisao)(x.perguntas) &&
+  lista(eSuposicaoNaRevisao)(x.suposicoes) &&
+  lista(eArtefatoNaRevisao)(x.artefatos) &&
+  lista(texto)(x.pendencias);
+const eDestino = umDe(["confluence", "jira", "download"] as const);
+const eEstadoDoDestino = (x: unknown): x is EstadoDoDestino =>
+  objeto(x) && (x.estado === "pendente" || (x.estado === "feito" && texto(x.em)) || (x.estado === "falhou" && texto(x.em) && texto(x.motivo)));
+const ePaginaPublicada = (x: unknown): x is PaginaPublicada =>
+  objeto(x) && texto(x.id) && texto(x.titulo) && texto(x.url) && numero(x.versao) && texto(x.espaco) && ou(texto)(x.pai);
+const eDestinoNoConfluence = (x: unknown): x is DestinoNoConfluence => objeto(x) && texto(x.espaco) && ou(texto)(x.pai);
+const eVistaDaEntrega = (x: unknown): x is VistaDaEntrega =>
+  objeto(x) &&
+  eEstadoDaExecucao(x.estado) &&
+  ou(texto)(x.motivo) &&
+  lista(eDestino)(x.destinos) &&
+  ou(texto)(x.so_download) &&
+  eEstadoDoDestino(x.confluence) &&
+  eEstadoDoDestino(x.jira) &&
+  eEstadoDoDestino(x.download) &&
+  ou(ePaginaPublicada)(x.pagina) &&
+  ou((c): c is { id: string; url: string } => objeto(c) && texto(c.id) && texto(c.url))(x.comentario) &&
+  ou(texto)(x.titulo_da_pagina) &&
+  lista(texto)(x.anexos) &&
+  lista(texto)(x.arquivos) &&
+  texto(x.zip) &&
+  ou(texto)(x.comentario_previsto) &&
+  ou(eDestinoNoConfluence)(x.destino_sugerido);
+const ePaginasDoEspaco = (x: unknown): x is PaginasDoEspaco =>
+  objeto(x) && lista((p): p is { id: string; titulo: string } => objeto(p) && texto(p.id) && texto(p.titulo))(x.paginas) && ou(texto)(x.erro);
+
+const naRevisao = (id: number) => `execucoes/${id}/revisao`;
+const naEntrega = (id: number) => `execucoes/${id}/entrega`;
+
+export const revisoes = {
+  ver: (id: number) => chamar("GET", naRevisao(id), eVistaDaRevisao),
+  responder: (id: number, codigo: string, resposta: string) => chamar("PUT", `${naRevisao(id)}/perguntas/${codigo}`, eVistaDaRevisao, { texto: resposta }),
+  conferir: (id: number, codigo: string, correcao: string | null) => chamar("PUT", `${naRevisao(id)}/suposicoes/${codigo}`, eVistaDaRevisao, { correcao }),
+  aceitar: (id: number, artefato: number, versao: number) => chamar("PUT", `${naRevisao(id)}/artefatos/${artefato}/aceite`, eVistaDaRevisao, { versao }),
+  desfazerAceite: (id: number, artefato: number) => chamar("DELETE", `${naRevisao(id)}/artefatos/${artefato}/aceite`, eVistaDaRevisao),
+  pedirAjuste: (id: number, artefato: number, versao: number, comentario: string) =>
+    chamar("POST", `${naRevisao(id)}/artefatos/${artefato}/ajuste`, eVistaDaRevisao, { versao, comentario }),
+};
+
+export const urlDoZip = (id: number) => `/api/${naEntrega(id)}/zip`;
+
+export const entregas = {
+  ver: (id: number) => chamar("GET", naEntrega(id), eVistaDaEntrega),
+  publicar: (id: number, destino: DestinoNoConfluence) => chamar("POST", `${naEntrega(id)}/confluence`, eVistaDaEntrega, destino),
+  comentar: (id: number) => chamar("POST", `${naEntrega(id)}/jira`, eVistaDaEntrega),
+  paginas: (espaco: string) => chamar("GET", `atlassian/paginas?espaco=${encodeURIComponent(espaco)}`, ePaginasDoEspaco),
+  // O zip vem como arquivo; uma recusa vem em JSON, com a frase.
+  baixar: async (id: number): Promise<{ tipo: "ok"; blob: Blob } | { tipo: "recusado"; erro: string }> => {
+    try {
+      const r = await fetch(urlDoZip(id));
+      if (r.ok) return { tipo: "ok", blob: await r.blob() };
+      const json: unknown = await r.json().catch(() => undefined);
+      return { tipo: "recusado", erro: eRecusa(json) ? json.erro : semResposta(r.status) };
+    } catch {
+      return { tipo: "recusado", erro: semResposta(null) };
+    }
+  },
+};

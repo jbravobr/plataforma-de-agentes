@@ -233,3 +233,20 @@ h2+.diario{border-top-width:1px}
 .ord .b{min-width:44px;padding:0 10px}
 @media(max-width:1000px){.duasd{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:720px){.fasee{grid-template-columns:minmax(0,1fr)}}
+/* A revisão (U6), como no protótipo: perguntas, abas verticais dos artefatos e a entrega. */
+.q{border-top:1px solid var(--line);padding:18px 0;display:grid;gap:8px;max-width:86ch}
+.q p{margin:0}
+.q textarea{min-height:76px}
+.q .ctl{display:grid;gap:10px}
+.perg{font-weight:700;font-size:17px}
+.resp{background:var(--soft);padding:12px 16px}
+.resp p{margin:4px 0}
+.rev{display:grid;grid-template-columns:16rem minmax(0,1fr);gap:32px;align-items:start}
+.rev .ctl{display:grid;gap:10px;max-width:76ch}
+.abas-v{display:grid;border-top:3px solid var(--ink)}
+.abas-v button{display:grid;gap:4px;text-align:left;padding:12px 10px;border:0;border-bottom:1px solid var(--line);background:transparent;min-height:44px;font:inherit;color:inherit;cursor:pointer}
+.abas-v button[aria-selected=true]{background:var(--soft);box-shadow:inset 3px 0 var(--red)}
+.abas-v b{font-size:16px}
+.tres>section{border-top:3px solid var(--ink);padding-top:12px;display:grid;gap:12px;align-content:start}
+.tres>section .ctl{display:grid;gap:12px}
+@media(max-width:1000px){.rev{grid-template-columns:minmax(0,1fr)}}
