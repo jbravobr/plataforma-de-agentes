@@ -147,6 +147,19 @@ def test_a_secret_in_clear_in_a_migrated_database_counts_as_not_configured(tmp_p
     assert TOKEN_ATLASSIAN not in caplog.text
 
 
+def test_changing_a_secret_through_the_platform_leaves_nothing_of_the_old_one(tmp_path):
+    """O cifrado antigo que sobra numa página livre abriria com a chave, se ela vazar depois."""
+    dados = tmp_path / "dados"
+    novo = {**HEADLESS, "token": "outro-token-da-ponte-bem-mais-comprido-que-o-primeiro"}
+
+    with cliente(dados) as api:
+        configurar(api)
+        antigo = guardadas(dados)["modelo"]["token"]["cifrado"]
+        assert api.put("/api/configuracoes/modelo", json=novo).status_code == 200
+
+    assert em_claro(dados, (TOKEN_DA_PONTE, antigo, novo["token"])) == set()
+
+
 # Onde a chave fica
 
 

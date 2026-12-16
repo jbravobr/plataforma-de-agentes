@@ -29,6 +29,7 @@ from sqlalchemy import (
     String,
     Table,
     create_engine,
+    event,
     select,
 )
 from sqlalchemy.dialects.sqlite import insert
@@ -149,7 +150,11 @@ def abrir(dados: Path) -> Engine:
     config.attributes["cofre"] = lambda: cofre(dados)
     command.upgrade(config, "head")
     # O erro do banco não repete os parâmetros, que levam os segredos.
-    return create_engine(url, hide_parameters=True)
+    banco = create_engine(url, hide_parameters=True)
+    # Trocar um segredo zera o cifrado antigo, em vez de deixá-lo no espaço livre da página, onde
+    # ele abriria com a chave se ela vazasse depois. O pragma vai na conexão crua, ao abrir.
+    event.listen(banco, "connect", lambda crua, _: crua.execute("PRAGMA secure_delete=ON"))
+    return banco
 
 
 def ler(banco: Engine, nome: str) -> Any | None:
