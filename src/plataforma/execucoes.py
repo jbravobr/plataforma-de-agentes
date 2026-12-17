@@ -21,6 +21,7 @@ Formato dos dados (nenhum segredo entra aqui):
 - Registro{codigo, tipo suposicao|critica|pergunta, texto, fase, autor, em}: o que os agentes
   registram pela ferramenta registrar, e as críticas que a própria plataforma registra (fase sem
   o artefato esperado, portão sem veredito, modelo que recusou a fase). O código é S1, C1, P1.
+  Numa fase, o mesmo tipo com o mesmo texto é um item só.
 - Evento{em, quem, texto, tipo}: a linha do tempo, na ordem em que as coisas aconteceram.
 - Revisao{respostas: {P1: Resposta{texto, em}}, suposicoes: {S1: Confirmada | Corrigida},
   decisoes: {número do artefato: DecisaoDeArtefato}}: o que o arquiteto decidiu. A decisão é
@@ -499,9 +500,20 @@ def andamento_da_fase(
     return ex
 
 
+def codigo_registrado(ex: Execucao, i: int, tipo: TipoDeRegistro, texto: str) -> str | None:
+    return next(
+        (r.codigo for r in ex.registros if (r.fase, r.tipo, r.texto) == (i + 1, tipo, texto)),
+        None,
+    )
+
+
 def registrar(
     ex: Execucao, agora: datetime, i: int, tipo: TipoDeRegistro, texto: str, autor: str
 ) -> Execucao:
+    """A fase que roda de novo, na retomada ou numa nova tentativa, recomeça o agente do zero e
+    pode registrar de novo o que já registrou: o item fica com o código que já tinha."""
+    if codigo_registrado(ex, i, tipo, texto) is not None:
+        return ex
     prefixo, nome = REGISTROS[tipo]
     codigo = f"{prefixo}{1 + sum(r.tipo == tipo for r in ex.registros)}"
     registro = Registro(codigo=codigo, tipo=tipo, texto=texto, fase=i + 1, autor=autor, em=agora)
@@ -700,10 +712,8 @@ def ferramenta_de_registro(acompanhamento: Acompanhamento, i: int, autor: str) -
                 f"Esta fase já tem {REGISTROS_POR_FASE} registros. Junte o que falta num item só."
             )
         ex = acompanhamento.mudar(registrar, i, entrada.tipo, entrada.texto, autor)
-        return (
-            f"Registrado como {ex.registros[-1].codigo}. Siga o trabalho: ninguém responde "
-            "durante a execução."
-        )
+        codigo = codigo_registrado(ex, i, entrada.tipo, entrada.texto)
+        return f"Registrado como {codigo}. Siga o trabalho: ninguém responde durante a execução."
 
     return Ferramenta(
         "registrar",

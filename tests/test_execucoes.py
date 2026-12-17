@@ -425,6 +425,19 @@ def test_a_provider_that_comes_back_lets_the_execution_finish(tmp_path):
     assert fim.passos[0].resumo == "Curado."
 
 
+def test_a_retried_phase_that_registers_again_what_it_registered_does_not_duplicate(tmp_path):
+    def caiu_no_meio():
+        raise ErroDoProvedor("o claude caiu no meio")
+
+    item = ("registrar", {"tipo": "suposicao", "texto": "Supus RabbitMQ gerenciado."})
+    montagem = Montagem(tmp_path, [item], caiu_no_meio, [item], "Curado.")
+
+    fim = montagem.rodar(fase("Curadoria", 1))
+
+    assert montagem.dormiu == [0.5]
+    assert [(r.codigo, r.texto) for r in fim.registros] == [("S1", "Supus RabbitMQ gerenciado.")]
+
+
 def test_a_model_without_configuration_fails_at_once(tmp_path):
     montagem = Montagem(tmp_path)
     montagem.ambiente = montagem.ambiente._replace(
@@ -607,6 +620,16 @@ class Bloqueio:
             raise RuntimeError("a plataforma caiu")
         return nullcontext(self.provedor)
 
+    def cair(self):
+        """A resposta do modelo no meio de uma fase, que não chega: a plataforma cai antes."""
+        self.entrou.set()
+        self.solta.wait(10)
+        raise RuntimeError("a plataforma caiu")
+
+
+QUEDA = object()
+"""Na fila de respostas, o ponto do meio de uma fase em que a plataforma cai."""
+
 
 def com_os_agentes(banco, fases=TRES_FASES):
     cadastros = Cadastros(banco)
@@ -625,15 +648,17 @@ def parar_a_thread(id_):
 
 def interrompida_na_fase_2(tmp_path, atlassian, *respostas):
     """Dispara o workflow de três fases sobre o card do Jira, deixa a fase 1 terminar e reinicia
-    a plataforma no meio da fase 2. Devolve a montagem, o bloqueio, o Execucoes depois do
-    reinício e o id."""
+    a plataforma na fase 2: antes de a fase chamar o modelo, ou no ponto QUEDA das respostas.
+    Devolve a montagem, o bloqueio, o Execucoes depois do reinício e o id."""
     from apoio_conversa import card
 
     atlassian.conta()
     atlassian.respostas["/rest/api/3/issue/PSR-482"] = (200, card())
     conta = {"site": "https://acme.atlassian.net", "email": "ana@acme.com", "token": "t"}
     site = agentes.SiteAtlassian(agentes.Atlassian.model_validate(conta), atlassian.url)
-    bloqueio = Bloqueio(na_chamada=2)
+    no_meio = any(r is QUEDA for r in respostas)
+    bloqueio = Bloqueio(na_chamada=None if no_meio else 2)
+    respostas = tuple(bloqueio.cair if r is QUEDA else r for r in respostas)
     montagem = Montagem(tmp_path, *respostas, abrir_provedor=bloqueio.abrir, site=site)
     bloqueio.provedor = montagem.provedor
     cadastros, numero = com_os_agentes(montagem.banco)
@@ -689,6 +714,50 @@ def test_an_interrupted_execution_resumes_from_the_phase_that_stopped(tmp_path, 
     assert len(lidas) == 1
     assert "Retomou a execução na fase 2 de 3, Artefatos. As fases feitas ficam como estão." in [
         e.texto for e in fim.linha_do_tempo
+    ]
+
+
+def test_a_resumed_phase_that_registers_again_what_it_registered_before_the_fall_does_not_duplicate(
+    tmp_path, atlassian
+):
+    registros_da_fase_2 = [
+        ("registrar", {"tipo": "suposicao", "texto": "Supus RabbitMQ gerenciado."}),
+        ("registrar", {"tipo": "critica", "texto": "O card não fala de DR."}),
+        ("registrar", {"tipo": "pergunta", "texto": "Quem opera a fila?"}),
+    ]
+    montagem, cadastros, depois, id_ = interrompida_na_fase_2(
+        tmp_path,
+        atlassian,
+        [portao("atende")],
+        "Curadoria feita.",
+        registros_da_fase_2,
+        QUEDA,
+        [*registros_da_fase_2, ("entregar_adr", entrega(ADR))],
+        "ADR entregue.",
+        [portao("atende")],
+        "Revisão feita.",
+    )
+    parada = depois.ler(id_)
+    assert [(r.codigo, r.fase) for r in parada.registros] == [
+        ("C1", 1),
+        ("S1", 2),
+        ("C2", 2),
+        ("P1", 2),
+    ]
+    chamadas_antes = len(montagem.provedor.calls)
+
+    depois.retomar(id_)
+    fim = esperar(depois, id_)
+
+    assert fim.estado == "esperando_revisao"
+    assert fim.registros == parada.registros
+    registrados = [e.texto for e in fim.linha_do_tempo if e.tipo == "registro"]
+    assert len(registrados) == len(set(registrados)) == 4
+    devolvidos = montagem.provedor.calls[chamadas_antes + 1]["messages"][-1]["content"][:3]
+    assert [d.texto.split(".")[0] for d in devolvidos] == [
+        "Registrado como S1",
+        "Registrado como C2",
+        "Registrado como P1",
     ]
 
 
