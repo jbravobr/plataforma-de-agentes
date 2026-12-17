@@ -179,6 +179,27 @@ def test_the_key_file_is_created_once_in_the_data_folder(tmp_path):
     assert lido["token_guardado"] is True
 
 
+def test_two_first_starts_with_the_same_pid_read_the_same_key(tmp_path, monkeypatch):
+    """Dois contêineres no mesmo volume podem subir com o mesmo PID. A segunda subida roda
+    inteira enquanto a primeira está prestes a dar o nome final à chave."""
+    monkeypatch.delenv(VARIAVEL_DA_CHAVE, raising=False)
+    dados = tmp_path / "dados"
+    dados.mkdir()
+    link = os.link
+    segunda = []
+
+    def a_outra_sobe_antes(origem, destino):
+        monkeypatch.setattr(os, "link", link)
+        segunda.append(banco.cofre(dados))
+        link(origem, destino)
+
+    monkeypatch.setattr(os, "link", a_outra_sobe_antes)
+    primeira = banco.cofre(dados)
+
+    assert primeira.decifrar(segunda[0].cifrar("x")) == "x"
+    assert sorted(a.name for a in dados.iterdir()) == [ARQUIVO_DA_CHAVE]
+
+
 def test_each_secret_gets_its_own_nonce(tmp_path):
     dados = tmp_path / "dados"
 
