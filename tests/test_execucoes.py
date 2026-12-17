@@ -451,7 +451,8 @@ def test_a_retried_phase_gets_what_it_registered_in_the_attempt_that_failed(tmp_
     primeira, segunda = montagem.mensagens()
     assert "desta_fase" not in primeira and "ja_rodou" not in primeira["fase"]
     assert segunda["desta_fase"] == {
-        "registros": [{"codigo": "S1", "tipo": "suposicao", "texto": "Supus RabbitMQ gerenciado."}]
+        "registros": [{"codigo": "S1", "tipo": "suposicao", "texto": "Supus RabbitMQ gerenciado."}],
+        "artefatos": [],
     }
     assert "Não registre de novo o que já está lá" in segunda["fase"]["ja_rodou"]
 
@@ -829,10 +830,43 @@ def test_a_resumed_phase_gets_what_it_registered_and_is_told_not_to_register_it_
         "registros": [
             {"codigo": "S1", "tipo": "suposicao", "texto": "Supus RabbitMQ gerenciado."},
             {"codigo": "C2", "tipo": "critica", "texto": "O card não fala de DR."},
-        ]
+        ],
+        "artefatos": [],
     }
     assert "Não registre de novo o que já está lá" in retomada["fase"]["ja_rodou"]
     assert [r["fase"] for r in retomada["registros"]] == [1]
+
+
+def test_a_resumed_phase_gets_the_artifacts_it_delivered_so_it_can_deliver_the_next_version(
+    tmp_path, atlassian
+):
+    montagem, cadastros, depois, id_ = interrompida_na_fase_2(
+        tmp_path,
+        atlassian,
+        [portao("atende")],
+        "Curadoria feita.",
+        [("entregar_adr", entrega(ADR))],
+        QUEDA,
+        [("entregar_adr", {**ADR, "substitui": 1})],
+        "ADR entregue.",
+        [portao("atende")],
+        "Revisão feita.",
+    )
+
+    depois.retomar(id_)
+    fim = esperar(depois, id_)
+
+    _, primeira, retomada, _ = montagem.mensagens()
+    assert (primeira["fase"]["numero"], retomada["fase"]["numero"]) == (2, 2)
+    assert "desta_fase" not in primeira and "ja_rodou" not in primeira["fase"]
+    assert retomada["desta_fase"] == {
+        "registros": [],
+        "artefatos": [{"artefato": 1, "tipo": "ADR", "titulo": ADR["titulo"]}],
+    }
+    assert "substitui igual ao número dele" in retomada["fase"]["ja_rodou"]
+    entregues = montagem.artefatos.da_origem(Origem(tipo="execucao", id=id_))
+    assert [(a.id, a.tipo, len(a.versoes)) for a in entregues] == [(1, "adr", 2)]
+    assert fim.linha_do_tempo[-1].texto.startswith("A execução terminou: 1 artefato e")
 
 
 def test_a_resumed_execution_keeps_its_workflow_version_even_if_the_workflow_was_deleted(
