@@ -207,6 +207,17 @@ def test_without_the_token_a_body_over_the_maximum_gets_the_401_without_being_re
     assert resposta.split(b" ")[1] == b"401"
 
 
+@pytest.mark.parametrize("tamanho", [ponte_claude.CORPO_SEM_TOKEN + 1, 5_000_000])
+def test_an_old_token_with_a_big_body_reaches_the_client_as_a_401(roteiro, subir, tamanho):
+    roteiro.passos({"linhas": [result(texto="ok")]})
+    transporte = TransportePonte(subir().cliente("velho"))
+
+    eventos = list(transporte(replace(PEDIDO, mensagem="m" * tamanho)))
+
+    assert eventos == [Erro("a ponte respondeu 401: token errado")]
+    assert roteiro.chamadas() == []
+
+
 @pytest.mark.parametrize(
     "corpo",
     [

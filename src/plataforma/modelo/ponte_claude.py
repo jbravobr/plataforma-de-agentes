@@ -36,6 +36,8 @@ EFFORTS = ("low", "medium", "high", "xhigh", "max")
 CORPO_MAXIMO = 10_000_000
 # Sem o token, a ponte lê no máximo isto do corpo antes de responder 401.
 CORPO_SEM_TOKEN = 1_048_576
+# Depois do 401, a ponte descarta o resto do corpo por no máximo este tempo.
+DESCARTE_SEM_TOKEN = 5.0
 ESPERA_DO_FIM = 5.0
 PRAZO = 600.0
 PASTA = "chamada-"
@@ -879,6 +881,7 @@ class _Handler(BaseHTTPRequestHandler):
         if not autorizado and int(tamanho) > CORPO_SEM_TOKEN:
             # Quem não tem o token não faz a ponte ler um corpo grande.
             self._json(401, {"erro": "token errado"})
+            self._descartar(int(tamanho))
             return
         if int(tamanho) > CORPO_MAXIMO:
             self._corpo(int(tamanho), guardar=False)
@@ -900,6 +903,20 @@ class _Handler(BaseHTTPRequestHandler):
     def _autorizado(self) -> bool:
         enviado = self.headers.get("Authorization", "").encode("utf-8", "surrogateescape")
         return hmac.compare_digest(enviado, f"Bearer {self.server.ponte.token}".encode())
+
+    def _descartar(self, tamanho: int) -> None:
+        """Fecha a escrita e descarta o corpo que ainda chega, até CORPO_MAXIMO bytes e
+        DESCARTE_SEM_TOKEN segundos: fechar com bytes por ler manda um RST, que apaga do cliente
+        o 401 que ele ainda não leu."""
+        fim = time.monotonic() + DESCARTE_SEM_TOKEN
+        resto = min(tamanho, CORPO_MAXIMO)
+        with contextlib.suppress(OSError):
+            self.connection.shutdown(socket.SHUT_WR)
+            while resto > 0 and (espera := fim - time.monotonic()) > 0:
+                self.connection.settimeout(espera)
+                if not (parte := self.rfile.read1(min(resto, 65536))):
+                    return
+                resto -= len(parte)
 
     def _corpo(self, tamanho: int, guardar: bool) -> bytes:
         return _em_blocos(self.rfile, tamanho, guardar)
