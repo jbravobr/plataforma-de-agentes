@@ -19,6 +19,7 @@ from plataforma.banco import abrir
 from plataforma.cadastros import AGENTES, WORKFLOWS, Agente, Cadastro, Cadastros, Workflow
 from plataforma.configuracoes import Gateway
 from plataforma.execucoes import (
+    REGISTROS_POR_FASE,
     REINICIOU,
     TRANSICOES,
     Acompanhamento,
@@ -436,6 +437,28 @@ def test_a_retried_phase_that_registers_again_what_it_registered_does_not_duplic
 
     assert montagem.dormiu == [0.5]
     assert [(r.codigo, r.texto) for r in fim.registros] == [("S1", "Supus RabbitMQ gerenciado.")]
+
+
+def test_a_phase_at_the_limit_gets_the_code_of_a_repeated_item_and_a_refusal_for_a_new_one(
+    tmp_path,
+):
+    itens = [
+        ("registrar", {"tipo": "suposicao", "texto": f"Supus o item {n}."})
+        for n in range(1, REGISTROS_POR_FASE + 1)
+    ]
+    repetido = ("registrar", {"tipo": "suposicao", "texto": "Supus o item 7."})
+    novo = ("registrar", {"tipo": "suposicao", "texto": "Supus um item novo."})
+    montagem = Montagem(tmp_path, [*itens, repetido, novo], "Curado.")
+
+    fim = montagem.rodar(fase("Curadoria", 1))
+
+    assert [r.codigo for r in fim.registros] == [f"S{n}" for n in range(1, REGISTROS_POR_FASE + 1)]
+    devolvidos = montagem.provedor.calls[1]["messages"][-1]["content"][-2:]
+    assert [d.texto for d in devolvidos] == [
+        "Registrado como S7. Siga o trabalho: ninguém responde durante a execução.",
+        f"Recusado: Esta fase já tem {REGISTROS_POR_FASE} registros. Junte o que falta num item "
+        "só.",
+    ]
 
 
 def test_a_model_without_configuration_fails_at_once(tmp_path):

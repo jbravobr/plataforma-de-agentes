@@ -707,7 +707,9 @@ class Acompanhamento:
 
 def ferramenta_de_registro(acompanhamento: Acompanhamento, i: int, autor: str) -> Ferramenta:
     def registrar_item(entrada: EntradaDoRegistro) -> str:
-        if sum(r.fase == i + 1 for r in acompanhamento.atual.registros) >= REGISTROS_POR_FASE:
+        ex = acompanhamento.atual
+        novo = codigo_registrado(ex, i, entrada.tipo, entrada.texto) is None
+        if novo and sum(r.fase == i + 1 for r in ex.registros) >= REGISTROS_POR_FASE:
             raise OutputError(
                 f"Esta fase já tem {REGISTROS_POR_FASE} registros. Junte o que falta num item só."
             )
