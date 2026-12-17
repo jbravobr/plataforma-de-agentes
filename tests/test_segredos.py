@@ -200,6 +200,29 @@ def test_two_first_starts_with_the_same_pid_read_the_same_key(tmp_path, monkeypa
     assert sorted(a.name for a in dados.iterdir()) == [ARQUIVO_DA_CHAVE]
 
 
+def test_the_key_reaches_the_disk_before_it_gets_its_name(tmp_path, monkeypatch):
+    """Sem o fsync antes do link, uma queda pode deixar a chave com o nome final e vazia."""
+    monkeypatch.delenv(VARIAVEL_DA_CHAVE, raising=False)
+    dados = tmp_path / "dados"
+    dados.mkdir()
+    fsync, link = os.fsync, os.link
+    ordem = []
+
+    def gravar(descritor):
+        ordem.append(("fsync", os.fstat(descritor).st_size))
+        fsync(descritor)
+
+    def nomear(origem, destino):
+        ordem.append(("link", None))
+        link(origem, destino)
+
+    monkeypatch.setattr(os, "fsync", gravar)
+    monkeypatch.setattr(os, "link", nomear)
+    banco.cofre(dados)
+
+    assert ordem[:2] == [("fsync", len(banco.nova_chave())), ("link", None)]
+
+
 def test_each_secret_gets_its_own_nonce(tmp_path):
     dados = tmp_path / "dados"
 
