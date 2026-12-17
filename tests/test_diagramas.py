@@ -15,7 +15,7 @@ import pytest
 from casos_de_diagrama import C4, CASOS, EMARANHADO, FLUXO, SEQUENCIA
 from pydantic import TypeAdapter, ValidationError
 
-from plataforma.diagramas import Diagrama, para_drawio, para_mermaid
+from plataforma.diagramas import TOPO_DA_FRONTEIRA, Diagrama, para_drawio, para_mermaid
 
 LER = TypeAdapter(Diagrama)
 
@@ -335,6 +335,43 @@ def test_no_drawio_line_crosses_a_box_that_is_not_one_of_its_ends(caso):
             segmentos.append((id_, p, q))
     problemas += _sobrepostos(segmentos)
     assert not problemas, "\n".join(problemas)
+
+
+# O título ocupa a faixa de cima da fronteira, de lado a lado: com whiteSpace=wrap, um título
+# longo quebra na largura da caixa. No TB a faixa fica de frente para o vão de onde chegam as
+# linhas, e elas entram abaixo dela. No LR ela fica de frente para as outras faixas, e há linha
+# que só sai da fronteira pelo topo: no c4, con -> rec, com rec acima de raz na mesma camada.
+TITULO_NO_TOPO_DO_LR = (
+    "no LR o título fica de frente para as outras faixas; no c4, con -> rec só sai de pag por ele"
+)
+
+
+@pytest.mark.parametrize(
+    "caso",
+    [
+        pytest.param(c, marks=pytest.mark.xfail(strict=True, reason=TITULO_NO_TOPO_DO_LR))
+        if COM_LIGACOES[c].get("direcao", "LR") == "LR"
+        else c
+        for c in COM_LIGACOES
+    ],
+)
+def test_no_drawio_line_crosses_the_title_of_a_boundary(caso):
+    celulas = _celulas(para_drawio(LER.validate_python(COM_LIGACOES[caso])))
+    caixas = _caixas(celulas)
+    titulos = {
+        i: (x, y, w, TOPO_DA_FRONTEIRA)
+        for i, (x, y, w, _) in caixas.items()
+        if "container=1" in celulas[i].get("style")
+    }
+    cruzam = [
+        f"{id_}: o segmento {p}-{q} atravessa o título de {f}"
+        for id_, aresta in celulas.items()
+        if aresta.get("edge") == "1"
+        for p, q in pairwise(_linha(aresta, caixas))
+        for f, faixa in titulos.items()
+        if _atravessa(p, q, faixa)
+    ]
+    assert not cruzam, "\n".join(cruzam)
 
 
 @pytest.mark.parametrize("caso", list(COM_LIGACOES))

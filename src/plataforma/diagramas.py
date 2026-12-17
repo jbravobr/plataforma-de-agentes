@@ -524,7 +524,8 @@ def _plano(cs: int, ct: int, rs: int, rt: int) -> _Plano:
     """A ligação para a camada seguinte sai pela frente, sobe ou desce no vão e entra por trás.
     As outras (as que pulam camadas, as que voltam e os laços) saem pelo lado que olha a linha
     do destino, correm no corredor colado à origem e, se o corredor do destino for outro, trocam
-    de corredor no vão ao lado do destino."""
+    de corredor no vão logo antes da ponta mais funda. Assim a linha não sobe além da camada de
+    cima das pontas nem atravessa, no TB, o título de uma fronteira que abre depois desse vão."""
     if ct == cs + 1:
         return _Plano("fim", "inicio", () if rs == rt else (("a", cs),))
     saida: Lado = "depois" if rt > rs else "antes"
@@ -532,7 +533,9 @@ def _plano(cs: int, ct: int, rs: int, rt: int) -> _Plano:
     ks, kt = rs + (saida == "depois"), rt + (entrada == "depois")
     if ks == kt:
         return _Plano(saida, entrada, (("b", ks),))
-    return _Plano(saida, entrada, (("b", ks), ("a", ct - 1 if ct > cs else ct), ("b", kt)))
+    return _Plano(
+        saida, entrada, (("b", ks), ("a", max(cs, ct) - 1 if ct != cs else ct), ("b", kt))
+    )
 
 
 def _defronte(lado: Lado, camada: int, linha: int) -> tuple[str, int, int]:
@@ -638,7 +641,9 @@ def _distribuir(
         return max(base, ENTRE_TRILHOS * (trilhos + 1)) if trilhos else base
 
     # Onde correm os trilhos de cada pista: o começo e a largura da parte livre, fora da folga
-    # e do título das fronteiras. O título fica em cima, no eixo y.
+    # e do título das fronteiras. O título fica em cima, no eixo y. No TB, o título da fronteira
+    # que abre depois de um vão fica antes dos trilhos desse vão: a caixa sobe até ele, e a
+    # linha que entra pelo vão passa abaixo do título.
     faixa_livre: dict[Pista, tuple[int, int]] = {}
     topo_a, topo_b = (0, TOPO_DA_FRONTEIRA) if em_linha else (TOPO_DA_FRONTEIRA, 0)
     abrem = {min(camada[m] for m in f.membros) for f in fronteiras}
@@ -646,10 +651,10 @@ def _distribuir(
     inicio_a = [MARGEM + FOLGA + TOPO_DA_FRONTEIRA]
     for c in range(max(camada.values())):
         perto = FOLGA if c in fecham else 0
-        longe = FOLGA + topo_a if c + 1 in abrem else 0
-        largura = livre((140 if em_linha else 90) - perto - longe, ("a", c))
-        faixa_livre[("a", c)] = (inicio_a[c] + comp_a + perto, largura)
-        inicio_a.append(inicio_a[c] + comp_a + perto + largura + longe)
+        titulo, longe = (topo_a, FOLGA) if c + 1 in abrem else (0, 0)
+        largura = livre((140 if em_linha else 90) - perto - titulo - longe, ("a", c))
+        faixa_livre[("a", c)] = (inicio_a[c] + comp_a + perto + titulo, largura)
+        inicio_a.append(inicio_a[c] + comp_a + perto + titulo + largura + longe)
     inicio_b: list[int] = []
     b = 0
     anterior: int | None = None
@@ -674,10 +679,17 @@ def _distribuir(
         posicao[i] = (pa, pb) if em_linha else (pb, pa)
     caixas: dict[str, Caixa] = {}
     for f in fronteiras:
-        xs = [posicao[m][0] for m in f.membros]
-        ys = [posicao[m][1] for m in f.membros]
-        x0, y0 = min(xs) - FOLGA, min(ys) - FOLGA - TOPO_DA_FRONTEIRA
-        caixas[f.id] = (x0, y0, max(xs) + w + FOLGA - x0, max(ys) + h + FOLGA - y0)
+        primeira = min(camada[m] for m in f.membros)
+        bs = [inicio_b[linha[m]] for m in f.membros]
+        a0 = (
+            faixa_livre[("a", primeira - 1)][0]
+            if primeira and topo_a
+            else inicio_a[primeira] - FOLGA
+        ) - topo_a
+        a1 = inicio_a[max(camada[m] for m in f.membros)] + comp_a + FOLGA
+        b0, b1 = min(bs) - FOLGA - topo_b, max(bs) + comp_b + FOLGA
+        x0, y0, x1, y1 = (a0, b0, a1, b1) if em_linha else (b0, a0, b1, a1)
+        caixas[f.id] = (x0, y0, x1 - x0, y1 - y0)
 
     # As portas. Uma ponta é (ligação, "s") para a saída e (ligação, "t") para a entrada. A
     # ligação reta entre vizinhas na mesma linha usa a mesma vaga dos dois lados do vão.
