@@ -772,10 +772,21 @@ def _card_colado(chave: str, texto: str) -> agentes.CardLido:
     )
 
 
+JA_RODOU = (
+    "Esta fase já rodou antes e parou no meio. desta_fase.registros traz o que ela já "
+    "registrou, com o código de cada item. Não registre de novo o que já está lá, nem com outras "
+    "palavras: registre só o que for novo."
+)
+
+
 def _mensagem(ex: Execucao, i: int, card: agentes.CardLido) -> dict[str, Any]:
+    """A fase que roda de novo, na retomada ou numa nova tentativa, recebe à parte o que ela
+    mesma já registrou, com o aviso de não registrar de novo."""
     passo = ex.passos[i]
     fase = passo.fase
-    return {
+    proprios = [r for r in ex.registros if r.fase == i + 1]
+    outros = [r for r in ex.registros if r.fase != i + 1]
+    mensagem: dict[str, Any] = {
         "workflow": ex.workflow.nome,
         "fase": {
             "numero": i + 1,
@@ -801,9 +812,15 @@ def _mensagem(ex: Execucao, i: int, card: agentes.CardLido) -> dict[str, Any]:
         ],
         "registros": [
             {"codigo": r.codigo, "tipo": r.tipo, "fase": r.fase, "texto": r.texto}
-            for r in ex.registros[-100:]
+            for r in outros[-100:]
         ],
     }
+    if proprios:
+        mensagem["fase"]["ja_rodou"] = JA_RODOU
+        mensagem["desta_fase"] = {
+            "registros": [{"codigo": r.codigo, "tipo": r.tipo, "texto": r.texto} for r in proprios]
+        }
+    return mensagem
 
 
 def _somar(antes: Rastro, agora: Rastro) -> Rastro:
