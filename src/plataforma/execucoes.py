@@ -707,7 +707,9 @@ class Acompanhamento:
 
 def ferramenta_de_registro(acompanhamento: Acompanhamento, i: int, autor: str) -> Ferramenta:
     def registrar_item(entrada: EntradaDoRegistro) -> str:
-        if sum(r.fase == i + 1 for r in acompanhamento.atual.registros) >= REGISTROS_POR_FASE:
+        ex = acompanhamento.atual
+        novo = codigo_registrado(ex, i, entrada.tipo, entrada.texto) is None
+        if novo and sum(r.fase == i + 1 for r in ex.registros) >= REGISTROS_POR_FASE:
             raise OutputError(
                 f"Esta fase já tem {REGISTROS_POR_FASE} registros. Junte o que falta num item só."
             )
@@ -770,10 +772,24 @@ def _card_colado(chave: str, texto: str) -> agentes.CardLido:
     )
 
 
+JA_RODOU = (
+    "Esta fase já rodou antes e parou no meio. desta_fase traz o que ela deixou: registros, com "
+    "o código de cada item, e artefatos, com o número de cada um. Não registre de novo o que já "
+    "está lá, nem com outras palavras: registre só o que for novo. Para refazer um artefato que "
+    "ela já entregou, entregue-o com substitui igual ao número dele, não null."
+)
+
+
 def _mensagem(ex: Execucao, i: int, card: agentes.CardLido) -> dict[str, Any]:
+    """A fase que roda de novo, na retomada ou numa nova tentativa, recebe à parte o que ela
+    mesma já registrou e entregou, com o aviso de não registrar de novo e de entregar a versão
+    seguinte do artefato que ela já tem."""
     passo = ex.passos[i]
     fase = passo.fase
-    return {
+    proprios = [r for r in ex.registros if r.fase == i + 1]
+    outros = [r for r in ex.registros if r.fase != i + 1]
+    entregues = {e.id: e for e in passo.rastro.artefatos}.values()
+    mensagem: dict[str, Any] = {
         "workflow": ex.workflow.nome,
         "fase": {
             "numero": i + 1,
@@ -799,9 +815,19 @@ def _mensagem(ex: Execucao, i: int, card: agentes.CardLido) -> dict[str, Any]:
         ],
         "registros": [
             {"codigo": r.codigo, "tipo": r.tipo, "fase": r.fase, "texto": r.texto}
-            for r in ex.registros[-100:]
+            for r in outros[-100:]
         ],
     }
+    if proprios or entregues:
+        mensagem["fase"]["ja_rodou"] = JA_RODOU
+        mensagem["desta_fase"] = {
+            "registros": [{"codigo": r.codigo, "tipo": r.tipo, "texto": r.texto} for r in proprios],
+            "artefatos": [
+                {"artefato": e.id, "tipo": ESPECIES[e.tipo].nome, "titulo": e.titulo}
+                for e in entregues
+            ],
+        }
+    return mensagem
 
 
 def _somar(antes: Rastro, agora: Rastro) -> Rastro:
