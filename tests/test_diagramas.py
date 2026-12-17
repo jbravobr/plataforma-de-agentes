@@ -337,30 +337,25 @@ def test_no_drawio_line_crosses_a_box_that_is_not_one_of_its_ends(caso):
     assert not problemas, "\n".join(problemas)
 
 
-# O título ocupa a faixa de cima da fronteira, de lado a lado: com whiteSpace=wrap, um título
-# longo quebra na largura da caixa. No TB a faixa fica de frente para o vão de onde chegam as
-# linhas, e elas entram abaixo dela. No LR ela fica de frente para as outras faixas, e há linha
-# que só sai da fronteira pelo topo: no c4, con -> rec, com rec acima de raz na mesma camada.
-TITULO_NO_TOPO_DO_LR = (
-    "no LR o título fica de frente para as outras faixas; no c4, con -> rec só sai de pag por ele"
-)
+def _faixa_do_titulo(celula: ET.Element, caixa):
+    """Onde o draw.io escreve o título da fronteira: a faixa de cima, de lado a lado, porque com
+    whiteSpace=wrap um título longo quebra na largura da caixa. Com horizontal=0 o texto gira
+    e a faixa passa para a esquerda, de cima a baixo."""
+    x, y, w, h = caixa
+    if _estilo(celula).get("horizontal") == "0":
+        return (x, y, TOPO_DA_FRONTEIRA, h)
+    return (x, y, w, TOPO_DA_FRONTEIRA)
 
 
-@pytest.mark.parametrize(
-    "caso",
-    [
-        pytest.param(c, marks=pytest.mark.xfail(strict=True, reason=TITULO_NO_TOPO_DO_LR))
-        if COM_LIGACOES[c].get("direcao", "LR") == "LR"
-        else c
-        for c in COM_LIGACOES
-    ],
-)
+# A faixa do título fica de frente para o vão de onde chegam as linhas, e elas entram depois
+# dela: abaixo no TB, à direita no LR.
+@pytest.mark.parametrize("caso", list(COM_LIGACOES))
 def test_no_drawio_line_crosses_the_title_of_a_boundary(caso):
     celulas = _celulas(para_drawio(LER.validate_python(COM_LIGACOES[caso])))
     caixas = _caixas(celulas)
     titulos = {
-        i: (x, y, w, TOPO_DA_FRONTEIRA)
-        for i, (x, y, w, _) in caixas.items()
+        i: _faixa_do_titulo(celulas[i], caixa)
+        for i, caixa in caixas.items()
         if "container=1" in celulas[i].get("style")
     }
     cruzam = [

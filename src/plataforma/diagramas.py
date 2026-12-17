@@ -525,7 +525,7 @@ def _plano(cs: int, ct: int, rs: int, rt: int) -> _Plano:
     As outras (as que pulam camadas, as que voltam e os laços) saem pelo lado que olha a linha
     do destino, correm no corredor colado à origem e, se o corredor do destino for outro, trocam
     de corredor no vão logo antes da ponta mais funda. Assim a linha não sobe além da camada de
-    cima das pontas nem atravessa, no TB, o título de uma fronteira que abre depois desse vão."""
+    cima das pontas nem atravessa o título de uma fronteira que abre depois desse vão."""
     if ct == cs + 1:
         return _Plano("fim", "inicio", () if rs == rt else (("a", cs),))
     saida: Lado = "depois" if rt > rs else "antes"
@@ -641,17 +641,16 @@ def _distribuir(
         return max(base, ENTRE_TRILHOS * (trilhos + 1)) if trilhos else base
 
     # Onde correm os trilhos de cada pista: o começo e a largura da parte livre, fora da folga
-    # e do título das fronteiras. O título fica em cima, no eixo y. No TB, o título da fronteira
-    # que abre depois de um vão fica antes dos trilhos desse vão: a caixa sobe até ele, e a
-    # linha que entra pelo vão passa abaixo do título.
+    # e do título das fronteiras. O título fica no começo do eixo a: em cima no TB, à esquerda
+    # no LR. O título da fronteira que abre depois de um vão fica antes dos trilhos desse vão: a
+    # caixa avança até ele, e a linha que entra pelo vão passa depois do título.
     faixa_livre: dict[Pista, tuple[int, int]] = {}
-    topo_a, topo_b = (0, TOPO_DA_FRONTEIRA) if em_linha else (TOPO_DA_FRONTEIRA, 0)
     abrem = {min(camada[m] for m in f.membros) for f in fronteiras}
     fecham = {max(camada[m] for m in f.membros) for f in fronteiras}
     inicio_a = [MARGEM + FOLGA + TOPO_DA_FRONTEIRA]
     for c in range(max(camada.values())):
         perto = FOLGA if c in fecham else 0
-        titulo, longe = (topo_a, FOLGA) if c + 1 in abrem else (0, 0)
+        titulo, longe = (TOPO_DA_FRONTEIRA, FOLGA) if c + 1 in abrem else (0, 0)
         largura = livre((140 if em_linha else 90) - perto - titulo - longe, ("a", c))
         faixa_livre[("a", c)] = (inicio_a[c] + comp_a + perto + titulo, largura)
         inicio_a.append(inicio_a[c] + comp_a + perto + titulo + largura + longe)
@@ -664,7 +663,7 @@ def _distribuir(
         else:
             perto = FOLGA if anterior else 0
             base = ENTRE_FAIXAS if k else MARGEM
-            longe = FOLGA + topo_b if faixa else 0
+            longe = FOLGA if faixa else 0
         largura = livre(base, ("b", k))
         faixa_livre[("b", k)] = (b + perto, largura)
         inicio_b.append(b + perto + largura + longe)
@@ -682,12 +681,10 @@ def _distribuir(
         primeira = min(camada[m] for m in f.membros)
         bs = [inicio_b[linha[m]] for m in f.membros]
         a0 = (
-            faixa_livre[("a", primeira - 1)][0]
-            if primeira and topo_a
-            else inicio_a[primeira] - FOLGA
-        ) - topo_a
+            faixa_livre[("a", primeira - 1)][0] if primeira else inicio_a[primeira] - FOLGA
+        ) - TOPO_DA_FRONTEIRA
         a1 = inicio_a[max(camada[m] for m in f.membros)] + comp_a + FOLGA
-        b0, b1 = min(bs) - FOLGA - topo_b, max(bs) + comp_b + FOLGA
+        b0, b1 = min(bs) - FOLGA, max(bs) + comp_b + FOLGA
         x0, y0, x1, y1 = (a0, b0, a1, b1) if em_linha else (b0, a0, b1, a1)
         caixas[f.id] = (x0, y0, x1 - x0, y1 - y0)
 
@@ -802,9 +799,12 @@ def _distribuir(
 
 
 ESTILO_DA_FRONTEIRA = (
-    "rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=none;verticalAlign=top;align=left;"
-    "spacingLeft=8;fontStyle=1;container=1;collapsible=0;"
+    "rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=none;verticalAlign=top;{titulo}"
+    "fontStyle=1;container=1;collapsible=0;"
 )
+# O título fica no começo do eixo a. No TB, em cima, alinhado à esquerda. No LR, à esquerda: o
+# texto gira (horizontal=0) e se centra na altura da caixa.
+TITULO_DA_FRONTEIRA = {False: "align=left;spacingLeft=8;", True: "horizontal=0;align=center;"}
 
 
 def _com_fronteiras(
@@ -825,7 +825,10 @@ def _com_fronteiras(
     dono = {m: f.id for f in fronteiras for m in f.membros}
     for f in fronteiras:
         folha.vertice(
-            f"f-{f.id}", html.escape(f.rotulo, quote=False), ESTILO_DA_FRONTEIRA, *caixas[f.id]
+            f"f-{f.id}",
+            html.escape(f.rotulo, quote=False),
+            ESTILO_DA_FRONTEIRA.format(titulo=TITULO_DA_FRONTEIRA[em_linha]),
+            *caixas[f.id],
         )
     for i in ids:
         x, y = posicao[i]
