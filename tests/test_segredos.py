@@ -223,6 +223,22 @@ def test_the_key_reaches_the_disk_before_it_gets_its_name(tmp_path, monkeypatch)
     assert ordem[:2] == [("fsync", len(banco.nova_chave())), ("link", None)]
 
 
+def test_a_failed_key_write_leaves_no_temporary(tmp_path, monkeypatch):
+    """Um disco que falha na gravação da chave não deixa um temporário novo a cada subida."""
+    monkeypatch.delenv(VARIAVEL_DA_CHAVE, raising=False)
+    dados = tmp_path / "dados"
+    dados.mkdir()
+
+    def disco_falha(descritor):
+        raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(os, "fsync", disco_falha)
+    with pytest.raises(OSError):
+        banco.cofre(dados)
+
+    assert list(dados.iterdir()) == []
+
+
 def test_each_secret_gets_its_own_nonce(tmp_path):
     dados = tmp_path / "dados"
 

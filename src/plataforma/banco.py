@@ -129,17 +129,16 @@ def _criar_a_chave(caminho: Path) -> None:
     # O nome do temporário não sai do PID: dois contêineres no mesmo volume podem ter o mesmo.
     descritor, nome = tempfile.mkstemp(prefix=f".{caminho.name}.", dir=caminho.parent)
     temporario = Path(nome)
-    with os.fdopen(descritor, "wb") as arquivo:
-        arquivo.write(nova_chave())
-        arquivo.flush()
-        # Sem isto, uma queda logo depois do link deixa a chave com o nome final e vazia.
-        os.fsync(arquivo.fileno())
     try:
-        os.link(temporario, caminho)
-    except FileExistsError:
-        pass
+        with os.fdopen(descritor, "wb") as arquivo:
+            arquivo.write(nova_chave())
+            arquivo.flush()
+            # Sem isto, uma queda logo depois do link deixa a chave com o nome final e vazia.
+            os.fsync(arquivo.fileno())
+        with contextlib.suppress(FileExistsError):
+            os.link(temporario, caminho)
     finally:
-        temporario.unlink()
+        temporario.unlink(missing_ok=True)
     # O nome novo também vai ao disco. O Windows não abre uma pasta para o fsync.
     with contextlib.suppress(OSError):
         pasta = os.open(caminho.parent, os.O_RDONLY)
