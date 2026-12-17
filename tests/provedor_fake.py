@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from plataforma.modelo.passo import ChamadaDeFerramenta, Retornos, Turno, conduzir
@@ -22,7 +22,9 @@ def _resultados(retornos: Retornos) -> list[dict[str, Any]]:
 
 
 class ProvedorFake:
-    def __init__(self, *replies: str | Refused | list[tuple[str, dict[str, Any]]]):
+    def __init__(
+        self, *replies: str | Refused | list[tuple[str, dict[str, Any]]] | Callable[[], Any]
+    ):
         self._replies = list(replies)
         self.calls: list[dict[str, Any]] = []
 
@@ -70,6 +72,8 @@ class ProvedorFake:
                 }
             )
             reply = self._replies.pop(0)
+            if callable(reply):
+                reply = reply()
             if isinstance(reply, Refused):
                 return Turno(Reply("", True, USAGE, ""), {}, [])
             if isinstance(reply, str):

@@ -2,7 +2,7 @@
 
 ## O que é
 
-A plataforma é standalone, atende um usuário por instalação e roda em contêiner na máquina dele. O arquiteto cria agentes, skills, Mandates (as regras de arquitetura da casa) e workflows só por formulários na web, sem editar TOML, JSON, YAML nem Python. A U1 trouxe o esqueleto e as telas **Configurações → Modelo** e **Configurações → Atlassian**, cada uma com um botão **Testar conexão**. A U2 trouxe os cadastros de Mandates, Skills e Agentes e a exportação e importação de pacotes. A U3 trouxe a conversa com um agente. Workflows e artefatos chegam nas próximas entregas.
+A plataforma é standalone, atende um usuário por instalação e roda em contêiner na máquina dele. O arquiteto cria agentes, skills, Mandates (as regras de arquitetura da casa) e workflows só por formulários na web, sem editar TOML, JSON, YAML nem Python. A U1 trouxe o esqueleto e as telas **Configurações → Modelo** e **Configurações → Atlassian**, cada uma com um botão **Testar conexão**. A U2 trouxe os cadastros de Mandates, Skills e Agentes e a exportação e importação de pacotes. A U3 trouxe a conversa com um agente. A U4 trouxe os artefatos. A U5 trouxe os workflows e as execuções. A U6 trouxe a revisão e a entrega. A U7 trouxe a retomada de execuções interrompidas e a cifra dos segredos. Veja [Workflows e execuções](#workflows-e-execuções).
 
 ## Instalar e subir
 
@@ -140,13 +140,141 @@ Um erro do modelo vira uma mensagem na conversa. Estes erros aparecem assim:
 - gateway que responde fora do formato
 - fim anormal do Claude Code: a mensagem mostra o motivo e avisa que o custo daquela chamada se perdeu
 
-Gerar ADR e diagramas na conversa chega na U4. Publicar e baixar chegam na U6.
+Se o cadastro do agente lista artefatos, ele os entrega na conversa, e você os vê e baixa. Para revisar e entregar no Confluence e no Jira, use um workflow. Veja [Workflows e execuções](#workflows-e-execuções).
+
+## Workflows e execuções
+
+Um workflow é uma sequência de fases. Cada fase tem um agente, uma instrução, os artefatos que ela deve entregar e, se você quiser, um portão. Você dispara o workflow sobre um card do Jira. A execução roda em segundo plano até a última fase e depois espera a sua revisão.
+
+### Montar um workflow
+
+Cada fase precisa de um agente, então cadastre os agentes antes, em **Construir → Agentes**. Um workflow tem de 1 a 20 fases.
+
+1. Abra **Construir → Workflows**.
+2. Clique em **Novo a partir do modelo** para partir do modelo pronto, ou em **Novo em branco**.
+3. Preencha **Nome** e **Descrição**.
+4. Preencha cada fase:
+   - **Nome da fase**
+   - **Agente**
+   - **Instrução**
+   - **Artefatos esperados**: **Relatório de curadoria**, **ADR**, **Diagrama de fluxo**, **Diagrama C4** e **Diagrama de sequência**. O agente entrega esses artefatos mesmo que o cadastro dele não os liste.
+   - **Portão** e, se você o ativa, o **Critério do portão**
+5. Para mudar as fases, use **Adicionar fase**, os botões **↑** e **↓** e **Remover**. **Recomeçar do modelo** troca as fases pelas do modelo pronto.
+6. Clique em **Criar workflow**. Em um workflow que já existe, **Editar** abre o mesmo formulário, com o botão **Salvar**.
+
+O modelo pronto **Curadoria → Artefatos → Revisão** traz três fases:
+
+- **Curadoria**: o agente lê o card, avalia se ele está pronto para virar solução e entrega o **Relatório de curadoria**. A fase termina em portão, com o critério "O card tem objetivo, critérios de aceite e volume esperado."
+- **Artefatos**: o agente propõe a solução e entrega o **ADR** e o **Diagrama de fluxo**. A fase não tem portão.
+- **Revisão**: o agente confere o ADR e os diagramas contra os mandates que se aplicam. Ele registra como crítica cada ponto que não atende um mandate, com o código dele. A fase termina em portão, com o critério "Os artefatos respeitam os mandates que se aplicam."
+
+A fase **Revisão** é trabalho de um agente. A sua revisão vem depois, em [Revisar uma execução](#revisar-uma-execução).
+
+Com agentes cadastrados, o modelo sugere um agente para cada fase. Nas fases com artefatos, ele sugere o primeiro agente cujo cadastro lista todos os artefatos da fase. Na **Revisão**, ele sugere o primeiro agente que lê Mandates e não entrega artefatos. Se nenhum agente serve, a fase fica em **Escolha o agente…**. Se já existe um workflow com o nome do modelo, o nome do novo ganha o sufixo "(cópia)".
+
+O portão dá um veredito no fim da fase, contra o critério que você escreveu: **Atende**, **Atende com ressalvas** ou **Não atende**. O portão não para a execução. **Não atende** marca a execução, e as fases seguintes rodam. Quando o agente termina a fase sem dar o veredito, a plataforma registra uma crítica e dá à fase o veredito **Sem veredito**. Esse veredito também marca a execução. A tela mostra **Marcada por um portão** ao lado do estado.
+
+Cada edição que muda algo gera uma versão. Uma execução usa a versão que você disparou e mostra o número dela. **Excluir** apaga o workflow e o histórico dele, e as execuções já feitas continuam. Um agente que está numa fase de um workflow não pode ser excluído. Tire o agente das fases antes.
+
+### Disparar uma execução
+
+1. Em **Trabalhar → Execuções** ou em **Trabalhar → Início**, clique em **Disparar workflow**. Em **Construir → Workflows**, o botão **Disparar** de cada workflow abre o mesmo diálogo, com o workflow já escolhido.
+2. Escolha o **Workflow**.
+3. Informe o **Card do Jira**, como `PSR-482`.
+4. Sem a conexão Atlassian, cole o **Texto do card**. A primeira linha vira o título.
+5. Em **Direcionamento**, escreva o que os agentes devem priorizar ou evitar. O campo é opcional, e o texto vai a todas as fases.
+6. Clique em **Disparar**.
+
+A execução nasce em **Na fila**, e a tela abre a execução. Com a conexão que você configurou em [Configurar a Atlassian](#configurar-a-atlassian), os agentes leem o card no Jira. Sem ela, a execução usa o texto que você colou.
+
+### Acompanhar uma execução
+
+A tela da execução se atualiza sozinha enquanto a execução roda. Ela mostra:
+
+- as **Fases**, cada uma com o agente, o estado (**Na fila**, **Rodando agora**, **Concluída**, **Parou aqui** ou **Interrompida**) e, nas fases com portão, o veredito
+- o **Diário da atividade**, com o que aconteceu, na ordem
+- as **Fontes consultadas**: o que os agentes leram no Jira, no Confluence e nos Mandates
+- as **Suposições, críticas e perguntas** que os agentes registraram
+- os **Artefatos**, na versão mais nova de cada um
+
+Enquanto trabalham, os agentes registram três tipos de item. Cada item recebe um código, como S1, C1 ou P1.
+
+- **Suposições**: o que o agente não sabia e supôs para seguir.
+- **Críticas**: um risco ou um problema no card, nas fases anteriores ou na solução. A plataforma também registra uma crítica quando uma fase não entrega o artefato esperado, quando o modelo recusa a fase e quando o agente não dá o veredito do portão.
+- **Perguntas ao arquiteto**: o que o agente quer que você responda.
+
+A execução não para para esperar resposta. Você responde às perguntas na revisão, depois da última fase. Cada fase recebe o card, o direcionamento que você escreveu, o resumo e o veredito das fases anteriores, os registros e os artefatos já entregues.
+
+Em **Trabalhar → Execuções**, os filtros **Todas**, **Em andamento**, **Aguardando você**, **Paradas** e **Entregues** estreitam a lista. O número ao lado de **Execuções** no menu conta as execuções que esperam por você. O **Início** mostra o que está em andamento, o que espera por você e o que parou.
+
+### Quando a execução para
+
+A execução só para quando é impossível seguir. Ela passa a **Falhou** nestes casos:
+
+- A plataforma não lê o card. Ele não existe no Jira, a conta Atlassian não tem acesso a ele, ou a conexão Atlassian não está configurada e você não colou o texto.
+- O modelo não está configurado em **Configurações → Modelo**.
+- O agente de uma fase foi excluído.
+- O provedor do modelo falha. Se a falha pode passar, a plataforma tenta a fase até três vezes, com pausas de 2 e 6 segundos. Uma configuração incompleta do modelo não ganha nova tentativa.
+- A plataforma tem um erro interno.
+
+A tela mostra o alerta **A execução parou**, com o motivo. O botão **Disparar de novo** abre o diálogo com o mesmo workflow e a mesma chave de card. A nova execução usa a versão atual do workflow e roda todas as fases. Se você colou o texto do card, cole o texto de novo.
+
+### Retomar uma execução interrompida
+
+Quando a plataforma reinicia, a execução que estava em **Na fila** ou **Em andamento** passa a **Interrompida**. O alerta **A execução foi interrompida** diz o motivo. Para seguir da fase que parou:
+
+1. Abra a execução. O filtro **Paradas** lista as execuções **Falhou** e **Interrompida**.
+2. Clique em **Retomar**.
+
+A execução passa a **Em andamento**, e a tela volta a se atualizar sozinha. As fases **Concluída** ficam como estão, e o modelo não roda de novo para elas. A fase que parou volta para a fila e roda de novo. Os registros e os artefatos que ela já tinha ficam. A execução guarda o texto do card que leu, e a retomada usa esse texto. Se a execução parou antes de ler o card, a retomada lê o card no Jira.
+
+A plataforma recusa a retomada nestes casos. A execução continua **Interrompida**, e o alerta mostra o motivo:
+
+- O agente de uma fase que ainda falta foi excluído. Dispare o workflow de novo, com outro agente nessa fase.
+- Você colou o texto do card, e a plataforma reiniciou antes de guardá-lo. Dispare o workflow de novo, com o texto.
+
+**Retomar** só aparece na execução **Interrompida**. Em **Falhou**, resolva o motivo e clique em **Disparar de novo**. Um workflow excluído não impede a retomada, porque a execução guarda as fases da versão que você disparou.
+
+**Retomar** vale só antes da revisão. Se a plataforma reinicia durante um ajuste, o artefato volta para decidir, e a revisão mostra **O último ajuste não saiu**. Peça o ajuste de novo.
+
+### Revisar uma execução
+
+Quando a última fase termina, a execução passa a **Aguardando você**, e a tela dela mostra **Revisar agora**. Na revisão, você pode:
+
+- Responder às **Perguntas ao arquiteto**. Escreva em **Sua resposta** e clique em **Registrar resposta**. As perguntas sem resposta vêm primeiro, agrupadas por fase. **Editar a resposta** muda uma resposta registrada.
+- Conferir as **Suposições dos agentes**. Clique em **Confirmar** ou em **Corrigir**. Ao corrigir, escreva em **O que vale** e clique em **Registrar a correção**. Conferir não é obrigatório para entregar.
+- Decidir cada item de **Artefatos**. Escolha o artefato na lista, leia a versão no visor e clique em **Aceitar** ou em **Pedir ajuste**.
+
+Cada resposta e cada conferência entram no ADR e desfazem o aceite dele. Um pedido de ajuste também desfaz o aceite do ADR. Aceite o ADR de novo depois. O aceite vale só para a versão aceita. Uma versão nova volta a ficar para decidir.
+
+**Pedir ajuste** pede uma versão nova do artefato:
+
+1. Escreva em **O que ajustar**.
+2. Clique em **Enviar o ajuste**.
+
+O agente da fase que entregou o artefato o refaz com o seu comentário e as suas respostas. A execução passa a **Em ajuste**, e a revisão fica travada até a versão nova chegar. A versão nova aparece como "v2 para decidir", por exemplo. Se o ajuste não sai, a execução volta a **Aguardando você**, com o alerta **O último ajuste não saiu**. Peça o ajuste de novo. Para pedir ajuste em um artefato aceito, clique antes em **Desfazer o aceite**.
+
+Ao abrir a revisão, o navegador desenha o PNG de cada diagrama. A publicação e o download esperam por esse PNG.
+
+A entrega abre quando você responde a todas as perguntas e aceita todos os artefatos na versão mais nova. Até lá, a seção **Entrega** lista o que falta. Com a entrega aberta, a execução está **Pronta para entregar**.
+
+### Entregar uma execução
+
+A seção **Entrega** tem até três destinos. Cada um tem o próprio estado. Se um destino falha, a tela mostra o motivo, e os outros ficam como estão.
+
+- **Publicar no Confluence**: escolha o **Espaço** e a **Página-pai**, ou deixe **Na raiz do espaço**, e clique em **Publicar**. A página se chama "CHAVE · título do ADR (execução N)". Sem ADR, vale o título do relatório de curadoria. Ela traz os documentos e a imagem de cada diagrama, e o ADR sai com as suas respostas. Os arquivos `.drawio` e `.mmd` de cada diagrama ficam anexados. **Publicar de novo** atualiza a mesma página, com uma versão nova.
+- **Comentar no card do Jira**: clique em **Comentar em PSR-482**, com a chave do seu card. A tela mostra o texto antes. O comentário leva o link da página, então publique no Confluence primeiro. **Atualizar o comentário em PSR-482** muda o mesmo comentário.
+- **Baixar os arquivos**: clique em **Baixar psr-482-artefatos.zip**, com a chave do seu card. O pacote traz cada documento em Markdown e, de cada diagrama, os arquivos `.mmd`, `.drawio` e `.png`.
+
+Para publicar e comentar, configure **Configurações → Atlassian**. Com um card do Jira, a execução passa a **Entregue** quando a página e o comentário saem. O download é opcional. Com um card colado no disparo, a entrega é só o download, e a execução passa a **Entregue** depois dele.
+
+Se você muda algo na revisão depois de entregar, o que já saiu fica pendente de novo. Publicar de novo atualiza a mesma página, e comentar de novo atualiza o mesmo comentário.
 
 ## Exportar e importar pacotes
 
-Em **Configurações → Pacotes**, você leva agentes e skills para outra instalação, ou traz os de um colega.
+Em **Configurações → Pacotes**, você leva agentes, skills e workflows para outra instalação, ou traz os de um colega.
 
-Para exportar, marque os agentes e as skills e clique em **Exportar pacote**. A tela baixa o arquivo `pacote-agentes-AAAA-MM-DD.json`. Um agente leva junto as skills que ele fixa. O pacote nunca leva mandates, configurações nem segredos. Workflows chegam na U5.
+Para exportar, marque os agentes, as skills e os workflows e clique em **Exportar pacote**. A tela baixa o arquivo `pacote-agentes-AAAA-MM-DD.json`. Um workflow leva junto os agentes das fases, e um agente leva junto as skills que ele fixa. O pacote nunca leva mandates, configurações nem segredos.
 
 Para importar, escolha o arquivo. O arquivo tem limite de 1 MB. A tela mostra cada item do pacote. Para cada nome que já existe, escolha uma opção:
 

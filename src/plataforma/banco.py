@@ -9,8 +9,10 @@ também."""
 
 import base64
 import binascii
+import contextlib
 import logging
 import os
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -124,16 +126,27 @@ def _criar_a_chave(caminho: Path) -> None:
     """Escreve a chave num arquivo ao lado e só então dá a ele o nome final, se ninguém criou
     antes: uma subida que cai no meio não deixa uma chave pela metade, e duas subidas juntas
     ficam com a mesma chave."""
-    temporario = caminho.with_name(f".{caminho.name}.{os.getpid()}")
-    descritor = os.open(temporario, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    # O nome do temporário não sai do PID: dois contêineres no mesmo volume podem ter o mesmo.
+    descritor, nome = tempfile.mkstemp(prefix=f".{caminho.name}.", dir=caminho.parent)
+    temporario = Path(nome)
     with os.fdopen(descritor, "wb") as arquivo:
         arquivo.write(nova_chave())
+        arquivo.flush()
+        # Sem isto, uma queda logo depois do link deixa a chave com o nome final e vazia.
+        os.fsync(arquivo.fileno())
     try:
         os.link(temporario, caminho)
     except FileExistsError:
         pass
     finally:
         temporario.unlink()
+    # O nome novo também vai ao disco. O Windows não abre uma pasta para o fsync.
+    with contextlib.suppress(OSError):
+        pasta = os.open(caminho.parent, os.O_RDONLY)
+        try:
+            os.fsync(pasta)
+        finally:
+            os.close(pasta)
 
 
 def abrir(dados: Path) -> Engine:

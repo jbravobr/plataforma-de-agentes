@@ -207,6 +207,17 @@ def test_without_the_token_a_body_over_the_maximum_gets_the_401_without_being_re
     assert resposta.split(b" ")[1] == b"401"
 
 
+@pytest.mark.parametrize("tamanho", [ponte_claude.CORPO_SEM_TOKEN + 1, 5_000_000])
+def test_an_old_token_with_a_big_body_reaches_the_client_as_a_401(roteiro, subir, tamanho):
+    roteiro.passos({"linhas": [result(texto="ok")]})
+    transporte = TransportePonte(subir().cliente("velho"))
+
+    eventos = list(transporte(replace(PEDIDO, mensagem="m" * tamanho)))
+
+    assert eventos == [Erro("a ponte respondeu 401: token errado")]
+    assert roteiro.chamadas() == []
+
+
 @pytest.mark.parametrize(
     "corpo",
     [
@@ -621,11 +632,11 @@ def _sddl(caminho: Path) -> str:
     return salvo.read_bytes().decode("utf-16-le").splitlines()[1]
 
 
-def _criar_sem_dacl(raiz: Path) -> None:
+def _criar_com(raiz: Path, sddl: str) -> None:
     advapi32, kernel32 = ponte_claude._api_windows()
     descritor = ctypes.c_void_p()
     assert advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW(
-        "D:NO_ACCESS_CONTROL", 1, ctypes.byref(descritor), None
+        sddl, 1, ctypes.byref(descritor), None
     )
     atributos = ponte_claude._AtributosDeSeguranca(
         ctypes.sizeof(ponte_claude._AtributosDeSeguranca), descritor.value, 0
@@ -660,7 +671,7 @@ def test_a_root_another_windows_user_could_access_is_refused(roteiro, monkeypatc
         assert _icacls(str(roteiro.pasta), "/grant", "*S-1-5-32-545:(OI)(CI)(RX)").returncode == 0
         raiz.mkdir()
     elif caso == "sem-dacl":
-        _criar_sem_dacl(raiz)
+        _criar_com(raiz, "D:NO_ACCESS_CONTROL")
     elif caso == "trocada-na-conferencia":
         raiz.mkdir()
         assert _icacls(str(raiz), "/grant", "*S-1-5-32-545:(R)").returncode == 0
@@ -673,7 +684,11 @@ def test_a_root_another_windows_user_could_access_is_refused(roteiro, monkeypatc
 
         monkeypatch.setattr(ponte_claude, "_quem_acessa", tentar_trocar_e_conferir)
     elif caso == "outro-dono-sem-elevacao":
-        monkeypatch.setattr(ponte_claude, "_sid_do_usuario", lambda: "S-1-5-21-1-2-3-1001")
+        # O dono vai fixo: sem ele, a pasta nasce com o dono padrão do token, que num console
+        # elevado pode ser BUILTIN\Administrators, um SID confiável.
+        usuario, outro = ponte_claude._sid_do_usuario(), "S-1-5-21-1-2-3-1001"
+        _criar_com(raiz, f"O:{usuario}D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{outro})")
+        monkeypatch.setattr(ponte_claude, "_sid_do_usuario", lambda: outro)
     else:
         ponte_claude._preparar_raiz(raiz)
     if caso.startswith("usuarios-leem"):
