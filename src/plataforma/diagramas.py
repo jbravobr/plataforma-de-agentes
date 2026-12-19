@@ -24,6 +24,7 @@ parse."""
 import html
 import math
 import re
+import unicodedata
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from typing import Annotated, Literal, NamedTuple, TypeAlias
@@ -372,7 +373,10 @@ def para_mermaid(d: Fluxo | C4 | Sequencia) -> str:
 
 MARGEM = 40
 FOLGA = 30
-TOPO_DA_FRONTEIRA = 30
+FAIXA_MINIMA_DO_TITULO = 30
+LINHA_DO_TITULO = 15
+MARGEM_DO_TEXTO = 2
+RECUO_DO_TITULO = 8
 ENTRE_FAIXAS = 40
 # Entre duas linhas paralelas no mesmo vão ou corredor.
 ENTRE_TRILHOS = 10
@@ -573,6 +577,36 @@ def _ordem_na_pista(pontas: list[tuple[int, int]]) -> tuple[int, ...]:
     return (1, maior < menor, menor if maior < menor else -menor)
 
 
+def _largura_do_titulo(texto: str) -> float:
+    """A largura do texto na fonte do título (Helvetica em negrito, 12 px), arredondada para
+    cima por classe de letra: o arquivo não sabe com que fonte o draw.io vai desenhar."""
+
+    def letra(c: str) -> float:
+        if c in "MWmw@%" or unicodedata.east_asian_width(c) in "WF":
+            return 1.0
+        if c in " !'(),-./:;I[]fijlt|":
+            return 0.34
+        return 0.78 if c.isupper() or c in "&+<=>~" else 0.62
+
+    sem_acento = unicodedata.normalize("NFKD", texto)
+    return 12 * sum(letra(c) for c in sem_acento if not unicodedata.combining(c))
+
+
+def _faixa_do_titulo(rotulo: str, comprimento: int, em_linha: bool) -> int:
+    """A altura da faixa do título, que quebra por palavra no comprimento da caixa. O draw.io
+    desconta dele a margem do texto: 2 px no título girado do LR, 10 no do TB."""
+    cabe = comprimento - MARGEM_DO_TEXTO - (0 if em_linha else RECUO_DO_TITULO)
+    linhas, ocupado = 1, 0.0
+    for palavra in rotulo.replace("-", "- ").split():
+        largura = _largura_do_titulo(palavra)
+        com_espaco = ocupado + _largura_do_titulo(" ") + largura if ocupado else largura
+        if ocupado and com_espaco > cabe:
+            linhas, ocupado = linhas + 1, largura
+        else:
+            ocupado = com_espaco
+    return max(FAIXA_MINIMA_DO_TITULO, LINHA_DO_TITULO * linhas)
+
+
 def _recuo(estilo: str, lado: int, fundo: int, desvio: int) -> int:
     """Quanto a porta entra na caixa para cair no contorno da forma, e não no retângulo: o
     losango estreita até a ponta e o canto arredondado curva. `lado` é o comprimento do lado da
@@ -645,15 +679,6 @@ def _distribuir(
     # no LR. O título da fronteira que abre depois de um vão fica antes dos trilhos desse vão: a
     # caixa avança até ele, e a linha que entra pelo vão passa depois do título.
     faixa_livre: dict[Pista, tuple[int, int]] = {}
-    abrem = {min(camada[m] for m in f.membros) for f in fronteiras}
-    fecham = {max(camada[m] for m in f.membros) for f in fronteiras}
-    inicio_a = [MARGEM + FOLGA + TOPO_DA_FRONTEIRA]
-    for c in range(max(camada.values())):
-        perto = FOLGA if c in fecham else 0
-        titulo, longe = (TOPO_DA_FRONTEIRA, FOLGA) if c + 1 in abrem else (0, 0)
-        largura = livre((140 if em_linha else 90) - perto - titulo - longe, ("a", c))
-        faixa_livre[("a", c)] = (inicio_a[c] + comp_a + perto + titulo, largura)
-        inicio_a.append(inicio_a[c] + comp_a + perto + titulo + largura + longe)
     inicio_b: list[int] = []
     b = 0
     anterior: int | None = None
@@ -671,6 +696,25 @@ def _distribuir(
         anterior = faixa
     b += FOLGA if anterior else 0
     faixa_livre[("b", len(linhas))] = (b, livre(0, ("b", len(linhas))))
+    extensao_b: dict[str, tuple[int, int]] = {}
+    faixa_da_camada: dict[int, int] = {}
+    for f in fronteiras:
+        bs = [inicio_b[linha[m]] for m in f.membros]
+        b0, b1 = min(bs) - FOLGA, max(bs) + comp_b + FOLGA
+        extensao_b[f.id] = (b0, b1)
+        primeira = min(camada[m] for m in f.membros)
+        faixa_do_titulo = _faixa_do_titulo(f.rotulo, b1 - b0, em_linha)
+        faixa_da_camada[primeira] = max(faixa_da_camada.get(primeira, 0), faixa_do_titulo)
+    fecham = {max(camada[m] for m in f.membros) for f in fronteiras}
+    inicio_a = [MARGEM + FOLGA + faixa_da_camada.get(0, FAIXA_MINIMA_DO_TITULO)]
+    for c in range(max(camada.values())):
+        perto = FOLGA if c in fecham else 0
+        titulo, longe = (faixa_da_camada[c + 1], FOLGA) if c + 1 in faixa_da_camada else (0, 0)
+        excesso = max(0, titulo - FAIXA_MINIMA_DO_TITULO)
+        vao = (140 if em_linha else 90) + excesso
+        largura = livre(vao - perto - titulo - longe, ("a", c))
+        faixa_livre[("a", c)] = (inicio_a[c] + comp_a + perto + titulo, largura)
+        inicio_a.append(inicio_a[c] + comp_a + perto + titulo + largura + longe)
 
     posicao: dict[str, tuple[int, int]] = {}
     for i in ids:
@@ -679,12 +723,11 @@ def _distribuir(
     caixas: dict[str, Caixa] = {}
     for f in fronteiras:
         primeira = min(camada[m] for m in f.membros)
-        bs = [inicio_b[linha[m]] for m in f.membros]
         a0 = (
             faixa_livre[("a", primeira - 1)][0] if primeira else inicio_a[primeira] - FOLGA
-        ) - TOPO_DA_FRONTEIRA
+        ) - faixa_da_camada[primeira]
         a1 = inicio_a[max(camada[m] for m in f.membros)] + comp_a + FOLGA
-        b0, b1 = min(bs) - FOLGA, max(bs) + comp_b + FOLGA
+        b0, b1 = extensao_b[f.id]
         x0, y0, x1, y1 = (a0, b0, a1, b1) if em_linha else (b0, a0, b1, a1)
         caixas[f.id] = (x0, y0, x1 - x0, y1 - y0)
 
@@ -804,7 +847,10 @@ ESTILO_DA_FRONTEIRA = (
 )
 # O título fica no começo do eixo a. No TB, em cima, alinhado à esquerda. No LR, à esquerda: o
 # texto gira (horizontal=0) e se centra na altura da caixa.
-TITULO_DA_FRONTEIRA = {False: "align=left;spacingLeft=8;", True: "horizontal=0;align=center;"}
+TITULO_DA_FRONTEIRA = {
+    False: f"align=left;spacingLeft={RECUO_DO_TITULO};",
+    True: "horizontal=0;align=center;",
+}
 
 
 def _com_fronteiras(

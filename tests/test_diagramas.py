@@ -15,7 +15,7 @@ import pytest
 from casos_de_diagrama import C4, CASOS, EMARANHADO, FLUXO, SEQUENCIA
 from pydantic import TypeAdapter, ValidationError
 
-from plataforma.diagramas import TOPO_DA_FRONTEIRA, Diagrama, para_drawio, para_mermaid
+from plataforma.diagramas import FAIXA_MINIMA_DO_TITULO, Diagrama, para_drawio, para_mermaid
 
 LER = TypeAdapter(Diagrama)
 
@@ -343,8 +343,100 @@ def _faixa_do_titulo(celula: ET.Element, caixa):
     e a faixa passa para a esquerda, de cima a baixo."""
     x, y, w, h = caixa
     if _estilo(celula).get("horizontal") == "0":
-        return (x, y, TOPO_DA_FRONTEIRA, h)
-    return (x, y, w, TOPO_DA_FRONTEIRA)
+        return (x, y, FAIXA_MINIMA_DO_TITULO, h)
+    return (x, y, w, FAIXA_MINIMA_DO_TITULO)
+
+
+# O que o draw.io desenhou (viewer.diagrams.net): a espessura do texto do título, com a fonte de
+# 12 px em negrito, quando ele quebra no comprimento da caixa. O texto começa a 2 px da borda.
+LINHA_DO_DRAWIO = 14.4
+LARGURA_DE_GESTAO = 50
+TITULO_DE_60 = "Domínio de Pagamentos, Conciliação e Liquidação de Recebíveis"
+TITULOS_MEDIDOS = [
+    ("fluxo-LR", "Domínio de Pagamentos Digitais", 29),
+    ("fluxo-LR", "Sistema de Conciliação de Pagamentos", 43),
+    ("fluxo-LR", "Domínio de Pagamentos e Conciliação Financeira", 58),
+    ("fluxo-LR", TITULO_DE_60, 72),
+    ("fluxo-TB", TITULO_DE_60, 43),
+    ("c4", TITULO_DE_60, 43),
+]
+
+
+@pytest.mark.parametrize(("caso", "rotulo", "espessura"), TITULOS_MEDIDOS)
+def test_no_drawio_line_or_box_touches_a_boundary_title_that_wraps(caso, rotulo, espessura):
+    modelo = COM_LIGACOES[caso]
+    modelo = {**modelo, "fronteiras": [{**f, "rotulo": rotulo} for f in modelo["fronteiras"]]}
+    celulas = _celulas(para_drawio(LER.validate_python(modelo)))
+    caixas = _caixas(celulas)
+    (fronteira,) = [i for i in caixas if "container=1" in celulas[i].get("style")]
+    x, y, w, h = caixas[fronteira]
+    deitado = _estilo(celulas[fronteira]).get("horizontal") == "0"
+    texto = (x, y, 2 + espessura, h) if deitado else (x, y, w, 2 + espessura)
+    tocam = [i for i, c in caixas.items() if i != fronteira and _sobrepoe(c, texto)]
+    tocam += [
+        f"{id_}: {p}-{q}"
+        for id_, aresta in celulas.items()
+        if aresta.get("edge") == "1"
+        for p, q in pairwise(_linha(aresta, caixas))
+        if _atravessa(p, q, texto)
+    ]
+    assert not tocam
+
+
+def test_a_boundary_title_that_breaks_at_the_hyphen_pushes_the_lines_out():
+    modelo = {
+        "tipo": "fluxo",
+        "titulo": "t",
+        "direcao": "LR",
+        "nos": [{"id": i, "rotulo": i, "forma": "processo"} for i in "ABM"],
+        "ligacoes": [{"de": de, "para": "M", "rotulo": None, "assincrona": False} for de in "AB"],
+        "fronteiras": [
+            {
+                "id": "F",
+                "rotulo": "payment-reconciliation-service ledger-posting-service",
+                "membros": ["M"],
+            }
+        ],
+    }
+    celulas = _celulas(para_drawio(LER.validate_python(modelo)))
+    caixas = _caixas(celulas)
+    x, y, _, h = caixas["f-F"]
+    linhas_no_navegador = 4
+    texto = (x, y, 2 + linhas_no_navegador * LINHA_DO_DRAWIO, h)
+    assert not [
+        id_
+        for id_, aresta in celulas.items()
+        if aresta.get("edge") == "1"
+        for p, q in pairwise(_linha(aresta, caixas))
+        if _atravessa(p, q, texto)
+    ]
+
+
+@pytest.mark.parametrize("caso", list(COM_LIGACOES))
+@pytest.mark.parametrize("palavras", [1, 4, 8, 12, 17])
+def test_a_longer_boundary_title_pushes_every_line_out_of_its_lines(caso, palavras):
+    modelo = COM_LIGACOES[caso]
+    rotulo = " ".join(["Gestão"] * palavras)
+    modelo = {**modelo, "fronteiras": [{**f, "rotulo": rotulo} for f in modelo["fronteiras"]]}
+    celulas = _celulas(para_drawio(LER.validate_python(modelo)))
+    caixas = _caixas(celulas)
+    cruzam = []
+    for f, (x, y, w, h) in caixas.items():
+        if "container=1" not in celulas[f].get("style"):
+            continue
+        deitado = _estilo(celulas[f]).get("horizontal") == "0"
+        por_linha = int(((h - 2) if deitado else (w - 10)) // LARGURA_DE_GESTAO)
+        espessura = 2 + LINHA_DO_DRAWIO * -(-palavras // por_linha)
+        texto = (x, y, espessura, h) if deitado else (x, y, w, espessura)
+        cruzam += [
+            f"{id_} cruza o título de {f}"
+            for id_, aresta in celulas.items()
+            if aresta.get("edge") == "1"
+            for p, q in pairwise(_linha(aresta, caixas))
+            if _atravessa(p, q, texto)
+        ]
+        cruzam += [i for i, c in caixas.items() if i != f and _sobrepoe(c, texto)]
+    assert not cruzam
 
 
 # A faixa do título fica de frente para o vão de onde chegam as linhas, e elas entram depois
