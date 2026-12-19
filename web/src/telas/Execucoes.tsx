@@ -30,13 +30,13 @@ export const NA_REVISAO: EstadoDaExecucao[] = ["esperando_revisao", "em_ajuste",
 const ESTADOS: Record<EstadoDaExecucao, [string, string]> = {
   na_fila: ["Na fila", "dot"],
   em_andamento: ["Em andamento", "dot"],
-  esperando_revisao: ["Aguardando você", "r"],
+  esperando_revisao: ["Aguardando você", "voce"],
   em_ajuste: ["Em ajuste", "dot"],
-  pronta_para_entrega: ["Pronta para entregar", "r"],
+  pronta_para_entrega: ["Pronta para entregar", "voce"],
   entregando: ["Entregando", "dot"],
-  entregue: ["Entregue", "g"],
-  falhou: ["Falhou", "k"],
-  interrompida: ["Interrompida", "k"],
+  entregue: ["Entregue", "certo"],
+  falhou: ["Falhou", "falha"],
+  interrompida: ["Interrompida", "falha"],
 };
 const FASES: Record<EstadoDaFase, [string, string]> = {
   na_fila: ["Na fila", "espera"],
@@ -46,10 +46,10 @@ const FASES: Record<EstadoDaFase, [string, string]> = {
   interrompida: ["Interrompida", "parada"],
 };
 const VEREDITOS: Record<Veredito, [string, string]> = {
-  atende: ["Atende", "k"],
-  ressalvas: ["Atende com ressalvas", ""],
-  nao_atende: ["Não atende", "r"],
-  sem_veredito: ["Sem veredito", "ro"],
+  atende: ["Atende", "certo"],
+  ressalvas: ["Atende com ressalvas", "ressalva"],
+  nao_atende: ["Não atende", "falha"],
+  sem_veredito: ["Sem veredito", "ressalva"],
 };
 const REGISTROS: Record<TipoDeRegistro, string> = { suposicao: "Suposições", critica: "Críticas", pergunta: "Perguntas ao arquiteto" };
 const FONTES: Record<FonteLida["tipo"], string> = { jira: "Jira", confluence: "Confluence", mandate: "Mandates" };
@@ -71,7 +71,7 @@ export function Estado({ estado, marcada }: { estado: EstadoDaExecucao; marcada:
   const [texto, classe] = ESTADOS[estado];
   return (
     <>
-      {tag(texto, classe)} {marcada && tag("Marcada por um portão", "ro")}
+      {tag(texto, classe)} {marcada && tag("Marcada por um portão", "ressalva")}
     </>
   );
 }
@@ -113,23 +113,29 @@ export function TelaExecucoes({ avisar }: { avisar: (t: string) => void }) {
   return (
     <>
       <Cabecalho
-        eyebrow="Trabalhar"
         titulo="Execuções"
         lead="Cada execução é um workflow rodando sobre um card do Jira. Os agentes seguem sozinhos até o fim; o que não sabem vira suposição para você conferir na revisão."
         acoes={<Disparar avisar={avisar} />}
       />
-      <div className="chips" role="group" aria-label="Filtrar execuções">
-        {(Object.entries(FILTROS) as [Filtro, (typeof FILTROS)[Filtro]][]).map(([k, f]) => (
-          <button key={k} type="button" aria-pressed={filtro === k} onClick={() => setFiltro(k)}>
-            {f.rotulo}
-          </button>
-        ))}
-      </div>
       <ComLeitura leitura={lista}>
         {(rs) => {
-          const estados: readonly EstadoDaExecucao[] | null = FILTROS[filtro].estados;
-          const vistas = rs.filter((r) => estados === null || estados.includes(r.estado));
-          return vistas.length ? <TabelaDeExecucoes execucoes={vistas} /> : <p className="vazio">{rs.length ? "Nenhuma execução neste filtro." : "Nenhuma execução ainda. Dispare um workflow sobre um card do Jira."}</p>;
+          const doFiltro = (k: Filtro) => {
+            const estados: readonly EstadoDaExecucao[] | null = FILTROS[k].estados;
+            return rs.filter((r) => estados === null || estados.includes(r.estado));
+          };
+          const vistas = doFiltro(filtro);
+          return (
+            <>
+              <div className="chips" role="group" aria-label="Filtrar execuções">
+                {(Object.keys(FILTROS) as Filtro[]).map((k) => (
+                  <button key={k} type="button" aria-pressed={filtro === k} onClick={() => setFiltro(k)}>
+                    {FILTROS[k].rotulo} <span className="conta">{doFiltro(k).length}</span>
+                  </button>
+                ))}
+              </div>
+              {vistas.length ? <TabelaDeExecucoes execucoes={vistas} /> : <p className="vazio">{rs.length ? "Nenhuma execução neste filtro." : "Nenhuma execução ainda. Dispare um workflow sobre um card do Jira."}</p>}
+            </>
+          );
         }}
       </ComLeitura>
     </>
@@ -138,7 +144,7 @@ export function TelaExecucoes({ avisar }: { avisar: (t: string) => void }) {
 
 function TabelaDeExecucoes({ execucoes: rs }: { execucoes: ResumoDaExecucao[] }) {
   return (
-    <table className="stack">
+    <table className="stack linha-abre">
       <thead>
         <tr>
           <th>Execução</th>
@@ -234,19 +240,19 @@ function Detalhe({ x, nomes, avisar, retomada }: PropsDoDetalhe) {
         }
         acoes={
           x.estado === "esperando_revisao" ? (
-            <a className="b red" href={`#revisao/${x.id}`}>
+            <a className="b pri" href={`#revisao/${x.id}`}>
               Revisar agora{perguntas ? ` (${plural(perguntas, "pergunta", "perguntas")})` : ""}
             </a>
           ) : NA_REVISAO.includes(x.estado) || x.estado === "entregue" ? (
-            <a className="b lin" href={`#revisao/${x.id}`}>
+            <a className="b" href={`#revisao/${x.id}`}>
               {x.estado === "entregue" ? "Ver a revisão e a entrega" : "Abrir a revisão"}
             </a>
           ) : x.estado === "interrompida" ? (
             <>
-              <button type="button" className="b red" disabled={retomando} onClick={() => void retomar()}>
+              <button type="button" className="b pri" disabled={retomando} onClick={() => void retomar()}>
                 Retomar
               </button>
-              <Disparar avisar={avisar} workflow={x.workflow.numero} card={x.card.chave} rotulo="Disparar de novo" classe="b lin" />
+              <Disparar avisar={avisar} workflow={x.workflow.numero} card={x.card.chave} rotulo="Disparar de novo" classe="b" />
             </>
           ) : parou ? (
             <Disparar avisar={avisar} workflow={x.workflow.numero} card={x.card.chave} rotulo="Disparar de novo" />
@@ -254,7 +260,7 @@ function Detalhe({ x, nomes, avisar, retomada }: PropsDoDetalhe) {
         }
       />
       {parou && (
-        <div className="alerta" role="alert">
+        <div className="alerta falha" role="alert">
           <h3>{x.estado === "falhou" ? "A execução parou" : "A execução foi interrompida"}</h3>
           <p>{x.motivo}</p>
           {recusa && <p className="erro">{mensagem(recusa)}</p>}
@@ -279,18 +285,18 @@ function Detalhe({ x, nomes, avisar, retomada }: PropsDoDetalhe) {
       </div>
       <div className="duasd">
         <section>
-          <h2>Diário da atividade</h2>
-          <Diario x={x} />
+          <h2>Suposições, críticas e perguntas</h2>
+          <Registros registros={x.registros} passos={x.passos} />
         </section>
         <section>
           <h2>Fontes consultadas</h2>
           <Fontes passos={x.passos} />
-          <h2>Suposições, críticas e perguntas</h2>
-          <Registros registros={x.registros} passos={x.passos} />
         </section>
       </div>
       <h2>Artefatos</h2>
       <Artefatos passos={x.passos} />
+      <h2>Diário da atividade</h2>
+      <Diario x={x} />
     </>
   );
 }
@@ -298,8 +304,9 @@ function Detalhe({ x, nomes, avisar, retomada }: PropsDoDetalhe) {
 function Fase({ n, p, nomes }: { n: number; p: PassoDaExecucao; nomes: Map<number, string> }) {
   const [texto, classe] = FASES[p.estado];
   return (
-    <div className={`fase ${classe}`} role="group" aria-label={`Fase ${n}: ${p.fase.nome}`}>
+    <div className={`fase ${classe}${p.fase.portao ? " tem-portao" : ""}`} role="group" aria-label={`Fase ${n}: ${p.fase.nome}`}>
       <span className="num">{n}</span>
+      {p.fase.portao && <span className={`losango ${p.portao ? VEREDITOS[p.portao.veredito][1] : ""}`} aria-hidden="true" />}
       <h3>{p.fase.nome}</h3>
       <p className="hint">{p.agente?.nome ?? nomes.get(p.fase.agente) ?? `Agente ${p.fase.agente}`}</p>
       <p>{p.estado === "rodando" ? tag(texto, "dot") : texto}</p>
@@ -395,7 +402,7 @@ function Registros({ registros, passos }: { registros: Registro[]; passos: Passo
                     <span className="hint">
                       {r.autor} · fase {r.fase}, {passos[r.fase - 1]?.fase.nome}
                     </span>{" "}
-                    {t === "pergunta" && tag("Esperando você", "ro")}
+                    {t === "pergunta" && tag("Esperando você", "voce")}
                   </p>
                   <p>{r.texto}</p>
                 </div>
@@ -430,17 +437,15 @@ function Artefatos({ passos }: { passos: PassoDaExecucao[] }) {
 // O Início: o que roda e o que espera o arquiteto.
 export function TelaInicio({ avisar }: { avisar: (t: string) => void }) {
   const lista = useAoVivo(execucoes.listar, (rs) => rs.some((r) => ativa(r.estado)), "inicio");
-  const dia = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   return (
     <>
       <Cabecalho
-        eyebrow={dia.charAt(0).toUpperCase() + dia.slice(1)}
         titulo="Início"
-        lead="O que está rodando, o que espera por você e os atalhos do dia."
+        lead="O que espera por você vem primeiro; depois, o que parou e o que está rodando."
         acoes={
           <>
             <Disparar avisar={avisar} />
-            <a className="b lin" href="#conversa">
+            <a className="b" href="#conversa">
               Conversar com agente
             </a>
           </>
@@ -453,14 +458,9 @@ export function TelaInicio({ avisar }: { avisar: (t: string) => void }) {
           const paradas = rs.filter((r) => r.estado === "falhou" || r.estado === "interrompida");
           return (
             <>
-              <div className="nums">
-                <Numero n={andamento.length} rotulo="em andamento" />
-                <Numero n={revisar.length} rotulo={revisar.length === 1 ? "execução para revisar" : "execuções para revisar"} destaque />
-                <Numero n={paradas.length} rotulo={paradas.length === 1 ? "parada" : "paradas"} />
-              </div>
-              <Secao titulo="Em andamento" vazio="Nada rodando agora. Dispare um workflow a partir de um card do Jira." itens={andamento} />
               <Secao titulo="Aguardando você" vazio="Nenhuma execução espera revisão." itens={revisar} />
               {paradas.length > 0 && <Secao titulo="Paradas" vazio="" itens={paradas} />}
+              <Secao titulo="Em andamento" vazio="Nada rodando agora. Dispare um workflow a partir de um card do Jira." itens={andamento} />
             </>
           );
         }}
@@ -469,23 +469,16 @@ export function TelaInicio({ avisar }: { avisar: (t: string) => void }) {
   );
 }
 
-function Numero({ n, rotulo, destaque }: { n: number; rotulo: string; destaque?: boolean }) {
-  return (
-    <div>
-      <span className={`num${destaque && n ? " r" : ""}`}>{n}</span>
-      <p>{rotulo}</p>
-    </div>
-  );
-}
-
 function Secao({ titulo, vazio, itens }: { titulo: string; vazio: ReactNode; itens: ResumoDaExecucao[] }) {
   return (
     <>
-      <h2>{titulo}</h2>
+      <h2>
+        {titulo} <span className="conta">{itens.length}</span>
+      </h2>
       {itens.length ? (
         <div className="lista">
           {itens.map((r) => (
-            <a className="item" key={r.id} href={`#execucao/${r.id}`}>
+            <a className="item" key={r.id} href={`#${NA_REVISAO.includes(r.estado) ? "revisao" : "execucao"}/${r.id}`}>
               <span className="id">#{r.id}</span>
               <span>
                 <b>{r.card.chave}</b> {r.card.titulo ?? ""}

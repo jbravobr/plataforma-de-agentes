@@ -62,8 +62,7 @@ const resumoDoAgente = (a: Agente) => {
   ].join(" · ");
 };
 
-// O agente entrega os artefatos na conversa; aceitar e publicar no Confluence chega na U6.
-const ARTEFATOS_DEPOIS = "Peça um artefato e o agente o entrega nesta conversa, para ver e baixar. Aceitar e publicar no Confluence chega na U6.";
+const ARTEFATOS_DEPOIS = "Peça um artefato e o agente o entrega nesta conversa, para ver e baixar. Para aceitar e publicar no Confluence, dispare um workflow.";
 
 export function TelaConversa({ param, avisar }: { param: string; avisar: (t: string) => void }) {
   const aberta = /^\d+$/.exec(param);
@@ -78,7 +77,6 @@ function NovaConversa({ pedido }: { pedido: number | null }) {
   return (
     <>
       <Cabecalho
-        eyebrow="Trabalhar"
         titulo="Conversa"
         lead="Converse com um agente fora de um workflow. Ele lê as fontes que o cadastro permite, como um card do Jira citado pela chave, e usa as skills dele."
       />
@@ -188,7 +186,7 @@ function ConversaAberta({ id, avisar }: { id: number; avisar: (t: string) => voi
               titulo={c.titulo}
               acoes={
                 !excluido && (
-                  <a className="b lin sm" href={`#conversa/nova/${agente.numero}`}>
+                  <a className="b sm" href={`#conversa/nova/${agente.numero}`}>
                     Nova conversa com {agente.nome}
                   </a>
                 )
@@ -273,7 +271,7 @@ function Envio({ para, ocupada = false, problema, enviar }: PropsEnvio) {
       </label>
       <textarea ref={campo} id="mensagem" rows={3} value={texto} onChange={(e) => setTexto(e.target.value)} onKeyDown={atalho} placeholder="Ex.: o PSR-482 está pronto para a sprint?" />
       <div className="acoes">
-        <button type="submit" className="b red" disabled={enviando || ocupada}>
+        <button type="submit" className="b pri" disabled={enviando || ocupada}>
           Enviar
         </button>
         <span className="hint">{ocupada ? "Espere a resposta para enviar outra mensagem." : "Ctrl+Enter também envia."}</span>
@@ -375,7 +373,7 @@ function RastroDaResposta({ rastro }: { rastro: Rastro }) {
         <div className="meta" role="group" aria-label="Skills">
           <b>Skills</b>
           {rastro.skills.map((s) => (
-            <span key={s.codigo} className={s.como === "fixa" ? "tag" : "tag ro"}>
+            <span key={s.codigo} className={s.como === "fixa" ? "tag fonte" : "tag"}>
               {s.nome} · {s.como}
             </span>
           ))}
@@ -390,7 +388,7 @@ function RastroDaResposta({ rastro }: { rastro: Rastro }) {
         <div className="meta" role="group" aria-label="Fontes lidas">
           <b>Fontes lidas</b>
           {rastro.fontes.map((f) => (
-            <span key={`${f.tipo}:${f.id}`} className="tag g">
+            <span key={`${f.tipo}:${f.id}`} className="tag fonte">
               {FONTES[f.tipo]} · {f.id} · {f.titulo}
             </span>
           ))}
@@ -433,7 +431,7 @@ export function ConversarTestar({ numero, nome }: { numero: number; nome: string
       <a className="b sm" href={`#conversa/nova/${numero}`} aria-label={`Conversar com ${nome}`}>
         Conversar
       </a>
-      <button type="button" className="b lin sm" aria-label={`Testar ${nome}`} onClick={() => setTestando(true)}>
+      <button type="button" className="b sm" aria-label={`Testar ${nome}`} onClick={() => setTestando(true)}>
         Testar
       </button>
       {testando && <DialogoTeste numero={numero} nome={nome} fechar={() => setTestando(false)} />}
@@ -470,11 +468,11 @@ function DialogoTeste({ numero, nome, fechar }: { numero: number; nome: string; 
         )}
         <div className="acoes">
           {inicio.tipo === "ok" && (
-            <a className="b lin" href={`#conversa/${inicio.corpo.id}`}>
+            <a className="b" href={`#conversa/${inicio.corpo.id}`}>
               Abrir como conversa
             </a>
           )}
-          <button type="button" className="b lin" onClick={fechar}>
+          <button type="button" className="b" onClick={fechar}>
             Fechar
           </button>
         </div>

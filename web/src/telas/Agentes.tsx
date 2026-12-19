@@ -36,11 +36,10 @@ export function TelaAgentes() {
   return (
     <>
       <Cabecalho
-        eyebrow="Construir"
         titulo="Agentes"
         lead="Cada agente tem instruções, fontes que pode ler, skills, artefatos que produz e um nível de modelo."
         acoes={
-          <a className="b red" href="#agente">
+          <a className="b pri" href="#agente">
             Novo agente
           </a>
         }
@@ -260,11 +259,11 @@ function FormAgente({ atual, skills, espacos, modelo, avisar }: PropsForm) {
           </>
         )}
       </Campo>
-      <div className="acoes" style={{ paddingTop: 20 }}>
-        <button type="submit" className="b red" disabled={salvando}>
+      <div className="acoes presas">
+        <button type="submit" className="b pri" disabled={salvando}>
           {atual ? "Salvar" : "Criar agente"}
         </button>
-        <a className="b lin" href="#agentes">
+        <a className="b" href="#agentes">
           Cancelar
         </a>
         {atual && (

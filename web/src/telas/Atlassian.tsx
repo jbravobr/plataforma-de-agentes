@@ -46,7 +46,6 @@ export function TelaAtlassian({ avisar }: { avisar: (t: string) => void }) {
   return (
     <>
       <Cabecalho
-        eyebrow="Configurações"
         titulo="Atlassian Cloud"
         lead="A plataforma lê cards do Jira e páginas do Confluence, comenta nos cards e publica páginas com anexos. Tudo com a sua conta."
       />

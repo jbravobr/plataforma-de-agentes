@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ARTEFATOS, artefatos, urlDoArquivo, type ArquivoDoArtefato, type ArtefatoEntregue, type ArtefatoVisto, type VersaoDoArtefato } from "../api";
 import { TextoMarkdown } from "../Markdown";
 import { desenhar, emTamanhoNatural, pngDoSvg } from "../mermaid";
-import { Cabecalho, ComLeitura, data, useLeitura } from "../pecas";
+import { Cabecalho, ComLeitura, data, setasNasAbas, useLeitura } from "../pecas";
 
 const ORIGENS = { conversa: "Conversa", execucao: "Execução" } as const;
 const ROTULOS: Record<ArquivoDoArtefato["formato"], string> = {
@@ -116,9 +116,9 @@ function Diagrama({ artefato, versao, pngPronto, aoGerarPng }: { artefato: numbe
   }, [mmd, artefato, versao.versao]);
   return (
     <div className="diagrama">
-      <div className="abas" role="tablist" aria-label="Formato do diagrama">
+      <div className="abas" role="tablist" aria-label="Formato do diagrama" onKeyDown={setasNasAbas}>
         {ABAS.map((a) => (
-          <button key={a} type="button" role="tab" aria-selected={a === aba} onClick={() => setAba(a)}>
+          <button key={a} type="button" role="tab" aria-selected={a === aba} tabIndex={a === aba ? 0 : -1} onClick={() => setAba(a)}>
             {a}
           </button>
         ))}
@@ -183,7 +183,7 @@ export function ArtefatoEntregueNaTela({ entregue, onde }: { entregue: ArtefatoE
         }}
       </ComLeitura>
       <div className="acoes">
-        <a className="b lin sm" href={`#artefato/${entregue.id}/${entregue.versao}`}>
+        <a className="b sm" href={`#artefato/${entregue.id}/${entregue.versao}`}>
           Abrir o artefato
         </a>
       </div>

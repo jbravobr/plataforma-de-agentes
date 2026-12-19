@@ -24,27 +24,19 @@ export function TelaWorkflows({ avisar }: { avisar: (t: string) => void }) {
   return (
     <>
       <Cabecalho
-        eyebrow="Construir"
         titulo="Workflows"
         lead="Um workflow é uma sequência de fases livres. Cada fase tem um agente e pode terminar num portão."
         acoes={
           <>
-            <a className="b red" href="#workflow/modelo">
+            <a className="b pri" href="#workflow/modelo">
               Novo a partir do modelo
             </a>
-            <a className="b lin" href="#workflow">
+            <a className="b" href="#workflow">
               Novo em branco
             </a>
           </>
         }
       />
-      <div className="alerta" style={{ borderTopColor: "var(--ink)", marginBottom: 28 }}>
-        <h3 style={{ color: "inherit" }}>Ponto de partida: {MODELO}</h3>
-        <p>Cura o card, produz o ADR e o diagrama de fluxo e confere tudo contra os mandates. Curadoria e Revisão terminam em portão.</p>
-        <a className="b sm" href="#workflow/modelo">
-          Usar este modelo
-        </a>
-      </div>
       <ComLeitura leitura={workflows}>
         {(ws) =>
           ws.length ? (
@@ -67,7 +59,15 @@ export function TelaWorkflows({ avisar }: { avisar: (t: string) => void }) {
               ))}
             </div>
           ) : (
-            <p className="vazio">Nenhum workflow ainda. Comece pelo modelo pronto.</p>
+            <div className="alerta">
+              <h3>Nenhum workflow ainda. Comece por {MODELO}</h3>
+              <p>Cura o card, produz o ADR e o diagrama de fluxo e confere tudo contra os mandates. Curadoria e Revisão terminam em portão.</p>
+              <div>
+                <a className="b sm" href="#workflow/modelo">
+                  Usar este modelo
+                </a>
+              </div>
+            </div>
           )
         }
       </ComLeitura>
@@ -144,14 +144,19 @@ function FormWorkflow({ inicio, agentes, avisar }: { inicio: Inicio; agentes: Ca
   };
   return (
     <>
-      <div className="prev" aria-label="Prévia do workflow">
+      <div className="trilho fases-do-form" role="group" aria-label="Prévia do workflow">
         {f.fases.length ? (
           f.fases.map((x, i) => (
-            <div key={x.chave}>
+            <div className={`fase${x.portao ? " tem-portao" : ""}`} key={x.chave}>
               <span className="num">{i + 1}</span>
               <b>{x.nome || "Fase sem nome"}</b>
               <span className="hint">{nomeDoAgente(x.agente) ?? "sem agente"}</span>
-              {x.portao && <span className="gt">Portão</span>}
+              {x.portao && (
+                <>
+                  <span className="losango" aria-hidden="true" />
+                  <span className="hint">Termina em portão</span>
+                </>
+              )}
             </div>
           ))
         ) : (
@@ -221,8 +226,8 @@ function FormWorkflow({ inicio, agentes, avisar }: { inicio: Inicio; agentes: Ca
             remover={() => setF({ ...f, fases: f.fases.filter((_, j) => j !== i) })}
           />
         ))}
-        <div className="acoes" style={{ padding: "18px 0", borderBottom: "1px solid var(--line)" }}>
-          <button type="button" className="b lin" onClick={() => setF({ ...f, fases: [...f.fases, faseDoForm(FASE_VAZIA)] })}>
+        <div className="acoes" style={{ padding: "18px 0" }}>
+          <button type="button" className="b" onClick={() => setF({ ...f, fases: [...f.fases, faseDoForm(FASE_VAZIA)] })}>
             Adicionar fase
           </button>
           <button
@@ -237,11 +242,11 @@ function FormWorkflow({ inicio, agentes, avisar }: { inicio: Inicio; agentes: Ca
             Recomeçar do modelo
           </button>
         </div>
-        <div className="acoes" style={{ paddingTop: 20 }}>
-          <button type="submit" className="b red" disabled={salvando}>
+        <div className="acoes presas">
+          <button type="submit" className="b pri" disabled={salvando}>
             {atual ? "Salvar" : "Criar workflow"}
           </button>
-          <a className="b lin" href="#workflows">
+          <a className="b" href="#workflows">
             Cancelar
           </a>
           {atual && <Disparar avisar={avisar} workflow={atual.numero} rotulo="Disparar este workflow" classe="b txt" />}
@@ -357,10 +362,10 @@ function FaseNoForm({ i, de, fase, agentes, erro, mudar, mover, remover }: Props
         )}
       </div>
       <div className="ord">
-        <button type="button" className="b lin" disabled={i === 0} aria-label={`Subir a fase ${n}`} onClick={() => mover(-1)}>
+        <button type="button" className="b" disabled={i === 0} aria-label={`Subir a fase ${n}`} onClick={() => mover(-1)}>
           ↑
         </button>
-        <button type="button" className="b lin" disabled={i === de - 1} aria-label={`Descer a fase ${n}`} onClick={() => mover(1)}>
+        <button type="button" className="b" disabled={i === de - 1} aria-label={`Descer a fase ${n}`} onClick={() => mover(1)}>
           ↓
         </button>
         <button type="button" className="b txt" aria-label={`Remover a fase ${n}`} onClick={remover}>

@@ -75,7 +75,6 @@ export function TelaModelo({ leitura, aoSalvar, avisar }: Props) {
   return (
     <>
       <Cabecalho
-        eyebrow="Configurações"
         titulo="Modelo"
         lead="Como a plataforma chega ao LLM. Os agentes pedem um nível (rápido, padrão ou forte), e esta tela diz qual modelo atende cada nível."
       />

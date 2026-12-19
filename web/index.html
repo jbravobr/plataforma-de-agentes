@@ -4,6 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
+    <script>
+      try {
+        const tema = localStorage.getItem("tema");
+        if (tema === "light" || tema === "dark") document.documentElement.dataset.theme = tema;
+      } catch {}
+    </script>
     <title>Plataforma de agentes</title>
   </head>
   <body>

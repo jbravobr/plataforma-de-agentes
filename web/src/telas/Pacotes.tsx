@@ -27,7 +27,6 @@ export function TelaPacotes({ avisar }: { avisar: (t: string) => void }) {
   return (
     <>
       <Cabecalho
-        eyebrow="Configurações"
         titulo="Pacotes"
         lead="Leve agentes, skills e workflows para outra instalação, ou traga os de um colega. Mandates, configurações e tokens ficam fora do pacote."
       />
@@ -119,7 +118,7 @@ function Exportar({ agentes, skills, workflows }: { agentes: Itens; skills: Iten
         </div>
       )}
       <div className="acoes">
-        <button type="submit" className="b red">
+        <button type="submit" className="b pri">
           Exportar pacote
         </button>
       </div>
@@ -221,7 +220,7 @@ function Importar({ avisar, importado }: { avisar: (t: string) => void; importad
                   <td data-l="Nome">
                     <b>{i.nome}</b>
                   </td>
-                  <td data-l="Situação">{i.existe ? <span className="tag ro">Já existe</span> : <span className="tag k">Novo</span>}</td>
+                  <td data-l="Situação">{i.existe ? <span className="tag ressalva">Já existe</span> : <span className="tag">Novo</span>}</td>
                   <td data-l="O que fazer">
                     {i.existe ? (
                       <select
@@ -244,7 +243,7 @@ function Importar({ avisar, importado }: { avisar: (t: string) => void; importad
             </tbody>
           </table>
           <div className="acoes">
-            <button type="submit" className="b red">
+            <button type="submit" className="b pri">
               Importar
             </button>
             <button type="button" className="b txt" onClick={limpar}>
