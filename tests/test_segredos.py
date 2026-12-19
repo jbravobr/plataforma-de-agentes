@@ -239,6 +239,43 @@ def test_a_failed_key_write_leaves_no_temporary(tmp_path, monkeypatch):
     assert list(dados.iterdir()) == []
 
 
+def test_a_failed_fdopen_closes_the_descriptor_and_leaves_no_temporary(tmp_path, monkeypatch):
+    monkeypatch.delenv(VARIAVEL_DA_CHAVE, raising=False)
+    dados = tmp_path / "dados"
+    dados.mkdir()
+    abertos = []
+
+    def sem_memoria(descritor, *_, **__):
+        abertos.append(descritor)
+        raise OSError(12, "Cannot allocate memory")
+
+    monkeypatch.setattr(os, "fdopen", sem_memoria)
+    with pytest.raises(OSError) as erro:
+        banco.cofre(dados)
+
+    assert erro.value.errno == 12
+    assert list(dados.iterdir()) == []
+    with pytest.raises(OSError):
+        os.fstat(abertos[0])
+
+
+def test_a_failed_fdopen_that_owns_the_descriptor_keeps_the_original_error(tmp_path, monkeypatch):
+    monkeypatch.delenv(VARIAVEL_DA_CHAVE, raising=False)
+    dados = tmp_path / "dados"
+    dados.mkdir()
+
+    def sem_memoria(descritor, *_, closefd=True):
+        if closefd:
+            os.close(descritor)
+        raise MemoryError
+
+    monkeypatch.setattr(os, "fdopen", sem_memoria)
+    with pytest.raises(MemoryError):
+        banco.cofre(dados)
+
+    assert list(dados.iterdir()) == []
+
+
 def test_each_secret_gets_its_own_nonce(tmp_path):
     dados = tmp_path / "dados"
 
@@ -260,8 +297,11 @@ def test_only_the_owner_reads_the_key_file(tmp_path):
     (dados / ARQUIVO_DA_CHAVE).write_bytes(banco.nova_chave())
     (dados / ARQUIVO_DA_CHAVE).chmod(0o644)
 
-    banco.abrir(dados)
-    banco.abrir(tmp_path / "nova")
+    nova = tmp_path / "nova"
+    nova.mkdir()
+
+    banco.cofre(dados)
+    banco.cofre(nova)
 
     assert (dados / ARQUIVO_DA_CHAVE).stat().st_mode & 0o777 == 0o600
     assert (tmp_path / "nova" / ARQUIVO_DA_CHAVE).stat().st_mode & 0o777 == 0o600
