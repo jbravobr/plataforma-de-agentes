@@ -168,6 +168,11 @@ def portao(veredito, motivo="Motivo do veredito."):
     return ("marcar_portao", {"veredito": veredito, "motivo": motivo})
 
 
+def de_novo(registro, repete=None):
+    nome, entrada = registro
+    return nome, {**entrada, "repete": repete}
+
+
 def entrega(conteudo):
     return {**conteudo, "substitui": None}
 
@@ -431,7 +436,7 @@ def test_a_retried_phase_that_registers_again_what_it_registered_does_not_duplic
         raise ErroDoProvedor("o claude caiu no meio")
 
     item = ("registrar", {"tipo": "suposicao", "texto": "Supus RabbitMQ gerenciado."})
-    montagem = Montagem(tmp_path, [item], caiu_no_meio, [item], "Curado.")
+    montagem = Montagem(tmp_path, [item], caiu_no_meio, [de_novo(item)], "Curado.")
 
     fim = montagem.rodar(fase("Curadoria", 1))
 
@@ -773,7 +778,7 @@ def test_a_resumed_phase_that_registers_again_what_it_registered_before_the_fall
         "Curadoria feita.",
         registros_da_fase_2,
         QUEDA,
-        [*registros_da_fase_2, ("entregar_adr", entrega(ADR))],
+        [*map(de_novo, registros_da_fase_2), ("entregar_adr", entrega(ADR))],
         "ADR entregue.",
         [portao("atende")],
         "Revisão feita.",
@@ -867,6 +872,167 @@ def test_a_resumed_phase_gets_the_artifacts_it_delivered_so_it_can_deliver_the_n
     entregues = montagem.artefatos.da_origem(Origem(tipo="execucao", id=id_))
     assert [(a.id, a.tipo, len(a.versoes)) for a in entregues] == [(1, "adr", 2)]
     assert fim.linha_do_tempo[-1].texto.startswith("A execução terminou: 1 artefato e")
+
+
+def test_a_resumed_phase_says_which_item_it_repeats_and_only_the_new_one_is_registered(
+    tmp_path, atlassian
+):
+    reescrito = ("registrar", {"tipo": "suposicao", "texto": "A fila é um RabbitMQ gerenciado."})
+    novo = ("registrar", {"tipo": "suposicao", "texto": "O pico dura duas horas."})
+    montagem, cadastros, depois, id_ = interrompida_na_fase_2(
+        tmp_path,
+        atlassian,
+        [portao("atende")],
+        "Curadoria feita.",
+        [("registrar", {"tipo": "suposicao", "texto": "Supus RabbitMQ gerenciado."})],
+        QUEDA,
+        [reescrito, de_novo(reescrito, "S1"), de_novo(novo, "S9"), de_novo(novo)],
+        "ADR entregue.",
+        [portao("atende")],
+        "Revisão feita.",
+    )
+    chamadas_antes = len(montagem.provedor.calls)
+
+    depois.retomar(id_)
+    fim = esperar(depois, id_)
+
+    assert [(r.codigo, r.texto) for r in fim.registros if r.tipo == "suposicao"] == [
+        ("S1", "Supus RabbitMQ gerenciado."),
+        ("S2", "O pico dura duas horas."),
+    ]
+    sem_repete, repetido, inexistente, registrado = montagem.provedor.calls[chamadas_antes + 1][
+        "messages"
+    ][-1]["content"]
+    assert "repete" in sem_repete.texto
+    assert repetido.texto == "Já registrado como S1. Siga o trabalho."
+    assert "Não há o item S9 em desta_fase.registros" in inexistente.texto
+    assert registrado.texto.startswith("Registrado como S2.")
+
+
+def test_a_resumed_phase_cannot_deliver_the_same_artifact_as_a_new_one(tmp_path, atlassian):
+    mesmo = {**ADR, "titulo": f" {ADR['titulo'].upper()} "}
+    montagem, cadastros, depois, id_ = interrompida_na_fase_2(
+        tmp_path,
+        atlassian,
+        [portao("atende")],
+        "Curadoria feita.",
+        [("entregar_adr", entrega(ADR))],
+        QUEDA,
+        [("entregar_adr", entrega(mesmo)), ("entregar_adr", entrega(mesmo))],
+        [("entregar_adr", {**ADR, "substitui": 1})],
+        "ADR entregue.",
+        [portao("atende")],
+        "Revisão feita.",
+    )
+    chamadas_antes = len(montagem.provedor.calls)
+
+    depois.retomar(id_)
+    esperar(depois, id_)
+
+    entregues = montagem.artefatos.da_origem(Origem(tipo="execucao", id=id_))
+    assert [(a.id, len(a.versoes)) for a in entregues] == [(1, 2)]
+    recusas = montagem.provedor.calls[chamadas_antes + 1]["messages"][-1]["content"]
+    assert ["entregue com substitui igual a 1" in r.texto for r in recusas] == [True, True]
+
+
+def test_a_resumed_phase_confirms_a_second_artifact_of_the_same_type_before_it_is_stored(
+    tmp_path, atlassian
+):
+    outro = {**ADR, "titulo": "Retenção da fila de mensagens mortas"}
+    montagem, cadastros, depois, id_ = interrompida_na_fase_2(
+        tmp_path,
+        atlassian,
+        [portao("atende")],
+        "Curadoria feita.",
+        [("entregar_adr", entrega(ADR))],
+        QUEDA,
+        [("entregar_adr", entrega(outro))],
+        [("entregar_adr", entrega(outro))],
+        "ADR entregue.",
+        [portao("atende")],
+        "Revisão feita.",
+    )
+    chamadas_antes = len(montagem.provedor.calls)
+
+    depois.retomar(id_)
+    esperar(depois, id_)
+
+    entregues = montagem.artefatos.da_origem(Origem(tipo="execucao", id=id_))
+    assert [(a.id, a.versoes[-1].titulo) for a in entregues] == [
+        (1, ADR["titulo"]),
+        (2, outro["titulo"]),
+    ]
+    (recusa,) = montagem.provedor.calls[chamadas_antes + 1]["messages"][-1]["content"]
+    assert f"Esta fase já entregou ADR antes de parar: 1, “{ADR['titulo']}”" in recusa.texto
+
+
+def test_a_resumed_phase_that_replaced_its_artifact_cannot_deliver_it_again_as_new(
+    tmp_path, atlassian
+):
+    montagem, cadastros, depois, id_ = interrompida_na_fase_2(
+        tmp_path,
+        atlassian,
+        [portao("atende")],
+        "Curadoria feita.",
+        [("entregar_adr", entrega(ADR))],
+        QUEDA,
+        [("entregar_adr", {**ADR, "substitui": 1})],
+        [("entregar_adr", entrega(ADR))],
+        "ADR entregue.",
+        [portao("atende")],
+        "Revisão feita.",
+    )
+
+    depois.retomar(id_)
+    esperar(depois, id_)
+
+    entregues = montagem.artefatos.da_origem(Origem(tipo="execucao", id=id_))
+    assert [(a.id, len(a.versoes)) for a in entregues] == [(1, 2)]
+
+
+def test_a_resumed_phase_confirms_each_new_title_on_its_own(tmp_path, atlassian):
+    novos = [
+        ("entregar_adr", entrega({**ADR, "titulo": titulo}))
+        for titulo in ("Retenção da fila de mensagens mortas", "Cota de consumidores por fila")
+    ]
+    montagem, cadastros, depois, id_ = interrompida_na_fase_2(
+        tmp_path,
+        atlassian,
+        [portao("atende")],
+        "Curadoria feita.",
+        [("entregar_adr", entrega(ADR))],
+        QUEDA,
+        novos,
+        "ADR entregue.",
+        [portao("atende")],
+        "Revisão feita.",
+    )
+
+    depois.retomar(id_)
+    esperar(depois, id_)
+
+    entregues = montagem.artefatos.da_origem(Origem(tipo="execucao", id=id_))
+    assert [(a.id, a.versoes[-1].titulo) for a in entregues] == [(1, ADR["titulo"])]
+
+
+def test_a_new_attempt_accepts_the_same_title_in_another_artifact_type(tmp_path):
+    def caiu(*_):
+        raise ErroDoProvedor("caiu")
+
+    adr = {**ADR, "titulo": CURADORIA["titulo"]}
+    montagem = Montagem(
+        tmp_path,
+        [("entregar_curadoria", entrega(CURADORIA))],
+        caiu,
+        [("entregar_adr", entrega(adr))],
+        "Feito.",
+    )
+
+    fim = montagem.rodar(fase("Curadoria", 1, ["curadoria", "adr"]))
+
+    entregues = montagem.artefatos.da_origem(Origem(tipo="execucao", id=7))
+    assert [a.tipo for a in entregues] == ["curadoria", "adr"]
+    assert fim.passos[0].rastro.recusas == []
 
 
 def test_a_resumed_execution_keeps_its_workflow_version_even_if_the_workflow_was_deleted(
