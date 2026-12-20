@@ -1,0 +1,64 @@
+# Os cards e as páginas que o Jira e o Confluence simulados servem. A Horizonte Seguros é fictícia.
+cards:
+  - chave: SEG-1042
+    titulo: Agilizar o endosso de apólice auto
+    tipo: História
+    prioridade: Alta
+    estado: Em análise
+    etiquetas: [endosso, auto]
+    relator: Marina Lopes, Canal Corretor
+    corpo:
+      - Hoje o endosso demora muito e os corretores reclamam.
+      - Precisamos agilizar o processo para o cliente não desistir. Seria bom o corretor conseguir fazer sozinho.
+      - Tem que ficar pronto para a campanha.
+    comentarios:
+      - [Paulo Freitas, "Vale para todos os tipos de endosso ou só para troca de veículo?"]
+      - [Marina Lopes, "Vamos alinhar na próxima reunião."]
+  - chave: SEG-1057
+    titulo: Aviso de sinistro auto pelo aplicativo, com triagem automática
+    tipo: História
+    prioridade: Alta
+    estado: Pronto para solução
+    etiquetas: [sinistro, auto, app]
+    relator: Renata Dias, Sinistros Auto
+    corpo:
+      - "## Objetivo"
+      - Permitir que o segurado avise um sinistro de automóvel pelo aplicativo, com fotos, e receba na hora o próximo passo. Hoje o aviso é por telefone, leva 18 minutos em média e 22% das ligações são abandonadas.
+      - "## Escopo"
+      - "- Colisão sem vítima, com veículo segurado em apólice auto individual."
+      - "- Fora do escopo: roubo, furto, sinistro com vítima e frota. Nesses casos o aplicativo encaminha para a central."
+      - "## Regras de negócio"
+      - "- A apólice precisa estar vigente na data e na hora do evento. A consulta é no sistema Apólices."
+      - "- Dano estimado até R$ 8.000, sem terceiro envolvido e com índice de fraude abaixo de 40: o aviso vai para a vistoria por imagem, sem analista."
+      - "- Nos demais casos: o aviso vai para a fila do analista, com prazo de 4 horas úteis."
+      - "- O índice de fraude vem do motor Antifraude, de 0 a 100. Se o motor não responder em 3 segundos, o aviso vai para o analista."
+      - "## Critérios de aceite"
+      - "- O segurado envia o aviso com 4 a 10 fotos em até 5 minutos e recebe o número do sinistro em até 10 segundos."
+      - "- O mesmo aviso enviado duas vezes gera um só sinistro."
+      - "- Sem apólice vigente, o aviso não é aberto e o segurado vê o motivo e o telefone da central."
+      - "- O analista vê por que o aviso caiu na fila dele: valor, terceiro, índice de fraude ou falta de resposta do motor."
+      - "- O segurado vê o andamento no aplicativo e recebe uma notificação a cada mudança."
+      - "## Volume e disponibilidade"
+      - "- 1.200 avisos por dia, com pico de 400 por hora em dia de temporal. Cada foto tem até 8 MB."
+      - "- Disponibilidade de 99,9%, todos os dias, 24 horas. Se o sistema Sinistros parar, nenhum aviso pode se perder."
+      - "## Integrações"
+      - "- Apólices: API REST interna. Antifraude: API REST do fornecedor. Sinistros: pacote de mercado, que recebe aberturas pela fila corporativa RabbitMQ."
+      - "## Dados e prazo legal"
+      - "- As fotos podem mostrar placa, rosto e documento. Guardar por 5 anos e apagar depois, conforme a política de LGPD."
+      - "- A data e a hora do aviso contam para o prazo de regulação de 30 dias da Susep."
+    comentarios:
+      - [Renata Dias, "O time do aplicativo já tem a captura de fotos pronta, da vistoria prévia."]
+paginas:
+  - id: "70101"
+    titulo: Catálogo de sistemas de Sinistros e Apólices
+    html: >-
+      <h2>Sistemas</h2><ul><li>Apólices: dono, time Subscrição. API REST, 300 requisições por segundo, resposta média
+      de 120 ms. Janela de manutenção aos domingos, das 2h às 4h.</li><li>Sinistros: pacote de mercado, dono, time
+      Regulação. Recebe aberturas pela fila sinistro.abertura.v1 no RabbitMQ. Processa até 10 aberturas por
+      segundo.</li><li>Antifraude: fornecedor externo. Resposta média de 900 ms. Limite contratado de 20 requisições
+      por segundo.</li><li>Armazenamento de objetos: compatível com S3, com regra de expiração por prefixo.</li></ul>
+  - id: "70102"
+    titulo: Padrão de mensageria da Horizonte
+    html: >-
+      <p>O RabbitMQ é a mensageria corporativa. O nome da fila segue dominio.fato.versao, como sinistro.abertura.v1.
+      Cada fila tem uma fila de erros com o sufixo .dlq, retenção de 14 dias e alerta para o time dono.</p>

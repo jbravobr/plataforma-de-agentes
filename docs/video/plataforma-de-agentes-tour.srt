@@ -1,0 +1,701 @@
+1
+00:00:01,000 --> 00:00:03,206
+Esta é a Plataforma de Agentes.
+
+2
+00:00:03,556 --> 00:00:07,991
+Ela ajuda um arquiteto a transformar um
+card do Jira em uma solução documentada.
+
+3
+00:00:08,341 --> 00:00:12,062
+Nesta sessão, Rafael é arquiteto da
+Horizonte Seguros,
+
+4
+00:00:12,062 --> 00:00:13,716
+uma seguradora fictícia.
+
+5
+00:00:14,066 --> 00:00:18,664
+Ele vai levar dois cards ao mesmo
+workflow: um incompleto e um completo.
+
+6
+00:00:19,014 --> 00:00:22,624
+O modelo de linguagem é real e responde
+durante a gravação.
+
+7
+00:00:22,974 --> 00:00:25,587
+O Jira e o Confluence são simulados.
+
+8
+00:00:27,109 --> 00:00:29,210
+A plataforma começa vazia.
+
+9
+00:00:29,560 --> 00:00:32,405
+No pé do menu, Rafael escolhe o tema.
+
+10
+00:00:32,755 --> 00:00:34,357
+Este é o escuro.
+
+11
+00:00:34,707 --> 00:00:37,087
+Este é o claro, que ele prefere hoje.
+
+12
+00:00:38,614 --> 00:00:41,087
+Primeiro, o modelo de linguagem.
+
+13
+00:00:41,437 --> 00:00:46,569
+Há duas opções: o Claude Code instalado
+nesta máquina, ou o gateway da empresa.
+
+14
+00:00:46,918 --> 00:00:50,390
+Rafael escolhe o Claude Code, no modo
+headless.
+
+15
+00:00:50,740 --> 00:00:54,571
+Ele informa o endereço da ponte e o token,
+que fica cifrado.
+
+16
+00:00:54,921 --> 00:00:57,777
+Nenhuma chave de API entra na plataforma.
+
+17
+00:00:58,127 --> 00:01:00,600
+Agora ele salva e testa a conexão.
+
+18
+00:01:03,972 --> 00:01:08,674
+O teste faz uma pergunta mínima ao modelo,
+e a resposta chega de verdade.
+
+19
+00:01:10,205 --> 00:01:15,778
+Depois, o Jira e o Confluence, com o site,
+o e-mail e o token da conta.
+
+20
+00:01:19,338 --> 00:01:23,401
+Nesta gravação, um servidor local responde
+no lugar dos dois.
+
+21
+00:01:23,751 --> 00:01:27,223
+A plataforma faz as mesmas chamadas que
+faria ao site real.
+
+22
+00:01:28,757 --> 00:01:31,950
+Os mandates são as regras de arquitetura
+da casa.
+
+23
+00:01:32,300 --> 00:01:35,156
+O primeiro diz como dois domínios
+conversam:
+
+24
+00:01:35,156 --> 00:01:37,687
+por eventos, na mensageria corporativa.
+
+25
+00:01:43,763 --> 00:01:46,224
+Rafael cadastra outros três.
+
+26
+00:01:46,574 --> 00:01:50,545
+Um trata de dados pessoais, um de falhas e
+repetições,
+
+27
+00:01:50,545 --> 00:01:54,736
+e um de decisões automáticas, que precisam
+de explicação.
+
+28
+00:01:55,086 --> 00:01:57,849
+Os agentes vão ler e citar estas regras.
+
+29
+00:01:59,376 --> 00:02:02,139
+Uma skill ensina um assunto aos agentes.
+
+30
+00:02:06,941 --> 00:02:11,088
+Esta reúne o que Rafael sempre confere em
+um pedido de seguro auto:
+
+31
+00:02:11,088 --> 00:02:15,916
+quem é afetado, a vigência da apólice, os
+limites de valor e os prazos legais.
+
+32
+00:02:16,266 --> 00:02:19,424
+O agente lê a descrição e decide sozinho
+quando usar.
+
+33
+00:02:20,973 --> 00:02:23,005
+Agora, os agentes.
+
+34
+00:02:23,355 --> 00:02:26,965
+O primeiro é o Curador, que diz se um card
+está pronto.
+
+35
+00:02:27,315 --> 00:02:29,081
+Rafael escreve as instruções,
+
+36
+00:02:29,081 --> 00:02:33,283
+escolhe as fontes que ele pode ler e marca
+o artefato que ele produz.
+
+37
+00:02:33,633 --> 00:02:36,628
+No nível forte, ele usa o Claude Opus.
+
+38
+00:02:41,933 --> 00:02:46,627
+Depois vêm o Arquiteto de soluções, que
+escreve o ADR e o diagrama,
+
+39
+00:02:46,627 --> 00:02:50,060
+e o Revisor, que confere tudo contra os
+mandates.
+
+40
+00:02:51,603 --> 00:02:55,527
+Com os agentes prontos, Rafael parte do
+modelo de workflow.
+
+41
+00:02:55,877 --> 00:02:59,883
+São três fases: curadoria, artefatos e
+revisão.
+
+42
+00:03:00,233 --> 00:03:03,379
+A plataforma já sugere o agente de cada
+uma.
+
+43
+00:03:06,322 --> 00:03:10,583
+A primeira e a última terminam em um
+portão, que é este losango.
+
+44
+00:03:10,933 --> 00:03:14,044
+O portão dá um veredito, mas não para a
+execução.
+
+45
+00:03:16,294 --> 00:03:19,823
+Este é o primeiro card, o SEG-1042.
+
+46
+00:03:20,173 --> 00:03:23,134
+A área quer agilizar o endosso de apólice
+auto.
+
+47
+00:03:23,484 --> 00:03:28,012
+Endosso é a mudança em uma apólice que já
+existe, como trocar de veículo.
+
+48
+00:03:28,362 --> 00:03:33,772
+Mas o card não diz quanto tempo leva hoje,
+qual é a meta, nem quais mudanças entram.
+
+49
+00:03:34,122 --> 00:03:38,162
+Um colega perguntou, e a resposta foi:
+vamos alinhar.
+
+50
+00:03:39,704 --> 00:03:43,559
+Antes de disparar o workflow, dá para
+conversar com um agente.
+
+51
+00:03:43,908 --> 00:03:47,763
+Rafael pergunta ao Curador se o card está
+pronto para a sprint.
+
+52
+00:03:55,167 --> 00:03:58,627
+O Curador lê o card no Jira e responde com
+o que encontrou.
+
+53
+00:04:02,254 --> 00:04:04,924
+Agora, o workflow inteiro.
+
+54
+00:04:05,274 --> 00:04:07,887
+Rafael informa a chave do card e dispara.
+
+55
+00:04:10,385 --> 00:04:14,426
+As três fases rodam em segundo plano, uma
+depois da outra.
+
+56
+00:04:14,776 --> 00:04:17,993
+O diário mostra cada passo no momento em
+que acontece:
+
+57
+00:04:17,993 --> 00:04:21,150
+o que o agente leu, o que registrou e o
+que entregou.
+
+58
+00:04:27,359 --> 00:04:31,086
+Em cerca de dois minutos, as três fases
+terminaram.
+
+59
+00:04:31,436 --> 00:04:33,528
+O portão da curadoria não atende:
+
+60
+00:04:33,528 --> 00:04:37,078
+o card não traz critérios de aceite nem
+volume esperado.
+
+61
+00:04:37,428 --> 00:04:39,831
+O losango vermelho marca a execução.
+
+62
+00:04:40,181 --> 00:04:44,849
+As outras fases rodaram mesmo assim, e os
+agentes registraram o que falta.
+
+63
+00:04:45,199 --> 00:04:47,814
+O Curador quer saber quais endossos
+entram,
+
+64
+00:04:47,814 --> 00:04:50,307
+e o que o corretor pode concluir sozinho.
+
+65
+00:04:51,327 --> 00:04:55,710
+Ele também fez uma crítica ao pedido: se a
+demora está na análise de risco,
+
+66
+00:04:55,710 --> 00:04:58,165
+uma tela nova para o corretor não resolve.
+
+67
+00:04:59,733 --> 00:05:03,901
+O relatório de curadoria junta as lacunas
+em uma lista:
+
+68
+00:05:03,901 --> 00:05:06,780
+meta, escopo, alçada, vigência, prazo.
+
+69
+00:05:07,130 --> 00:05:11,461
+O Arquiteto até propôs um desenho, mas ele
+mesmo o chamou de preliminar.
+
+70
+00:05:13,007 --> 00:05:17,570
+Na revisão, sete perguntas esperam uma
+resposta que Rafael não tem.
+
+71
+00:05:17,920 --> 00:05:20,091
+Quem sabe é a área de negócio.
+
+72
+00:05:20,441 --> 00:05:22,491
+A entrega só abre no fim da revisão,
+
+73
+00:05:22,491 --> 00:05:25,282
+então nada vai para o Confluence nem para
+o Jira.
+
+74
+00:05:25,632 --> 00:05:29,568
+Ele para aqui e leva as perguntas para a
+Marina, que pediu a mudança.
+
+75
+00:05:29,918 --> 00:05:34,039
+O card incompleto custou alguns minutos, e
+não uma sprint.
+
+76
+00:05:35,604 --> 00:05:37,824
+O segundo card é o SEG-1057:
+
+77
+00:05:37,824 --> 00:05:42,582
+o aviso de sinistro pelo aplicativo, com
+triagem automática.
+
+78
+00:05:42,932 --> 00:05:44,905
+Este diz por que existe.
+
+79
+00:05:45,255 --> 00:05:48,470
+Hoje o aviso é por telefone, leva dezoito
+minutos,
+
+80
+00:05:48,470 --> 00:05:51,943
+e vinte e dois por cento das ligações são
+abandonadas.
+
+81
+00:05:52,293 --> 00:05:57,668
+Ele traz regras com valores, como o limite
+de oito mil reais e o índice de fraude.
+
+82
+00:05:58,018 --> 00:06:00,151
+Traz critérios que dá para testar,
+
+83
+00:06:00,151 --> 00:06:03,916
+o volume em dia de temporal, as
+integrações e o prazo legal.
+
+84
+00:06:05,460 --> 00:06:07,410
+O workflow é o mesmo.
+
+85
+00:06:07,760 --> 00:06:10,766
+Desta vez, Rafael escreve um
+direcionamento,
+
+86
+00:06:10,766 --> 00:06:12,679
+que vai para todas as fases:
+
+87
+00:06:12,679 --> 00:06:17,257
+usar a mensageria que já existe e não
+mexer no pacote de sinistros.
+
+88
+00:06:18,557 --> 00:06:21,263
+Os mesmos três agentes começam a
+trabalhar.
+
+89
+00:06:21,612 --> 00:06:24,247
+O Arquiteto consulta o catálogo de
+sistemas
+
+90
+00:06:24,247 --> 00:06:26,698
+no Confluence antes de propor a solução.
+
+91
+00:06:38,296 --> 00:06:41,013
+Com o card completo, a história muda.
+
+92
+00:06:41,363 --> 00:06:43,894
+O portão da curadoria atende com
+ressalvas,
+
+93
+00:06:43,894 --> 00:06:46,367
+e os agentes chegam a um desenho concreto.
+
+94
+00:06:46,717 --> 00:06:49,004
+Mas o último portão não atende.
+
+95
+00:06:49,354 --> 00:06:54,578
+O Revisor conferiu o ADR e o diagrama
+contra os mandates e achou oito falhas.
+
+96
+00:06:54,928 --> 00:06:59,481
+Uma delas: a recusa por falta de apólice
+vigente não guarda o motivo,
+
+97
+00:06:59,481 --> 00:07:01,790
+nem prevê a revisão por uma pessoa.
+
+98
+00:07:02,140 --> 00:07:04,380
+O Curador notou outra coisa.
+
+99
+00:07:04,730 --> 00:07:07,941
+O sistema de apólices para duas horas todo
+domingo,
+
+100
+00:07:07,941 --> 00:07:11,151
+e isso não cabe na disponibilidade que o
+card pede.
+
+101
+00:07:11,501 --> 00:07:14,078
+Ele achou essa informação no Confluence.
+
+102
+00:07:15,652 --> 00:07:19,785
+Agora, oito perguntas, e desta vez Rafael
+sabe responder.
+
+103
+00:07:20,135 --> 00:07:22,178
+Quem calcula o dano estimado?
+
+104
+00:07:22,528 --> 00:07:26,615
+O segurado escolhe uma faixa, e a vistoria
+confirma depois.
+
+105
+00:07:26,965 --> 00:07:29,020
+Quem gera o número do sinistro?
+
+106
+00:07:29,370 --> 00:07:30,949
+O serviço novo.
+
+107
+00:07:31,716 --> 00:07:36,418
+Ele responde às outras seis do mesmo
+jeito, em uma ou duas frases.
+
+108
+00:07:37,336 --> 00:07:41,283
+Cada resposta entra no ADR, com a pergunta
+que a originou.
+
+109
+00:07:42,856 --> 00:07:46,734
+Onde o card calou, os agentes supuseram, e
+avisaram.
+
+110
+00:07:47,084 --> 00:07:49,011
+Rafael confirma a primeira.
+
+111
+00:07:50,148 --> 00:07:51,472
+Esta outra ele corrige:
+
+112
+00:07:51,472 --> 00:07:55,442
+os cinco anos de guarda das fotos contam
+do encerramento do sinistro,
+
+113
+00:07:55,442 --> 00:07:56,766
+e não da data do aviso.
+
+114
+00:07:57,116 --> 00:07:59,205
+Depois confirma as demais.
+
+115
+00:08:00,766 --> 00:08:03,831
+O ADR traz treze decisões.
+
+116
+00:08:05,084 --> 00:08:09,461
+Cada uma diz o porquê, o que foi
+descartado e o mandate que atende.
+
+117
+00:08:09,811 --> 00:08:13,658
+Esta é a central: gravar o aviso antes de
+qualquer outra coisa,
+
+118
+00:08:13,658 --> 00:08:15,001
+para nenhum se perder.
+
+119
+00:08:15,351 --> 00:08:18,590
+O diagrama mostra o caminho principal e os
+de falha.
+
+120
+00:08:23,433 --> 00:08:27,380
+Ele também sai em Mermaid, em draw.io e em
+PNG.
+
+121
+00:08:28,893 --> 00:08:30,994
+Rafael não edita o documento.
+
+122
+00:08:32,102 --> 00:08:36,595
+Ele pede o ajuste em uma frase, com as
+falhas que o Revisor apontou.
+
+123
+00:08:36,945 --> 00:08:41,590
+O Arquiteto de soluções refaz o ADR com as
+respostas e as correções,
+
+124
+00:08:41,590 --> 00:08:43,366
+e entrega uma nova versão.
+
+125
+00:09:01,951 --> 00:09:04,366
+O diagrama passa pelo mesmo caminho.
+
+126
+00:09:04,716 --> 00:09:07,556
+Faltavam o registro da decisão automática,
+
+127
+00:09:07,556 --> 00:09:10,532
+a revisão da recusa e a fila até a
+vistoria.
+
+128
+00:09:10,882 --> 00:09:14,087
+O agente redesenha e entrega a versão
+dois.
+
+129
+00:09:26,285 --> 00:09:30,546
+A nova versão do ADR foi de treze para
+vinte e cinco decisões.
+
+130
+00:09:31,099 --> 00:09:35,534
+A recusa por falta de vigência agora
+guarda a regra, a data e o resultado.
+
+131
+00:09:35,884 --> 00:09:40,040
+E quem revê a recusa é o analista, como
+Rafael respondeu.
+
+132
+00:09:40,390 --> 00:09:42,933
+O portão não roda de novo sozinho.
+
+133
+00:09:43,283 --> 00:09:46,626
+Nesta etapa, quem confere e decide é o
+arquiteto.
+
+134
+00:09:48,198 --> 00:09:53,817
+Rafael aceita os três artefatos: o
+relatório, o ADR e o diagrama.
+
+135
+00:10:06,625 --> 00:10:09,621
+A barra do topo zera, e a entrega abre.
+
+136
+00:10:11,193 --> 00:10:14,873
+São três destinos, e cada um espera o
+clique dele.
+
+137
+00:10:15,223 --> 00:10:20,041
+Primeiro, a página no Confluence, com o
+ADR e o diagrama em anexo.
+
+138
+00:10:20,821 --> 00:10:23,712
+Depois, um comentário no card do Jira.
+
+139
+00:10:24,062 --> 00:10:27,255
+Por fim, os arquivos, para quem vai
+construir.
+
+140
+00:10:28,822 --> 00:10:31,922
+Esta é a página que chegou ao Confluence
+simulado.
+
+141
+00:10:32,272 --> 00:10:37,044
+O texto é o mesmo que o agente escreveu e
+que Rafael aceitou, com as respostas dele.
+
+142
+00:10:37,495 --> 00:10:40,943
+E este é o comentário no card, com o
+endereço da página.
+
+143
+00:10:41,293 --> 00:10:43,766
+Quem abrir o card encontra a solução.
+
+144
+00:10:45,343 --> 00:10:47,769
+A revisão também cabe no celular.
+
+145
+00:10:48,119 --> 00:10:52,926
+A lista mostra o que espera o arquiteto, e
+o trilho das fases fica na vertical.
+
+146
+00:10:54,598 --> 00:10:57,338
+No tema escuro, o resumo da sessão.
+
+147
+00:10:57,688 --> 00:11:02,541
+O card incompleto continua esperando, com
+as perguntas que a área precisa responder.
+
+148
+00:11:02,891 --> 00:11:05,387
+O card completo está entregue.
+
+149
+00:11:05,867 --> 00:11:09,627
+As chamadas ao modelo somaram dois dólares
+e setenta centavos,
+
+150
+00:11:09,627 --> 00:11:11,811
+pelo registro da própria plataforma.
+
+151
+00:11:12,161 --> 00:11:14,750
+O modelo leu, propôs e criticou.
+
+152
+00:11:15,100 --> 00:11:17,271
+Quem decidiu foi o arquiteto.
+
+153
+00:11:17,621 --> 00:11:19,955
+Esta foi a Plataforma de Agentes.
