@@ -130,11 +130,15 @@ def _criar_a_chave(caminho: Path) -> None:
     descritor, nome = tempfile.mkstemp(prefix=f".{caminho.name}.", dir=caminho.parent)
     temporario = Path(nome)
     try:
-        with os.fdopen(descritor, "wb") as arquivo:
-            arquivo.write(nova_chave())
-            arquivo.flush()
-            # Sem isto, uma queda logo depois do link deixa a chave com o nome final e vazia.
-            os.fsync(arquivo.fileno())
+        try:
+            with os.fdopen(descritor, "wb", closefd=False) as arquivo:
+                arquivo.write(nova_chave())
+                arquivo.flush()
+                # Sem isto, uma queda logo depois do link deixa a chave com o nome final e vazia.
+                os.fsync(descritor)
+        finally:
+            # Aberto, o descritor vaza, e o Windows não apaga o temporário.
+            os.close(descritor)
         with contextlib.suppress(FileExistsError):
             os.link(temporario, caminho)
     finally:

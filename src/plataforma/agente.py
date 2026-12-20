@@ -674,10 +674,36 @@ class Entrega(NamedTuple):
     autor: Autor
     pedido: str
     so_substitui: int | None = None
+    ja_entregues: tuple[Entregue, ...] = ()
+
+
+def _mesmo_titulo(a: str, b: str) -> bool:
+    return a.casefold().split() == b.casefold().split()
 
 
 def ferramenta_de_entrega(tipo: TipoDeArtefato, entrega: Entrega, rastreio: Rastreio) -> Ferramenta:
     especie = ESPECIES[tipo]
+    da_fase = {e.id: e for e in entrega.ja_entregues if e.tipo == tipo}
+    por_refazer = dict(da_fase)
+    titulos_avisados: list[str] = []
+
+    def conferir_o_novo(titulo: str) -> None:
+        igual = next((e for e in da_fase.values() if _mesmo_titulo(e.titulo, titulo)), None)
+        if igual is not None:
+            raise OutputError(
+                f"Esta fase já entregou este {especie.nome} antes de parar: é o artefato "
+                f"{igual.id}. Para refazê-lo, entregue com substitui igual a {igual.id}. Se ele "
+                "já está bom, não o entregue de novo."
+            )
+        avisado = any(_mesmo_titulo(t, titulo) for t in titulos_avisados)
+        if por_refazer and not avisado:
+            titulos_avisados.append(titulo)
+            ja = "; ".join(f"{e.id}, “{e.titulo}”" for e in por_refazer.values())
+            raise OutputError(
+                f"Esta fase já entregou {especie.nome} antes de parar: {ja}. Se este é o mesmo "
+                "artefato refeito, entregue com substitui igual ao número dele. Só se for outro "
+                "artefato, entregue de novo com substitui null."
+            )
 
     def entregar(entrada: BaseModel) -> str:
         dados = entrada.model_dump()
@@ -690,6 +716,8 @@ def ferramenta_de_entrega(tipo: TipoDeArtefato, entrega: Entrega, rastreio: Rast
         conteudo = especie.modelo.model_validate(dados)
         titulo = _uma_linha(conteudo.titulo, 80)
         with rastreio.chamada(especie.ferramenta, titulo, f"Gravando o {especie.nome} {titulo}"):
+            if substitui is None:
+                conferir_o_novo(conteudo.titulo)
             try:
                 entregue = entrega.artefatos.entregar(
                     entrega.origem,
@@ -700,6 +728,9 @@ def ferramenta_de_entrega(tipo: TipoDeArtefato, entrega: Entrega, rastreio: Rast
                 )
             except Recusado as exc:
                 raise OutputError(str(exc)) from exc
+            por_refazer.pop(entregue.id, None)
+            if entregue.id in da_fase:
+                da_fase[entregue.id] = entregue
             rastreio.artefato(entregue)
             return (
                 f"{_frase(especie.nome)[:-1]} gravado: artefato {entregue.id}, versão "

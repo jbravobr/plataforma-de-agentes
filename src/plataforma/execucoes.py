@@ -66,7 +66,7 @@ from sqlalchemy import (
 from sqlalchemy import update as atualizar
 
 from plataforma import agente as agentes
-from plataforma.artefatos import ESPECIES, Autor, Origem
+from plataforma.artefatos import ESPECIES, Autor, Entregue, Origem
 from plataforma.cadastros import (
     AGENTES,
     WORKFLOWS,
@@ -679,6 +679,13 @@ class EntradaDoRegistro(BaseModel):
     texto: Annotated[str, linha(1_000)] = Field(description="O item, em uma ou duas frases.")
 
 
+class EntradaDoRegistroDeNovo(EntradaDoRegistro):
+    repete: str | None = Field(
+        description="O código do item de desta_fase.registros que já diz isto, mesmo com outras "
+        "palavras, como S1. null só quando nenhum item de lá diz isto."
+    )
+
+
 class EntradaDoPortao(BaseModel):
     veredito: Literal["atende", "ressalvas", "nao_atende"] = Field(
         description="atende, ressalvas (atende com ressalvas) ou nao_atende."
@@ -706,7 +713,16 @@ class Acompanhamento:
 
 
 def ferramenta_de_registro(acompanhamento: Acompanhamento, i: int, autor: str) -> Ferramenta:
+    anteriores = {r.codigo for r in acompanhamento.atual.registros if r.fase == i + 1}
+
     def registrar_item(entrada: EntradaDoRegistro) -> str:
+        if isinstance(entrada, EntradaDoRegistroDeNovo) and entrada.repete is not None:
+            if entrada.repete not in anteriores:
+                raise OutputError(
+                    f"Não há o item {entrada.repete} em desta_fase.registros. Use um código de lá, "
+                    "ou null para um item novo."
+                )
+            return f"Já registrado como {entrada.repete}. Siga o trabalho."
         ex = acompanhamento.atual
         novo = codigo_registrado(ex, i, entrada.tipo, entrada.texto) is None
         if novo and sum(r.fase == i + 1 for r in ex.registros) >= REGISTROS_POR_FASE:
@@ -721,7 +737,7 @@ def ferramenta_de_registro(acompanhamento: Acompanhamento, i: int, autor: str) -
         "registrar",
         "Registra uma suposição, uma crítica ou uma pergunta ao arquiteto. O arquiteto vê tudo "
         "na execução e responde às perguntas na revisão, depois que o workflow termina.",
-        EntradaDoRegistro,
+        EntradaDoRegistroDeNovo if anteriores else EntradaDoRegistro,
         registrar_item,
     )
 
@@ -775,9 +791,14 @@ def _card_colado(chave: str, texto: str) -> agentes.CardLido:
 JA_RODOU = (
     "Esta fase já rodou antes e parou no meio. desta_fase traz o que ela deixou: registros, com "
     "o código de cada item, e artefatos, com o número de cada um. Não registre de novo o que já "
-    "está lá, nem com outras palavras: registre só o que for novo. Para refazer um artefato que "
+    "está lá, nem com outras palavras: registre só o que for novo, com repete null. Se um item já "
+    "está lá, repete é o código dele. Para refazer um artefato que "
     "ela já entregou, entregue-o com substitui igual ao número dele, não null."
 )
+
+
+def _ultimas_entregas(passo: PassoDaExecucao) -> tuple[Entregue, ...]:
+    return tuple({e.id: e for e in passo.rastro.artefatos}.values())
 
 
 def _mensagem(ex: Execucao, i: int, card: agentes.CardLido) -> dict[str, Any]:
@@ -788,7 +809,7 @@ def _mensagem(ex: Execucao, i: int, card: agentes.CardLido) -> dict[str, Any]:
     fase = passo.fase
     proprios = [r for r in ex.registros if r.fase == i + 1]
     outros = [r for r in ex.registros if r.fase != i + 1]
-    entregues = {e.id: e for e in passo.rastro.artefatos}.values()
+    entregues = _ultimas_entregas(passo)
     mensagem: dict[str, Any] = {
         "workflow": ex.workflow.nome,
         "fase": {
@@ -851,13 +872,13 @@ def _rodar_a_fase(
     autor = Autor(numero=cadastro.numero, versao=cadastro.versao, nome=cadastro.conteudo.nome)
     origem = Origem(tipo="execucao", id=acompanhamento.atual.id)
     fase = acompanhamento.atual.passos[i].fase
-    extras = [ferramenta_de_registro(acompanhamento, i, autor.nome)]
-    if fase.portao is not None:
-        extras.append(ferramenta_do_portao(acompanhamento, i))
     pausas = [*ambiente.pausas, None]
     for tentativa, pausa in enumerate(pausas, 1):
         ex = acompanhamento.atual
         antes = ex.passos[i]
+        extras = [ferramenta_de_registro(acompanhamento, i, autor.nome)]
+        if fase.portao is not None:
+            extras.append(ferramenta_do_portao(acompanhamento, i))
 
         def ao_mudar(pensando: Pensando, antes=antes) -> None:
             andamento = [*antes.andamento, *pensando.andamento]
@@ -871,7 +892,9 @@ def _rodar_a_fase(
             ),
             artefatos=fase.artefatos,
             criterio=fase.portao.criterio if fase.portao else None,
-            entrega=agentes.Entrega(ambiente.agente.artefatos, origem, autor, ""),
+            entrega=agentes.Entrega(
+                ambiente.agente.artefatos, origem, autor, "", ja_entregues=_ultimas_entregas(antes)
+            ),
             extras=extras,
         )
         resultado = agentes.rodar_fase(pedido, ao_mudar, ambiente.agente)
