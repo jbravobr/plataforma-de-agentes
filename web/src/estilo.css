@@ -277,6 +277,7 @@ dialog::backdrop { background: rgb(5 16 28 / 0.6); }
 .trechos blockquote { margin: 0; overflow-wrap: anywhere; }
 .trechos figcaption { font-size: 14px; color: var(--apoio); }
 .portao-na-revisao { display: flex; gap: 10px; align-items: baseline; max-width: 86ch; }
+.portao-na-revisao .tag { flex: none; }
 .rev { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 32px; align-items: start; }
 .rev .ctl { display: grid; gap: 10px; max-width: 76ch; }
 .abas-v { display: grid; border-top: 1px solid var(--linha); position: sticky; top: 72px; }
