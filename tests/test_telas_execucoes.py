@@ -183,6 +183,10 @@ def test_the_architect_dispatches_follows_the_run_and_sees_what_the_agents_left(
     pagina.get_by_role("link", name="Revisar agora (1 pergunta)").click()
     expect(pagina).to_have_url(f"{endereco}/#revisao/1")
     expect(pagina.get_by_role("heading", name="Fase 1 · Curadoria")).to_be_visible()
+    pagina.set_viewport_size({"width": 390, "height": 844})
+    veredito = pagina.locator("section", has=pagina.locator("#criticas")).get_by_text("Não atende")
+    expect(veredito).to_be_visible()
+    assert veredito.evaluate("el => el.scrollWidth <= el.clientWidth"), "o motivo cobre o veredito"
     expect(pagina.locator(".q").first).to_contain_text("Quem opera a fila?")
 
 
