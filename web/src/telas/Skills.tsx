@@ -15,11 +15,10 @@ export function TelaSkills({ avisar }: { avisar: (t: string) => void }) {
   return (
     <>
       <Cabecalho
-        eyebrow="Construir"
         titulo="Skills"
         lead="Uma skill é um texto de instruções que o agente carrega. A descrição diz ao agente quando a skill serve."
         acoes={
-          <button type="button" className="b red" onClick={() => setEditando("nova")}>
+          <button type="button" className="b pri" onClick={() => setEditando("nova")}>
             Nova skill
           </button>
         }
@@ -44,7 +43,7 @@ export function TelaSkills({ avisar }: { avisar: (t: string) => void }) {
                       <p>{s.conteudo.descricao}</p>
                       <p className="hint">{n ? `Fixa em ${plural(n, "agente", "agentes")}` : "Nenhum agente a fixa"}</p>
                     </div>
-                    <button type="button" className="b lin sm" aria-label={`Editar ${s.conteudo.nome}`} onClick={() => setEditando(s)}>
+                    <button type="button" className="b sm" aria-label={`Editar ${s.conteudo.nome}`} onClick={() => setEditando(s)}>
                       Editar
                     </button>
                   </div>
@@ -81,7 +80,7 @@ function DialogoSkill({ skill, fechar, pronto }: PropsDialogo) {
     dialogo.current?.showModal();
   }, []);
   return (
-    <dialog ref={dialogo} aria-labelledby="titulo-skill" onClose={fechar} onClick={(e) => e.target === dialogo.current && fechar()}>
+    <dialog ref={dialogo} aria-labelledby="titulo-skill" onClose={fechar}>
       <form
         className="dlg"
         noValidate
@@ -115,10 +114,10 @@ function DialogoSkill({ skill, fechar, pronto }: PropsDialogo) {
           {(l) => <textarea id="instrucoes" rows={9} value={s.instrucoes} onChange={(e) => setS({ ...s, instrucoes: e.target.value })} {...l} />}
         </CampoEmPilha>
         <div className="acoes">
-          <button type="submit" className="b red" disabled={salvando}>
+          <button type="submit" className="b pri" disabled={salvando}>
             {skill ? "Salvar" : "Criar skill"}
           </button>
-          <button type="button" className="b lin" onClick={fechar}>
+          <button type="button" className="b" onClick={fechar}>
             Cancelar
           </button>
         </div>

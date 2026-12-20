@@ -15,14 +15,13 @@ export function TelaMandates({ avisar }: { avisar: (t: string) => void }) {
   return (
     <>
       <Cabecalho
-        eyebrow="Construir"
         titulo="Mandates"
         lead="As regras de arquitetura da casa. Os agentes leem os mandates vigentes e citam os que se aplicam. Cada edição gera uma versão."
         acoes={
           ms.length > 0 && (
             <button
               type="button"
-              className="b red"
+              className="b pri"
               onClick={() => {
                 setSel("novo");
                 setAbrir(null);
@@ -38,14 +37,13 @@ export function TelaMandates({ avisar }: { avisar: (t: string) => void }) {
           if (!ms.length && sel !== "novo")
             return (
               <div className="grande-vazio">
-                <span className="num">0</span>
                 <h3>Nenhum mandate ainda</h3>
                 <p>
                   Sem mandates, os agentes trabalham sem as regras da casa e avisam isso no relatório. Comece pelas regras que mais aparecem nas revisões, como integração
                   entre domínios e dados sensíveis.
                 </p>
                 <div className="acoes">
-                  <button type="button" className="b red" onClick={() => setSel("novo")}>
+                  <button type="button" className="b pri" onClick={() => setSel("novo")}>
                     Criar o primeiro mandate
                   </button>
                 </div>
@@ -182,11 +180,11 @@ function FormMandate({ atual, avisar, cancelar, salvo, excluido }: PropsForm) {
         {(l) => <input id="nota" type="text" value={nota} onChange={(e) => setNota(e.target.value)} {...l} />}
       </CampoEmPilha>
       <div className="acoes">
-        <button type="submit" className="b red" disabled={salvando}>
+        <button type="submit" className="b pri" disabled={salvando}>
           {atual ? "Salvar nova versão" : "Criar mandate"}
         </button>
         {!atual && cancelar && (
-          <button type="button" className="b lin" onClick={cancelar}>
+          <button type="button" className="b" onClick={cancelar}>
             Cancelar
           </button>
         )}

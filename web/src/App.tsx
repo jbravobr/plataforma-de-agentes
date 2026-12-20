@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { api, execucoes, type ModeloVisto } from "./api";
 import { mensagem, type Leitura } from "./pecas";
 import { DENTRO, ROTAS, useRota, type Rota } from "./rotas";
+import { TEMAS, escolherTema, temaEscolhido, type Tema } from "./tema";
 import { TelaAgente, TelaAgentes } from "./telas/Agentes";
 import { TelaArtefato } from "./telas/Artefato";
 import { TelaAtlassian } from "./telas/Atlassian";
@@ -56,6 +57,28 @@ function useParaRevisar(rota: Rota, param: string) {
   return n;
 }
 
+function EscolhaDoTema() {
+  const [tema, setTema] = useState<Tema>(temaEscolhido);
+  return (
+    <div className="tema" role="radiogroup" aria-label="Tema">
+      {(Object.entries(TEMAS) as [Tema, string][]).map(([t, nome]) => (
+        <label key={t}>
+          <input
+            type="radio"
+            name="tema"
+            checked={tema === t}
+            onChange={() => {
+              escolherTema(t);
+              setTema(t);
+            }}
+          />
+          {nome}
+        </label>
+      ))}
+    </div>
+  );
+}
+
 type Aviso = { id: number; texto: string };
 let proximoAviso = 0;
 
@@ -105,6 +128,9 @@ export function App() {
 
   return (
     <>
+      <button type="button" className="pular" onClick={() => tela.current?.focus()}>
+        Pular para o conteúdo
+      </button>
       <div className={menuAberto ? "app aberto" : "app"}>
         <header className="top">
           <a className="marca" href="#inicio">
@@ -112,7 +138,7 @@ export function App() {
           </a>
           <button
             ref={botaoMenu}
-            className="b lin sm"
+            className="b sm"
             type="button"
             aria-expanded={menuAberto}
             aria-controls="menu"
@@ -143,6 +169,7 @@ export function App() {
             </div>
           ))}
           <div className="rodape">
+            <EscolhaDoTema />
             <span>{modelo.tipo === "carregando" ? "" : modelo.tipo === "ok" ? rotuloDoModelo(modelo.corpo) : mensagem(modelo)}</span>
           </div>
         </nav>

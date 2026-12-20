@@ -12,7 +12,7 @@ type Props = {
 };
 
 // O botão que abre o diálogo de disparo. A execução nasce na fila e a tela vai para ela.
-export function Disparar({ avisar, workflow, card, rotulo = "Disparar workflow", classe = "b red", nome }: Props) {
+export function Disparar({ avisar, workflow, card, rotulo = "Disparar workflow", classe = "b pri", nome }: Props) {
   const [aberto, setAberto] = useState(false);
   return (
     <>
@@ -40,7 +40,7 @@ function DialogoDisparo({ avisar, workflow, card, fechar }: { avisar: (t: string
   // Sem a conexão Atlassian, o card não tem de onde vir: o arquiteto cola o texto dele.
   const colar = atlassian.tipo === "ok" && atlassian.corpo === null;
   return (
-    <dialog ref={dialogo} aria-labelledby="titulo-disparo" onClose={fechar} onClick={(e) => e.target === dialogo.current && fechar()}>
+    <dialog ref={dialogo} aria-labelledby="titulo-disparo" onClose={fechar}>
       <ComLeitura leitura={workflows}>
         {(ws) => {
           const escolhido = f.workflow ?? ws[0]?.numero ?? null;
@@ -116,11 +116,11 @@ function DialogoDisparo({ avisar, workflow, card, fechar }: { avisar: (t: string
               )}
               <div className="acoes">
                 {ws.length > 0 && (
-                  <button type="submit" className="b red" disabled={enviando}>
+                  <button type="submit" className="b pri" disabled={enviando}>
                     Disparar
                   </button>
                 )}
-                <button type="button" className="b lin" onClick={fechar}>
+                <button type="button" className="b" onClick={fechar}>
                   Cancelar
                 </button>
               </div>

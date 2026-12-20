@@ -131,7 +131,7 @@ def test_the_architect_reviews_asks_an_adjustment_accepts_and_delivers(
     expect(titulos).to_have_text(
         [re.compile("^Fase 1 · Curadoria"), re.compile("^Fase 2 · Artefatos")]
     )
-    expect(pagina.locator(".nums")).to_contain_text("2perguntas sem resposta")
+    expect(pagina.locator(".nums")).to_contain_text("2 perguntas sem resposta")
     expect(pagina.locator("#entrega ~ .vazio")).to_contain_text("Responder P1 e P2.")
     capturar(pagina, "revisao-aberta.png")
 

@@ -30,6 +30,7 @@ import {
   ComLeitura,
   mensagem,
   plural,
+  setasNasAbas,
   type Leitura,
   type Problema,
 } from "../pecas";
@@ -108,10 +109,10 @@ function Revisao({ id, avisar }: { id: number; avisar: (t: string) => void }) {
             eyebrow={
               <>
                 <a href="#execucoes">Execuções</a> ·{" "}
-                <a href={`#execucao/${v.id}`}>#{v.id}</a> · Revisão
+                <a href={`#execucao/${v.id}`}>#{v.id}</a> · {v.card.chave} · Revisão
               </>
             }
-            titulo={`${v.card.chave}${v.card.titulo ? ` · ${v.card.titulo}` : ""}`}
+            titulo={v.card.titulo ?? `Card ${v.card.chave}`}
             lead="Responda às perguntas e decida cada artefato. As respostas entram no ADR."
             acoes={<Estado estado={v.estado} marcada={false} />}
           />
@@ -127,7 +128,7 @@ function Revisao({ id, avisar }: { id: number; avisar: (t: string) => void }) {
                   "A revisão abre quando a última fase terminar. Acompanhe na execução."}
               </p>
               <p>
-                <a className="b lin" href={`#execucao/${v.id}`}>
+                <a className="b" href={`#execucao/${v.id}`}>
                   Ver a execução
                 </a>
               </p>
@@ -135,12 +136,12 @@ function Revisao({ id, avisar }: { id: number; avisar: (t: string) => void }) {
           ) : (
             <>
               {v.motivo && v.estado === "esperando_revisao" && (
-                <div className="alerta" role="alert">
+                <div className="alerta falha" role="alert">
                   <h3>O último ajuste não saiu</h3>
                   <p>{v.motivo}</p>
                 </div>
               )}
-              <Numeros v={v} />
+              <Partes v={v} />
               <GerarPngs vista={v} aoGerar={recarregar} />
               <Perguntas v={v} aplicar={aplicar} avisar={avisar} />
               <Suposicoes v={v} aplicar={aplicar} avisar={avisar} />
@@ -165,33 +166,85 @@ function Revisao({ id, avisar }: { id: number; avisar: (t: string) => void }) {
   );
 }
 
-function Numeros({ v }: { v: VistaDaRevisao }) {
+function irPara(id: string) {
+  const titulo = document.getElementById(id);
+  titulo?.scrollIntoView();
+  titulo?.focus({ preventScroll: true });
+}
+
+function Partes({ v }: { v: VistaDaRevisao }) {
   const semResposta = v.perguntas.filter((p) => !p.resposta).length;
-  const aceitos = v.artefatos.filter((a) => a.situacao === "aceito").length;
-  const paraDecidir = v.artefatos.length - aceitos;
+  const paraConferir = v.suposicoes.filter((s) => !s.conferencia).length;
+  const paraDecidir = v.artefatos.filter(
+    (a) => a.situacao !== "aceito",
+  ).length;
   return (
-    <div className="nums">
-      <div>
-        <span className={`num${semResposta ? " r" : ""}`}>{semResposta}</span>
-        <p>
-          {semResposta === 1
-            ? "pergunta sem resposta"
-            : "perguntas sem resposta"}
-        </p>
-      </div>
-      <div>
-        <span className="num">{paraDecidir}</span>
-        <p>
-          {paraDecidir === 1
-            ? "artefato para decidir"
-            : "artefatos para decidir"}
-        </p>
-      </div>
-      <div>
-        <span className="num">{aceitos}</span>
-        <p>{aceitos === 1 ? "aceito" : "aceitos"}</p>
-      </div>
-    </div>
+    <nav className="nums" aria-label="Partes da revisão">
+      <Parte
+        id="perguntas"
+        espera={semResposta > 0}
+        valor={semResposta}
+        rotulo={
+          semResposta === 1 ? "pergunta sem resposta" : "perguntas sem resposta"
+        }
+      />
+      {v.suposicoes.length > 0 && (
+        <Parte
+          id="suposicoes"
+          valor={paraConferir}
+          rotulo={
+            paraConferir === 1
+              ? "suposição para conferir"
+              : "suposições para conferir"
+          }
+        />
+      )}
+      {v.artefatos.length > 0 && (
+        <Parte
+          id="artefatos"
+          espera={paraDecidir > 0}
+          valor={paraDecidir}
+          rotulo={
+            paraDecidir === 1
+              ? "artefato para decidir"
+              : "artefatos para decidir"
+          }
+        />
+      )}
+      <Parte
+        id="entrega"
+        valor="Entrega"
+        rotulo={
+          v.estado === "entregue"
+            ? "feita"
+            : v.pendencias.length
+              ? "abre no fim da revisão"
+              : "aberta"
+        }
+      />
+    </nav>
+  );
+}
+
+function Parte({
+  id,
+  valor,
+  rotulo,
+  espera = false,
+}: {
+  id: string;
+  valor: ReactNode;
+  rotulo: string;
+  espera?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className={espera ? "espera" : undefined}
+      onClick={() => irPara(id)}
+    >
+      <b>{valor}</b> <span>{rotulo}</span>
+    </button>
   );
 }
 
@@ -215,7 +268,9 @@ function Perguntas({
   ];
   return (
     <section aria-labelledby="perguntas">
-      <h2 id="perguntas">Perguntas ao arquiteto</h2>
+      <h2 id="perguntas" tabIndex={-1}>
+        Perguntas ao arquiteto
+      </h2>
       {!v.perguntas.length && (
         <p className="vazio">
           Os agentes não fizeram perguntas nesta execução.
@@ -367,7 +422,9 @@ function Suposicoes({
   if (!v.suposicoes.length) return null;
   return (
     <section aria-labelledby="suposicoes">
-      <h2 id="suposicoes">Suposições dos agentes</h2>
+      <h2 id="suposicoes" tabIndex={-1}>
+        Suposições dos agentes
+      </h2>
       <p className="hint">
         Confirme ou corrija cada uma. A conferência entra nos direcionamentos do
         ADR; conferir não é obrigatório para entregar.
@@ -421,8 +478,8 @@ function Suposicao({
     <div className="q">
       <p>
         {tag(s.codigo)} <span className="hint">suposição do {s.autor}</span>{" "}
-        {s.conferencia?.tipo === "confirmada" && tag("Confirmada", "k")}
-        {s.conferencia?.tipo === "corrigida" && tag("Corrigida", "k")}
+        {s.conferencia?.tipo === "confirmada" && tag("Confirmada", "certo")}
+        {s.conferencia?.tipo === "corrigida" && tag("Corrigida", "certo")}
       </p>
       <p>{s.texto}</p>
       {s.conferencia?.tipo === "corrigida" && !corrigindo && (
@@ -466,7 +523,7 @@ function Suposicao({
           {s.conferencia?.tipo !== "confirmada" && (
             <button
               type="button"
-              className="b lin sm"
+              className="b sm"
               disabled={travada}
               onClick={() => void conferir(null)}
             >
@@ -497,9 +554,9 @@ function Suposicao({
 // --- Os artefatos: abas verticais, o visor e a decisão -----------------------------------------
 
 const SITUACOES = {
-  aceito: ["Aceito", "k"],
+  aceito: ["Aceito", "certo"],
   refazendo: ["Refazendo", "dot"],
-  para_decidir: ["Para decidir", ""],
+  para_decidir: ["Para decidir", "voce"],
 } as const;
 
 function situacaoDe(a: ArtefatoNaRevisao) {
@@ -532,15 +589,23 @@ function Artefatos({
     v.artefatos[0];
   return (
     <section aria-labelledby="artefatos">
-      <h2 id="artefatos">Artefatos</h2>
+      <h2 id="artefatos" tabIndex={-1}>
+        Artefatos
+      </h2>
       <div className="rev">
-        <div className="abas-v" role="tablist" aria-label="Artefatos">
+        <div
+          className="abas-v"
+          role="tablist"
+          aria-label="Artefatos"
+          onKeyDown={setasNasAbas}
+        >
           {v.artefatos.map((x) => (
             <button
               key={x.id}
               type="button"
               role="tab"
               aria-selected={x.id === a.id}
+              tabIndex={x.id === a.id ? 0 : -1}
               onClick={() => setEscolhido(x.id)}
             >
               <b>{ARTEFATOS[x.tipo]}</b>
@@ -602,10 +667,10 @@ function Decisao({
         </p>
       </div>
       <Visor a={a} aoGerarPng={aoGerarPng} />
-      <div className="acoes">
+      <div className="acoes presas">
         {a.situacao === "aceito" ? (
           <>
-            {tag("Aceito", "k")}
+            {tag("Aceito", "certo")}
             <button
               type="button"
               className="b txt"
@@ -626,7 +691,7 @@ function Decisao({
           <>
             <button
               type="button"
-              className="b"
+              className="b pri"
               disabled={travada}
               onClick={() =>
                 void fazer(
@@ -639,7 +704,7 @@ function Decisao({
             </button>
             <button
               type="button"
-              className="b lin"
+              className="b"
               disabled={travada}
               aria-expanded={ajustando}
               onClick={() => setAjustando(!ajustando)}
@@ -801,7 +866,9 @@ function Entrega({
   if (v.pendencias.length)
     return (
       <section aria-labelledby="entrega">
-        <h2 id="entrega">Entrega</h2>
+        <h2 id="entrega" tabIndex={-1}>
+          Entrega
+        </h2>
         <div className="vazio">
           <p>A entrega abre quando a revisão terminar. Falta:</p>
           <ul>
@@ -826,7 +893,9 @@ function Entrega({
   };
   return (
     <section aria-labelledby="entrega">
-      <h2 id="entrega">Entrega</h2>
+      <h2 id="entrega" tabIndex={-1}>
+        Entrega
+      </h2>
       {entrega.so_download && <p className="alerta">{entrega.so_download}</p>}
       {semPng.length > 0 && (
         <p className="hint" role="status">
@@ -1017,7 +1086,7 @@ function Confluence({
           </p>
         )}
         <button
-          className="b red"
+          className="b pri"
           disabled={ocupada || enviando || !destino.espaco}
         >
           {enviando ? "Publicando…" : p ? "Publicar de novo" : "Publicar"}
@@ -1137,7 +1206,7 @@ function Download({
       <Situacao estado={entrega.download} feito="Pacote baixado." />
       <button
         type="button"
-        className="b lin"
+        className="b"
         disabled={ocupada}
         onClick={() => void baixar()}
       >

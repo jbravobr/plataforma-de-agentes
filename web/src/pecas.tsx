@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { semResposta, type Resposta, type ResultadoDoTeste } from "./api";
 
 export type Problema = Exclude<Resposta<unknown>, { tipo: "ok" }>;
@@ -6,12 +6,12 @@ export type Leitura<T> = { tipo: "carregando" } | Resposta<T>;
 
 export const mensagem = (p: Problema) => (p.tipo === "invalido" ? p.erro.erro : p.tipo === "recusado" ? p.erro : semResposta(p.status));
 
-type PropsCabecalho = { eyebrow: ReactNode; titulo: string; lead?: ReactNode; acoes?: ReactNode };
+type PropsCabecalho = { eyebrow?: ReactNode; titulo: string; lead?: ReactNode; acoes?: ReactNode };
 
 export function Cabecalho({ eyebrow, titulo, lead, acoes }: PropsCabecalho) {
   return (
     <header className="cab">
-      <p className="eyebrow">{eyebrow}</p>
+      {eyebrow && <p className="eyebrow">{eyebrow}</p>}
       <h1>{titulo}</h1>
       {lead && <p className="lead">{lead}</p>}
       {acoes && <div className="acoes">{acoes}</div>}
@@ -38,6 +38,17 @@ export function useLeitura<T>(ler: () => Promise<Resposta<T>>) {
   return [leitura, recarregar] as const;
 }
 
+export function setasNasAbas(e: KeyboardEvent<HTMLElement>) {
+  const abas = [...e.currentTarget.querySelectorAll<HTMLElement>("[role=tab]")];
+  const i = abas.indexOf(document.activeElement as HTMLElement);
+  const destino = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: -1 }[e.key];
+  if (i < 0 || destino === undefined) return;
+  e.preventDefault();
+  const aba = abas.at(destino % abas.length)!;
+  aba.focus();
+  aba.click();
+}
+
 // Os campos com erro de uma resposta 422; vazio para os outros desfechos.
 export const camposDe = (p: Problema | null): Record<string, string> => (p?.tipo === "invalido" ? p.erro.campos : {});
 
@@ -60,7 +71,7 @@ export function Excluir({ pergunta, excluir }: { pergunta: string; excluir: () =
       </button>
     );
   return (
-    <div className="alerta confirmar" role="group" aria-label="Confirmar exclusão">
+    <div className="alerta falha confirmar" role="group" aria-label="Confirmar exclusão">
       <p>{pergunta}</p>
       {problema && (
         <div className="erro" role="alert">
@@ -70,7 +81,7 @@ export function Excluir({ pergunta, excluir }: { pergunta: string; excluir: () =
       <div className="acoes">
         <button
           type="button"
-          className="b red"
+          className="b perigo"
           disabled={estado === "excluindo"}
           onClick={async () => {
             setEstado("excluindo");
@@ -84,7 +95,7 @@ export function Excluir({ pergunta, excluir }: { pergunta: string; excluir: () =
         <button
           ref={cancelar}
           type="button"
-          className="b lin"
+          className="b"
           onClick={() => {
             setProblema(null);
             setEstado("fechado");
@@ -215,7 +226,7 @@ export function CampoSegredo({ campo, rotulo, valor, mudar, ligacao }: PropsSegr
     return (
       <div className="olho">
         <span className="guardado">Guardado</span>
-        <button ref={trocar} type="button" className="b lin sm" onClick={() => ir({ tipo: "digitado", valor: "", temGuardado: true })}>
+        <button ref={trocar} type="button" className="b sm" onClick={() => ir({ tipo: "digitado", valor: "", temGuardado: true })}>
           Trocar
         </button>
       </div>
@@ -233,7 +244,7 @@ export function CampoSegredo({ campo, rotulo, valor, mudar, ligacao }: PropsSegr
         onChange={(e) => mudar({ ...valor, valor: e.target.value })}
         {...ligacao}
       />
-      <button type="button" className="b lin sm" aria-pressed={visivel} onClick={() => setVisivel(!visivel)}>
+      <button type="button" className="b sm" aria-pressed={visivel} onClick={() => setVisivel(!visivel)}>
         {visivel ? "Esconder" : "Mostrar"}
       </button>
       {valor.temGuardado && (
@@ -285,7 +296,7 @@ export function Rodape({ acoes, aoTestar }: { acoes: EstadoAcoes; aoTestar: () =
         <button type="button" className="b" disabled={ocupado !== null} onClick={aoTestar}>
           Testar conexão
         </button>
-        <button type="submit" className="b red" disabled={ocupado !== null}>
+        <button type="submit" className="b pri" disabled={ocupado !== null}>
           Salvar
         </button>
       </div>
