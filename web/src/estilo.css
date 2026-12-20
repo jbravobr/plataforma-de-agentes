@@ -1,19 +1,19 @@
 :root {
   color-scheme: light dark;
-  --papel: light-dark(#edf1f3, #0e2a47);
-  --folha: light-dark(#fbfcfc, #15365a);
-  --tinta: light-dark(#14263a, #eaf1f7);
-  --apoio: light-dark(#4b5c6c, #aec2d5);
-  --linha: light-dark(#c8d2d9, #2d5078);
-  --borda: light-dark(#6b7c8a, #7f9cb9);
-  --realce: light-dark(#dde6ec, #1d4470);
+  --papel: light-dark(#edf1f3, #000000);
+  --folha: light-dark(#fbfcfc, #141414);
+  --tinta: light-dark(#14263a, #f2f2f2);
+  --apoio: light-dark(#4b5c6c, #b5b5b5);
+  --linha: light-dark(#c8d2d9, #333333);
+  --borda: light-dark(#6b7c8a, #8c8c8c);
+  --realce: light-dark(#dde6ec, #292929);
   --acao: light-dark(#1b4d9e, #a3cdff);
-  --sobre-acao: light-dark(#ffffff, #0e2a47);
+  --sobre-acao: light-dark(#ffffff, #000000);
   --espera: #ffd23f;
   --sobre-espera: #14263a;
   --falha: light-dark(#a8201a, #ffb0a6);
   --certo: light-dark(#17603f, #93dfb8);
-  --quadricula: light-dark(#e3eaee, #1b3f67);
+  --quadricula: light-dark(#e3eaee, #242424);
   --filtro-do-diagrama: none;
   --mistura-do-diagrama: multiply;
   --f: "Archivo Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -68,7 +68,7 @@ main:focus { outline: none; }
 .b { font: 600 15px/1.1 var(--f); min-height: 44px; padding: 0 18px; border: 1.5px solid var(--borda); background: var(--folha); color: var(--tinta); display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; border-radius: 4px; text-align: center; }
 .b:hover { background: var(--realce); }
 .b.pri { background: var(--acao); border-color: var(--acao); color: var(--sobre-acao); }
-.b.perigo { background: var(--falha); border-color: var(--falha); color: light-dark(#ffffff, #0e2a47); }
+.b.perigo { background: var(--falha); border-color: var(--falha); color: light-dark(#ffffff, #000000); }
 .b.pri:hover, .b.perigo:hover { filter: brightness(1.12); }
 .b.sm { padding: 0 13px; }
 .b.txt { border-color: transparent; background: transparent; color: var(--acao); text-decoration: underline; text-underline-offset: 3px; padding: 0 8px; }
