@@ -116,7 +116,7 @@ AGENTES = [
 ]
 PERGUNTA = "O SEG-1042 está pronto para entrar na próxima sprint? Responda em poucas linhas."
 
-DIRECIONAMENTO = "Use o RabbitMQ que já temos e, se der, um serviço só. O pacote de Sinistros não muda: só recebe aberturas pela fila."
+DIRECIONAMENTO = "Use o RabbitMQ que já temos e, se der, um serviço só. O pacote de Sinistros não muda: só recebe aberturas pela fila. Siga as alçadas da regulação, que estão no Confluence."
 
 
 class Tour:
@@ -464,10 +464,10 @@ def _resultado_incompleto(t: Tour, r: Ritmo) -> None:
     r.sincronizar("As outras fases")
     t.ver(trilho, 1.0)
     r.sincronizar("O Curador quer saber")
-    t.ver(t.trecho("Quais tipos de endosso entram"), 2.5)
+    t.ver(t.trecho("Quais tipos de endosso entram nesta entrega"), 2.5)
     t.ver(t.trecho("O que o corretor pode concluir"), 1.5)
-    r.sincronizar("Ele também fez")
-    t.ver(t.trecho("sem mostrar onde está a demora"), 2.0)
+    r.sincronizar("O Arquiteto também")
+    t.ver(t.trecho("pode não reduzir a demora"), 2.0)
 
 
 @cena("relatorio-incompleto")
@@ -486,8 +486,13 @@ def _revisao_incompleto(t: Tour, r: Ritmo) -> None:
     t.a.topo()
     partes = t.p.get_by_role("navigation", name="Partes da revisão")
     t.a.apontar(partes.get_by_role("button").first, 1.0)
-    r.sincronizar("Quem sabe")
-    t.ver(t.p.locator(".q").nth(0), 1.2)
+    r.sincronizar("Na primeira")
+    pergunta = t.p.locator(".q", has=t.p.locator("[id='resposta-P1']"))
+    t.ver(pergunta, 1.0)
+    t.a.clicar(t.botao("Não sei", pergunta), 0.1)
+    t.a.sem_foco()
+    pergunta.get_by_text("Você não sabe").wait_for()
+    t.ver(pergunta, 1.5)
     r.sincronizar("A entrega só")
     t.a.clicar(partes.get_by_role("button", name="Entrega"), 0.6)
     t.ver(t.p.locator("#entrega ~ .vazio").first, 2.0)
@@ -527,28 +532,52 @@ def _disparo_completo(t: Tour, r: Ritmo) -> None:
 # --- bloco 3: a revisão do card completo --------------------------------------------------------
 
 RESPOSTAS = {
-    "P1": "O segurado escolhe a faixa de dano, com fotos de exemplo. A vistoria confirma o valor depois; acima de "
-    "R$ 8.000, o aviso volta para o analista.",
-    "P2": "O serviço novo gera o número. O time Regulação reservou uma faixa para o aplicativo.",
-    "P3": "Sinistros já publica sinistro.andamento.v1 no RabbitMQ. O segurado vê: recebido, em vistoria, em análise, "
-    "aprovado, negado e pago.",
-    "P4": "Receber o aviso, dar um protocolo e validar a vigência depois. O segurado vê que a apólice está em "
-    "conferência.",
-    "P5": "É a Vistoria Digital, de outro domínio. Ela recebe o pedido pela fila vistoria.pedido.v1.",
-    "P6": "Dias úteis, das 8h às 18h. Vencido o prazo, o aviso vai para o supervisor e gera um alerta.",
-    "P7": "O analista, em até um dia útil. A central só registra o pedido de revisão.",
-    "P8": "Dados do aviso: 5 anos após o encerramento. Avisos recusados: 1 ano. Fotos de avisos não concluídos: 7 dias.",
+    "D1": "Vale a página de alçadas: R$ 8.000 exatos vai para o analista. O card será corrigido para “abaixo de R$ 8.000”.",
+    "P1": "Vai para o analista, como diz a página de alçadas.",
+    "P2": "Sim. Terceiro envolvido ou índice de fraude de 40 ou mais leva ao analista em qualquer valor. A página só trata do valor.",
+    "P3": "O segurado escolhe a faixa de dano, com fotos de exemplo. A vistoria confirma o valor depois; a partir de R$ 8.000, o aviso volta para o analista.",
+    "P4": "O serviço novo gera o número, de uma faixa que o time Regulação reservou. O andamento vem do evento sinistro.andamento.v1, que Sinistros já publica no RabbitMQ.",
+    "P5": "O analista usa a tela do sistema Regulação, que lê a fila analise.pedido.v1. A vistoria é a Vistoria Digital, de outro domínio, pela fila vistoria.pedido.v1. As duas filas já existem.",
+    "P6": "Dias úteis, das 8h às 18h. O aviso de sábado às 23h vence na segunda-feira, às 12h. O segurado vê essa data e hora.",
+    "P7": "Sim, vai para o analista, como diz o card, em qualquer valor.",
+    "P8": "Não nesta entrega. O corretor continua sendo avisado pela central.",
+    "C2": "O aviso fica gravado no banco do serviço, e o reprocessamento parte dele, nunca da fila de erros.",
+    "C3": "Entram como critérios de aceite: toda decisão automática guarda regra, dados e versão; todo acesso às fotos fica registrado; as fotos são apagadas no prazo. O card será corrigido.",
+    "C4": "Aceito a exceção: com Apólices parado, o segurado recebe o protocolo em 10 segundos, e o número depois da conferência.",
+    "C5": "Gravar a regra, os dados consultados, a versão e o resultado de toda recusa por vigência. O segurado pede a revisão pela central, e o analista revê.",
+    "C6": "O segurado pede a revisão pela central, e o analista decide em até um dia útil. A revisão fica gravada com autor, data e motivo, também nos avisos que foram para a vistoria.",
+    "C7": "Avisos e fotos: 5 anos após o encerramento do sinistro. Avisos recusados: 1 ano. Avisos não concluídos: 7 dias. Uma rotina diária apaga.",
+    "C8": "Finalidade das fotos: regular o sinistro e evitar fraude. O acesso fica registrado no banco do serviço. Ao Antifraude vão só o número do aviso, o código da apólice, a data, a hora e a faixa de dano.",
+    "C9": "A mensagem leva o número do sinistro, o código da apólice, a data e a hora do evento e do aviso, a faixa de dano e a referência das fotos. Regulação confirmou que não exige placa nem documento.",
+    "C10": "Regulação confirmou, com teste, que o pacote ignora a abertura repetida com o mesmo número.",
+    "C11": "O alerta vai para o plantão do time Sinistros. O líder do time autoriza, o serviço republica a partir do banco, e o time confere em Sinistros que há um só sinistro para o número.",
+    "C12": "Limite de 2 segundos para Apólices. Somado aos 3 segundos do Antifraude e a 1 da gravação, cabe nos 10 segundos.",
+    "C13": "Desenhar as duas entregas: vistoria.pedido.v1 para a Vistoria Digital e analise.pedido.v1 para o analista, as duas pelo RabbitMQ e com fila de erros.",
+    "C14": "Uma rotina, a cada minuto, retoma o aviso gravado sem decisão. Nesse intervalo, o reenvio devolve o protocolo.",
+    "C15": "A data e a hora do aviso vão na mensagem de abertura. Regulação confirmou que o prazo de 30 dias conta por elas.",
+    "C16": "As faltas estão tratadas nas respostas de C5 a C13. O ADR e o diagrama precisam mostrar cada uma.",
+    "P9": "Vale o catálogo: o time Regulação. O plantão dele recebe o alerta, e o líder dele autoriza e confere. Onde escrevi time Sinistros, leia time Regulação.",
+    "P10": "As duas respostas voltam por eventos que já existem no RabbitMQ: vistoria.resultado.v1, com o valor confirmado, e analise.resultado.v1, com a decisão do analista. O serviço lê os dois e, a partir de R$ 8.000, envia o aviso para analise.pedido.v1.",
+    "C17": "Nesse caso, as 4 horas úteis contam de quando o valor confirmado chega ao serviço.",
+    "C18": "O prazo é o mesmo da triagem: um dia útil. Se a recusa for desfeita, o serviço retoma o aviso, com a data e a hora originais.",
+    "C19": "O serviço tem fila própria, ligada ao evento, com fila de erros. Regulação confirmou.",
+    "C20": "Depois desta versão do ADR, peço o ajuste do diagrama com todos esses pontos.",
+    "P11": "A central registra o pedido no Aviso de Sinistro, pelo protocolo. O serviço envia o pedido para analise.pedido.v1, também quando é uma recusa, e a decisão volta por analise.resultado.v1.",
+    "P12": "O time Canais Digitais, dono do aplicativo. O plantão dele recebe os alertas das filas que o serviço lê. Os detalhes que restarem ficam como pendência no ADR, para o refinamento com os times, sem nova pergunta.",
+    "C21": "Cada pedido leva um identificador próprio. Regulação confirmou que separa por ele a repetição do pedido novo.",
+    "C22": "Um dia útil são 10 horas úteis, das 8h às 18h, a partir do registro do pedido. O de sexta-feira às 17h vence na segunda-feira às 17h.",
+    "C23": "[Não muda nada] O ADR já traz este ponto como pendência, para o refinamento com Regulação e Vistoria Digital.",
+    "D2": "Valem o ADR e o diagrama: falta a faixa, o aplicativo pede que o segurado complete o aviso. A S7 só vale para o aviso novo.",
+    "D3": "O líder do time Regulação autoriza e confere, como diz a P9.",
+    "D4": "[Não há choque] A curadoria fica como registro do que se supunha. Vale a correção da S4: 5 anos a partir do encerramento.",
+    "D5": "O ajuste do diagrama está concluído. Tire essa pendência do ADR. Os detalhes que restarem ficam como pendência, sem nova pergunta.",
 }
 CORRECAO = "Os 5 anos contam a partir do encerramento do sinistro, e não da data do aviso."
-AJUSTE_ADR = (
-    "Incorpore as respostas e corrija as críticas do Revisor. Registre também a recusa por vigência, com revisão pelo "
-    "analista (C5). Defina finalidade, acesso e prazo dos dados do banco (C7). Liste os campos da abertura, sem placa "
-    "nem documento (C8). Regulação confirmou que o pacote ignora abertura repetida (C9). Descreva o reprocessamento da "
-    "fila de erros (C10). Envie a vistoria pela fila vistoria.pedido.v1 (C11). Limite Apólices a 2 segundos (C12)."
-)
+CRITICA_CENTRAL = "C5"
+SUPOSICAO_CORRIGIDA = "S4"
 AJUSTE_FLUXO = (
-    "Mostre a gravação do resultado da triagem e da recusa por vigência, a revisão de cada uma pelo analista, e o "
-    "pedido de vistoria pela fila vistoria.pedido.v1, com fila de erros. Mantenha o diagrama legível."
+    "Siga a versão atual do ADR: mostre o registro da recusa por vigência, a revisão pelo analista e as filas de "
+    "análise, vistoria, resultado e andamento. Mantenha o diagrama legível."
 )
 
 
@@ -562,64 +591,130 @@ def _resultado_completo(t: Tour, r: Ritmo) -> None:
     t.ver(t.p.get_by_role("group", name="Fase 3: Revisão"), 1.0)
     t.a.apontar(trilho.locator(".losango").last, 1.5)
     r.sincronizar("Uma delas")
-    t.ver(t.trecho("a recusa por falta de apólice vigente é decisão automática"), 3.0)
+    t.ver(t.trecho("a recusa por falta de vigência também é decisão automática"), 3.0)
     r.sincronizar("O sistema de apólices")
-    t.ver(t.trecho("A manutenção semanal de 2 horas"), 3.0)
+    t.ver(t.trecho("Apólices para aos domingos, das 2h às 4h"), 3.0)
+
+
+def vista(t: Tour, id_: int = 2) -> dict:
+    return t.p.request.get(f"{BASE}/api/execucoes/{id_}/revisao").json()
+
+
+def abertas(v: dict, tipo: str) -> list[str]:
+    """Os itens que ainda esperam o arquiteto: sem resposta ou com "não sei"."""
+    return [
+        x["codigo"]
+        for x in v[tipo]
+        if (x["resposta"] or {"tipo": "nao_sei"})["tipo"] == "nao_sei" and x.get("aberta", True)
+    ]
+
+
+def item(t: Tour, codigo: str) -> Locator:
+    return t.p.locator(".q").filter(has=t.p.get_by_text(codigo, exact=True)).first
+
+
+def decidir(t: Tour, codigo: str, rapido: bool) -> None:
+    """Responde o item. Com o botão no começo, "[Não muda nada] motivo", usa o botão."""
+    texto, botao = RESPOSTAS[codigo], "Registrar resposta"
+    if m := re.match(r"\[(.+?)\] (.+)", texto):
+        botao, texto = m[1], m[2]
+    t.escrever(f"resposta-{codigo}", texto, rapido)
+    t.a.clicar(t.botao(botao, item(t, codigo)), 0.1)
+    t.a.sem_foco()
+    item(t, codigo).locator(".resp").wait_for()
+    t.a.esperar(0.4)
+
+
+@cena("choque")
+def _choque(t: Tour, r: Ritmo) -> None:
+    t.ir("revisao/2")
+    partes = t.p.get_by_role("navigation", name="Partes da revisão")
+    t.a.apontar(partes.get_by_role("button").first, 0.8)
+    r.sincronizar("O card diz")
+    d1 = item(t, "D1")
+    t.ver(d1.locator("figure").nth(0), 1.5)
+    r.sincronizar("A página de")
+    t.ver(d1.locator("figure").nth(1), 1.5)
+    r.sincronizar("Com oito mil")
+    t.ver(d1, 2.5)
+    r.sincronizar("Rafael decide")
+    decidir(t, "D1", rapido=False)
+    with t.g.acelerar():
+        for codigo in abertas(vista(t), "divergencias"):
+            decidir(t, codigo, rapido=True)
 
 
 @cena("perguntas")
 def _perguntas(t: Tour, r: Ritmo) -> None:
-    t.ir("revisao/2")
     partes = t.p.get_by_role("navigation", name="Partes da revisão")
-    t.a.apontar(partes.get_by_role("button").first, 0.8)
-
-    def responder(codigo: str, rapido: bool) -> None:
-        t.escrever(f"resposta-{codigo}", RESPOSTAS[codigo], rapido)
-        bloco = t.p.locator(".q", has=t.p.locator(f"[id='resposta-{codigo}']"))
-        t.a.clicar(t.botao("Registrar resposta", bloco), 0.1)
-        t.a.sem_foco()
-        t.p.locator(".resp", has_text=RESPOSTAS[codigo][:40]).wait_for()
-        t.a.esperar(0.4)
-
+    t.a.clicar(partes.get_by_role("button", name="pergunta"), 0.5)
+    faltam = abertas(vista(t), "perguntas")
     r.sincronizar("Quem calcula")
-    responder("P1", rapido=False)
+    decidir(t, "P3", rapido=False)
     r.sincronizar("Quem gera")
-    responder("P2", rapido=False)
-    r.sincronizar("Ele responde às outras")
+    decidir(t, "P4", rapido=False)
+    r.sincronizar("Ele responde")
     with t.g.acelerar():
-        for codigo in ("P3", "P4", "P5", "P6", "P7", "P8"):
-            responder(codigo, rapido=True)
+        for codigo in faltam:
+            if codigo not in ("P3", "P4"):
+                decidir(t, codigo, rapido=True)
     r.sincronizar("Cada resposta")
-    t.ver(t.p.locator(".resp").first, 2.0)
+    t.ver(t.p.locator("section", has=t.p.locator("#perguntas")).locator(".resp").first, 2.0)
+
+
+@cena("criticas")
+def _criticas(t: Tour, r: Ritmo) -> None:
+    partes = t.p.get_by_role("navigation", name="Partes da revisão")
+    t.a.clicar(partes.get_by_role("button", name="crítica"), 0.5)
+    t.ver(t.p.locator(".portao-na-revisao").last, 1.5)
+    faltam = abertas(vista(t), "criticas")
+    r.sincronizar("Rafael diz")
+    t.ver(item(t, CRITICA_CENTRAL), 1.5)
+    decidir(t, CRITICA_CENTRAL, rapido=False)
+    r.sincronizar("As outras")
+    with t.g.acelerar():
+        for codigo in faltam:
+            if codigo != CRITICA_CENTRAL:
+                decidir(t, codigo, rapido=True)
 
 
 @cena("suposicoes")
 def _suposicoes(t: Tour, r: Ritmo) -> None:
     partes = t.p.get_by_role("navigation", name="Partes da revisão")
-    t.a.clicar(partes.get_by_role("button", name="suposições"), 0.5)
-
-    def bloco(codigo: str) -> Locator:
-        return t.p.locator(".q").filter(has=t.p.get_by_text(codigo, exact=True))
+    t.a.clicar(partes.get_by_role("button", name="suposiç"), 0.5)
+    todas = [s["codigo"] for s in vista(t)["suposicoes"]]
 
     def confirmar(codigo: str) -> None:
-        t.a.clicar(t.botao("Confirmar", bloco(codigo)), 0.1)
+        t.a.clicar(t.botao("Confirmar", item(t, codigo)), 0.1)
         t.a.sem_foco()
-        bloco(codigo).get_by_text("Confirmada").wait_for()
+        item(t, codigo).get_by_text("Confirmada").wait_for()
         t.a.esperar(0.4)
 
-    r.sincronizar("Rafael confirma")
-    t.ver(bloco("S1"), 1.0)
-    confirmar("S1")
-    r.sincronizar("Esta outra")
-    t.a.clicar(t.botao("Corrigir", bloco("S3")), 0.4)
-    t.a.digitar(bloco("S3").locator("textarea"), CORRECAO, 18, limpar=True)
-    t.a.clicar(bloco("S3").locator("form button").first, 0.1)
+    r.sincronizar("Rafael corrige")
+    corrigida = item(t, SUPOSICAO_CORRIGIDA)
+    t.ver(corrigida, 1.0)
+    t.a.clicar(t.botao("Corrigir", corrigida), 0.4)
+    t.a.digitar(corrigida.locator("textarea"), CORRECAO, 18, limpar=True)
+    t.a.clicar(corrigida.locator("form button").first, 0.1)
     t.a.sem_foco()
-    bloco("S3").get_by_text("Corrigida").wait_for()
+    corrigida.get_by_text("Corrigida").wait_for()
     r.sincronizar("Depois confirma")
     with t.g.acelerar():
-        for codigo in ("S2", "S4", "S5", "S6"):
-            confirmar(codigo)
+        for codigo in todas:
+            if codigo != SUPOSICAO_CORRIGIDA:
+                confirmar(codigo)
+
+
+def percorrer_diagrama(t: Tour, diagrama: Locator) -> None:
+    """O diagrama abre no tamanho natural, maior que a tela: centraliza algumas caixas, uma de cada vez."""
+    caixas = diagrama.locator("svg g.node")
+    t.a.sem_foco()
+    for k in (0, caixas.count() // 3, caixas.count() * 2 // 3):
+        caixas.nth(k).evaluate(
+            "el => el.scrollIntoView({block: 'center', inline: 'center', behavior: 'smooth'})"
+        )
+        t.a.assentar()
+        t.a.esperar(1.6)
 
 
 def aba(t: Tour, nome: str) -> Locator:
@@ -633,54 +728,106 @@ def aba(t: Tour, nome: str) -> Locator:
 @cena("artefatos")
 def _artefatos(t: Tour, r: Ritmo) -> None:
     partes = t.p.get_by_role("navigation", name="Partes da revisão")
-    t.a.clicar(partes.get_by_role("button", name="artefatos"), 0.5)
+    t.a.clicar(partes.get_by_role("button", name="artefato"), 0.5)
     painel = aba(t, "ADR")
     r.sincronizar("Cada uma diz")
     t.ver(painel.locator("ol > li").first, 2.0)
     r.sincronizar("Esta é a central")
-    t.ver(painel.locator("ol > li").nth(1), 2.0)
+    t.ver(painel.locator("ol > li").filter(has_text="Gravar a decisão e a abertura").first, 2.0)
     r.sincronizar("O diagrama mostra")
-    t.a.clicar(partes.get_by_role("button", name="artefatos"), 0.4)
+    t.a.clicar(partes.get_by_role("button", name="artefato"), 0.4)
     painel = aba(t, "Diagrama de fluxo")
     painel.locator(".diag svg").wait_for(timeout=60_000)
-    t.ver(painel.locator(".diag"), 3.0)
+    percorrer_diagrama(t, painel.locator(".diag"))
     r.sincronizar("Ele também sai")
     t.ver(painel.locator(".arquivos").first, 1.5)
 
 
-def pedir_ajuste(t: Tour, nome: str, comentario: str) -> None:
-    painel = t.p.get_by_role("tabpanel", name=nome)
-    t.a.clicar(t.botao("Pedir ajuste", painel), 0.5)
-    t.a.digitar(painel.get_by_label("O que ajustar"), comentario, 9)
-    t.a.clicar(t.botao("Enviar o ajuste", painel), 0.1)
-    t.a.sem_foco()
+def esperar_versao(t: Tour, nome: str, versao: int) -> None:
     tab = t.p.get_by_role("tab", name=nome).first
     with t.g.acelerar():
-        tab.get_by_text("v2 para decidir").wait_for(timeout=15 * 60_000)
+        tab.get_by_text(f"v{versao} ").wait_for(timeout=15 * 60_000)
         t.a.esperar(1.0)
 
 
-@cena("ajuste-adr")
-def _ajuste_adr(t: Tour, r: Ritmo) -> None:
+def atualizar_adr(t: Tour) -> None:
+    """O agente refaz o ADR com o que o arquiteto decidiu."""
+    painel = aba(t, "ADR")
+    versao = next(a["versao"] for a in vista(t)["artefatos"] if a["tipo"] == "adr")
+    t.a.clicar(t.botao("Atualizar com as respostas", painel), 0.1)
+    t.a.sem_foco()
+    esperar_versao(t, "ADR", versao + 1)
+
+
+@cena("atualizar-adr")
+def _atualizar_adr(t: Tour, r: Ritmo) -> None:
     partes = t.p.get_by_role("navigation", name="Partes da revisão")
-    t.a.clicar(partes.get_by_role("button", name="artefatos"), 0.4)
-    aba(t, "ADR")
-    r.sincronizar("Ele pede")
-    pedir_ajuste(t, "ADR", AJUSTE_ADR)
-    t.a.clicar(partes.get_by_role("button", name="artefatos"), 0.4)
+    t.a.clicar(partes.get_by_role("button", name="artefato"), 0.4)
+    painel = aba(t, "ADR")
+    t.ver(painel.locator(".alerta"), 2.0)
+    r.sincronizar("Em um clique")
+    atualizar_adr(t)
+    t.a.clicar(partes.get_by_role("button", name="artefato"), 0.4)
     t.a.apontar(t.p.get_by_role("tab", name="ADR").first, 1.5)
+
+
+def decidir_o_resto(t: Tour) -> None:
+    """Decide tudo o que ainda está aberto e confirma as suposições novas."""
+    v = vista(t)
+    for tipo in ("divergencias", "perguntas", "criticas"):
+        for codigo in abertas(v, tipo):
+            decidir(t, codigo, rapido=True)
+    for s in v["suposicoes"]:
+        if s["conferencia"] is None:
+            t.a.clicar(t.botao("Confirmar", item(t, s["codigo"])), 0.1)
+            t.a.sem_foco()
+            item(t, s["codigo"]).get_by_text("Confirmada").wait_for()
+
+
+@cena("perguntas-novas")
+def _perguntas_novas(t: Tour, r: Ritmo) -> None:
+    """O agente contesta uma resposta; o que o arquiteto decide pede outra versão."""
+    partes = t.p.get_by_role("navigation", name="Partes da revisão")
+    t.a.clicar(partes.get_by_role("button", name="pergunta"), 0.5)
+    t.ver(item(t, "P9"), 2.5)
+    r.sincronizar("Rafael responde")
+    decidir(t, "P9", rapido=False)
+    r.sincronizar("Depois decide")
+    with t.g.acelerar():
+        decidir_o_resto(t)
+        t.a.clicar(partes.get_by_role("button", name="artefato"), 0.4)
+        atualizar_adr(t)
+
+
+@cena("fechar-adr")
+def _fechar_adr(t: Tour, r: Ritmo) -> None:
+    partes = t.p.get_by_role("navigation", name="Partes da revisão")
+    t.a.clicar(partes.get_by_role("button", name="pergunta"), 0.5)
+    r.sincronizar("Um deles")
+    t.ver(item(t, "P12"), 2.5)
+    r.sincronizar("Rafael decide")
+    decidir(t, "P12", rapido=False)
+    with t.g.acelerar():
+        decidir_o_resto(t)
+        t.a.clicar(partes.get_by_role("button", name="artefato"), 0.4)
+        atualizar_adr(t)
 
 
 @cena("ajuste-diagrama")
 def _ajuste_diagrama(t: Tour, r: Ritmo) -> None:
     partes = t.p.get_by_role("navigation", name="Partes da revisão")
-    aba(t, "Diagrama de fluxo")
-    r.sincronizar("Faltavam")
-    pedir_ajuste(t, "Diagrama de fluxo", AJUSTE_FLUXO)
-    t.a.clicar(partes.get_by_role("button", name="artefatos"), 0.4)
+    t.a.clicar(partes.get_by_role("button", name="artefato"), 0.4)
+    painel = aba(t, "Diagrama de fluxo")
+    r.sincronizar("Rafael pede")
+    t.a.clicar(t.botao("Pedir ajuste", painel), 0.5)
+    t.a.digitar(painel.get_by_label("O que ajustar"), AJUSTE_FLUXO, 9)
+    t.a.clicar(t.botao("Enviar o ajuste", painel), 0.1)
+    t.a.sem_foco()
+    esperar_versao(t, "Diagrama de fluxo", 2)
+    t.a.clicar(partes.get_by_role("button", name="artefato"), 0.4)
     diagrama = t.p.get_by_role("tabpanel", name="Diagrama de fluxo").locator(".diag")
     diagrama.locator("svg").wait_for(timeout=60_000)
-    t.ver(diagrama, 4.0)
+    percorrer_diagrama(t, diagrama)
 
 
 # --- bloco 4: aceitar e entregar ------------------------------------------------------------------
@@ -689,31 +836,85 @@ def _ajuste_diagrama(t: Tour, r: Ritmo) -> None:
 @cena("nova-versao")
 def _nova_versao(t: Tour, r: Ritmo) -> None:
     partes = t.p.get_by_role("navigation", name="Partes da revisão")
-    t.a.clicar(partes.get_by_role("button", name="artefatos"), 0.4)
+    t.a.clicar(partes.get_by_role("button", name="artefato"), 0.4)
     painel = aba(t, "ADR")
     itens = painel.locator("ol > li")
     t.ver(painel.locator("h3").first, 1.0)
     r.sincronizar("A recusa por falta")
-    t.ver(itens.filter(has_text="Registrar a recusa por falta de vigência").first, 2.0)
-    r.sincronizar("E quem revê")
-    t.ver(itens.filter(has_text="Dar ao analista a revisão da recusa").first, 2.0)
-    r.sincronizar("Nesta etapa")
-    t.a.focar(t.botao("Aceitar", painel))
-    t.a.esperar(1.0)
+    t.ver(itens.filter(has_text="Gravar toda recusa por vigência").first, 2.0)
+    r.sincronizar("E o limite")
+    t.ver(itens.filter(has_text="Triar assim").first, 2.0)
+
+
+def aceitar(t: Tour) -> None:
+    partes = t.p.get_by_role("navigation", name="Partes da revisão")
+    for a in vista(t)["artefatos"]:
+        if a["situacao"] == "aceito":
+            continue
+        nome = {"curadoria": "Relatório de curadoria", "adr": "ADR", "fluxo": "Diagrama de fluxo"}
+        t.a.clicar(partes.get_by_role("button", name=re.compile("artefato")), 0.2)
+        painel = aba(t, nome[a["tipo"]])
+        t.a.clicar(t.botao("Aceitar", painel), 0.1)
+        t.a.sem_foco()
+        painel.get_by_text("Aceito", exact=True).wait_for()
 
 
 @cena("aceitar")
 def _aceitar(t: Tour, r: Ritmo) -> None:
     partes = t.p.get_by_role("navigation", name="Partes da revisão")
-    for nome in ("Relatório de curadoria", "ADR", "Diagrama de fluxo"):
-        t.a.clicar(partes.get_by_role("button", name=re.compile("artefato")), 0.2)
-        painel = aba(t, nome)
-        t.a.clicar(t.botao("Aceitar", painel), 0.1)
-        t.a.sem_foco()
-        painel.get_by_text("Aceito", exact=True).wait_for()
+    t.a.clicar(partes.get_by_role("button", name="crítica"), 0.5)
+    r.sincronizar("Rafael registra")
+    for codigo in abertas(vista(t), "criticas"):
+        decidir(t, codigo, rapido=False)
+    r.sincronizar("Depois aceita")
+    aceitar(t)
+    r.sincronizar("Mas a entrega")
+    t.ver(t.p.locator("#entrega ~ .vazio").first, 2.0)
+
+
+@cena("confronto")
+def _confronto(t: Tour, r: Ritmo) -> None:
+    secao = t.p.locator("section", has=t.p.locator("#confronto"))
+    t.ver(secao, 1.0)
+    t.a.clicar(t.botao("Confrontar as regras", secao), 0.5)
+    t.a.sem_foco()
+    with t.g.acelerar():
+        while vista(t)["estado"] == "em_confronto":
+            t.p.wait_for_timeout(1000)
+        t.p.wait_for_timeout(2500)
+
+
+@cena("segundo-resultado")
+def _segundo_resultado(t: Tour, r: Ritmo) -> None:
+    partes = t.p.get_by_role("navigation", name="Partes da revisão")
+    t.a.topo()
+    t.a.apontar(partes.get_by_role("button").first, 0.8)
+    r.sincronizar("Este, por exemplo")
+    d3 = item(t, "D3")
+    t.ver(d3.locator(".perg"), 1.5)
+    r.sincronizar("A resposta do Rafael")
+    t.ver(d3.locator("figure").nth(0), 1.5)
+    r.sincronizar("O ADR diz")
+    t.ver(d3.locator("figure").nth(1), 1.5)
+    r.sincronizar("Sem esta segunda")
+    t.ver(d3, 2.5)
+    r.sincronizar("Rafael decide")
+    decidir(t, "D3", rapido=False)
+    r.sincronizar("Depois resolve")
+    with t.g.acelerar():
+        decidir_o_resto(t)
+        t.a.clicar(partes.get_by_role("button", name="artefato"), 0.4)
+        atualizar_adr(t)
+
+
+@cena("ultimo-aceite")
+def _ultimo_aceite(t: Tour, r: Ritmo) -> None:
+    aceitar(t)
     r.sincronizar("A barra do topo")
-    t.a.focar(partes)
+    t.a.topo()
+    t.a.focar(t.p.get_by_role("navigation", name="Partes da revisão"))
     t.a.esperar(1.5)
+    assert not vista(t)["pendencias"], vista(t)["pendencias"]
 
 
 @cena("entregar")

@@ -62,3 +62,8 @@ paginas:
     html: >-
       <p>O RabbitMQ é a mensageria corporativa. O nome da fila segue dominio.fato.versao, como sinistro.abertura.v1.
       Cada fila tem uma fila de erros com o sufixo .dlq, retenção de 14 dias e alerta para o time dono.</p>
+  - id: "70103"
+    titulo: Alçadas da regulação de sinistro auto
+    html: >-
+      <p>Quem decide o próximo passo de um sinistro de automóvel, pelo dano estimado:</p><ul><li>Abaixo de R$ 8.000:
+      vistoria por imagem, sem analista.</li><li>A partir de R$ 8.000: o analista de sinistros decide.</li></ul>

@@ -4,7 +4,7 @@
 
 A plataforma é standalone, atende um usuário por instalação e roda em contêiner na máquina dele. O arquiteto cria agentes, skills, Mandates (as regras de arquitetura da casa) e workflows só por formulários na web, sem editar TOML, JSON, YAML nem Python. A U1 trouxe o esqueleto e as telas **Configurações → Modelo** e **Configurações → Atlassian**, cada uma com um botão **Testar conexão**. A U2 trouxe os cadastros de Mandates, Skills e Agentes e a exportação e importação de pacotes. A U3 trouxe a conversa com um agente. A U4 trouxe os artefatos. A U5 trouxe os workflows e as execuções. A U6 trouxe a revisão e a entrega. A U7 trouxe a retomada de execuções interrompidas e a cifra dos segredos. Veja [Workflows e execuções](#workflows-e-execuções).
 
-Para ver a plataforma em uso, assista ao [vídeo narrado de 11 minutos](docs/video/README.md), com um card incompleto e um completo.
+Para ver a plataforma em uso, assista ao [vídeo narrado de 15 minutos](docs/video/README.md), com um card incompleto e um completo.
 
 ## Instalar e subir
 
@@ -142,7 +142,7 @@ Um erro do modelo vira uma mensagem na conversa. Estes erros aparecem assim:
 - gateway que responde fora do formato
 - fim anormal do Claude Code: a mensagem mostra o motivo e avisa que o custo daquela chamada se perdeu
 
-Se o cadastro do agente lista artefatos, ele os entrega na conversa, e você os vê e baixa. Para revisar e entregar no Confluence e no Jira, use um workflow. Veja [Workflows e execuções](#workflows-e-execuções).
+Se o cadastro do agente lista artefatos, ele os entrega na conversa, e você os vê e baixa. A [conferência de citações](#acompanhar-uma-execução) das execuções vale aqui, para o ADR e o relatório de curadoria. Na conversa, as fontes são os mandates vigentes, o que o agente leu ao responder e o que você escreveu. Para revisar e entregar no Confluence e no Jira, use um workflow. Veja [Workflows e execuções](#workflows-e-execuções).
 
 ## Workflows e execuções
 
@@ -366,4 +366,4 @@ Para a web com recarga, deixe a API rodando e rode:
 npm --prefix web run dev
 ```
 
-O Vite repassa `/api` para a porta 8000. O protótipo aprovado da interface está em `prototipo/index.html`.
+O Vite repassa `/api` para a porta 8000. O protótipo aprovado da interface, em `prototipo/index.html`, é a referência inicial, de antes da revisão com confronto das regras. Onde ele difere do app, vale o app.

@@ -4,8 +4,8 @@
 
 O arquiteto Rafael usa a plataforma em dois cards de uma seguradora fictícia, a Horizonte Seguros:
 
-- **SEG-1042, incompleto:** pede para agilizar o endosso de apólice auto, sem meta, volume nem critérios de aceite. O portão da curadoria não atende, e a revisão para em sete perguntas para a área de negócio. Nada é entregue.
-- **SEG-1057, completo:** pede o aviso de sinistro auto pelo aplicativo. Rafael responde a oito perguntas, confere seis suposições, pede dois ajustes, aceita os artefatos e entrega.
+- **SEG-1042, incompleto:** pede para agilizar o endosso de apólice auto, sem meta, volume nem critérios de aceite. O portão da curadoria não atende, e a revisão para em nove perguntas. Rafael responde “Não sei” à primeira, que continua aberta. Nada é entregue.
+- **SEG-1057, completo:** pede o aviso de sinistro auto pelo aplicativo. O card e uma página do Confluence discordam no valor exato de R$ 8.000, e a plataforma mostra os dois trechos. Rafael decide o choque, as perguntas e as críticas, e o agente atualiza o ADR. Um segundo confronto das regras acha mais quatro pontos. Depois deles, Rafael aceita os artefatos e entrega.
 
 ## O que é real e o que é simulado
 
@@ -13,13 +13,14 @@ O arquiteto Rafael usa a plataforma em dois cards de uma seguradora fictícia, a
 | --- | --- |
 | Plataforma | Real: o código deste repositório, com banco novo. |
 | Modelo | Real: Claude Code headless desta máquina, pela ponte, no nível forte. Custo registrado pela plataforma: US$ @CUSTO@. |
-| Conversa, execuções, perguntas, críticas, ADR, diagramas e ajustes | Reais: escritos pelo modelo durante a gravação. |
-| Respostas, correção e pedidos de ajuste do arquiteto | Escritos para o vídeo, depois de ler o que o modelo perguntou. |
+| Conversa, execuções, perguntas, críticas, confrontos, ADR e diagramas | Reais: escritos pelo modelo durante a gravação. |
+| Respostas, correção e pedido de ajuste do arquiteto | Escritos para o vídeo, depois de ler o que o modelo perguntou. |
+| Choque dos R$ 8.000 | Preparado para o vídeo: a página de alçadas foi escrita para discordar do card. Quem achou o choque foi o modelo. |
 | Jira e Confluence | Simulados. A plataforma fala com o transporte falso, e as páginas vistas no vídeo mostram o que ele recebeu. |
 | Empresa, pessoas, cards e catálogo de sistemas | Fictícios. |
 | Voz | Sintética: Piper, `@VOZ@`. |
 
-As esperas longas estão aceleradas, e a tela mostra quantas vezes. A gravação foi feita em blocos, na mesma sessão da plataforma.
+As esperas longas estão aceleradas, e a tela mostra quantas vezes. A gravação foi feita em blocos, com o mesmo banco. Algumas cenas da revisão foram gravadas de novo, a partir de cópias do banco, por erros do script e por um defeito visual corrigido na plataforma. O custo não inclui uma tentativa que falhou.
 
 ## Capítulos
 
@@ -27,7 +28,7 @@ As esperas longas estão aceleradas, e a tela mostra quantas vezes. A gravação
 
 ## Como refazer
 
-O modelo responde de outro jeito a cada execução. Por isso, as cenas marcadas com `# resultado real` no `roteiro.yaml` precisam ser revistas depois de cada gravação nova.
+O modelo responde de outro jeito a cada execução. Por isso, as cenas marcadas com `# resultado real` no `roteiro.yaml` precisam ser revistas depois de cada gravação nova. No `gravar.py`, revise também `RESPOSTAS`, que traz o que Rafael responde a cada código, e os trechos procurados na tela.
 
 1. Suba a ponte e a plataforma, com a porta do MCP em 8766:
 
