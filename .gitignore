@@ -8,3 +8,4 @@ dist/
 dados/
 .env
 .claude/worktrees/
+data/

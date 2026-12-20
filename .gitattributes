@@ -4,3 +4,4 @@ decisions.tsv text eol=lf merge=union
 *.png binary
 *.sh text eol=lf
 tests/fixtures/**/*.yaml text eol=lf
+docs/video/*.mp4 filter=lfs diff=lfs merge=lfs -text

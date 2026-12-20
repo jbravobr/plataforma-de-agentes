@@ -4,6 +4,8 @@
 
 A plataforma é standalone, atende um usuário por instalação e roda em contêiner na máquina dele. O arquiteto cria agentes, skills, Mandates (as regras de arquitetura da casa) e workflows só por formulários na web, sem editar TOML, JSON, YAML nem Python. A U1 trouxe o esqueleto e as telas **Configurações → Modelo** e **Configurações → Atlassian**, cada uma com um botão **Testar conexão**. A U2 trouxe os cadastros de Mandates, Skills e Agentes e a exportação e importação de pacotes. A U3 trouxe a conversa com um agente. A U4 trouxe os artefatos. A U5 trouxe os workflows e as execuções. A U6 trouxe a revisão e a entrega. A U7 trouxe a retomada de execuções interrompidas e a cifra dos segredos. Veja [Workflows e execuções](#workflows-e-execuções).
 
+Para ver a plataforma em uso, assista ao [vídeo narrado de 11 minutos](docs/video/README.md), com um card incompleto e um completo.
+
 ## Instalar e subir
 
 Pré-requisito: Docker ou Podman com compose. Na raiz do repositório, rode um destes comandos:

@@ -1,0 +1,219 @@
+# Roteiro narrado do vídeo da plataforma de agentes (docs/video/plataforma-de-agentes-tour.mp4).
+#
+# Cada cena tem um id (o gravar.py tem uma função com o mesmo id), o título do capítulo e o texto da narração.
+# O texto é a legenda. O narrar.py troca cada termo de `pronuncia` pela forma falada só para o Piper.
+# As cenas marcadas com "resultado real" foram escritas depois de ler o que o modelo fez nesta gravação. Depois de
+# gravar de novo, reescreva cada uma.
+# A ordem dos termos importa: o primeiro que casa vence.
+
+voz: pt_BR-cadu-medium
+ritmo: 1.0
+pausa_frase: 0.35
+pausa_fim: 0.6
+
+pronuncia:
+  Claude Code: Clôd Côudi
+  Claude Opus: Clôd Ôpus
+  Claude: Clôd
+  Opus: Ôpus
+  headless: rédlés
+  gateway: guêituei
+  Confluence: Conflúens
+  Jira: Jíra
+  RabbitMQ: Rébit ême quê
+  SEG-1042: ségui mil e quarenta e dois
+  SEG-1057: ségui mil e cinquenta e sete
+  workflows: uórquiflôus
+  workflow: uórquiflôu
+  mandates: mêndeits
+  mandate: mêndeit
+  skills: isquíus
+  skill: isquíu
+  ADR: á dê érre
+  LLM: éle éle ême
+  LGPD: éle gê pê dê
+  API: a pê i
+  Markdown: márquidáun
+  draw.io: dró ái ôu
+  Mermaid: mêrmeid
+  PNG: pê ene gê
+  tokens: tôquens
+  token: tôquen
+  aceite: assêite
+  card: cárdi
+  cards: cárdis
+
+cenas:
+  - id: abertura
+    titulo: Abertura
+    texto: >-
+      Esta é a Plataforma de Agentes. Ela ajuda um arquiteto a transformar um card do Jira em uma solução documentada.
+      Nesta sessão, Rafael é arquiteto da Horizonte Seguros, uma seguradora fictícia. Ele vai levar dois cards ao mesmo
+      workflow: um incompleto e um completo. O modelo de linguagem é real e responde durante a gravação. O Jira e o
+      Confluence são simulados.
+  - id: temas
+    titulo: Tema claro e tema escuro
+    texto: >-
+      A plataforma começa vazia. No pé do menu, Rafael escolhe o tema. Este é o escuro. Este é o claro, que ele prefere
+      hoje.
+  - id: modelo
+    titulo: Escolher o modelo de linguagem
+    texto: >-
+      Primeiro, o modelo de linguagem. Há duas opções: o Claude Code instalado nesta máquina, ou o gateway da empresa.
+      Rafael escolhe o Claude Code, no modo headless. Ele informa o endereço da ponte e o token, que fica cifrado.
+      Nenhuma chave de API entra na plataforma. Agora ele salva e testa a conexão. O teste faz uma pergunta mínima ao
+      modelo, e a resposta chega de verdade.
+  - id: atlassian
+    titulo: Conectar o Jira e o Confluence
+    texto: >-
+      Depois, o Jira e o Confluence, com o site, o e-mail e o token da conta. Nesta gravação, um servidor local responde
+      no lugar dos dois. A plataforma faz as mesmas chamadas que faria ao site real.
+  - id: mandates
+    titulo: Mandates, as regras da casa
+    texto: >-
+      Os mandates são as regras de arquitetura da casa. O primeiro diz como dois domínios conversam: por eventos, na
+      mensageria corporativa. Rafael cadastra outros três. Um trata de dados pessoais, um de falhas e repetições, e um de
+      decisões automáticas, que precisam de explicação. Os agentes vão ler e citar estas regras.
+  - id: skill
+    titulo: Uma skill de sinistros
+    texto: >-
+      Uma skill ensina um assunto aos agentes. Esta reúne o que Rafael sempre confere em um pedido de seguro auto: quem
+      é afetado, a vigência da apólice, os limites de valor e os prazos legais. O agente lê a descrição e decide sozinho
+      quando usar.
+  - id: agentes
+    titulo: Três agentes
+    texto: >-
+      Agora, os agentes. O primeiro é o Curador, que diz se um card está pronto. Rafael escreve as instruções, escolhe
+      as fontes que ele pode ler e marca o artefato que ele produz. No nível forte, ele usa o Claude Opus. Depois vêm o
+      Arquiteto de soluções, que escreve o ADR e o diagrama, e o Revisor, que confere tudo contra os mandates.
+  - id: workflow
+    titulo: O workflow
+    texto: >-
+      Com os agentes prontos, Rafael parte do modelo de workflow. São três fases: curadoria, artefatos e revisão. A
+      plataforma já sugere o agente de cada uma. A primeira e a última terminam em um portão, que é este losango. O
+      portão dá um veredito, mas não para a execução.
+  - id: card-incompleto
+    titulo: O card incompleto
+    texto: >-
+      Este é o primeiro card, o SEG-1042. A área quer agilizar o endosso de apólice auto. Endosso é a mudança em uma
+      apólice que já existe, como trocar de veículo. Mas o card não diz quanto tempo leva hoje, qual é a meta, nem quais
+      mudanças entram. Um colega perguntou, e a resposta foi: vamos alinhar.
+  - id: conversa
+    titulo: Perguntar a um agente
+    texto: >-
+      Antes de disparar o workflow, dá para conversar com um agente. Rafael pergunta ao Curador se o card está pronto
+      para a sprint. O Curador lê o card no Jira e responde com o que encontrou.
+  - id: disparo-incompleto
+    titulo: Disparar sobre o card incompleto
+    texto: >-
+      Agora, o workflow inteiro. Rafael informa a chave do card e dispara. As três fases rodam em segundo plano, uma
+      depois da outra. O diário mostra cada passo no momento em que acontece: o que o agente leu, o que registrou e o que
+      entregou.
+  # resultado real
+  - id: resultado-incompleto
+    titulo: O portão não atende
+    texto: >-
+      Em cerca de dois minutos, as três fases terminaram. O portão da curadoria não atende: o card não traz critérios de
+      aceite nem volume esperado. O losango vermelho marca a execução. As outras fases rodaram mesmo assim, e os agentes
+      registraram o que falta. O Curador quer saber quais endossos entram, e o que o corretor pode concluir sozinho.
+      Ele também fez uma crítica ao pedido: se a demora está na análise de risco, uma tela nova para o corretor não
+      resolve.
+  # resultado real
+  - id: relatorio-incompleto
+    titulo: O que falta no card
+    texto: >-
+      O relatório de curadoria junta as lacunas em uma lista: meta, escopo, alçada, vigência, prazo. O Arquiteto até
+      propôs um desenho, mas ele mesmo o chamou de preliminar.
+  # resultado real
+  - id: revisao-incompleto
+    titulo: Parar antes de entregar
+    texto: >-
+      Na revisão, sete perguntas esperam uma resposta que Rafael não tem. Quem sabe é a área de negócio. A entrega só
+      abre no fim da revisão, então nada vai para o Confluence nem para o Jira. Ele para aqui e leva as perguntas para a
+      Marina, que pediu a mudança. O card incompleto custou alguns minutos, e não uma sprint.
+  - id: card-completo
+    titulo: O card completo
+    texto: >-
+      O segundo card é o SEG-1057: o aviso de sinistro pelo aplicativo, com triagem automática. Este diz por que existe.
+      Hoje o aviso é por telefone, leva dezoito minutos, e vinte e dois por cento das ligações são abandonadas. Ele traz
+      regras com valores, como o limite de oito mil reais e o índice de fraude. Traz critérios que dá para testar, o
+      volume em dia de temporal, as integrações e o prazo legal.
+  - id: disparo-completo
+    titulo: Disparar sobre o card completo
+    texto: >-
+      O workflow é o mesmo. Desta vez, Rafael escreve um direcionamento, que vai para todas as fases: usar a mensageria
+      que já existe e não mexer no pacote de sinistros. Os mesmos três agentes começam a trabalhar. O Arquiteto consulta
+      o catálogo de sistemas no Confluence antes de propor a solução.
+  # resultado real
+  - id: resultado-completo
+    titulo: Um card bom, um desenho com falhas
+    texto: >-
+      Com o card completo, a história muda. O portão da curadoria atende com ressalvas, e os agentes chegam a um desenho
+      concreto. Mas o último portão não atende. O Revisor conferiu o ADR e o diagrama contra os mandates e achou oito
+      falhas. Uma delas: a recusa por falta de apólice vigente não guarda o motivo, nem prevê a revisão por uma pessoa.
+      O Curador notou outra coisa. O sistema de apólices para duas horas todo domingo, e isso não cabe na
+      disponibilidade que o card pede. Ele achou essa informação no Confluence.
+  # resultado real
+  - id: perguntas
+    titulo: Responder às perguntas
+    texto: >-
+      Agora, oito perguntas, e desta vez Rafael sabe responder. Quem calcula o dano estimado? O segurado escolhe uma
+      faixa, e a vistoria confirma depois. Quem gera o número do sinistro? O serviço novo. Ele responde às outras seis do
+      mesmo jeito, em uma ou duas frases. Cada resposta entra no ADR, com a pergunta que a originou.
+  # resultado real
+  - id: suposicoes
+    titulo: Conferir as suposições
+    texto: >-
+      Onde o card calou, os agentes supuseram, e avisaram. Rafael confirma a primeira. Esta outra ele corrige: os cinco
+      anos de guarda das fotos contam do encerramento do sinistro, e não da data do aviso. Depois confirma as demais.
+  # resultado real
+  - id: artefatos
+    titulo: O ADR e o diagrama
+    texto: >-
+      O ADR traz treze decisões. Cada uma diz o porquê, o que foi descartado e o mandate que atende. Esta é a central:
+      gravar o aviso antes de qualquer outra coisa, para nenhum se perder. O diagrama mostra o caminho principal e os de
+      falha. Ele também sai em Mermaid, em draw.io e em PNG.
+  - id: ajuste-adr
+    titulo: Pedir um ajuste no ADR
+    texto: >-
+      Rafael não edita o documento. Ele pede o ajuste em uma frase, com as falhas que o Revisor apontou. O Arquiteto de
+      soluções refaz o ADR com as respostas e as correções, e entrega uma nova versão.
+  - id: ajuste-diagrama
+    titulo: Pedir um ajuste no diagrama
+    texto: >-
+      O diagrama passa pelo mesmo caminho. Faltavam o registro da decisão automática, a revisão da recusa e a fila até a
+      vistoria. O agente redesenha e entrega a versão dois.
+  # resultado real
+  - id: nova-versao
+    titulo: O que mudou no ADR
+    texto: >-
+      A nova versão do ADR foi de treze para vinte e cinco decisões. A recusa por falta de vigência agora guarda a
+      regra, a data e o resultado. E quem revê a recusa é o analista, como Rafael respondeu. O portão não roda de novo
+      sozinho. Nesta etapa, quem confere e decide é o arquiteto.
+  - id: aceitar
+    titulo: Aceitar os artefatos
+    texto: >-
+      Rafael aceita os três artefatos: o relatório, o ADR e o diagrama. A barra do topo zera, e a entrega abre.
+  - id: entregar
+    titulo: Entregar
+    texto: >-
+      São três destinos, e cada um espera o clique dele. Primeiro, a página no Confluence, com o ADR e o diagrama em
+      anexo. Depois, um comentário no card do Jira. Por fim, os arquivos, para quem vai construir.
+  - id: publicado
+    titulo: A página e o comentário
+    texto: >-
+      Esta é a página que chegou ao Confluence simulado. O texto é o mesmo que o agente escreveu e que Rafael aceitou,
+      com as respostas dele. E este é o comentário no card, com o endereço da página. Quem abrir o card encontra a
+      solução.
+  - id: celular
+    titulo: No celular
+    texto: >-
+      A revisão também cabe no celular. A lista mostra o que espera o arquiteto, e o trilho das fases fica na vertical.
+  # resultado real
+  - id: encerramento
+    titulo: Encerramento
+    texto: >-
+      No tema escuro, o resumo da sessão. O card incompleto continua esperando, com as perguntas que a área precisa
+      responder. O card completo está entregue. As chamadas ao modelo somaram dois dólares e setenta centavos, pelo
+      registro da própria plataforma. O modelo leu, propôs e criticou. Quem decidiu foi o arquiteto. Esta foi a
+      Plataforma de Agentes.
