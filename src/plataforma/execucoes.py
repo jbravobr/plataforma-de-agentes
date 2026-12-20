@@ -7,6 +7,7 @@ Formato dos dados (nenhum segredo entra aqui):
 - `estado` segue a máquina TRANSICOES: na_fila → em_andamento → esperando_revisao | falhou |
   interrompida, e interrompida → em_andamento quando o arquiteto retoma. Na revisão (U6):
   esperando_revisao ⇄ pronta_para_entrega, esperando_revisao → em_ajuste → esperando_revisao,
+  esperando_revisao → em_confronto → esperando_revisao | pronta_para_entrega,
   pronta_para_entrega → entregando → entregue | pronta_para_entrega. Uma transição fora da
   tabela levanta TransicaoInvalida. `motivo` diz, numa frase que o arquiteto lê, por que a
   execução falhou ou foi interrompida, ou por que o último ajuste ou a última entrega não saiu.
@@ -18,15 +19,22 @@ Formato dos dados (nenhum segredo entra aqui):
   texto final do agente, que vai às fases seguintes.
 - VereditoDoPortao{veredito atende|ressalvas|nao_atende|sem_veredito, motivo}: o portão marca a
   execução e ela segue. `marcada` é calculada: há um portão que não atende ou ficou sem veredito.
-- Registro{codigo, tipo suposicao|critica|pergunta, texto, fase, autor, em}: o que os agentes
-  registram pela ferramenta registrar, e as críticas que a própria plataforma registra (fase sem
-  o artefato esperado, portão sem veredito, modelo que recusou a fase). O código é S1, C1, P1.
-  Numa fase, o mesmo tipo com o mesmo texto é um item só.
+- Registro{codigo, tipo suposicao|critica|pergunta|divergencia, texto, fase, autor, em, trechos,
+  caso, limite}: o que os agentes registram pela ferramenta registrar, e o que a própria
+  plataforma registra: as críticas (fase sem o artefato esperado, portão sem veredito ou não
+  atendido, modelo que recusou a fase) e as divergências do confronto, com os trechos que se
+  chocam e o caso concreto. `limite` é o valor exato que ficou sem regra certa. O código é S1, C1,
+  P1, D1. Numa fase, o mesmo tipo com o mesmo texto é um item só.
 - Evento{em, quem, texto, tipo}: a linha do tempo, na ordem em que as coisas aconteceram.
-- Revisao{respostas: {P1: Resposta{texto, em}}, suposicoes: {S1: Confirmada | Corrigida},
-  decisoes: {número do artefato: DecisaoDeArtefato}}: o que o arquiteto decidiu. A decisão é
-  Aceito{versao} ou Ajuste{versao, comentario}; o aceite vale só para a versão aceita, e o Ajuste
-  só existe enquanto a execução está em_ajuste.
+- Revisao{respostas: {P1: Resposta{texto} | NaoSei | Descartada{motivo}}, suposicoes:
+  {S1: Confirmada | Corrigida}, decisoes: {número do artefato: DecisaoDeArtefato}, vistas:
+  {número do ADR: {código: texto}}}: o que o arquiteto decidiu. Uma pergunta, uma divergência e
+  uma crítica recebem resposta; NaoSei deixa o item aberto. A decisão é Aceito{versao} ou
+  Ajuste{versao, comentario}; o aceite vale só para a versão aceita, e o Ajuste só existe enquanto
+  a execução está em_ajuste. `vistas` são as respostas que cada ADR já levou em conta.
+- Confronto{passadas, visto, em, resolvidas, notas}: a conferência de todas as regras umas contra
+  as outras (confronto.py). `visto` é o retrato do que a última passada leu: o que mudou depois
+  não foi conferido. None é uma execução de antes do confronto existir.
 - Entrega{confluence, jira, download: Pendente | Feito{em} | Falhou{em, motivo}, pagina,
   comentario}: um estado por destino. A página e o comentário guardam onde a entrega saiu, para
   publicar de novo no mesmo lugar. O card colado só tem o download.
@@ -42,6 +50,7 @@ tela consultar. A thread é a casca: quando a plataforma reinicia, a execução 
 ou em andamento vira interrompida, nunca fica presa. Retomada, ela segue da fase que parou: as
 fases feitas, os registros e os artefatos ficam, e o modelo não roda de novo para elas."""
 
+import json
 import logging
 import threading
 import time
@@ -66,7 +75,8 @@ from sqlalchemy import (
 from sqlalchemy import update as atualizar
 
 from plataforma import agente as agentes
-from plataforma.artefatos import ESPECIES, Autor, Entregue, Origem
+from plataforma import limites
+from plataforma.artefatos import ESPECIES, Atual, Autor, Entregue, Origem
 from plataforma.cadastros import (
     AGENTES,
     WORKFLOWS,
@@ -79,6 +89,7 @@ from plataforma.cadastros import (
     Workflow,
     _Formato,
 )
+from plataforma.citacoes import Citacao
 from plataforma.configuracoes import utf8
 from plataforma.conversas import Pensando, Rastro, Uso
 from plataforma.modelo.provedor import Ferramenta
@@ -94,6 +105,7 @@ EstadoDaExecucao = Literal[
     "em_andamento",
     "esperando_revisao",
     "em_ajuste",
+    "em_confronto",
     "pronta_para_entrega",
     "entregando",
     "entregue",
@@ -103,8 +115,9 @@ EstadoDaExecucao = Literal[
 TRANSICOES: dict[EstadoDaExecucao, frozenset[EstadoDaExecucao]] = {
     "na_fila": frozenset({"em_andamento", "falhou", "interrompida"}),
     "em_andamento": frozenset({"esperando_revisao", "falhou", "interrompida"}),
-    "esperando_revisao": frozenset({"em_ajuste", "pronta_para_entrega"}),
+    "esperando_revisao": frozenset({"em_ajuste", "em_confronto", "pronta_para_entrega"}),
     "em_ajuste": frozenset({"esperando_revisao"}),
+    "em_confronto": frozenset({"esperando_revisao", "pronta_para_entrega"}),
     "pronta_para_entrega": frozenset({"esperando_revisao", "entregando"}),
     "entregando": frozenset({"pronta_para_entrega", "entregue"}),
     "entregue": frozenset({"esperando_revisao", "pronta_para_entrega", "entregando"}),
@@ -140,11 +153,13 @@ VEREDITOS: dict[Veredito, str] = {
     "nao_atende": "Não atende",
     "sem_veredito": "Sem veredito",
 }
-TipoDeRegistro = Literal["suposicao", "critica", "pergunta"]
+TipoDoAgente = Literal["suposicao", "critica", "pergunta"]
+TipoDeRegistro = Literal["suposicao", "critica", "pergunta", "divergencia"]
 REGISTROS: dict[TipoDeRegistro, tuple[str, str]] = {
     "suposicao": ("S", "a suposição"),
     "critica": ("C", "a crítica"),
     "pergunta": ("P", "a pergunta"),
+    "divergencia": ("D", "a divergência"),
 }
 TipoDeEvento = Literal[
     "plataforma", "fase", "andamento", "registro", "portao", "artefato", "falha", "revisao"
@@ -194,6 +209,9 @@ class Registro(_Formato):
     fase: int
     autor: str
     em: datetime
+    trechos: list[Citacao] = []
+    caso: str | None = None
+    limite: str | None = None
 
 
 class Evento(_Formato):
@@ -204,8 +222,23 @@ class Evento(_Formato):
 
 
 class Resposta(_Formato):
+    tipo: Literal["resposta"] = "resposta"
     texto: str
     em: datetime
+
+
+class NaoSei(_Formato):
+    tipo: Literal["nao_sei"] = "nao_sei"
+    em: datetime
+
+
+class Descartada(_Formato):
+    tipo: Literal["descartada"] = "descartada"
+    motivo: str
+    em: datetime
+
+
+RespostaDoArquiteto: TypeAlias = Resposta | NaoSei | Descartada
 
 
 class Confirmada(_Formato):
@@ -239,9 +272,18 @@ DecisaoDeArtefato: TypeAlias = Annotated[Aceito | Ajuste, Field(discriminator="t
 
 
 class Revisao(_Formato):
-    respostas: dict[str, Resposta] = {}
+    respostas: dict[str, RespostaDoArquiteto] = {}
     suposicoes: dict[str, ConferenciaDaSuposicao] = {}
     decisoes: dict[int, DecisaoDeArtefato] = {}
+    vistas: dict[int, dict[str, str]] = {}
+
+
+class Confronto(_Formato):
+    passadas: int = 0
+    visto: dict[str, str] = {}
+    em: datetime | None = None
+    resolvidas: dict[str, Citacao] = {}
+    notas: list[str] = []
 
 
 Destino = Literal["confluence", "jira", "download"]
@@ -312,6 +354,7 @@ class Execucao(_Formato):
     revisao: Revisao = Revisao()
     entrega: Entrega = Entrega()
     texto_do_card: str | None = None
+    confronto: Confronto | None = None
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -356,7 +399,7 @@ def resumo(ex: Execucao) -> ResumoDaExecucao:
         estado=ex.estado,
         marcada=ex.marcada,
         fase=atual,
-        perguntas=sum(r.tipo == "pergunta" for r in ex.registros),
+        perguntas=sum(r.tipo in ("pergunta", "divergencia") for r in ex.registros),
         criada_em=ex.criada_em,
     )
 
@@ -508,7 +551,13 @@ def codigo_registrado(ex: Execucao, i: int, tipo: TipoDeRegistro, texto: str) ->
 
 
 def registrar(
-    ex: Execucao, agora: datetime, i: int, tipo: TipoDeRegistro, texto: str, autor: str
+    ex: Execucao,
+    agora: datetime,
+    i: int,
+    tipo: TipoDeRegistro,
+    texto: str,
+    autor: str,
+    **mais: Any,
 ) -> Execucao:
     """A fase que roda de novo, na retomada ou numa nova tentativa, recomeça o agente do zero e
     pode registrar de novo o que já registrou: o item fica com o código que já tinha."""
@@ -516,7 +565,9 @@ def registrar(
         return ex
     prefixo, nome = REGISTROS[tipo]
     codigo = f"{prefixo}{1 + sum(r.tipo == tipo for r in ex.registros)}"
-    registro = Registro(codigo=codigo, tipo=tipo, texto=texto, fase=i + 1, autor=autor, em=agora)
+    registro = Registro(
+        codigo=codigo, tipo=tipo, texto=texto, fase=i + 1, autor=autor, em=agora, **mais
+    )
     ex = ex.model_copy(update={"registros": [*ex.registros, registro]})
     return _evento(ex, agora, autor, f"Registrou {nome} {codigo}: {texto}", "registro")
 
@@ -562,6 +613,9 @@ def terminar_fase(
             PLATAFORMA,
         )
         ex = marcar_portao(ex, agora, i, "sem_veredito", "O agente terminou sem dar o veredito.")
+    elif passo.portao is not None and passo.portao.veredito == "nao_atende":
+        texto = f"O portão da fase {passo.fase.nome} não foi atendido: {passo.portao.motivo}"
+        ex = registrar(ex, agora, i, "critica", texto, PLATAFORMA)
     ex = _no_passo(ex, i, estado="feita", terminou_em=agora, resumo=resumo_ or None, uso=uso)
     texto = f"Terminou a fase {i + 1}, {passo.fase.nome}."
     return _evento(ex, agora, PLATAFORMA, texto, "fase")
@@ -570,7 +624,7 @@ def terminar_fase(
 def terminar(ex: Execucao, agora: datetime) -> Execucao:
     ex = _estado(ex, "esperando_revisao")
     artefatos = {e.id for p in ex.passos for e in p.rastro.artefatos}
-    perguntas = sum(r.tipo == "pergunta" for r in ex.registros)
+    perguntas = sum(r.tipo in ("pergunta", "divergencia") for r in ex.registros)
     texto = (
         f"A execução terminou: {len(artefatos)} "
         f"{'artefato' if len(artefatos) == 1 else 'artefatos'} e {perguntas} "
@@ -637,6 +691,9 @@ def retomar(ex: Execucao, agora: datetime, agentes: Collection[int]) -> Execucao
 
 
 REINICIOU_NO_AJUSTE = "A plataforma reiniciou durante o ajuste. Peça o ajuste de novo."
+REINICIOU_NO_CONFRONTO = (
+    "A plataforma reiniciou durante o confronto das regras. Peça o confronto de novo."
+)
 REINICIOU_NA_ENTREGA = (
     "A plataforma reiniciou durante a entrega. Confira o que saiu e tente de novo o que falta."
 )
@@ -650,6 +707,11 @@ def ajuste_interrompido(ex: Execucao, agora: datetime) -> Execucao:
     return _evento(ex, agora, PLATAFORMA, REINICIOU_NO_AJUSTE, "falha")
 
 
+def confronto_interrompido(ex: Execucao, agora: datetime) -> Execucao:
+    ex = _estado(ex, "esperando_revisao", REINICIOU_NO_CONFRONTO)
+    return _evento(ex, agora, PLATAFORMA, REINICIOU_NO_CONFRONTO, "falha")
+
+
 def entrega_interrompida(ex: Execucao, agora: datetime) -> Execucao:
     """O destino que estava saindo fica como estava; a tela mostra o que saiu e o que falta."""
     alvo = "entregue" if entregue_em_tudo(ex, ex.entrega) else "pronta_para_entrega"
@@ -661,6 +723,7 @@ AO_REINICIAR: dict[EstadoDaExecucao, Callable[[Execucao, datetime], Execucao]] =
     "na_fila": interromper,
     "em_andamento": interromper,
     "em_ajuste": ajuste_interrompido,
+    "em_confronto": confronto_interrompido,
     "entregando": entrega_interrompida,
 }
 """Os estados de quem tinha uma thread ou um pedido rodando quando a plataforma caiu, e o que
@@ -671,7 +734,7 @@ cada um vira ao subir: nenhuma execução fica presa."""
 
 
 class EntradaDoRegistro(BaseModel):
-    tipo: TipoDeRegistro = Field(
+    tipo: TipoDoAgente = Field(
         description="suposicao: o que você não sabe e supôs para seguir; critica: um risco ou "
         "problema no card, nas fases anteriores ou na solução; pergunta: o que o arquiteto deve "
         "responder na revisão."
@@ -712,8 +775,14 @@ class Acompanhamento:
             return self.atual
 
 
-def ferramenta_de_registro(acompanhamento: Acompanhamento, i: int, autor: str) -> Ferramenta:
-    anteriores = {r.codigo for r in acompanhamento.atual.registros if r.fase == i + 1}
+def ferramenta_de_registro(
+    acompanhamento: Acompanhamento, i: int, autor: str, de_novo: bool = True
+) -> Ferramenta:
+    registros = acompanhamento.atual.registros if de_novo else []
+    anteriores = {r.codigo for r in registros if r.fase == i + 1}
+    limite = REGISTROS_POR_FASE + (
+        0 if de_novo else sum(r.fase == i + 1 for r in acompanhamento.atual.registros)
+    )
 
     def registrar_item(entrada: EntradaDoRegistro) -> str:
         if isinstance(entrada, EntradaDoRegistroDeNovo) and entrada.repete is not None:
@@ -725,9 +794,9 @@ def ferramenta_de_registro(acompanhamento: Acompanhamento, i: int, autor: str) -
             return f"Já registrado como {entrada.repete}. Siga o trabalho."
         ex = acompanhamento.atual
         novo = codigo_registrado(ex, i, entrada.tipo, entrada.texto) is None
-        if novo and sum(r.fase == i + 1 for r in ex.registros) >= REGISTROS_POR_FASE:
+        if novo and sum(r.fase == i + 1 for r in ex.registros) >= limite:
             raise OutputError(
-                f"Esta fase já tem {REGISTROS_POR_FASE} registros. Junte o que falta num item só."
+                f"Esta fase já tem {limite} registros. Junte o que falta num item só."
             )
         ex = acompanhamento.mudar(registrar, i, entrada.tipo, entrada.texto, autor)
         codigo = codigo_registrado(ex, i, entrada.tipo, entrada.texto)
@@ -768,6 +837,7 @@ class Ambiente(NamedTuple):
 
     agente: agentes.Ambiente
     agentes: Callable[[int], Cadastro[Agente] | None]
+    confrontar: Callable[[Acompanhamento, agentes.Ambiente], Any] | None = None
     pausas: tuple[float, ...] = (2.0, 6.0)
     dormir: Callable[[float], None] = time.sleep
 
@@ -801,7 +871,27 @@ def _ultimas_entregas(passo: PassoDaExecucao) -> tuple[Entregue, ...]:
     return tuple({e.id: e for e in passo.rastro.artefatos}.values())
 
 
-def _mensagem(ex: Execucao, i: int, card: agentes.CardLido) -> dict[str, Any]:
+def conhecidos(ex: Execucao) -> dict[str, str]:
+    textos = {"card": ex.texto_do_card or "", ex.card.chave: ex.texto_do_card or ""}
+    if ex.direcionamento:
+        textos["direcionamento"] = ex.direcionamento
+    return textos
+
+
+def limites_da_mensagem(ex: Execucao, atuais: list[Atual]) -> list[dict[str, Any]]:
+    textos = {k: v for k, v in conhecidos(ex).items() if k != ex.card.chave}
+    textos |= {f"artefato {a.id}": texto_do_artefato(a.conteudo) for a in atuais}
+    return [
+        {"valor": c.valor, "valem": c.valem, "trechos": [t.model_dump() for t in c.trechos]}
+        for c in limites.em_conflito(textos)
+    ]
+
+
+def texto_do_artefato(conteudo: BaseModel) -> str:
+    return json.dumps(conteudo.model_dump(mode="json"), ensure_ascii=False, indent=1)
+
+
+def _mensagem(ex: Execucao, i: int, card: agentes.CardLido, atuais: list[Atual]) -> dict[str, Any]:
     """A fase que roda de novo, na retomada ou numa nova tentativa, recebe à parte o que ela
     mesma já registrou e entregou, com o aviso de não registrar de novo e de entregar a versão
     seguinte do artefato que ela já tem."""
@@ -835,10 +925,11 @@ def _mensagem(ex: Execucao, i: int, card: agentes.CardLido) -> dict[str, Any]:
             for n, p in enumerate(ex.passos[:i])
         ],
         "registros": [
-            {"codigo": r.codigo, "tipo": r.tipo, "fase": r.fase, "texto": r.texto}
-            for r in outros[-100:]
+            {"codigo": r.codigo, "tipo": r.tipo, "fase": r.fase, "texto": r.texto} for r in outros
         ],
     }
+    if em_conflito := limites_da_mensagem(ex, atuais):
+        mensagem["limites_em_conflito"] = em_conflito
     if proprios or entregues:
         mensagem["fase"]["ja_rodou"] = JA_RODOU
         mensagem["desta_fase"] = {
@@ -885,17 +976,23 @@ def _rodar_a_fase(
             rastro = _somar(antes.rastro, pensando.rastro)
             acompanhamento.mudar(andamento_da_fase, i, andamento, rastro)
 
+        atuais = ambiente.agente.artefatos.atuais(origem)
         pedido = agentes.PedidoDaFase(
             agente=cadastro.conteudo,
-            mensagem=agentes.mensagem_da_fase(
-                _mensagem(ex, i, card), ambiente.agente.artefatos.atuais(origem)
-            ),
+            mensagem=agentes.mensagem_da_fase(_mensagem(ex, i, card, atuais), atuais),
             artefatos=fase.artefatos,
             criterio=fase.portao.criterio if fase.portao else None,
             entrega=agentes.Entrega(
-                ambiente.agente.artefatos, origem, autor, "", ja_entregues=_ultimas_entregas(antes)
+                ambiente.agente.artefatos,
+                origem,
+                autor,
+                "",
+                ja_entregues=_ultimas_entregas(antes),
+                mandates=ambiente.agente.fontes.mandates,
             ),
             extras=extras,
+            atuais=tuple(atuais),
+            conhecidos=conhecidos(ex),
         )
         resultado = agentes.rodar_fase(pedido, ao_mudar, ambiente.agente)
         if not isinstance(resultado, agentes.ProvedorFalhou):
@@ -956,6 +1053,8 @@ def executar(acompanhamento: Acompanhamento, colado: str | None, ambiente: Ambie
         texto = resultado.texto if isinstance(resultado, agentes.Concluida) else None
         recusou = isinstance(resultado, agentes.Recusada)
         acompanhamento.mudar(terminar_fase, i, texto, resultado.uso, recusou)
+    if ambiente.confrontar is not None:
+        ambiente.confrontar(acompanhamento, ambiente.agente)
     return acompanhamento.mudar(terminar)
 
 

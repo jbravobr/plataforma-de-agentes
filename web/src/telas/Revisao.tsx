@@ -13,7 +13,11 @@ import {
   revisoes,
   type ArtefatoNaRevisao,
   type ArtefatoVisto,
+  type Citacao,
+  type ConfrontoNaRevisao,
+  type CriticaNaRevisao,
   type DestinoNoConfluence,
+  type DivergenciaNaRevisao,
   type EstadoDaExecucao,
   type EstadoDoDestino,
   type Espacos,
@@ -35,12 +39,13 @@ import {
   type Problema,
 } from "../pecas";
 import { VisorDoArtefato } from "./Artefato";
-import { Estado, INTERVALO, tag } from "./Execucoes";
+import { Estado, INTERVALO, tag, VEREDITOS } from "./Execucoes";
 
-// A revisão de uma execução (U6): o arquiteto responde às perguntas, confere as suposições e
-// aceita ou pede ajuste em cada artefato. Com tudo aceito e respondido, a entrega abre. A tela
-// lê de novo a cada INTERVALO enquanto um agente refaz um artefato ou a entrega está em curso.
-const ESPERANDO: EstadoDaExecucao[] = ["em_ajuste", "entregando"];
+const ESPERANDO: EstadoDaExecucao[] = [
+  "em_ajuste",
+  "em_confronto",
+  "entregando",
+];
 const ANTES: EstadoDaExecucao[] = [
   "na_fila",
   "em_andamento",
@@ -109,12 +114,13 @@ function Revisao({ id, avisar }: { id: number; avisar: (t: string) => void }) {
             eyebrow={
               <>
                 <a href="#execucoes">Execuções</a> ·{" "}
-                <a href={`#execucao/${v.id}`}>#{v.id}</a> · {v.card.chave} · Revisão
+                <a href={`#execucao/${v.id}`}>#{v.id}</a> · {v.card.chave} ·
+                Revisão
               </>
             }
             titulo={v.card.titulo ?? `Card ${v.card.chave}`}
-            lead="Responda às perguntas e decida cada artefato. As respostas entram no ADR."
-            acoes={<Estado estado={v.estado} marcada={false} />}
+            lead="Responda às perguntas e decida cada artefato. As respostas entram no ADR, que o agente refaz com elas."
+            acoes={<Estado estado={v.estado} marcada={v.marcada} />}
           />
           {ANTES.includes(v.estado) ? (
             <div className="alerta" role="status">
@@ -137,13 +143,15 @@ function Revisao({ id, avisar }: { id: number; avisar: (t: string) => void }) {
             <>
               {v.motivo && v.estado === "esperando_revisao" && (
                 <div className="alerta falha" role="alert">
-                  <h3>O último ajuste não saiu</h3>
+                  <h3>O último pedido não saiu</h3>
                   <p>{v.motivo}</p>
                 </div>
               )}
               <Partes v={v} />
               <GerarPngs vista={v} aoGerar={recarregar} />
+              <Divergencias v={v} aplicar={aplicar} avisar={avisar} />
               <Perguntas v={v} aplicar={aplicar} avisar={avisar} />
+              <Criticas v={v} aplicar={aplicar} avisar={avisar} />
               <Suposicoes v={v} aplicar={aplicar} avisar={avisar} />
               <Artefatos
                 v={v}
@@ -151,6 +159,15 @@ function Revisao({ id, avisar }: { id: number; avisar: (t: string) => void }) {
                 avisar={avisar}
                 aoGerarPng={recarregar}
               />
+              {v.confronto && (
+                <Confronto
+                  id={v.id}
+                  c={v.confronto}
+                  confrontando={v.estado === "em_confronto"}
+                  aplicar={aplicar}
+                  avisar={avisar}
+                />
+              )}
               <Entrega
                 v={v}
                 entrega={entrega}
@@ -173,13 +190,21 @@ function irPara(id: string) {
 }
 
 function Partes({ v }: { v: VistaDaRevisao }) {
-  const semResposta = v.perguntas.filter((p) => !p.resposta).length;
+  const semResposta = v.perguntas.filter((p) => !fechada(p)).length;
+  const semDecisao = v.divergencias.filter((d) => !fechada(d)).length;
+  const criticasAbertas = v.criticas.filter((c) => c.aberta).length;
   const paraConferir = v.suposicoes.filter((s) => !s.conferencia).length;
-  const paraDecidir = v.artefatos.filter(
-    (a) => a.situacao !== "aceito",
-  ).length;
+  const paraDecidir = v.artefatos.filter((a) => a.situacao !== "aceito").length;
   return (
     <nav className="nums" aria-label="Partes da revisão">
+      {v.divergencias.length > 0 && (
+        <Parte
+          id="divergencias"
+          espera={semDecisao > 0}
+          valor={semDecisao}
+          rotulo={semDecisao === 1 ? "choque de regras" : "choques de regras"}
+        />
+      )}
       <Parte
         id="perguntas"
         espera={semResposta > 0}
@@ -188,6 +213,14 @@ function Partes({ v }: { v: VistaDaRevisao }) {
           semResposta === 1 ? "pergunta sem resposta" : "perguntas sem resposta"
         }
       />
+      {v.criticas.length > 0 && (
+        <Parte
+          id="criticas"
+          espera={criticasAbertas > 0}
+          valor={criticasAbertas}
+          rotulo={criticasAbertas === 1 ? "crítica aberta" : "críticas abertas"}
+        />
+      )}
       {v.suposicoes.length > 0 && (
         <Parte
           id="suposicoes"
@@ -250,7 +283,209 @@ function Parte({
 
 const travada = (v: VistaDaRevisao) => ESPERANDO.includes(v.estado);
 
-// --- As perguntas: as sem resposta primeiro, por fase; as respondidas depois -------------------
+const fechada = (p: PerguntaNaRevisao) =>
+  p.resposta !== null && p.resposta.tipo !== "nao_sei";
+
+function origemDo(onde: string, v: VistaDaRevisao): string {
+  if (onde === "card") return `Card ${v.card.chave}`;
+  if (onde === "direcionamento") return "Seu direcionamento";
+  if (/^\d+$/.test(onde)) return `Página ${onde} do Confluence`;
+  if (/^[PSCD]\d+$/.test(onde)) return `Sua decisão em ${onde}`;
+  const artefato = /^artefato (\d+)$/.exec(onde);
+  if (artefato) {
+    const a = v.artefatos.find((x) => x.id === Number(artefato[1]));
+    if (a) return `${ARTEFATOS[a.tipo]} · ${a.titulo}`;
+  }
+  return onde;
+}
+
+function Trechos({ de, v }: { de: Citacao[]; v: VistaDaRevisao }) {
+  return (
+    <div className="trechos">
+      {de.map((t) => (
+        <figure key={`${t.onde}-${t.trecho}`}>
+          <blockquote>{t.trecho}</blockquote>
+          <figcaption>{origemDo(t.onde, v)}</figcaption>
+        </figure>
+      ))}
+    </div>
+  );
+}
+
+function Divergencias({
+  v,
+  aplicar,
+  avisar,
+}: {
+  v: VistaDaRevisao;
+  aplicar: Aplicar;
+  avisar: (t: string) => void;
+}) {
+  if (!v.divergencias.length) return null;
+  const trechos = (d: DivergenciaNaRevisao) => (
+    <>
+      <Trechos de={d.trechos} v={v} />
+      {d.caso && (
+        <p>
+          <b>Um caso:</b> {d.caso}
+        </p>
+      )}
+    </>
+  );
+  return (
+    <section aria-labelledby="divergencias">
+      <h2 id="divergencias" tabIndex={-1}>
+        Regras que se chocam
+      </h2>
+      <p className="hint">
+        Estes trechos dão respostas diferentes para o mesmo caso. Diga qual
+        vale. Nenhum agente escolheu por você.
+      </p>
+      {v.divergencias.map((d) => (
+        <Pergunta
+          key={d.codigo}
+          id={v.id}
+          p={d}
+          travada={travada(v)}
+          aplicar={aplicar}
+          avisar={avisar}
+          descarte="Não há choque"
+        >
+          {trechos(d)}
+        </Pergunta>
+      ))}
+    </section>
+  );
+}
+
+function Criticas({
+  v,
+  aplicar,
+  avisar,
+}: {
+  v: VistaDaRevisao;
+  aplicar: Aplicar;
+  avisar: (t: string) => void;
+}) {
+  if (!v.criticas.length && !v.portoes.length) return null;
+  const paraDecidir = (c: CriticaNaRevisao) => c.aberta || c.resposta !== null;
+  const tratadas = v.criticas.filter((c) => c.resolvida && !paraDecidir(c));
+  const avisos = v.criticas.filter((c) => !c.resolvida && !paraDecidir(c));
+  return (
+    <section aria-labelledby="criticas">
+      <h2 id="criticas" tabIndex={-1}>
+        Críticas e portões
+      </h2>
+      {v.portoes.map((p) => (
+        <p key={p.fase} className="portao-na-revisao">
+          {tag(...VEREDITOS[p.portao.veredito])}{" "}
+          <span>
+            <b>Portão da fase {p.nome_da_fase}.</b> {p.portao.motivo}
+          </span>
+        </p>
+      ))}
+      {v.criticas.filter(paraDecidir).map((c) => (
+        <Pergunta
+          key={c.codigo}
+          id={v.id}
+          p={c}
+          travada={travada(v)}
+          aplicar={aplicar}
+          avisar={avisar}
+          descarte="Não muda nada"
+        />
+      ))}
+      {avisos.map((c) => (
+        <div className="q" key={c.codigo}>
+          <p>
+            {tag(c.codigo)} {c.texto}
+          </p>
+        </div>
+      ))}
+      {tratadas.length > 0 && (
+        <details>
+          <summary>
+            {plural(
+              tratadas.length,
+              "crítica já tratada",
+              "críticas já tratadas",
+            )}
+          </summary>
+          {tratadas.map((c) => (
+            <div className="q" key={c.codigo}>
+              <p>
+                {tag(c.codigo)} {c.texto}
+              </p>
+              {c.resolvida && <Trechos de={[c.resolvida]} v={v} />}
+            </div>
+          ))}
+        </details>
+      )}
+    </section>
+  );
+}
+
+function Confronto({
+  id,
+  c,
+  confrontando,
+  aplicar,
+  avisar,
+}: {
+  id: number;
+  c: ConfrontoNaRevisao;
+  confrontando: boolean;
+  aplicar: Aplicar;
+  avisar: (t: string) => void;
+}) {
+  const [problema, setProblema] = useState<Problema | null>(null);
+  const pedir = async () => {
+    const falhou = aplicar(await revisoes.confrontar(id));
+    setProblema(falhou);
+    if (!falhou) avisar("Confronto das regras pedido.");
+  };
+  const situacao = confrontando
+    ? "Comparando o card, as fontes, as suas respostas e os artefatos. Leva alguns minutos."
+    : c.passadas === 0
+      ? "O confronto do fim das fases não saiu. Peça de novo: sem ele, uma contradição entre as fontes pode passar sem aviso."
+      : !c.mudou
+        ? "O card, as fontes, as suas respostas e os artefatos foram comparados na versão atual."
+        : c.passadas < c.de
+          ? "Houve mudança depois da última comparação. Termine a revisão e compare de novo antes de entregar."
+          : "Houve mudança depois da última comparação, e ela não se repete mais. Confira você o que mudou antes de entregar.";
+  return (
+    <section aria-labelledby="confronto">
+      <h2 id="confronto" tabIndex={-1}>
+        Confronto das regras
+      </h2>
+      <p role="status">
+        {confrontando && tag("Confrontando", "dot")} {situacao}
+      </p>
+      {c.notas.length > 0 && (
+        <details>
+          <summary>O que o modelo deu por certo ou deixou de fora</summary>
+          <ul>
+            {c.notas.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {c.pode && (
+        <div className="acoes">
+          <button type="button" className="b pri" onClick={() => void pedir()}>
+            Confrontar as regras
+          </button>
+        </div>
+      )}
+      {problema && (
+        <p className="erro" role="alert">
+          {mensagem(problema)}
+        </p>
+      )}
+    </section>
+  );
+}
 
 function Perguntas({
   v,
@@ -261,8 +496,8 @@ function Perguntas({
   aplicar: Aplicar;
   avisar: (t: string) => void;
 }) {
-  const pendentes = v.perguntas.filter((p) => !p.resposta);
-  const respondidas = v.perguntas.filter((p) => p.resposta);
+  const pendentes = v.perguntas.filter((p) => !fechada(p));
+  const respondidas = v.perguntas.filter(fechada);
   const fases = [
     ...new Map(pendentes.map((p) => [p.fase, p.nome_da_fase])).entries(),
   ];
@@ -327,39 +562,63 @@ function Pergunta({
   travada,
   aplicar,
   avisar,
+  descarte,
+  children,
 }: {
   id: number;
   p: PerguntaNaRevisao;
   travada: boolean;
   aplicar: Aplicar;
   avisar: (t: string) => void;
+  descarte?: string;
+  children?: ReactNode;
 }) {
   const [editando, setEditando] = useState(false);
-  const [texto, setTexto] = useState(p.resposta?.texto ?? "");
+  const [texto, setTexto] = useState(
+    p.resposta?.tipo === "resposta" ? p.resposta.texto : "",
+  );
   const [problema, setProblema] = useState<Problema | null>(null);
   const [enviando, setEnviando] = useState(false);
-  const enviar = async (e: FormEvent) => {
-    e.preventDefault();
+  const enviar = async (
+    pedido: Promise<Resposta<VistaDaRevisao>>,
+    aviso: string,
+  ) => {
     setEnviando(true);
-    const falhou = aplicar(await revisoes.responder(id, p.codigo, texto));
+    const falhou = aplicar(await pedido);
     setEnviando(false);
     setProblema(falhou);
     if (!falhou) {
       setEditando(false);
-      avisar(`Resposta de ${p.codigo} registrada. Ela entra no ADR.`);
+      avisar(aviso);
     }
   };
   const campo = `resposta-${p.codigo}`;
+  const decidida = fechada(p) && !editando;
   return (
     <div className="q">
       <p>
-        {tag(p.codigo)} <span className="hint">pergunta do {p.autor}</span>
+        {tag(p.codigo)} <span className="hint">registro do {p.autor}</span>{" "}
+        {p.resposta?.tipo === "nao_sei" && tag("Você não sabe", "ressalva")}
       </p>
       <p className="perg">{p.texto}</p>
-      {p.resposta && !editando ? (
+      {children}
+      {p.resposta?.tipo === "nao_sei" && (
+        <p className="hint">
+          Continua aberta e segura a entrega. Leve a quem sabe e registre a
+          resposta aqui.
+        </p>
+      )}
+      {decidida ? (
         <div className="resp">
-          <b>Sua resposta</b>
-          <p>{p.resposta.texto}</p>
+          <b>
+            {p.resposta?.tipo === "descartada"
+              ? `${descarte ?? "Descartada"}`
+              : "Sua resposta"}
+          </b>
+          <p>
+            {p.resposta?.tipo === "resposta" && p.resposta.texto}
+            {p.resposta?.tipo === "descartada" && p.resposta.motivo}
+          </p>
           <button
             type="button"
             className="b txt"
@@ -370,7 +629,16 @@ function Pergunta({
           </button>
         </div>
       ) : (
-        <form className="ctl" onSubmit={enviar}>
+        <form
+          className="ctl"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            void enviar(
+              revisoes.responder(id, p.codigo, texto),
+              `Resposta de ${p.codigo} registrada. Ela entra no ADR.`,
+            );
+          }}
+        >
           <label className="f" htmlFor={campo}>
             Sua resposta
           </label>
@@ -379,12 +647,18 @@ function Pergunta({
             rows={2}
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
-            placeholder="Responda em uma ou duas frases. A resposta entra no ADR."
+            placeholder={
+              descarte
+                ? `Diga o que vale, ou por que “${descarte.toLowerCase()}”.`
+                : "Responda em uma ou duas frases. A resposta entra no ADR."
+            }
           />
           {problema && (
             <p className="erro" role="alert">
               {problema.tipo === "invalido"
-                ? (problema.erro.campos.texto ?? problema.erro.erro)
+                ? (problema.erro.campos.texto ??
+                  problema.erro.campos.motivo ??
+                  problema.erro.erro)
                 : mensagem(problema)}
             </p>
           )}
@@ -392,7 +666,37 @@ function Pergunta({
             <button className="b" disabled={travada || enviando}>
               Registrar resposta
             </button>
-            {p.resposta && (
+            {descarte && (
+              <button
+                type="button"
+                className="b"
+                disabled={travada || enviando}
+                onClick={() =>
+                  void enviar(
+                    revisoes.descartar(id, p.codigo, texto),
+                    `${p.codigo} descartada. O motivo entra no ADR.`,
+                  )
+                }
+              >
+                {descarte}
+              </button>
+            )}
+            {p.resposta?.tipo !== "nao_sei" && (
+              <button
+                type="button"
+                className="b txt"
+                disabled={travada || enviando}
+                onClick={() =>
+                  void enviar(
+                    revisoes.naoSaber(id, p.codigo),
+                    `${p.codigo} continua aberta até alguém responder.`,
+                  )
+                }
+              >
+                Não sei
+              </button>
+            )}
+            {editando && (
               <button
                 type="button"
                 className="b txt"
@@ -562,9 +866,11 @@ const SITUACOES = {
 function situacaoDe(a: ArtefatoNaRevisao) {
   const [texto, classe] = SITUACOES[a.situacao];
   return tag(
-    a.situacao === "para_decidir" && a.versao > 1
-      ? `v${a.versao} para decidir`
-      : texto,
+    a.fora.length > 0 && a.situacao === "para_decidir"
+      ? "Falta atualizar"
+      : a.situacao === "para_decidir" && a.versao > 1
+        ? `v${a.versao} para decidir`
+        : texto,
     classe,
   );
 }
@@ -666,6 +972,14 @@ function Decisao({
           {a.nota ? ` · ajustado: “${a.nota}”` : ""}
         </p>
       </div>
+      {a.fora.length > 0 && a.situacao === "para_decidir" && (
+        <p className="alerta">
+          O texto deste ADR é de antes do que você decidiu em{" "}
+          {a.fora.join(", ")}. Uma regra antiga pode continuar nele: peça ao
+          agente para atualizar antes de aceitar. Responda primeiro tudo o que
+          falta e atualize uma vez só.
+        </p>
+      )}
       <Visor a={a} aoGerarPng={aoGerarPng} />
       <div className="acoes presas">
         {a.situacao === "aceito" ? (
@@ -689,19 +1003,35 @@ function Decisao({
           tag(`${a.autor} está refazendo`, "dot")
         ) : (
           <>
-            <button
-              type="button"
-              className="b pri"
-              disabled={travada}
-              onClick={() =>
-                void fazer(
-                  revisoes.aceitar(id, a.id, a.versao),
-                  `${nome} aceito.`,
-                )
-              }
-            >
-              Aceitar
-            </button>
+            {a.fora.length > 0 ? (
+              <button
+                type="button"
+                className="b pri"
+                disabled={travada}
+                onClick={() =>
+                  void fazer(
+                    revisoes.pedirAjuste(id, a.id, a.versao, null),
+                    `${a.autor} está atualizando o ADR com as suas respostas.`,
+                  )
+                }
+              >
+                Atualizar com as respostas
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="b pri"
+                disabled={travada}
+                onClick={() =>
+                  void fazer(
+                    revisoes.aceitar(id, a.id, a.versao),
+                    `${nome} aceito.`,
+                  )
+                }
+              >
+                Aceitar
+              </button>
+            )}
             <button
               type="button"
               className="b"

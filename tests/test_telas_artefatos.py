@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
-from apoio_conversa import agente, chamadas, roteirizar, texto
+from apoio_conversa import MANDATE, agente, chamadas, roteirizar, texto
 from casos_de_diagrama import CASOS
 from casos_de_documento import ADR
 from playwright.sync_api import Page, expect
@@ -69,6 +69,8 @@ def test_the_agent_delivers_an_adr_and_a_flow_and_the_four_files_download(
     pagina: Page, endereco, fake, atlassian
 ):
     preparar(pagina, endereco, fake, atlassian)
+    for n in range(1, 13):
+        criar(pagina, endereco, "mandates", {**MANDATE, "titulo": f"Regra {n}"})
     criar(pagina, endereco, "agentes", agente(artefatos=["adr", "fluxo"]))
     roteirizar(
         fake,
@@ -170,6 +172,8 @@ def test_a_second_delivery_shows_version_2_and_the_artifact_page_lists_both(
     pagina: Page, endereco, fake, atlassian
 ):
     preparar(pagina, endereco, fake, atlassian)
+    for n in range(1, 13):
+        criar(pagina, endereco, "mandates", {**MANDATE, "titulo": f"Regra {n}"})
     criar(pagina, endereco, "agentes", agente(artefatos=["adr"]))
     roteirizar(
         fake,

@@ -55,7 +55,7 @@ from plataforma.execucoes import (
     _evento,
     entregue_em_tudo,
 )
-from plataforma.revisao import ARQUITETO, FORA, documento, nome, pendencias
+from plataforma.revisao import ARQUITETO, FORA, decidido, documento, nome, pendencias
 
 logger = logging.getLogger(__name__)
 
@@ -243,8 +243,8 @@ def _texto(texto: str, link: str | None = None) -> dict[str, Any]:
 def comentario(ex: Execucao, artefatos: list[Artefato], pagina: PaginaPublicada | None) -> dict:
     """O comentário do card em ADF, com o texto do protótipo. Sem página, é a prévia."""
     principal = nome(_principal(artefatos))
-    perguntas = [r for r in ex.registros if r.tipo == "pergunta"]
-    respondidas = [r for r in perguntas if r.codigo in ex.revisao.respostas]
+    perguntas = [r for r in ex.registros if r.tipo in ("pergunta", "divergencia")]
+    respondidas = [r for r in perguntas if decidido(ex, r)]
     publicada = (
         [
             _texto(

@@ -7,7 +7,16 @@ import time
 
 from alembic import command
 from alembic.config import Config
-from apoio_conversa import agente, chamadas, criar, roteirizar, texto, usar_gateway
+from apoio_conversa import (
+    SEM_ACHADOS,
+    agente,
+    ate_o_mandate_12,
+    chamadas,
+    criar,
+    roteirizar,
+    texto,
+    usar_gateway,
+)
 from casos_de_diagrama import FLUXO
 from casos_de_documento import ADR, CURADORIA
 from sqlalchemy import create_engine, text
@@ -44,6 +53,7 @@ def esperar(api, id_, enquanto, prazo=30.0):
 def ate_a_revisao(api, fake, *depois, colado=CARD, card="PSR-482"):
     """Duas fases: a curadoria com P1 e S1, e os artefatos com P2. Chega à revisão."""
     usar_gateway(api, fake.url)
+    ate_o_mandate_12(api)
     curador = criar(api, "agentes", agente("Curador", artefatos=["curadoria"]))
     redator = criar(api, "agentes", agente("Redator", artefatos=["adr", "fluxo"]))
     fases = [
@@ -65,6 +75,7 @@ def ate_a_revisao(api, fake, *depois, colado=CARD, card="PSR-482"):
             ("registrar", {"tipo": "pergunta", "texto": "Qual a retenção da DLQ?"}),
         ),
         texto("ADR e fluxo entregues."),
+        SEM_ACHADOS,
         *depois,
     )
     disparo = {"workflow": w, "card": card, "texto_do_card": colado}
@@ -73,6 +84,34 @@ def ate_a_revisao(api, fake, *depois, colado=CARD, card="PSR-482"):
     fim = esperar(api, criada.json()["id"], ("na_fila", "em_andamento"))
     assert fim["estado"] == "esperando_revisao", fim["motivo"]
     return fim["id"]
+
+
+def decidir_tudo(api, fake, id_, resposta="O time de plataforma."):
+    a_revisao = f"/api/execucoes/{id_}/revisao"
+    for codigo in ("P1", "P2"):
+        feita = api.put(f"{a_revisao}/perguntas/{codigo}", json={"texto": resposta})
+        assert feita.status_code == 200, feita.text
+    atualizar_o_adr(api, fake, id_)
+    for a in api.get(a_revisao).json()["artefatos"]:
+        feito = api.put(f"{a_revisao}/artefatos/{a['id']}/aceite", json={"versao": a["versao"]})
+        assert feito.status_code == 200, feito.text
+    roteirizar(fake, SEM_ACHADOS)
+    pedido = api.post(f"{a_revisao}/confronto")
+    assert pedido.status_code == 200, pedido.text
+    assert esperar(api, id_, ("em_confronto",))["estado"] == "pronta_para_entrega"
+
+
+def atualizar_o_adr(api, fake, id_):
+    a_revisao = f"/api/execucoes/{id_}/revisao"
+    versao = api.get(a_revisao).json()["artefatos"][1]["versao"]
+    roteirizar(
+        fake, chamadas(("entregar_adr", entrega(ADR, substitui=2))), texto("ADR atualizado.")
+    )
+    pedido = api.post(
+        f"{a_revisao}/artefatos/2/ajuste", json={"versao": versao, "comentario": None}
+    )
+    assert pedido.status_code == 200, pedido.text
+    assert esperar(api, id_, ("em_ajuste",))["motivo"] is None
 
 
 def test_the_review_shows_pending_questions_first_grouped_by_phase(plataforma, fake):
@@ -131,7 +170,7 @@ def test_what_comes_from_the_web_is_checked_at_the_border(plataforma, fake):
     assert surrogate.json()["campos"] == {"texto": "Este texto tem um caractere inválido."}
     assert codigo.status_code == 422
     assert sem_pergunta.status_code == 404
-    assert sem_pergunta.json() == {"erro": f"A execução {id_} não tem a pergunta P9."}
+    assert sem_pergunta.json() == {"erro": f"A execução {id_} não tem o item P9."}
     assert sem_ajuste.json()["campos"] == {"comentario": "Escreva o que ajustar."}
     assert outra.status_code == 404
 
@@ -174,13 +213,7 @@ def test_the_architect_asks_an_adjustment_and_the_new_version_comes_back_to_the_
     velho = plataforma.put(f"{a_revisao}/artefatos/3/aceite", json={"versao": 1})
     assert velho.status_code == 409
 
-    for codigo in ("P1", "P2"):
-        plataforma.put(f"{a_revisao}/perguntas/{codigo}", json={"texto": "Resposta."})
-    for a in vista["artefatos"]:
-        aceite = plataforma.put(
-            f"{a_revisao}/artefatos/{a['id']}/aceite", json={"versao": a["versao"]}
-        )
-        assert aceite.status_code == 200, aceite.text
+    decidir_tudo(plataforma, fake, id_, "Resposta.")
     pronta = plataforma.get(a_revisao).json()
     assert pronta["estado"] == "pronta_para_entrega" and pronta["pendencias"] == []
     assert "Pediu ajuste no diagrama de fluxo" in pronta["artefatos"][1]["documento"]

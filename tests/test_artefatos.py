@@ -9,6 +9,7 @@ import zlib
 import pytest
 from apoio_conversa import (
     agente,
+    ate_o_mandate_12,
     chamadas,
     corpos,
     criar,
@@ -113,6 +114,7 @@ def test_an_agent_that_declares_adr_and_flow_delivers_both_and_the_answer_points
     plataforma, fake
 ):
     usar_gateway(plataforma, fake.url)
+    ate_o_mandate_12(plataforma)
     numero = criar(plataforma, "agentes", agente(artefatos=["adr", "fluxo"]))
     roteirizar(
         fake,
@@ -194,6 +196,7 @@ def test_delivering_again_with_substitui_makes_version_2_and_the_model_sees_the_
     plataforma, fake
 ):
     usar_gateway(plataforma, fake.url)
+    ate_o_mandate_12(plataforma)
     numero = criar(plataforma, "agentes", agente(artefatos=["adr"]))
     ajustado = {**ADR, "titulo": "Conciliação por filas no RabbitMQ"}
     roteirizar(
@@ -225,6 +228,7 @@ def test_delivering_again_with_substitui_makes_version_2_and_the_model_sees_the_
 
 def test_substitui_of_another_conversation_or_of_another_type_is_refused(plataforma, fake):
     usar_gateway(plataforma, fake.url)
+    ate_o_mandate_12(plataforma)
     numero = criar(plataforma, "agentes", agente(artefatos=["adr", "fluxo"]))
     roteirizar(
         fake,
@@ -322,6 +326,7 @@ def test_a_png_from_another_mermaid_text_no_longer_counts(plataforma, fake, monk
 
 def test_a_document_has_no_png_and_a_png_from_another_page_is_refused(plataforma, fake):
     usar_gateway(plataforma, fake.url)
+    ate_o_mandate_12(plataforma)
     numero = criar(plataforma, "agentes", agente(artefatos=["adr"]))
     roteirizar(fake, chamadas(("entregar_adr", entrega(ADR))), texto("Feito."))
     perguntar(plataforma, numero)

@@ -1,4 +1,23 @@
-"""Os documentos de referência: o ADR e o relatório de curadoria do PSR-482 do protótipo."""
+from datetime import UTC, datetime
+
+from plataforma.cadastros import Cadastro, Mandate
+
+
+def mandates_citados():
+    return [
+        Cadastro[Mandate](
+            numero=numero,
+            codigo=f"MAN-{numero:02d}",
+            versao=1,
+            em=datetime(2026, 12, 1, tzinfo=UTC),
+            conteudo=Mandate(titulo=titulo, categoria="Integração", texto=texto),
+        )
+        for numero, titulo, texto in (
+            (7, "Kafka entre domínios", "Domínios diferentes trocam eventos pelo Kafka."),
+            (12, "Consumidor idempotente", "Todo consumidor de fila é idempotente."),
+        )
+    ]
+
 
 ADR = {
     "tipo": "adr",

@@ -26,12 +26,13 @@ const ATIVOS: EstadoDaExecucao[] = ["na_fila", "em_andamento"];
 const ativa = (estado: EstadoDaExecucao) => ATIVOS.includes(estado);
 
 // Os estados em que a execução espera o arquiteto, na revisão ou na entrega.
-export const NA_REVISAO: EstadoDaExecucao[] = ["esperando_revisao", "em_ajuste", "pronta_para_entrega", "entregando"];
+export const NA_REVISAO: EstadoDaExecucao[] = ["esperando_revisao", "em_ajuste", "em_confronto", "pronta_para_entrega", "entregando"];
 const ESTADOS: Record<EstadoDaExecucao, [string, string]> = {
   na_fila: ["Na fila", "dot"],
   em_andamento: ["Em andamento", "dot"],
   esperando_revisao: ["Aguardando você", "voce"],
   em_ajuste: ["Em ajuste", "dot"],
+  em_confronto: ["Confrontando as regras", "dot"],
   pronta_para_entrega: ["Pronta para entregar", "voce"],
   entregando: ["Entregando", "dot"],
   entregue: ["Entregue", "certo"],
@@ -45,13 +46,13 @@ const FASES: Record<EstadoDaFase, [string, string]> = {
   falhou: ["Parou aqui", "parada"],
   interrompida: ["Interrompida", "parada"],
 };
-const VEREDITOS: Record<Veredito, [string, string]> = {
+export const VEREDITOS: Record<Veredito, [string, string]> = {
   atende: ["Atende", "certo"],
   ressalvas: ["Atende com ressalvas", "ressalva"],
   nao_atende: ["Não atende", "falha"],
   sem_veredito: ["Sem veredito", "ressalva"],
 };
-const REGISTROS: Record<TipoDeRegistro, string> = { suposicao: "Suposições", critica: "Críticas", pergunta: "Perguntas ao arquiteto" };
+const REGISTROS: Record<TipoDeRegistro, string> = { divergencia: "Regras que se chocam", suposicao: "Suposições", critica: "Críticas", pergunta: "Perguntas ao arquiteto" };
 const FONTES: Record<FonteLida["tipo"], string> = { jira: "Jira", confluence: "Confluence", mandate: "Mandates" };
 const FILTROS = {
   todas: { rotulo: "Todas", estados: null },
@@ -102,7 +103,7 @@ function useAoVivo<T>(ler: () => Promise<Resposta<T>>, seguir: (t: T) => boolean
 const faseDoResumo = (r: ResumoDaExecucao) => {
   if (r.fase) return `Fase ${r.fase.numero} de ${r.fase.de}: ${r.fase.nome}`;
   if (r.estado === "na_fila") return "Na fila";
-  if (r.estado === "em_andamento") return "Lendo o card";
+  if (r.estado === "em_andamento") return r.card.titulo === null ? "Lendo o card" : "Confrontando as regras";
   if (r.estado === "falhou" || r.estado === "interrompida") return "Antes da primeira fase";
   return "Todas as fases concluídas";
 };
@@ -205,7 +206,7 @@ const custo = (x: Execucao) => {
 type PropsDoDetalhe = { x: Execucao; nomes: Map<number, string>; avisar: (t: string) => void; retomada: () => void };
 
 function Detalhe({ x, nomes, avisar, retomada }: PropsDoDetalhe) {
-  const perguntas = x.registros.filter((r) => r.tipo === "pergunta").length;
+  const perguntas = x.registros.filter((r) => r.tipo === "pergunta" || r.tipo === "divergencia").length;
   const gasto = custo(x);
   const parou = x.estado === "falhou" || x.estado === "interrompida";
   const [recusa, setRecusa] = useState<Problema | null>(null);

@@ -11,7 +11,7 @@ from casos_de_diagrama import FLUXO
 from casos_de_documento import ADR, CURADORIA
 from test_execucoes import Montagem, cadastro_do_agente, entrega, fase
 
-from plataforma import revisao
+from plataforma import execucoes, revisao
 from plataforma.artefatos import Origem
 from plataforma.cadastros import NaoExiste
 from plataforma.conversas import Uso
@@ -22,16 +22,21 @@ from plataforma.execucoes import (
     Ajuste,
     Execucao,
     Feito,
+    NaoSei,
     PaginaPublicada,
+    Resposta,
+    Revisao,
     TransicaoInvalida,
     _estado,
 )
 from plataforma.modelo.provedor import ErroDoProvedor
 from plataforma.revisao import (
+    ATUALIZE,
     ForaDaRevisao,
     aceitar,
     adr_da_revisao,
     conferir,
+    descartar,
     desfazer_aceite,
     documento,
     executar_ajuste,
@@ -55,6 +60,15 @@ AGENTES = {
 
 def registrar(tipo, texto):
     return ("registrar", {"tipo": tipo, "texto": texto})
+
+
+def refazer_o_adr(de):
+    adr = next(a for a in de.artefatos if a.tipo == "adr")
+    v = adr.versoes[-1]
+    de.ex = pedir_ajuste(de.ex, DEPOIS, de.artefatos, adr.id, v.versao, None)
+    origem = Origem(tipo="execucao", id=de.ex.id)
+    de.montagem.artefatos.entregar(origem, v.autor, v.conteudo, adr.id, ATUALIZE)
+    de.ex = terminar_ajuste(de.ex, DEPOIS, adr.id, "Redator", v.versao + 1, None, None)
 
 
 class Revisada:
@@ -90,9 +104,13 @@ class Revisada:
         self.ex = mudanca(self.ex, DEPOIS, self.artefatos, *argumentos)
         return self.ex
 
+    def atualizar_o_adr(self):
+        refazer_o_adr(self)
+
     def tudo_certo(self):
         self.mudar(responder, "P1", "O time de plataforma.")
         self.mudar(responder, "P2", "Sete dias.")
+        self.atualizar_o_adr()
         for a in self.artefatos:
             self.mudar(aceitar, a.id, a.versoes[-1].versao)
         return self.ex
@@ -115,18 +133,22 @@ def test_the_delivery_opens_only_with_every_artifact_accepted_and_every_question
     ]
 
     rev.mudar(responder, "P1", "O time de plataforma.")
+    rev.atualizar_o_adr()
     for a in rev.artefatos:
-        rev.mudar(aceitar, a.id, 1)
+        rev.mudar(aceitar, a.id, a.versoes[-1].versao)
     assert rev.ex.estado == "esperando_revisao"
     assert pendencias(rev.ex, rev.artefatos) == ["Responder P2."]
 
     rev.mudar(responder, "P2", "Sete dias.")
-    _curadoria, adr, _fluxo = rev.artefatos
+    _curadoria, adr, fluxo = rev.artefatos
     assert pendencias(rev.ex, rev.artefatos) == [
-        "Aceitar ADR “Conciliação de pagamentos assíncrona por filas”."
-    ], "a resposta entrou no ADR, que volta para decidir"
+        "Atualizar o ADR “Conciliação de pagamentos assíncrona por filas” com o que você decidiu "
+        "em P2."
+    ], "anexar a resposta não tira a regra antiga do texto"
 
-    rev.mudar(aceitar, adr.id, 1)
+    rev.atualizar_o_adr()
+    rev.mudar(aceitar, adr.id, 3)
+    rev.mudar(aceitar, fluxo.id, 1)
     assert pendencias(rev.ex, rev.artefatos) == []
     assert rev.ex.estado == "pronta_para_entrega"
 
@@ -134,9 +156,10 @@ def test_the_delivery_opens_only_with_every_artifact_accepted_and_every_question
 def test_one_artifact_still_to_decide_keeps_the_delivery_closed(rev):
     rev.mudar(responder, "P1", "O time de plataforma.")
     rev.mudar(responder, "P2", "Sete dias.")
+    rev.atualizar_o_adr()
     curadoria, adr, _fluxo = rev.artefatos
     rev.mudar(aceitar, curadoria.id, 1)
-    rev.mudar(aceitar, adr.id, 1)
+    rev.mudar(aceitar, adr.id, 2)
 
     assert rev.ex.estado == "esperando_revisao"
     assert pendencias(rev.ex, rev.artefatos) == [
@@ -177,7 +200,7 @@ def test_deciding_a_version_that_is_no_longer_the_newest_is_refused(rev):
 
 
 def test_unknown_questions_assumptions_and_artifacts_are_not_found(rev):
-    with pytest.raises(NaoExiste, match="não tem a pergunta P9"):
+    with pytest.raises(NaoExiste, match="não tem o item P9"):
         rev.mudar(responder, "P9", "Resposta.")
     with pytest.raises(NaoExiste, match="não tem a suposição P1"):
         rev.mudar(conferir, "P1", None)
@@ -253,7 +276,8 @@ def test_a_change_the_adr_shows_sends_the_accepted_adr_back_to_decide(rev):
     assert rev.ex.estado == "esperando_revisao"
     assert rev.ex.linha_do_tempo[-1].texto == "Editou a resposta de P2: Trinta dias."
 
-    rev.mudar(aceitar, adr.id, 1)
+    rev.atualizar_o_adr()
+    rev.mudar(aceitar, adr.id, 3)
     rev.mudar(conferir, "S1", "Três milhões.")
     assert situacao(rev.ex, adr) == "para_decidir"
 
@@ -444,8 +468,7 @@ def test_the_adjustment_runs_the_phase_agent_again_with_the_comment_and_the_answ
     ]
     chamada = rev.montagem.provedor.calls[-3]
     assert "# Como você trabalha neste ajuste" in chamada["system"]
-    assert "Chame registrar" not in chamada["system"]
-    assert chamada["ferramentas"] == ["entregar_diagrama_fluxo"]
+    assert chamada["ferramentas"] == ["entregar_diagrama_fluxo", "registrar"]
     mensagem = json.loads(chamada["messages"][0]["content"])
     assert mensagem["ajuste"] == {
         "artefato": fluxo.id,
@@ -561,3 +584,118 @@ def test_the_stored_execution_keeps_the_review_and_the_delivery(rev):
     assert isinstance(lida.revisao.decisoes[1], Aceito)
     assert lida.revisao.respostas["P2"].texto == "Sete dias."
     assert DEPOIS - timedelta(0) == lida.revisao.respostas["P2"].em
+
+
+@pytest.mark.parametrize("texto", ["Não sei", "nao sei.", "Ainda não sei", "Não sei dizer!", "?"])
+def test_not_knowing_keeps_the_question_open_and_out_of_the_adr(rev, texto):
+    rev.mudar(responder, "P1", texto)
+
+    assert rev.ex.revisao.respostas["P1"] == NaoSei(em=DEPOIS)
+    assert pendencias(rev.ex, rev.artefatos)[:2] == [
+        "Responder P2.",
+        "Levar P1 a quem sabe: você respondeu “não sei”.",
+    ]
+    _curadoria, adr, _fluxo = rev.artefatos
+    assert "Quem opera a fila?\n  - _Sem resposta._" in documento(adr, rev.ex, rev.artefatos)
+
+
+def test_an_answer_that_mentions_not_knowing_is_still_an_answer(rev):
+    rev.mudar(responder, "P1", "Não sei se é definitivo, mas use o time de plataforma.")
+
+    assert rev.ex.revisao.respostas["P1"].tipo == "resposta"
+
+
+def test_an_adr_written_before_the_answer_is_not_accepted_until_it_is_redone(rev):
+    rev.mudar(responder, "P1", "O time de plataforma.")
+    rev.mudar(conferir, "S1", "Três milhões.")
+    _curadoria, adr, _fluxo = rev.artefatos
+
+    with pytest.raises(ForaDaRevisao, match="escrito antes do que você decidiu em P1 e S1"):
+        rev.mudar(aceitar, adr.id, 1)
+
+    rev.atualizar_o_adr()
+    rev.mudar(aceitar, adr.id, 2)
+    assert situacao(rev.ex, rev.artefatos[1]) == "aceito"
+    assert "Atualize o ADR" not in documento(rev.artefatos[1], rev.ex, rev.artefatos)
+    with pytest.raises(ForaDaRevisao, match="já leva em conta tudo"):
+        rev.mudar(desfazer_aceite, adr.id)
+        rev.mudar(pedir_ajuste, adr.id, 2, None)
+
+
+def test_a_new_adr_sends_the_accepted_diagram_back_and_keeps_the_curation(rev):
+    curadoria, adr, fluxo = rev.artefatos
+    rev.mudar(aceitar, curadoria.id, 1)
+    rev.mudar(aceitar, fluxo.id, 1)
+    rev.mudar(responder, "P1", "O time de plataforma.")
+
+    rev.atualizar_o_adr()
+
+    assert [situacao(rev.ex, a) for a in rev.artefatos] == [
+        "aceito",
+        "para_decidir",
+        "para_decidir",
+    ]
+
+
+def test_the_same_question_with_its_code_in_front_appears_once_and_answered(rev):
+    rev.mudar(responder, "P1", "O time de plataforma.")
+    _curadoria, adr, _fluxo = rev.artefatos
+    com_codigo = {**ADR["perguntas"][1], "pergunta": "P1: Quem vai operar a fila?"}
+    conteudo = type(adr.versoes[-1].conteudo).model_validate({**ADR, "perguntas": [com_codigo]})
+
+    perguntas = adr_da_revisao(conteudo, rev.ex, rev.artefatos).perguntas
+
+    assert [p.resposta for p in perguntas] == ["O time de plataforma.", None]
+
+
+def test_the_curation_shows_the_answer_to_its_own_question(rev):
+    rev.mudar(responder, "P1", "O time de plataforma.")
+    pergunta = {**ADR["perguntas"][1], "pergunta": "Quem opera a fila?"}
+    curadoria = rev.artefatos[0].versoes[-1].conteudo
+    curadoria = type(curadoria).model_validate({**CURADORIA, "perguntas": [pergunta]})
+
+    [respondida] = revisao.curadoria_da_revisao(curadoria, rev.ex).perguntas
+
+    assert (respondida.resposta, respondida.quem_respondeu) == (
+        "O time de plataforma.",
+        "arquiteto",
+    )
+
+
+def test_an_answer_stored_before_the_kinds_existed_is_still_read():
+    antiga = Revisao.model_validate({"respostas": {"P1": {"texto": "Sim.", "em": DEPOIS}}})
+
+    assert antiga.respostas["P1"] == Resposta(texto="Sim.", em=DEPOIS)
+
+
+def test_the_adjustment_sees_the_card_the_open_items_and_what_the_architect_did_not_know(tmp_path):
+    rev = Revisada(
+        tmp_path,
+        [registrar("pergunta", "Em 5 dias exatos, vale qual prazo?")],
+        "Sem mudança.",
+    )
+    ex = execucoes.registrar(rev.ex, DEPOIS, 0, "critica", "Falta o plano de volta.", "Curador")
+    rev.ex = execucoes.marcar_portao(ex, DEPOIS, 0, "nao_atende", "Sem critérios.")
+    rev.mudar(responder, "P1", "Não sei")
+    rev.mudar(responder, "P2", "Sete dias.")
+    rev.mudar(descartar, "C1", "A fila já tem volta.")
+    rev.mudar(pedir_ajuste, 3, 1, "Mostre a DLQ.")
+
+    fim = executar_ajuste(Acompanhamento(rev.ex, list().append), 3, rev.montagem.ambiente)
+
+    mensagem = json.loads(rev.montagem.provedor.calls[-2]["messages"][0]["content"])
+    assert "O lote passa da janela no fim do mês" in mensagem["card"]["texto"]
+    assert mensagem["sem_resposta"] == [
+        {"codigo": "P1", "pergunta_do_agente": "Quem opera a fila?"}
+    ]
+    assert mensagem["registros"][0]["descartada_pelo_arquiteto"] == "A fila já tem volta."
+    assert mensagem["portoes"] == [
+        {"fase": 1, "veredito": "nao_atende", "motivo": "Sem critérios."}
+    ]
+    assert [r.codigo for r in fim.registros if r.tipo == "pergunta"] == ["P1", "P2", "P3"]
+    assert "Responder P3." in pendencias(fim, rev.artefatos)
+
+
+def test_a_question_is_answered_and_not_dismissed(rev):
+    with pytest.raises(ForaDaRevisao, match="P1 é uma pergunta: responda"):
+        rev.mudar(descartar, "P1", "Não importa.")

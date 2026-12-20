@@ -2,7 +2,8 @@
 
 Formato dos dados:
 - Adr{tipo="adr", titulo, card, contexto, direcionamentos[texto],
-  decisoes[Decisao{decisao, porque, mandates}], suposicoes[Suposicao{suposicao, critica}],
+  decisoes[Decisao{decisao, porque, mandates, citacoes[Citacao{onde, trecho}]}],
+  suposicoes[Suposicao{suposicao, critica}],
   perguntas[Pergunta{quem_perguntou, pergunta, resposta, quem_respondeu}], pendencias[texto],
   consequencias[texto]}. O ADR é o registro da atividade, não só da decisão. Quem respondeu
   vem escrito, nunca deduzido de quem perguntou: o arquiteto pode responder à própria pergunta.
@@ -18,6 +19,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
 
+from plataforma.citacoes import Citacao
 from plataforma.textos import Formato, linha, opcional, paragrafos
 
 Texto = Annotated[str, linha(1_000)]
@@ -70,6 +72,12 @@ class Decisao(Formato):
     porque: Texto = Field(description="Por que esta decisão, em uma ou duas frases.")
     mandates: list[CodigoDoMandate] = Field(
         max_length=20, description="Os mandates que sustentam a decisão; lista vazia se nenhum."
+    )
+    citacoes: list[Citacao] = Field(
+        default=[],
+        max_length=10,
+        description="Os trechos das fontes que sustentam a decisão. A plataforma confere cada um "
+        "na fonte. Lista vazia se a decisão não vem de uma fonte.",
     )
 
 
@@ -147,6 +155,7 @@ def _adr(a: Adr, versao: int) -> str:
     decisoes = [
         f"{n}. **{d.decisao}** Por quê: {d.porque}"
         + (f" Mandates: {', '.join(d.mandates)}." if d.mandates else "")
+        + "".join(f"\n  - Fonte, {c.onde}: “{c.trecho}”" for c in d.citacoes)
         for n, d in enumerate(a.decisoes, 1)
     ]
     sem_resposta = [

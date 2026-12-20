@@ -10,7 +10,7 @@ from contextlib import nullcontext
 from datetime import UTC, datetime
 
 import pytest
-from casos_de_documento import ADR, CURADORIA
+from casos_de_documento import ADR, CURADORIA, mandates_citados
 from provedor_fake import ProvedorFake
 
 from plataforma import agente as agentes
@@ -51,6 +51,7 @@ ESTADOS = [
     "em_andamento",
     "esperando_revisao",
     "em_ajuste",
+    "em_confronto",
     "pronta_para_entrega",
     "entregando",
     "entregue",
@@ -70,6 +71,9 @@ VALIDAS = {
     ("esperando_revisao", "em_ajuste"),
     ("esperando_revisao", "pronta_para_entrega"),
     ("em_ajuste", "esperando_revisao"),
+    ("esperando_revisao", "em_confronto"),
+    ("em_confronto", "esperando_revisao"),
+    ("em_confronto", "pronta_para_entrega"),
     ("pronta_para_entrega", "esperando_revisao"),
     ("pronta_para_entrega", "entregando"),
     ("entregando", "pronta_para_entrega"),
@@ -135,7 +139,7 @@ class Montagem:
         self.ambiente = Ambiente(
             agente=agentes.Ambiente(
                 skills=list,
-                fontes=agentes.Fontes(mandates=list, site=lambda: site),
+                fontes=agentes.Fontes(mandates=mandates_citados, site=lambda: site),
                 modelo=lambda: ACESSO,
                 abrir=abrir_provedor or (lambda acesso, ao_esperar: nullcontext(self.provedor)),
                 porta_mcp=8766,
@@ -315,7 +319,13 @@ def test_each_phase_gets_the_card_the_direction_and_what_the_earlier_phases_did(
         }
     ]
     assert segunda["registros"] == [
-        {"codigo": "P1", "tipo": "pergunta", "fase": 1, "texto": "Qual a janela?"}
+        {"codigo": "P1", "tipo": "pergunta", "fase": 1, "texto": "Qual a janela?"},
+        {
+            "codigo": "C1",
+            "tipo": "critica",
+            "fase": 1,
+            "texto": "O portão da fase Curadoria não foi atendido: Sem critérios.",
+        },
     ]
     assert [a["conteudo"]["tipo"] for a in segunda["artefatos"]] == ["curadoria"]
 
@@ -1116,3 +1126,74 @@ def test_the_card_read_is_kept_so_a_resumed_execution_does_not_read_it_again(tmp
 
     assert fim.texto_do_card.startswith("Card PSR-482, colado pelo arquiteto no disparo.")
     assert CARD in fim.texto_do_card
+
+
+def test_a_mandate_that_does_not_exist_is_refused_and_a_quote_is_checked_in_the_source(tmp_path):
+    def adr(mandate, trecho, onde="card"):
+        citacao = {"onde": onde, "trecho": trecho}
+        decisao = {**ADR["decisoes"][1], "mandates": [mandate], "citacoes": [citacao]}
+        return ("entregar_adr", entrega({**ADR, "decisoes": [decisao]}))
+
+    montagem = Montagem(
+        tmp_path,
+        [adr("MAN-99", "O lote passa da janela no fim do mês.")],
+        [adr("MAN-12", "O lote nunca passa da janela.")],
+        [adr("MAN-12", "Todo consumidor é idempotente.", "70201")],
+        [adr("MAN-12", "O lote passa da janela no fim do mês.")],
+        "Feito.",
+    )
+
+    montagem.rodar(fase("Artefatos", 2, ["adr"]))
+
+    recusas = [c["messages"][-1]["content"][0].texto for c in montagem.provedor.calls[1:4]]
+    assert "MAN-99 não é um mandate vigente" in recusas[0]
+    assert "não está em card. Copie o trecho" in recusas[1]
+    assert "“70201” não é uma fonte lida aqui" in recusas[2]
+    [entregue] = montagem.artefatos.da_origem(Origem(tipo="execucao", id=7))
+    markdown = entregue.versoes[-1].arquivos[0].texto
+    assert len(entregue.versoes) == 1
+    assert "  - Fonte, card: “O lote passa da janela no fim do mês.”" in markdown
+
+
+def test_every_record_of_the_earlier_phases_goes_to_the_next_one(tmp_path):
+    muitos = [("registrar", {"tipo": "critica", "texto": f"Falha {n}."}) for n in range(40)]
+    fases = [fase(f"Fase {n}", 1) for n in range(1, 5)]
+    montagem = Montagem(tmp_path, *[r for _ in range(3) for r in (muitos, "Feito.")], "Fim.")
+
+    montagem.rodar(*fases)
+
+    assert len(montagem.mensagens()[-1]["registros"]) == 120
+
+
+def test_an_artifact_that_does_not_fit_is_named_and_read_by_its_tool(tmp_path, monkeypatch):
+    monkeypatch.setattr(agentes, "LIMITE_DOS_ARTEFATOS", 10)
+    montagem = Montagem(
+        tmp_path,
+        [("entregar_adr", entrega(ADR))],
+        "Feito.",
+        [("ler_artefato", {"artefato": 1}), ("ler_artefato", {"artefato": 9})],
+        "Li.",
+    )
+
+    montagem.rodar(fase("Artefatos", 2, ["adr"]), fase("Revisão", 3))
+
+    mensagem = montagem.mensagens()[-1]
+    assert mensagem["artefatos"] == []
+    assert mensagem["artefatos_omitidos"] == [
+        {"artefato": 1, "tipo": "ADR", "titulo": ADR["titulo"]}
+    ]
+    lido, ausente = montagem.provedor.calls[-1]["messages"][-1]["content"]
+    assert json.loads(lido.texto)["decisoes"][0]["decisao"] == ADR["decisoes"][0]["decisao"]
+    assert "não está em artefatos_omitidos" in ausente.texto
+
+
+def test_the_boundary_already_in_the_message_goes_to_the_phase_as_a_fact(tmp_path):
+    montagem = Montagem(tmp_path, "Feito.")
+
+    montagem.rodar(
+        fase("Curadoria", 1),
+        colado="Alçadas\nAté 10 dias, o gerente decide.\nA partir de 10 dias, o comitê decide.",
+    )
+
+    [limite] = montagem.mensagens()[0]["limites_em_conflito"]
+    assert (limite["valor"], limite["valem"]) == ("10 dia", "mais de uma regra")
