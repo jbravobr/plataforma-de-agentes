@@ -4,7 +4,7 @@
 
 A plataforma é standalone, atende um usuário por instalação e roda em contêiner na máquina dele. O arquiteto cria agentes, skills, Mandates (as regras de arquitetura da casa) e workflows só por formulários na web, sem editar TOML, JSON, YAML nem Python. A U1 trouxe o esqueleto e as telas **Configurações → Modelo** e **Configurações → Atlassian**, cada uma com um botão **Testar conexão**. A U2 trouxe os cadastros de Mandates, Skills e Agentes e a exportação e importação de pacotes. A U3 trouxe a conversa com um agente. A U4 trouxe os artefatos. A U5 trouxe os workflows e as execuções. A U6 trouxe a revisão e a entrega. A U7 trouxe a retomada de execuções interrompidas e a cifra dos segredos. Veja [Workflows e execuções](#workflows-e-execuções).
 
-Para ver a plataforma em uso, assista ao [vídeo narrado de 15 minutos](docs/video/README.md), com um card incompleto e um completo.
+Para ver a plataforma em uso, assista ao [vídeo narrado de 15 minutos](docs/video/README.md), com um card incompleto e um completo. Para aprender a usar cada tela, leia o [manual do usuário](docs/manual/README.md).
 
 ## Instalar e subir
 
@@ -211,7 +211,7 @@ A execução não para para esperar resposta. Você responde às perguntas na re
 
 A plataforma confere o que o agente cita. Ela recusa a entrega de um ADR ou de um relatório de curadoria que cita um mandate que não está vigente. Recusa também o ADR que cita um trecho que não está na fonte. O agente corrige a citação, ou entrega sem ela e registra uma suposição. A plataforma diz ao agente, pelo nome, o que não coube na leitura, como mandates e artefatos.
 
-Em **Trabalhar → Execuções**, os filtros **Todas**, **Em andamento**, **Aguardando você**, **Paradas** e **Entregues** estreitam a lista. O número ao lado de **Execuções** no menu conta as execuções que esperam por você. O **Início** mostra o que está em andamento, o que espera por você e o que parou.
+Em **Trabalhar → Execuções**, os filtros **Todas**, **Em andamento**, **Aguardando você**, **Paradas** e **Entregues** estreitam a lista. O número ao lado de **Execuções** no menu conta as que estão em **Aguardando você** ou **Pronta para entregar**. O **Início** mostra o que está em andamento, o que espera por você e o que parou.
 
 ### Quando a execução para
 
@@ -292,7 +292,7 @@ Se você muda algo na revisão depois de entregar, o que já saiu fica pendente 
 
 Em **Configurações → Pacotes**, você leva agentes, skills e workflows para outra instalação, ou traz os de um colega.
 
-Para exportar, marque os agentes, as skills e os workflows e clique em **Exportar pacote**. A tela baixa o arquivo `pacote-agentes-AAAA-MM-DD.json`. Um workflow leva junto os agentes das fases, e um agente leva junto as skills que ele fixa. O pacote nunca leva mandates, configurações nem segredos.
+Para exportar, desmarque os agentes, as skills e os workflows que não vão e clique em **Exportar pacote**. A tela baixa o arquivo `pacote-agentes-AAAA-MM-DD.json`. Um workflow leva junto os agentes das fases, e um agente leva junto as skills que ele fixa. O pacote nunca leva mandates, configurações nem segredos.
 
 Para importar, escolha o arquivo. O arquivo tem limite de 1 MB. A tela mostra cada item do pacote. Para cada nome que já existe, escolha uma opção:
 
