@@ -759,3 +759,4 @@ ts	phase	decision	why	evidence	result
 2026-12-20T11:04:16Z	prosa	Manual do usuário escrito, com duas frases do README corrigidas	O README dizia que o contador do menu inclui toda execução que espera e mandava marcar itens que já vêm marcados	docs/manual/README.md	142 links sem quebra; 38 imagens em uso; sem commit
 2026-12-20T11:26:26Z	propriedade	Sem teste de propriedade para o manual	A mudança é texto, imagens e um roteiro que fotografa telas fixas: não há regra do app que valha para toda entrada	scripts/manual/capturar.py	não vale
 2026-12-20T11:26:27Z	mutacao	Sem teste de mutação para o manual	Nenhum arquivo do app mudou, e nenhum caminho de risco foi tocado	README.md	não vale
+2026-12-20T11:31:53Z	prosa	Pôr telas na página inicial e nas perguntas frequentes do manual	O usuário abriu o manual e não viu imagem: 36 das 38 só apareciam dentro dos guias	docs/manual/README.md	11 imagens carregam nas duas páginas, renderizadas como no GitHub

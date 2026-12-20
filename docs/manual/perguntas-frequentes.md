@@ -6,6 +6,8 @@ Esta página explica por que a plataforma se comporta de certas maneiras. Cada r
 
 A entrega abre só quando você decide tudo o que a revisão deixou em aberto. A seção **Entrega** lista o que falta, em frases como "Responder P2 e P3." ou "Aceitar" seguido do artefato.
 
+![Seção Entrega fechada, na execução 1. A lista de pendências pede responder P2 a P9, decidir a divergência D1, decidir as críticas C1, C3 a C7, levar P1 a quem sabe porque você respondeu não sei, e aceitar o relatório de curadoria, o ADR e o diagrama de fluxo.](imagens/entrega-fechada.png)
+
 Resolva cada frase na própria revisão. A [referência](referencia.md#pendências-da-entrega) diz o que fazer em cada uma. O guia [Revisar uma execução](guias/revisar-uma-execucao.md) mostra como.
 
 ## Por que não consigo aceitar o ADR?
@@ -28,6 +30,8 @@ O relatório de curadoria continua aceito.
 
 A plataforma confronta as regras duas vezes por execução. A primeira vez é no fim das fases. A segunda é antes da entrega, se algo mudou na revisão, e você a pede com **Confrontar as regras**.
 
+![Seção Confronto das regras. O texto diz Houve mudança depois da última comparação. Termine a revisão e compare de novo antes de entregar. O botão Confrontar as regras fica abaixo. A seção Entrega diz que a entrega abre quando a revisão terminar e que falta confrontar as regras de novo.](imagens/revisao-confronto.png)
+
 Depois do segundo confronto, a plataforma não confronta o que você mudar. A seção **Confronto das regras** avisa, e você confere o que mudou antes de entregar. Veja [Revisar uma execução](guias/revisar-uma-execucao.md#confrontar-as-regras-de-novo).
 
 O confronto reduz as contradições caladas, mas não as elimina. Só os choques de limite numérico ou de data saem sem o modelo. Um choque de papel, de condição ou de termo depende de o modelo achá-lo.
@@ -36,11 +40,15 @@ O confronto reduz as contradições caladas, mas não as elimina. Só os choques
 
 **Não sei** deixa o item aberto de propósito. Ele ganha a marca **Você não sabe** e segura a entrega. Leve o item a quem sabe e registre a resposta depois, em **Sua resposta**.
 
+![Pergunta P1 com a marca Você não sabe. O texto diz Continua aberta e segura a entrega. Leve a quem sabe e registre a resposta aqui. O botão Não sei não aparece mais.](imagens/revisao-nao-sei.png)
+
 O mesmo vale se você escreve "não sei" em **Sua resposta** e clica em **Registrar resposta**. A plataforma trata como **Não sei**. Ela faz o mesmo com "sem resposta", "a definir", "a confirmar", "a decidir" e com um ponto de interrogação sozinho.
 
 ## Por que a execução seguiu depois de um portão que não atendeu?
 
 O portão não para a execução. Ele dá um veredito no fim da fase, marca a execução com **Marcada por um portão** e registra uma crítica. As fases seguintes rodam.
+
+![Seção Críticas e portões. Dois portões aparecem com o veredito Não atende, o da fase Curadoria e o da fase Revisão, cada um com o motivo. Abaixo, a crítica C1 tem o campo Sua resposta e os botões Registrar resposta, Não muda nada e Não sei.](imagens/revisao-criticas.png)
 
 A decisão fica com você. Na revisão, a seção **Críticas e portões** mostra o veredito e o motivo de cada portão. Veja [Montar um workflow](guias/montar-um-workflow.md#como-o-portão-funciona).
 
@@ -92,6 +100,8 @@ A mensagem diz qual workflow ou qual agente usa o item.
 A plataforma reiniciou durante a execução. Uma execução em **Na fila** ou **Em andamento** passa a **Interrompida** quando isso acontece. Clique em **Retomar** para seguir da fase que parou. As fases concluídas ficam como estão. Veja [Quando a execução para](guias/quando-a-execucao-para.md).
 
 ## Por que não aparece o botão de retomar numa execução que falhou?
+
+![Execução 4 do card SEG-9999 em estado Falhou. O alerta A execução parou diz que o card SEG-9999 não existe no Jira, ou que a conta não tem acesso a ele. O botão Disparar de novo fica no alto. Um aviso confirma que a execução 4 foi disparada sobre SEG-9999.](imagens/execucao-falhou.png)
 
 **Retomar** só aparece numa execução **Interrompida**. Uma execução **Falhou** parou por um motivo que você precisa resolver, como um card que não existe. Resolva o motivo e clique em **Disparar de novo**.
 

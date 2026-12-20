@@ -2,6 +2,8 @@
 
 Este manual ensina a usar a plataforma de agentes pela web. Ele é para o arquiteto de soluções que cria agentes, regras e workflows e não escreve código.
 
+![Tela Trabalhar, Início, em tema claro. As seções são Aguardando você, Paradas e Em andamento, cada uma com a contagem. No alto ficam os botões Disparar workflow e Conversar com agente.](imagens/inicio.png)
+
 ## O que a plataforma faz
 
 A plataforma roda na sua máquina e atende um usuário por instalação. Você cria agentes, skills, mandates e workflows por formulários na web, sem editar arquivos de configuração.
@@ -14,10 +16,18 @@ Os agentes não escolhem por você. Quando duas regras se chocam ou um agente n�
 
 1. Você dispara um workflow sobre um card do Jira.
 2. Os agentes percorrem as fases do workflow. Cada fase pode terminar num portão, que dá um veredito sobre a fase.
+
+   ![Execução número 3 do card SEG-1042 em andamento e marcada por um portão. A trilha de Fases mostra a Curadoria concluída com o portão Não atende, os Artefatos em Rodando agora e a Revisão na fila. Abaixo, as Suposições S1 e S2 e as Fontes consultadas do Jira e do Confluence.](imagens/execucao-rodando.png)
+
 3. Depois da última fase, a plataforma confronta as regras e procura trechos que não valem juntos.
 4. Você revisa. Responde às perguntas, decide os choques de regras e as críticas, confere as suposições e aceita cada artefato.
+
+   ![Início da revisão da execução 1, do card SEG-1042. A barra de contadores mostra 1 choque de regras, 9 perguntas sem resposta, 6 críticas abertas, 4 suposições para conferir, 3 artefatos para decidir e Entrega, que abre no fim da revisão. Abaixo começa a seção Regras que se chocam, com o item D1.](imagens/revisao-topo.png)
+
 5. Se algo mudou na revisão, a plataforma confronta as regras mais uma vez.
 6. Você publica no Confluence, comenta no card do Jira e baixa os arquivos.
+
+   ![Seção Entrega aberta, na execução 2. O bloco Publicar no Confluence mostra Espaço ARQ · Arquitetura, Página-pai na raiz do espaço e a lista do que vai para a página, com o botão Publicar. O bloco Comentar no card do Jira mostra o texto previsto e o botão Comentar em SEG-1057 desligado, com o aviso Publique no Confluence primeiro. O bloco Baixar os arquivos lista os cinco arquivos e o botão de download.](imagens/entrega-aberta.png)
 
 ## Na primeira vez
 
