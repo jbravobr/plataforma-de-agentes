@@ -6,7 +6,7 @@ from test_execucoes import Montagem, cadastro_do_agente, entrega, fase
 from test_revisao import DEPOIS, refazer_o_adr, registrar
 
 from plataforma import agente as agentes
-from plataforma import confronto
+from plataforma import confronto, execucoes
 from plataforma.artefatos import Origem
 from plataforma.execucoes import AO_REINICIAR, Acompanhamento, Execucao, executar, retomar
 from plataforma.modelo.provedor import Refused
@@ -194,13 +194,21 @@ def test_an_adr_that_contradicts_the_source_is_flagged_with_both_passages(montar
     assert [t.onde for t in d.trechos] == ["70201", "artefato 2"]
 
 
-def test_limits_of_different_subjects_are_closed_and_written_down(montar):
+def test_the_model_cannot_dismiss_the_boundary_as_a_different_subject(montar):
     c = montar(achados(limites=[limite("outro_assunto", motivo="Um é auto, o outro é vida.")]))
 
-    assert c.divergencias == []
-    [nota] = c.ex.confronto.notas
-    assert nota.startswith("Em R$ 500.000 exatos, os limites tratam de assuntos diferentes.")
-    assert "Um é auto, o outro é vida." in nota and GERENTE in nota
+    [d] = c.divergencias
+    assert d.limite == "R$ 500.000" and c.ex.confronto.notas == []
+    assert "o modelo entendeu que os trechos tratam de assuntos diferentes" in d.texto
+    assert "Um é auto, o outro é vida." in d.texto
+    assert "Decidir a divergência D1." in pendencias(c.ex, c.artefatos)
+
+
+def test_a_direction_that_does_not_speak_of_the_value_does_not_close_the_boundary(montar):
+    veredito = limite("decidido", "direcionamento", "Priorize o RabbitMQ que já temos.")
+    c = montar(achados(limites=[veredito]), achados(limites=[veredito]))
+
+    assert [d.limite for d in c.divergencias] == ["R$ 500.000"]
 
 
 def test_a_divergence_reaches_the_architect_with_both_passages_and_the_case(montar):
@@ -274,6 +282,19 @@ def test_a_critique_is_resolved_only_by_a_passage_of_an_artifact(montar):
     assert "C1" not in str(pendencias(c.ex, c.artefatos))
     [critica] = vista(c.ex, c.artefatos).criticas
     assert critica.resolvida.trecho == "O worker é idempotente." and not critica.aberta
+
+
+def test_the_model_cannot_resolve_a_critique_raised_by_the_platform(montar):
+    citacao = {"onde": "artefato 2", "trecho": "O worker é idempotente."}
+    resolvida = {"codigo": "C1", "situacao": "resolvida", "citacao": citacao, "motivo": "Trata."}
+    c = montar(Refused(), achados(criticas=[resolvida]))
+    c.ex = execucoes.registrar(
+        c.ex, DEPOIS, 0, "critica", "O portão não foi atendido.", execucoes.PLATAFORMA
+    )
+
+    c.confrontar_de_novo()
+
+    assert "Decidir a crítica C1." in pendencias(c.ex, c.artefatos)
 
 
 def test_a_text_that_does_not_fit_is_declared_and_holds_the_delivery(montar, monkeypatch):

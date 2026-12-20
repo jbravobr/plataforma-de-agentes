@@ -5,11 +5,12 @@ Cada agente lê uma parte das fontes, e uma contradição entre partes passa cal
 páginas e os mandates que os agentes leram, o que o arquiteto disse e os artefatos vão juntos a um
 modelo, numa pergunta sem ferramentas. O código confere o que dá para conferir:
 - os limites que não se completam no valor exato saem de limites.py. O modelo só fecha um deles
-  com um trecho que decida o ponto, fora dos próprios trechos em conflito, ou dizendo que tratam de
-  assuntos diferentes, o que fica escrito para o arquiteto ler. Sem isso, vira divergência;
+  com um trecho que cite o valor e decida o ponto, fora dos próprios trechos em conflito. Se ele
+  acha que os trechos tratam de assuntos diferentes, a divergência sai com essa leitura escrita;
 - cada trecho citado precisa estar na fonte. O modelo tem uma chance de corrigir os que não estão;
   os que sobram são descartados e contados;
-- uma crítica só fica resolvida com o trecho que a trata.
+- uma crítica de agente só fica resolvida com o trecho que a trata. A da plataforma, como a fonte
+  que não se leu ou o portão não atendido, só o arquiteto resolve.
 O que não coube ou não se leu vira crítica da plataforma, que segura a entrega até o arquiteto
 decidir.
 
@@ -118,8 +119,9 @@ contrariou de propósito não são mais divergência; os artefatos que não segu
 limites_em_conflito são os valores em que a plataforma já viu que as regras não se completam. Dê \
 um veredito para cada um, e não os repita em divergencias:
 - decidido: só se um trecho fora dos que estão em conflito, de uma fonte ou do arquiteto, diz qual \
-regra vale no valor exato. Cite esse trecho. Um artefato não decide.
-- outro_assunto: só se os trechos limitam coisas diferentes. Diga quais em motivo.
+regra vale no valor exato. Cite esse trecho, com o valor nele. Um artefato não decide.
+- outro_assunto: só se os trechos limitam coisas diferentes. Diga quais em motivo: o arquiteto \
+confirma.
 - duvida: em todo o resto. Na dúvida entre os vereditos, é duvida. Em motivo, dê o caso concreto.
 
 # Críticas
@@ -219,7 +221,11 @@ def limites_a_julgar(ex: Execucao, textos: list[Texto]) -> dict[str, LimiteEmCon
 
 
 def criticas_a_julgar(ex: Execucao) -> dict[str, str]:
-    return {r.codigo: r.texto for r in ex.registros if r.tipo == "critica" and not decidido(ex, r)}
+    return {
+        r.codigo: r.texto
+        for r in ex.registros
+        if r.tipo == "critica" and r.autor != PLATAFORMA and not decidido(ex, r)
+    }
 
 
 def mensagem(
@@ -281,11 +287,8 @@ def _erro_do_limite(
         return "decidido exige a citação do trecho que decide"
     if erro := problema(v.citacao, {onde: t.texto for onde, t in textos.items()}):
         return erro
-    papel = textos[v.citacao.onde].papel
-    if papel == "artefato":
+    if textos[v.citacao.onde].papel == "artefato":
         return "um artefato não decide um limite: cite uma fonte ou o arquiteto"
-    if papel == "arquiteto":
-        return None
     if any(_mesmo(v.citacao.trecho, t.trecho) for t in limite.trechos):
         return "o trecho citado é um dos que estão em conflito"
     if limite.valor not in os_limites.valores(v.citacao.trecho):
@@ -354,13 +357,17 @@ def _conta(n: int, um: str, varios: str) -> str:
 def _nota(c: LimiteEmConflito, v: VereditoDoLimite) -> str | None:
     if v.situacao == "decidido" and v.citacao is not None:
         return f"Em {c.valor} exatos, já decidido por {v.citacao.onde}: “{v.citacao.trecho}”"
-    if v.situacao == "outro_assunto":
-        trechos = " / ".join(f"{t.onde}: “{t.trecho}”" for t in c.trechos[:TRECHOS])
-        return (
-            f"Em {c.valor} exatos, os limites tratam de assuntos diferentes. {v.motivo} "
-            f"Trechos: {trechos}"
-        )
     return None
+
+
+def _pergunta(c: LimiteEmConflito, v: VereditoDoLimite | None) -> str:
+    texto = f"Em {c.valor} exatos, {NO_VALOR[c.valem]}"
+    if v is not None and v.situacao == "outro_assunto":
+        texto += (
+            " Confira se há choque: o modelo entendeu que os trechos tratam de assuntos "
+            f"diferentes. {v.motivo}"
+        )
+    return texto
 
 
 def _ja_registrada(ex: Execucao, d: DivergenciaAchada) -> bool:
@@ -395,10 +402,10 @@ def terminar(
             agora,
             i,
             "divergencia",
-            f"Em {c.valor} exatos, {NO_VALOR[c.valem]}",
+            _pergunta(c, v),
             CONFRONTO,
             trechos=list(c.trechos[:TRECHOS]),
-            caso=None if v is None else v.motivo,
+            caso=v.motivo if v is not None and v.situacao == "duvida" else None,
             limite=c.valor,
         )
     for d in conferidos.divergencias:
