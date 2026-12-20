@@ -12,7 +12,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from apoio_conversa import EMAIL, MAPA, SITE, agente, card, chamadas, roteirizar, texto
+from apoio_conversa import (
+    EMAIL,
+    MANDATE,
+    MAPA,
+    SEM_ACHADOS,
+    SITE,
+    agente,
+    card,
+    chamadas,
+    roteirizar,
+    texto,
+)
 from casos_de_diagrama import FLUXO
 from casos_de_documento import CURADORIA
 from playwright.sync_api import Page, expect
@@ -114,6 +125,8 @@ def test_the_architect_dispatches_follows_the_run_and_sees_what_the_agents_left(
         },
     ]
     criar(pagina, endereco, "workflows", {"nome": "Rápido", "descricao": "Dois.", "fases": fases})
+    for n in range(1, 13):
+        criar(pagina, endereco, "mandates", {**MANDATE, "titulo": f"Regra {n}"})
     fake.atraso = 0.5
     roteirizar(
         fake,
@@ -126,6 +139,7 @@ def test_the_architect_dispatches_follows_the_run_and_sees_what_the_agents_left(
         texto("Curadoria feita: faltam critérios."),
         chamadas(("entregar_diagrama_fluxo", entrega(FLUXO))),
         texto("Fluxo entregue."),
+        SEM_ACHADOS,
     )
     pagina.goto(f"{endereco}/#workflows")
 
@@ -245,7 +259,7 @@ def test_the_architect_resumes_an_interrupted_execution_from_the_phase_that_stop
     api = pagina.request
     modelo = {"modo": "gateway", "url": fake.url, "chave": "k", "formato": "openai"}
     assert api.put(f"{endereco}/api/configuracoes/modelo", data={**modelo, "modelos": MAPA}).ok
-    roteirizar(fake, texto("Fluxo desenhado depois da retomada."))
+    roteirizar(fake, texto("Fluxo desenhado depois da retomada."), SEM_ACHADOS)
     pagina.goto(f"{endereco}/#execucao/1")
 
     alerta = pagina.get_by_role("alert")
@@ -263,7 +277,7 @@ def test_the_architect_resumes_an_interrupted_execution_from_the_phase_that_stop
         "Retomou a execução na fase 2 de 2, Fluxo. As fases feitas ficam como estão."
     )
     capturar(pagina, "execucao-retomada.png")
-    (pedido,) = fake.requests
+    pedido, _confronto = fake.requests
     assert '"numero": 2' in pedido["body"]["messages"][-1]["content"]
     fim = api.get(f"{endereco}/api/execucoes/1").json()
     assert fim["passos"][0]["resumo"] == "Curadoria feita antes da queda."

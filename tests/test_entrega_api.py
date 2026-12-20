@@ -12,7 +12,7 @@ from apoio_conversa import EMAIL, SITE, card
 from atlassian_falso import AtlassianFalso
 from fastapi.testclient import TestClient
 from test_artefatos import png
-from test_revisao_api import ate_a_revisao
+from test_revisao_api import ate_a_revisao, atualizar_o_adr, decidir_tudo
 
 from plataforma.app import criar_app
 
@@ -42,12 +42,7 @@ def api(tmp_path, falso):
 def revisada(api, fake, colado=None):
     """A execução com tudo respondido e aceito, e o PNG do fluxo gerado como a tela faz."""
     id_ = ate_a_revisao(api, fake, colado=colado)
-    a_revisao = f"/api/execucoes/{id_}/revisao"
-    for codigo in ("P1", "P2"):
-        api.put(f"{a_revisao}/perguntas/{codigo}", json={"texto": "O time de plataforma."})
-    vista = api.get(a_revisao).json()
-    for a in vista["artefatos"]:
-        api.put(f"{a_revisao}/artefatos/{a['id']}/aceite", json={"versao": a["versao"]})
+    decidir_tudo(api, fake, id_)
     return id_
 
 
@@ -103,7 +98,12 @@ def test_the_delivery_goes_to_confluence_jira_and_the_zip_and_again_to_the_same_
     assert resposta["estado"] == "esperando_revisao"
     pendente = api.get(a_entrega).json()
     assert pendente["confluence"]["estado"] == "pendente" and pendente["pagina"] is not None
-    api.put(f"/api/execucoes/{id_}/revisao/artefatos/2/aceite", json={"versao": 1})
+    atualizar_o_adr(api, fake, id_)
+    for artefato, versao in ((2, 3), (3, 1)):
+        aceite = api.put(
+            f"/api/execucoes/{id_}/revisao/artefatos/{artefato}/aceite", json={"versao": versao}
+        )
+        assert aceite.status_code == 200, aceite.text
     de_novo = api.post(f"{a_entrega}/confluence", json={"espaco": "ARQ", "pai": None}).json()
     api.post(f"{a_entrega}/jira")
 

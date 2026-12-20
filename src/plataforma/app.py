@@ -18,6 +18,7 @@ from plataforma import (
     agente,
     artefatos,
     conexoes,
+    confronto,
     entrega,
     execucoes,
     pacotes,
@@ -313,7 +314,9 @@ def criar_app(
         except NaoExiste:
             return None
 
-    das_execucoes = execucoes.Ambiente(agente=ambiente, agentes=agente_atual)
+    das_execucoes = execucoes.Ambiente(
+        agente=ambiente, agentes=agente_atual, confrontar=confronto.confrontar
+    )
     as_execucoes = execucoes.Execucoes(
         banco, cadastros, functools.partial(execucoes.executar, ambiente=das_execucoes)
     )
@@ -339,7 +342,12 @@ def criar_app(
         return as_execucoes.retomar(id_)
 
     revisoes = revisao.Revisoes(
-        as_execucoes, armazem, functools.partial(revisao.executar_ajuste, ambiente=das_execucoes)
+        as_execucoes,
+        armazem,
+        functools.partial(revisao.executar_ajuste, ambiente=das_execucoes),
+        revisao.Confrontador(
+            functools.partial(confronto.confrontar, ambiente=ambiente), confronto.falhar
+        ),
     )
     a_revisao = "/api/execucoes/{id_}/revisao"
     o_artefato = a_revisao + "/artefatos/{artefato}"
@@ -354,6 +362,20 @@ def criar_app(
         id_: Annotated[Numero, Caminho()], codigo: Codigo, enviada: revisao.RespostaEnviada
     ) -> revisao.VistaDaRevisao:
         return revisoes.responder(id_, codigo, enviada)
+
+    @app.put(a_revisao + "/perguntas/{codigo}/nao-sei")
+    def nao_saber(id_: Annotated[Numero, Caminho()], codigo: Codigo) -> revisao.VistaDaRevisao:
+        return revisoes.nao_saber(id_, codigo)
+
+    @app.put(a_revisao + "/perguntas/{codigo}/descarte")
+    def descartar(
+        id_: Annotated[Numero, Caminho()], codigo: Codigo, enviado: revisao.DescarteEnviado
+    ) -> revisao.VistaDaRevisao:
+        return revisoes.descartar(id_, codigo, enviado)
+
+    @app.post(a_revisao + "/confronto")
+    def confrontar_as_regras(id_: Annotated[Numero, Caminho()]) -> revisao.VistaDaRevisao:
+        return revisoes.confrontar(id_)
 
     @app.put(a_revisao + "/suposicoes/{codigo}")
     def conferir(

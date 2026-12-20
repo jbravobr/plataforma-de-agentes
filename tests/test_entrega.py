@@ -16,7 +16,7 @@ from casos_de_diagrama import FLUXO
 from casos_de_documento import ADR, CURADORIA
 from test_artefatos import png
 from test_execucoes import Montagem, entrega
-from test_revisao import AGENTES, DEPOIS, FASES, registrar
+from test_revisao import AGENTES, DEPOIS, FASES, refazer_o_adr, registrar
 
 from plataforma import entrega as entregas
 from plataforma.artefatos import Origem
@@ -72,8 +72,9 @@ class Pronta:
             self.montagem.artefatos.guardar_png(self.artefatos[2].id, 1, png())
         resposta = f"O time de plataforma. {HOSTIL}" if hostil else "O time de plataforma."
         self.ex = responder(self.ex, DEPOIS, self.artefatos, "P1", resposta)
+        refazer_o_adr(self)
         for a in self.artefatos:
-            self.ex = aceitar(self.ex, DEPOIS, self.artefatos, a.id, 1)
+            self.ex = aceitar(self.ex, DEPOIS, self.artefatos, a.id, a.versoes[-1].versao)
         assert self.ex.estado == "pronta_para_entrega"
 
     @property

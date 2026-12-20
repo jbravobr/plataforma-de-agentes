@@ -336,12 +336,14 @@ export const artefatos = {
 // execução até ela sair da fila e do andamento. O portão marca a execução e ela segue.
 
 // A revisão (U6) estende a máquina: em_ajuste enquanto um agente refaz um artefato,
+// em_confronto enquanto a plataforma confronta as regras umas com as outras,
 // pronta_para_entrega com tudo aceito e respondido, entregando durante um envio e entregue.
 export const ESTADOS_DA_EXECUCAO = [
   "na_fila",
   "em_andamento",
   "esperando_revisao",
   "em_ajuste",
+  "em_confronto",
   "pronta_para_entrega",
   "entregando",
   "entregue",
@@ -351,7 +353,8 @@ export const ESTADOS_DA_EXECUCAO = [
 export type EstadoDaExecucao = (typeof ESTADOS_DA_EXECUCAO)[number];
 export type EstadoDaFase = "na_fila" | "rodando" | "feita" | "falhou" | "interrompida";
 export type Veredito = "atende" | "ressalvas" | "nao_atende" | "sem_veredito";
-export type TipoDeRegistro = "suposicao" | "critica" | "pergunta";
+export type TipoDeRegistro = "suposicao" | "critica" | "pergunta" | "divergencia";
+export type Citacao = { onde: string; trecho: string };
 export const TIPOS_DE_EVENTO = ["plataforma", "fase", "andamento", "registro", "portao", "artefato", "falha", "revisao"] as const;
 export type TipoDeEvento = (typeof TIPOS_DE_EVENTO)[number];
 export type CardDaExecucao = { chave: string; titulo: string | null; origem: "jira" | "colado" };
@@ -417,7 +420,7 @@ const ePasso: Guarda<PassoDaExecucao> = (x): x is PassoDaExecucao =>
   ou(eVereditoDoPortao)(x.portao) &&
   ou(eUso)(x.uso);
 const eRegistro: Guarda<Registro> = (x): x is Registro =>
-  objeto(x) && texto(x.codigo) && umDe(["suposicao", "critica", "pergunta"] as const)(x.tipo) && texto(x.texto) && numero(x.fase) && texto(x.autor) && texto(x.em);
+  objeto(x) && texto(x.codigo) && umDe(["suposicao", "critica", "pergunta", "divergencia"] as const)(x.tipo) && texto(x.texto) && numero(x.fase) && texto(x.autor) && texto(x.em);
 const eEvento: Guarda<Evento> = (x): x is Evento =>
   objeto(x) && texto(x.em) && texto(x.quem) && texto(x.texto) && umDe(TIPOS_DE_EVENTO)(x.tipo);
 const eExecucao: Guarda<Execucao> = (x): x is Execucao =>
@@ -461,9 +464,16 @@ export const execucoes = {
 // artefato está aceito na versão mais nova, sendo refeito ou para decidir. A entrega tem um
 // estado por destino.
 export type Situacao = "aceito" | "refazendo" | "para_decidir";
-export type RespostaDoArquiteto = { texto: string; em: string };
+export type RespostaDoArquiteto =
+  | { tipo: "resposta"; texto: string; em: string }
+  | { tipo: "nao_sei"; em: string }
+  | { tipo: "descartada"; motivo: string; em: string };
 export type Conferencia = { tipo: "confirmada"; em: string } | { tipo: "corrigida"; correcao: string; em: string };
 export type PerguntaNaRevisao = { codigo: string; texto: string; fase: number; nome_da_fase: string; autor: string; resposta: RespostaDoArquiteto | null };
+export type DivergenciaNaRevisao = PerguntaNaRevisao & { trechos: Citacao[]; caso: string | null };
+export type CriticaNaRevisao = PerguntaNaRevisao & { resolvida: Citacao | null; aberta: boolean };
+export type PortaoNaRevisao = { fase: number; nome_da_fase: string; portao: VereditoDoPortao };
+export type ConfrontoNaRevisao = { passadas: number; de: number; em: string | null; notas: string[]; mudou: boolean; pode: boolean };
 export type SuposicaoNaRevisao = { codigo: string; texto: string; fase: number; nome_da_fase: string; autor: string; conferencia: Conferencia | null };
 export type ArtefatoNaRevisao = {
   id: number;
@@ -477,6 +487,7 @@ export type ArtefatoNaRevisao = {
   fase: number | null;
   png_pronto: boolean;
   documento: string | null;
+  fora: string[];
 };
 export type VistaDaRevisao = {
   id: number;
@@ -484,7 +495,12 @@ export type VistaDaRevisao = {
   motivo: string | null;
   card: CardDaExecucao;
   workflow: string;
+  marcada: boolean;
+  portoes: PortaoNaRevisao[];
+  confronto: ConfrontoNaRevisao | null;
   perguntas: PerguntaNaRevisao[];
+  divergencias: DivergenciaNaRevisao[];
+  criticas: CriticaNaRevisao[];
   suposicoes: SuposicaoNaRevisao[];
   artefatos: ArtefatoNaRevisao[];
   pendencias: string[];
@@ -512,11 +528,21 @@ export type VistaDaEntrega = {
 };
 export type PaginasDoEspaco = { paginas: { id: string; titulo: string }[]; erro: string | null };
 
-const eRespostaDoArquiteto = (x: unknown): x is RespostaDoArquiteto => objeto(x) && texto(x.texto) && texto(x.em);
+const eRespostaDoArquiteto = (x: unknown): x is RespostaDoArquiteto => objeto(x) &&
+  texto(x.em) &&
+  ((x.tipo === "resposta" && texto(x.texto)) || x.tipo === "nao_sei" || (x.tipo === "descartada" && texto(x.motivo)));
+const eCitacao = (x: unknown): x is Citacao => objeto(x) && texto(x.onde) && texto(x.trecho);
 const eConferencia = (x: unknown): x is Conferencia =>
   objeto(x) && texto(x.em) && (x.tipo === "confirmada" || (x.tipo === "corrigida" && texto(x.correcao)));
 const doRegistro = (x: Record<string, unknown>) => texto(x.codigo) && texto(x.texto) && numero(x.fase) && texto(x.nome_da_fase) && texto(x.autor);
 const ePerguntaNaRevisao = (x: unknown): x is PerguntaNaRevisao => objeto(x) && doRegistro(x) && ou(eRespostaDoArquiteto)(x.resposta);
+const eDivergenciaNaRevisao = (x: unknown): x is DivergenciaNaRevisao =>
+  objeto(x) && ePerguntaNaRevisao(x) && "trechos" in x && lista(eCitacao)(x.trechos) && "caso" in x && ou(texto)(x.caso);
+const eCriticaNaRevisao = (x: unknown): x is CriticaNaRevisao =>
+  objeto(x) && ePerguntaNaRevisao(x) && "resolvida" in x && ou(eCitacao)(x.resolvida) && "aberta" in x && booleano(x.aberta);
+const ePortaoNaRevisao = (x: unknown): x is PortaoNaRevisao => objeto(x) && numero(x.fase) && texto(x.nome_da_fase) && eVereditoDoPortao(x.portao);
+const eConfrontoNaRevisao = (x: unknown): x is ConfrontoNaRevisao =>
+  objeto(x) && numero(x.passadas) && numero(x.de) && ou(texto)(x.em) && lista(texto)(x.notas) && booleano(x.mudou) && booleano(x.pode);
 const eSuposicaoNaRevisao = (x: unknown): x is SuposicaoNaRevisao => objeto(x) && doRegistro(x) && ou(eConferencia)(x.conferencia);
 const eArtefatoNaRevisao = (x: unknown): x is ArtefatoNaRevisao =>
   objeto(x) &&
@@ -530,7 +556,8 @@ const eArtefatoNaRevisao = (x: unknown): x is ArtefatoNaRevisao =>
   umDe(["aceito", "refazendo", "para_decidir"] as const)(x.situacao) &&
   ou(numero)(x.fase) &&
   booleano(x.png_pronto) &&
-  ou(texto)(x.documento);
+  ou(texto)(x.documento) &&
+  lista(texto)(x.fora);
 const eVistaDaRevisao = (x: unknown): x is VistaDaRevisao =>
   objeto(x) &&
   numero(x.id) &&
@@ -538,7 +565,12 @@ const eVistaDaRevisao = (x: unknown): x is VistaDaRevisao =>
   ou(texto)(x.motivo) &&
   eCardDaExecucao(x.card) &&
   texto(x.workflow) &&
+  booleano(x.marcada) &&
+  lista(ePortaoNaRevisao)(x.portoes) &&
+  ou(eConfrontoNaRevisao)(x.confronto) &&
   lista(ePerguntaNaRevisao)(x.perguntas) &&
+  lista(eDivergenciaNaRevisao)(x.divergencias) &&
+  lista(eCriticaNaRevisao)(x.criticas) &&
   lista(eSuposicaoNaRevisao)(x.suposicoes) &&
   lista(eArtefatoNaRevisao)(x.artefatos) &&
   lista(texto)(x.pendencias);
@@ -574,10 +606,13 @@ const naEntrega = (id: number) => `execucoes/${id}/entrega`;
 export const revisoes = {
   ver: (id: number) => chamar("GET", naRevisao(id), eVistaDaRevisao),
   responder: (id: number, codigo: string, resposta: string) => chamar("PUT", `${naRevisao(id)}/perguntas/${codigo}`, eVistaDaRevisao, { texto: resposta }),
+  naoSaber: (id: number, codigo: string) => chamar("PUT", `${naRevisao(id)}/perguntas/${codigo}/nao-sei`, eVistaDaRevisao),
+  descartar: (id: number, codigo: string, motivo: string) => chamar("PUT", `${naRevisao(id)}/perguntas/${codigo}/descarte`, eVistaDaRevisao, { motivo }),
+  confrontar: (id: number) => chamar("POST", `${naRevisao(id)}/confronto`, eVistaDaRevisao),
   conferir: (id: number, codigo: string, correcao: string | null) => chamar("PUT", `${naRevisao(id)}/suposicoes/${codigo}`, eVistaDaRevisao, { correcao }),
   aceitar: (id: number, artefato: number, versao: number) => chamar("PUT", `${naRevisao(id)}/artefatos/${artefato}/aceite`, eVistaDaRevisao, { versao }),
   desfazerAceite: (id: number, artefato: number) => chamar("DELETE", `${naRevisao(id)}/artefatos/${artefato}/aceite`, eVistaDaRevisao),
-  pedirAjuste: (id: number, artefato: number, versao: number, comentario: string) =>
+  pedirAjuste: (id: number, artefato: number, versao: number, comentario: string | null) =>
     chamar("POST", `${naRevisao(id)}/artefatos/${artefato}/ajuste`, eVistaDaRevisao, { versao, comentario }),
 };
 

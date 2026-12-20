@@ -168,13 +168,13 @@ O modelo pronto **Curadoria → Artefatos → Revisão** traz três fases:
 
 - **Curadoria**: o agente lê o card, avalia se ele está pronto para virar solução e entrega o **Relatório de curadoria**. A fase termina em portão, com o critério "O card tem objetivo, critérios de aceite e volume esperado."
 - **Artefatos**: o agente propõe a solução e entrega o **ADR** e o **Diagrama de fluxo**. A fase não tem portão.
-- **Revisão**: o agente confere o ADR e os diagramas contra os mandates que se aplicam. Ele registra como crítica cada ponto que não atende um mandate, com o código dele. A fase termina em portão, com o critério "Os artefatos respeitam os mandates que se aplicam."
+- **Revisão**: o agente confere o ADR e os diagramas contra o card, o direcionamento e os mandates que se aplicam. Ele registra como crítica cada ponto que não atende um mandate, com o código dele, e como pergunta cada par de regras que não vale junto, com os dois trechos e um caso concreto. A fase termina em portão, com o critério "Os artefatos respeitam os mandates que se aplicam."
 
 A fase **Revisão** é trabalho de um agente. A sua revisão vem depois, em [Revisar uma execução](#revisar-uma-execução).
 
 Com agentes cadastrados, o modelo sugere um agente para cada fase. Nas fases com artefatos, ele sugere o primeiro agente cujo cadastro lista todos os artefatos da fase. Na **Revisão**, ele sugere o primeiro agente que lê Mandates e não entrega artefatos. Se nenhum agente serve, a fase fica em **Escolha o agente…**. Se já existe um workflow com o nome do modelo, o nome do novo ganha o sufixo "(cópia)".
 
-O portão dá um veredito no fim da fase, contra o critério que você escreveu: **Atende**, **Atende com ressalvas** ou **Não atende**. O portão não para a execução. **Não atende** marca a execução, e as fases seguintes rodam. Quando o agente termina a fase sem dar o veredito, a plataforma registra uma crítica e dá à fase o veredito **Sem veredito**. Esse veredito também marca a execução. A tela mostra **Marcada por um portão** ao lado do estado.
+O portão dá um veredito no fim da fase, contra o critério que você escreveu: **Atende**, **Atende com ressalvas** ou **Não atende**. O portão não para a execução. **Não atende** marca a execução e registra uma crítica, e as fases seguintes rodam. Quando o agente termina a fase sem dar o veredito, a plataforma registra uma crítica e dá à fase o veredito **Sem veredito**. Esse veredito também marca a execução. A tela mostra **Marcada por um portão** ao lado do estado.
 
 Cada edição que muda algo gera uma versão. Uma execução usa a versão que você disparou e mostra o número dela. **Excluir** apaga o workflow e o histórico dele, e as execuções já feitas continuam. Um agente que está numa fase de um workflow não pode ser excluído. Tire o agente das fases antes.
 
@@ -202,10 +202,14 @@ A tela da execução se atualiza sozinha enquanto a execução roda. Ela mostra:
 Enquanto trabalham, os agentes registram três tipos de item. Cada item recebe um código, como S1, C1 ou P1.
 
 - **Suposições**: o que o agente não sabia e supôs para seguir.
-- **Críticas**: um risco ou um problema no card, nas fases anteriores ou na solução. A plataforma também registra uma crítica quando uma fase não entrega o artefato esperado, quando o modelo recusa a fase e quando o agente não dá o veredito do portão.
+- **Críticas**: um risco ou um problema no card, nas fases anteriores ou na solução. A plataforma também registra uma crítica quando uma fase não entrega o artefato esperado, quando o modelo recusa a fase, quando o agente não dá o veredito do portão e quando o portão dá **Não atende**.
 - **Perguntas ao arquiteto**: o que o agente quer que você responda.
 
+Depois da última fase, o confronto das regras registra um quarto tipo, as **Regras que se chocam**, com códigos como D1. Veja [Revisar uma execução](#revisar-uma-execução).
+
 A execução não para para esperar resposta. Você responde às perguntas na revisão, depois da última fase. Cada fase recebe o card, o direcionamento que você escreveu, o resumo e o veredito das fases anteriores, os registros e os artefatos já entregues.
+
+A plataforma confere o que o agente cita. Ela recusa a entrega de um ADR ou de um relatório de curadoria que cita um mandate que não está vigente. Recusa também o ADR que cita um trecho que não está na fonte. O agente corrige a citação, ou entrega sem ela e registra uma suposição. A plataforma diz ao agente, pelo nome, o que não coube na leitura, como mandates e artefatos.
 
 Em **Trabalhar → Execuções**, os filtros **Todas**, **Em andamento**, **Aguardando você**, **Paradas** e **Entregues** estreitam a lista. O número ao lado de **Execuções** no menu conta as execuções que esperam por você. O **Início** mostra o que está em andamento, o que espera por você e o que parou.
 
@@ -228,7 +232,7 @@ Quando a plataforma reinicia, a execução que estava em **Na fila** ou **Em and
 1. Abra a execução. O filtro **Paradas** lista as execuções **Falhou** e **Interrompida**.
 2. Clique em **Retomar**.
 
-A execução passa a **Em andamento**, e a tela volta a se atualizar sozinha. As fases **Concluída** ficam como estão, e o modelo não roda de novo para elas. A fase que parou volta para a fila e roda de novo. Os registros e os artefatos que ela já tinha ficam. A execução guarda o texto do card que leu, e a retomada usa esse texto. Se a execução parou antes de ler o card, a retomada lê o card no Jira.
+A execução passa a **Em andamento**, e a tela volta a se atualizar sozinha. As fases **Concluída** ficam como estão, e o modelo não roda de novo para elas. A fase que parou volta para a fila e roda de novo. Os registros e os artefatos que ela já tinha ficam. Se a plataforma reiniciou durante o confronto das fases, a retomada confronta de novo. A execução guarda o texto do card que leu, e a retomada usa esse texto. Se a execução parou antes de ler o card, a retomada lê o card no Jira.
 
 A plataforma recusa a retomada nestes casos. A execução continua **Interrompida**, e o alerta mostra o motivo:
 
@@ -237,28 +241,40 @@ A plataforma recusa a retomada nestes casos. A execução continua **Interrompid
 
 **Retomar** só aparece na execução **Interrompida**. Em **Falhou**, resolva o motivo e clique em **Disparar de novo**. Um workflow excluído não impede a retomada, porque a execução guarda as fases da versão que você disparou.
 
-**Retomar** vale só antes da revisão. Se a plataforma reinicia durante um ajuste, o artefato volta para decidir, e a revisão mostra **O último ajuste não saiu**. Peça o ajuste de novo.
+**Retomar** vale só antes da revisão. Se a plataforma reinicia durante um ajuste ou durante o confronto pedido na revisão, a revisão mostra **O último pedido não saiu**. Peça de novo. No ajuste, o artefato volta para decidir.
 
 ### Revisar uma execução
 
-Quando a última fase termina, a execução passa a **Aguardando você**, e a tela dela mostra **Revisar agora**. Na revisão, você pode:
+Quando a última fase termina, a plataforma confronta as regras. Um modelo do nível forte lê o card, as fontes que os agentes abriram, o seu direcionamento, as suas respostas e os artefatos. Ele procura os trechos que não valem juntos, mas não escolhe qual vale. A execução continua **Em andamento** até o confronto acabar.
+
+Cada choque vira um item em **Regras que se chocam**. O item traz um código como D1, os trechos lado a lado e um caso concreto em que eles dão respostas diferentes. A plataforma confere cada trecho na fonte e descarta o que não acha lá. Os limites que não se completam no valor exato, como dois valendo em R$ 500 mil, são achados sem o modelo. O modelo só fecha um deles com um trecho que cite o valor e decida o ponto, e a nota fica na revisão para você conferir. Se o modelo acha que os limites tratam de assuntos diferentes, o item continua aberto e traz essa leitura: se ela estiver certa, clique em **Não há choque**. O texto que o confronto não leu, ou que não coube, vira uma crítica da plataforma.
+
+Quando o confronto acaba, a execução passa a **Aguardando você**, e a tela dela mostra **Revisar agora**. Na revisão, você pode:
 
 - Responder às **Perguntas ao arquiteto**. Escreva em **Sua resposta** e clique em **Registrar resposta**. As perguntas sem resposta vêm primeiro, agrupadas por fase. **Editar a resposta** muda uma resposta registrada.
+- Decidir cada item de **Regras que se chocam**. Leia os trechos e o caso, escreva qual regra vale em **Sua resposta** e clique em **Registrar resposta**.
+- Decidir cada crítica aberta em **Críticas e portões**, do mesmo modo. A seção mostra também o veredito de cada portão.
 - Conferir as **Suposições dos agentes**. Clique em **Confirmar** ou em **Corrigir**. Ao corrigir, escreva em **O que vale** e clique em **Registrar a correção**. Conferir não é obrigatório para entregar.
 - Decidir cada item de **Artefatos**. Escolha o artefato na lista, leia a versão no visor e clique em **Aceitar** ou em **Pedir ajuste**.
 
-Cada resposta e cada conferência entram no ADR e desfazem o aceite dele. Um pedido de ajuste também desfaz o aceite do ADR. Aceite o ADR de novo depois. O aceite vale só para a versão aceita. Uma versão nova volta a ficar para decidir.
+Em uma pergunta, em um choque e em uma crítica, **Não sei** deixa o item aberto e segura a entrega. Leve o item a quem sabe e registre a resposta depois. Para dizer que um choque não existe, escreva o motivo em **Sua resposta** e clique em **Não há choque**. Para dizer que uma crítica não muda nada, escreva o motivo e clique em **Não muda nada**. O confronto também trata uma crítica quando acha o trecho de um artefato ou de uma decisão sua que a resolve. Uma crítica da própria plataforma, como a do portão não atendido, só você resolve.
+
+Cada resposta e cada conferência entram no ADR e desfazem o aceite dele. Um pedido de ajuste também desfaz o aceite do ADR. O ADR que o agente escreveu antes das suas respostas e correções não pode ser aceito, porque a regra antiga pode continuar no texto. No lugar de **Aceitar**, o visor mostra **Atualizar com as respostas**, que pede ao agente a versão nova. Responda a tudo antes e atualize uma vez só. Depois aceite o ADR de novo. O aceite vale só para a versão aceita. Uma versão nova volta a ficar para decidir. A versão nova de um ADR ou de um diagrama também desfaz o aceite dos outros ADRs e diagramas, porque eles foram aceitos contra o texto antigo. A curadoria continua aceita.
 
 **Pedir ajuste** pede uma versão nova do artefato:
 
 1. Escreva em **O que ajustar**.
 2. Clique em **Enviar o ajuste**.
 
-O agente da fase que entregou o artefato o refaz com o seu comentário e as suas respostas. A execução passa a **Em ajuste**, e a revisão fica travada até a versão nova chegar. A versão nova aparece como "v2 para decidir", por exemplo. Se o ajuste não sai, a execução volta a **Aguardando você**, com o alerta **O último ajuste não saiu**. Peça o ajuste de novo. Para pedir ajuste em um artefato aceito, clique antes em **Desfazer o aceite**.
+O agente da fase que entregou o artefato o refaz com o seu comentário e as suas respostas. **Atualizar com as respostas** faz o mesmo pedido, sem comentário. A execução passa a **Em ajuste**, e a revisão fica travada até a versão nova chegar. A versão nova aparece como "v2 para decidir", por exemplo. Se o ajuste não sai, a execução volta a **Aguardando você**, com o alerta **O último pedido não saiu**. Peça o ajuste de novo. Para pedir ajuste em um artefato aceito, clique antes em **Desfazer o aceite**.
 
 Ao abrir a revisão, o navegador desenha o PNG de cada diagrama. A publicação e o download esperam por esse PNG.
 
-A entrega abre quando você responde a todas as perguntas e aceita todos os artefatos na versão mais nova. Até lá, a seção **Entrega** lista o que falta. Com a entrega aberta, a execução está **Pronta para entregar**.
+A plataforma confronta as regras no máximo duas vezes por execução: no fim das fases e, se algo mudou na revisão, antes da entrega. O segundo confronto espera você decidir o resto. Quando você termina, a seção **Confronto das regras** mostra o botão **Confrontar as regras**. Clique nele. A execução passa a **Confrontando as regras**, e a revisão fica travada até o resultado chegar. Se o confronto não sai, a execução volta a **Aguardando você**, com o alerta **O último pedido não saiu**. Peça de novo. Se o confronto do fim das fases não saiu, o botão aparece de imediato. Depois do segundo confronto, a plataforma não confronta o que você mudar. A tela avisa, e você confere o que mudou.
+
+A entrega abre quando você decide todos os itens abertos e aceita todos os artefatos na versão mais nova. Os itens abertos são as perguntas, os choques e as críticas. Se algo mudou depois do último confronto e ainda cabe outro, a entrega espera por ele. Até lá, a seção **Entrega** lista o que falta. Com a entrega aberta, a execução está **Pronta para entregar**.
+
+O confronto reduz as contradições caladas, mas não as elimina. Só os choques de limite numérico ou de data são achados sem o modelo. Um choque de papel, condição ou termo depende de o modelo achá-lo. Uma execução que chegou à revisão antes do confronto existir não passa por ele: a revisão dela não o exige, e as críticas dela só avisam.
 
 ### Entregar uma execução
 

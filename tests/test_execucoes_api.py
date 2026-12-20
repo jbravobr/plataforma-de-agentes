@@ -3,7 +3,7 @@ revisão, listar e contar. O disparo é dado externo e é conferido na fronteira
 
 import time
 
-from apoio_conversa import agente, chamadas, criar, roteirizar, texto, usar_gateway
+from apoio_conversa import SEM_ACHADOS, agente, chamadas, criar, roteirizar, texto, usar_gateway
 
 ATIVOS = ("na_fila", "em_andamento")
 
@@ -41,6 +41,7 @@ def test_dispatching_runs_the_workflow_in_the_background_until_the_review(plataf
             ("marcar_portao", {"veredito": "nao_atende", "motivo": "Faltam critérios."}),
         ),
         texto("O card não está pronto: faltam critérios."),
+        SEM_ACHADOS,
     )
 
     disparo = plataforma.post(
@@ -64,7 +65,11 @@ def test_dispatching_runs_the_workflow_in_the_background_until_the_review(plataf
     assert fim["card"]["titulo"] == "Conciliação fora da janela"
     assert fim["passos"][0]["portao"] == {"veredito": "nao_atende", "motivo": "Faltam critérios."}
     assert fim["passos"][0]["resumo"] == "O card não está pronto: faltam critérios."
-    assert [r["codigo"] for r in fim["registros"]] == ["S1"]
+    assert [r["codigo"] for r in fim["registros"]] == ["S1", "C1"]
+    assert fim["registros"][1]["texto"] == (
+        "O portão da fase Curadoria não foi atendido: Faltam critérios."
+    )
+    assert fim["confronto"]["passadas"] == 1
     (resumo,) = plataforma.get("/api/execucoes").json()
     assert resumo["estado"] == "esperando_revisao" and resumo["marcada"] is True
     assert resumo["workflow"] == "Curadoria rápida" and resumo["fase"] is None

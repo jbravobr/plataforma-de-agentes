@@ -98,6 +98,14 @@ def texto(conteudo, prompt=100, saida=20):
     return {"choices": [{"message": message, "finish_reason": "stop"}], "usage": usage}
 
 
+SEM_ACHADOS = texto(json.dumps({"divergencias": [], "limites": [], "criticas": []}))
+
+
+def ate_o_mandate_12(api):
+    for n in range(1, 13):
+        criar(api, "mandates", {**MANDATE, "titulo": f"Regra {n}"})
+
+
 def roteirizar(fake, *turnos):
     for turno in turnos:
         fake.reply(body=turno)

@@ -60,8 +60,10 @@ FASES = (
     ),
     (
         "Revisão",
-        "Confira o ADR e os diagramas das fases anteriores contra os mandates que se aplicam. "
-        "Registre como crítica cada ponto que não atende um mandate, citando o código dele.",
+        "Confira o ADR e os diagramas das fases anteriores contra o card, o direcionamento e os "
+        "mandates que se aplicam. Registre como crítica cada ponto que não atende um mandate, "
+        "citando o código dele, e como pergunta cada par de regras que não vale junto, com os dois "
+        "trechos e um caso concreto.",
         [],
         "Os artefatos respeitam os mandates que se aplicam.",
     ),

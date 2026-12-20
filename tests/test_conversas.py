@@ -462,7 +462,8 @@ def test_what_a_tool_returns_is_capped(api, fake, atlassian):
 
     [lido] = retornos(corpos(fake)[1])
     assert len(lido) < LIMITE_DO_CARD + 200
-    assert "Comentários (50, do mais antigo ao mais novo; os últimos 30):" in lido
+    assert "; só os últimos " in lido and "faltam os outros):" in lido
+    assert lido.rstrip().endswith("não couberam]"), "o comentário mais novo está inteiro no fim"
     assert lido.count("[cortado: mais ") >= 2
 
 
@@ -757,3 +758,29 @@ def test_a_crash_inside_the_answer_becomes_a_failure_not_a_stuck_message(tmp_pat
 
     assert falha.tipo == "falha"
     assert falha.linhas == ["Erro interno (KeyError). Envie a mensagem de novo."]
+
+
+def test_mandates_that_do_not_fit_are_named_and_read_by_code(api, fake, monkeypatch):
+    monkeypatch.setattr("plataforma.agente.LIMITE_DOS_MANDATES", 200)
+    for n in range(3):
+        criar(api, "mandates", {**MANDATE, "titulo": f"Regra {n}"})
+    numero = criar(api, "agentes", agente(mandates=True))
+    roteirizar(
+        fake,
+        chamadas(("ler_mandates", {"codigos": None})),
+        chamadas(("ler_mandates", {"codigos": ["MAN-03"]})),
+        texto("Li."),
+        texto("De novo."),
+    )
+
+    conversa = perguntar(api, numero)
+
+    [primeira] = retornos(corpos(fake)[1])
+    assert "[Não couberam: MAN-02, MAN-03. Chame ler_mandates com esses códigos" in primeira
+    segunda = retornos(corpos(fake)[2])[-1]
+    assert "MAN-03 · Regra 2" in segunda and "MAN-01" not in segunda
+
+    api.post(f"/api/conversas/{conversa['id']}/mensagens", json={"texto": "E agora?"})
+    esperar(api, conversa["id"])
+    turnos = json.loads(corpos(fake)[-1]["messages"][-1]["content"])["turnos"]
+    assert turnos[1]["fontes_lidas"] == ["MAN-01", "MAN-03"]
