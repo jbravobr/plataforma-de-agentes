@@ -22,6 +22,7 @@ plataforma = "plataforma.__main__:main"
 dev = [
     "playwright>=1.50",
     "pytest>=8",
+    "pytest-xdist>=3.9.0",
     "ruff>=0.12",
 ]
 
