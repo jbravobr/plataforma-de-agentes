@@ -349,7 +349,7 @@ Sem a chave, o restante dos dados volta, e o arquiteto digita os segredos de nov
 Precisa de Python 3.11 com uv, de Node 26 e do Google Chrome, que o teste das telas abre pelo Playwright. O comando que prova tudo, na raiz:
 
 ```
-npm --prefix web ci && npm --prefix web run build && uv run ruff check && uv run pytest
+npm --prefix web ci && npm --prefix web run build && uv run ruff check && uv run ruff format --check && uv run pytest -n 8
 ```
 
 Para rodar a API fora do contêiner, compile a web e rode:
