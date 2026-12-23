@@ -919,6 +919,87 @@ def test_a_resumed_phase_says_which_item_it_repeats_and_only_the_new_one_is_regi
     assert registrado.texto.startswith("Registrado como S2.")
 
 
+def test_a_rewritten_item_declared_as_new_is_not_registered_before_the_model_compares_it(
+    tmp_path, atlassian
+):
+    reescrito = ("registrar", {"tipo": "suposicao", "texto": "A fila é um RabbitMQ gerenciado."})
+    outra_caixa = ("registrar", {"tipo": "suposicao", "texto": "supus rabbitmq GERENCIADO."})
+    montagem, cadastros, depois, id_ = interrompida_na_fase_2(
+        tmp_path,
+        atlassian,
+        [portao("atende")],
+        "Curadoria feita.",
+        [("registrar", {"tipo": "suposicao", "texto": "Supus RabbitMQ gerenciado."})],
+        QUEDA,
+        [de_novo(reescrito), de_novo(outra_caixa), de_novo(outra_caixa)],
+        [de_novo(reescrito, "S1")],
+        "ADR entregue.",
+        [portao("atende")],
+        "Revisão feita.",
+    )
+    parada = depois.ler(id_)
+    chamadas_antes = len(montagem.provedor.calls)
+
+    depois.retomar(id_)
+    fim = esperar(depois, id_)
+
+    assert [r for r in fim.registros if r.tipo == "suposicao"] == [
+        r for r in parada.registros if r.tipo == "suposicao"
+    ]
+    a_comparar, *iguais = montagem.provedor.calls[chamadas_antes + 1]["messages"][-1]["content"]
+    assert "S1, “Supus RabbitMQ gerenciado.”" in a_comparar.texto
+    assert [r.texto for r in iguais] == ["Já registrado como S1. Siga o trabalho."] * 2
+
+
+def test_a_resumed_phase_registers_new_items_at_once_and_a_similar_one_when_it_is_confirmed(
+    tmp_path, atlassian
+):
+    def item(tipo, texto):
+        return de_novo(("registrar", {"tipo": tipo, "texto": texto}))
+
+    # O segundo é outro item, mas fala do mesmo pico; a confirmação dele vem com palavras a menos.
+    prazo = "Supus que o fechamento do trimestre é 31/12/2026, porque o card não traz data."
+    total = "Supus que o pico de 1,2 milhão de lançamentos é o total do lote de fim de mês."
+    total_refeito = "Supus que o pico de 1,2 milhão de lançamentos é o total do fim de mês."
+    montagem, cadastros, depois, id_ = interrompida_na_fase_2(
+        tmp_path,
+        atlassian,
+        [portao("atende")],
+        "Curadoria feita.",
+        [
+            (
+                "registrar",
+                {
+                    "tipo": "suposicao",
+                    "texto": "Supus que o pico de 1,2 milhão de lançamentos dura poucas horas.",
+                },
+            )
+        ],
+        QUEDA,
+        [
+            item("suposicao", prazo),
+            item("suposicao", total),
+            item("pergunta", "O pico de 1,2 milhão de lançamentos dura poucas horas?"),
+        ],
+        [item("suposicao", total_refeito)],
+        "ADR entregue.",
+        [portao("atende")],
+        "Revisão feita.",
+    )
+    chamadas_antes = len(montagem.provedor.calls)
+
+    depois.retomar(id_)
+    fim = esperar(depois, id_)
+
+    assert [(r.codigo, r.texto) for r in fim.registros if r.tipo != "critica"][1:] == [
+        ("S2", prazo),
+        ("P1", "O pico de 1,2 milhão de lançamentos dura poucas horas?"),
+        ("S3", total_refeito),
+    ]
+    devolvidos = montagem.provedor.calls[chamadas_antes + 1]["messages"][-1]["content"]
+    assert [d.texto.startswith("Registrado como") for d in devolvidos] == [True, False, True]
+
+
 def test_a_resumed_phase_cannot_deliver_the_same_artifact_as_a_new_one(tmp_path, atlassian):
     mesmo = {**ADR, "titulo": f" {ADR['titulo'].upper()} "}
     montagem, cadastros, depois, id_ = interrompida_na_fase_2(
