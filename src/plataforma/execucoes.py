@@ -25,7 +25,7 @@ Formato dos dados (nenhum segredo entra aqui):
   atendido, modelo que recusou a fase) e as divergências do confronto, com os trechos que se
   chocam e o caso concreto. `limite` é o valor exato que ficou sem regra certa. O código é S1, C1,
   P1, D1. Numa fase, o mesmo tipo com o mesmo texto é um item só. Na fase que roda de novo, um
-  item novo só entra depois que o modelo o confirma diante dos itens do mesmo tipo que ela já tinha.
+  item parecido com um que ela já tinha só entra depois que o modelo confirma que ele é outro.
 - Evento{em, quem, texto, tipo}: a linha do tempo, na ordem em que as coisas aconteceram.
 - Revisao{respostas: {P1: Resposta{texto} | NaoSei | Descartada{motivo}}, suposicoes:
   {S1: Confirmada | Corrigida}, decisoes: {número do artefato: DecisaoDeArtefato}, vistas:
@@ -53,8 +53,10 @@ fases feitas, os registros e os artefatos ficam, e o modelo não roda de novo pa
 
 import json
 import logging
+import re
 import threading
 import time
+import unicodedata
 from collections.abc import Callable, Collection
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, NamedTuple, TypeAlias
@@ -776,6 +778,25 @@ class Acompanhamento:
             return self.atual
 
 
+PARECIDO = 0.25
+"""Quanto dois itens têm em comum para o modelo comparar os dois. Calibrado com itens novos que o
+haiku escreveu, quase todos abaixo disto, e com 12 reescritas feitas à mão, 11 acima."""
+MESMO = 0.5
+"""Quanto a confirmação tem em comum com o item avisado: o modelo muda palavras ao repetir."""
+
+
+def _radicais(texto: str) -> set[str]:
+    letras = unicodedata.normalize("NFKD", texto.casefold())
+    limpo = "".join(c for c in letras if not unicodedata.combining(c))
+    return {palavra[:5] for palavra in re.findall(r"\w+", limpo) if len(palavra) > 3}
+
+
+def _semelhanca(a: str, b: str) -> float:
+    """A parte das palavras que os dois textos têm em comum, de 0 a 1."""
+    de_a, de_b = _radicais(a), _radicais(b)
+    return len(de_a & de_b) / len(de_a | de_b) if de_a | de_b else 0.0
+
+
 def _mesmo_texto(a: str, b: str) -> bool:
     return a.casefold().split() == b.casefold().split()
 
@@ -783,9 +804,10 @@ def _mesmo_texto(a: str, b: str) -> bool:
 def ferramenta_de_registro(
     acompanhamento: Acompanhamento, i: int, autor: str, de_novo: bool = True
 ) -> Ferramenta:
-    """Na fase que roda de novo, o modelo pode reescrever um item antigo e declará-lo novo. Só ele
-    sabe se duas frases dizem o mesmo: o item declarado novo volta uma vez, com os do mesmo tipo
-    que a fase já tinha, e entra quando o modelo o confirma."""
+    """Na fase que roda de novo, o modelo pode reescrever um item antigo e declará-lo novo. O item
+    parecido com um antigo do mesmo tipo volta uma vez, para o modelo comparar os dois, e entra
+    quando ele o confirma. Os outros entram direto: pedir a confirmação de todos fez o haiku
+    desistir de itens novos."""
     registros = acompanhamento.atual.registros if de_novo else []
     anteriores = {r.codigo: r for r in registros if r.fase == i + 1}
     avisados: list[tuple[TipoDoAgente, str]] = []
@@ -812,14 +834,19 @@ def ferramenta_de_registro(
             raise OutputError(
                 f"Esta fase já tem {limite} registros. Junte o que falta num item só."
             )
-        avisado = any(t == entrada.tipo and _mesmo_texto(a, entrada.texto) for t, a in avisados)
-        if novo and do_tipo and not avisado:
+        parecidos = [r for r in do_tipo if _semelhanca(r.texto, entrada.texto) >= PARECIDO]
+        avisado = any(
+            t == entrada.tipo
+            and (_mesmo_texto(a, entrada.texto) or _semelhanca(a, entrada.texto) >= MESMO)
+            for t, a in avisados
+        )
+        if novo and parecidos and not avisado:
             avisados.append((entrada.tipo, entrada.texto))
-            ja = "; ".join(f"{r.codigo}, “{agentes._uma_linha(r.texto, 200)}”" for r in do_tipo)
+            ja = "; ".join(f"{r.codigo}, “{agentes._uma_linha(r.texto, 200)}”" for r in parecidos)
             raise OutputError(
-                f"Ainda não registrei. Antes de parar, esta fase já tinha: {ja}. Se um deles já "
-                "diz isto, mesmo com outras palavras, chame de novo com repete igual ao código "
-                "dele. Só se nenhum diz, chame de novo com o mesmo texto e repete null."
+                f"Ainda não registrei. Antes de parar, esta fase já tinha: {ja}. Se é o mesmo "
+                "item com outras palavras, chame de novo com repete igual ao código dele. Se é "
+                "outro item, chame de novo com repete null, senão ele se perde."
             )
         ex = acompanhamento.mudar(registrar, i, entrada.tipo, entrada.texto, autor)
         codigo = codigo_registrado(ex, i, entrada.tipo, entrada.texto)
