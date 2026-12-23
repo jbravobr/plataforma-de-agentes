@@ -274,7 +274,7 @@ A plataforma confronta as regras no máximo duas vezes por execução: no fim da
 
 A entrega abre quando você decide todos os itens abertos e aceita todos os artefatos na versão mais nova. Os itens abertos são as perguntas, os choques e as críticas. Se algo mudou depois do último confronto e ainda cabe outro, a entrega espera por ele. Até lá, a seção **Entrega** lista o que falta. Com a entrega aberta, a execução está **Pronta para entregar**.
 
-O confronto reduz as contradições caladas, mas não as elimina. Só os choques de limite numérico ou de data são achados sem o modelo. Um choque de papel, condição ou termo depende de o modelo achá-lo. Uma execução que chegou à revisão antes do confronto existir não passa por ele: a revisão dela não o exige, e as críticas dela só avisam.
+O confronto reduz as contradições caladas, mas não as elimina. Só os choques de limite numérico ou de data são achados sem o modelo. Um choque de papel, condição ou termo depende de o modelo achá-lo. Para medir quantos passam, veja a [medição do confronto](scripts/confronto/readme.md). Uma execução que chegou à revisão antes do confronto existir não passa por ele: a revisão dela não o exige, e as críticas dela só avisam.
 
 ### Entregar uma execução
 
