@@ -1,6 +1,6 @@
 """Mede, com o Claude Code logado nesta máquina, se a fase retomada repete anotações antigas.
 
-Uso, na raiz do repositório:  uv run python scripts/medir_retomada.py --rodadas 5 --saida resultado.json
+Uso, na raiz do repositório: uv run python scripts/medir_retomada.py --rodadas 5
 Usa um banco temporário e um card inventado; não lê nem muda os dados da plataforma."""
 
 import argparse
