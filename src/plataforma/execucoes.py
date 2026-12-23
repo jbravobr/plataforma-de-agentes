@@ -24,7 +24,8 @@ Formato dos dados (nenhum segredo entra aqui):
   plataforma registra: as críticas (fase sem o artefato esperado, portão sem veredito ou não
   atendido, modelo que recusou a fase) e as divergências do confronto, com os trechos que se
   chocam e o caso concreto. `limite` é o valor exato que ficou sem regra certa. O código é S1, C1,
-  P1, D1. Numa fase, o mesmo tipo com o mesmo texto é um item só.
+  P1, D1. Numa fase, o mesmo tipo com o mesmo texto é um item só. Na fase que roda de novo, um
+  item novo só entra depois que o modelo o confirma diante dos itens do mesmo tipo que ela já tinha.
 - Evento{em, quem, texto, tipo}: a linha do tempo, na ordem em que as coisas aconteceram.
 - Revisao{respostas: {P1: Resposta{texto} | NaoSei | Descartada{motivo}}, suposicoes:
   {S1: Confirmada | Corrigida}, decisoes: {número do artefato: DecisaoDeArtefato}, vistas:
@@ -775,11 +776,19 @@ class Acompanhamento:
             return self.atual
 
 
+def _mesmo_texto(a: str, b: str) -> bool:
+    return a.casefold().split() == b.casefold().split()
+
+
 def ferramenta_de_registro(
     acompanhamento: Acompanhamento, i: int, autor: str, de_novo: bool = True
 ) -> Ferramenta:
+    """Na fase que roda de novo, o modelo pode reescrever um item antigo e declará-lo novo. Só ele
+    sabe se duas frases dizem o mesmo: o item declarado novo volta uma vez, com os do mesmo tipo
+    que a fase já tinha, e entra quando o modelo o confirma."""
     registros = acompanhamento.atual.registros if de_novo else []
-    anteriores = {r.codigo for r in registros if r.fase == i + 1}
+    anteriores = {r.codigo: r for r in registros if r.fase == i + 1}
+    avisados: list[tuple[TipoDoAgente, str]] = []
     limite = REGISTROS_POR_FASE + (
         0 if de_novo else sum(r.fase == i + 1 for r in acompanhamento.atual.registros)
     )
@@ -792,11 +801,25 @@ def ferramenta_de_registro(
                     "ou null para um item novo."
                 )
             return f"Já registrado como {entrada.repete}. Siga o trabalho."
+        do_tipo = [r for r in anteriores.values() if r.tipo == entrada.tipo]
         ex = acompanhamento.atual
         novo = codigo_registrado(ex, i, entrada.tipo, entrada.texto) is None
+        if novo:
+            igual = next((r for r in do_tipo if _mesmo_texto(r.texto, entrada.texto)), None)
+            if igual is not None:
+                return f"Já registrado como {igual.codigo}. Siga o trabalho."
         if novo and sum(r.fase == i + 1 for r in ex.registros) >= limite:
             raise OutputError(
                 f"Esta fase já tem {limite} registros. Junte o que falta num item só."
+            )
+        avisado = any(t == entrada.tipo and _mesmo_texto(a, entrada.texto) for t, a in avisados)
+        if novo and do_tipo and not avisado:
+            avisados.append((entrada.tipo, entrada.texto))
+            ja = "; ".join(f"{r.codigo}, “{agentes._uma_linha(r.texto, 200)}”" for r in do_tipo)
+            raise OutputError(
+                f"Ainda não registrei. Antes de parar, esta fase já tinha: {ja}. Se um deles já "
+                "diz isto, mesmo com outras palavras, chame de novo com repete igual ao código "
+                "dele. Só se nenhum diz, chame de novo com o mesmo texto e repete null."
             )
         ex = acompanhamento.mudar(registrar, i, entrada.tipo, entrada.texto, autor)
         codigo = codigo_registrado(ex, i, entrada.tipo, entrada.texto)

@@ -897,6 +897,7 @@ def test_a_resumed_phase_says_which_item_it_repeats_and_only_the_new_one_is_regi
         [("registrar", {"tipo": "suposicao", "texto": "Supus RabbitMQ gerenciado."})],
         QUEDA,
         [reescrito, de_novo(reescrito, "S1"), de_novo(novo, "S9"), de_novo(novo)],
+        [de_novo(novo)],
         "ADR entregue.",
         [portao("atende")],
         "Revisão feita.",
@@ -910,13 +911,82 @@ def test_a_resumed_phase_says_which_item_it_repeats_and_only_the_new_one_is_regi
         ("S1", "Supus RabbitMQ gerenciado."),
         ("S2", "O pico dura duas horas."),
     ]
-    sem_repete, repetido, inexistente, registrado = montagem.provedor.calls[chamadas_antes + 1][
+    sem_repete, repetido, inexistente, a_confirmar = montagem.provedor.calls[chamadas_antes + 1][
         "messages"
     ][-1]["content"]
+    (registrado,) = montagem.provedor.calls[chamadas_antes + 2]["messages"][-1]["content"]
     assert "repete" in sem_repete.texto
     assert repetido.texto == "Já registrado como S1. Siga o trabalho."
     assert "Não há o item S9 em desta_fase.registros" in inexistente.texto
+    assert "S1, “Supus RabbitMQ gerenciado.”" in a_confirmar.texto
     assert registrado.texto.startswith("Registrado como S2.")
+
+
+def test_a_rewritten_item_declared_as_new_is_not_registered_before_the_model_compares_it(
+    tmp_path, atlassian
+):
+    reescrito = ("registrar", {"tipo": "suposicao", "texto": "A fila é um RabbitMQ gerenciado."})
+    outra_caixa = ("registrar", {"tipo": "suposicao", "texto": "supus rabbitmq GERENCIADO."})
+    montagem, cadastros, depois, id_ = interrompida_na_fase_2(
+        tmp_path,
+        atlassian,
+        [portao("atende")],
+        "Curadoria feita.",
+        [("registrar", {"tipo": "suposicao", "texto": "Supus RabbitMQ gerenciado."})],
+        QUEDA,
+        [de_novo(reescrito), de_novo(outra_caixa), de_novo(outra_caixa)],
+        [de_novo(reescrito, "S1")],
+        "ADR entregue.",
+        [portao("atende")],
+        "Revisão feita.",
+    )
+    parada = depois.ler(id_)
+    chamadas_antes = len(montagem.provedor.calls)
+
+    depois.retomar(id_)
+    fim = esperar(depois, id_)
+
+    assert [r for r in fim.registros if r.tipo == "suposicao"] == [
+        r for r in parada.registros if r.tipo == "suposicao"
+    ]
+    a_comparar, *iguais = montagem.provedor.calls[chamadas_antes + 1]["messages"][-1]["content"]
+    assert "S1, “Supus RabbitMQ gerenciado.”" in a_comparar.texto
+    assert [r.texto for r in iguais] == ["Já registrado como S1. Siga o trabalho."] * 2
+
+
+def test_a_resumed_phase_registers_each_new_item_once_it_is_confirmed(tmp_path, atlassian):
+    novos = [
+        de_novo(("registrar", {"tipo": "suposicao", "texto": texto}))
+        for texto in ("O pico dura duas horas.", "A retenção é de sete dias.")
+    ]
+    pergunta = de_novo(("registrar", {"tipo": "pergunta", "texto": "Quem opera a fila?"}))
+    montagem, cadastros, depois, id_ = interrompida_na_fase_2(
+        tmp_path,
+        atlassian,
+        [portao("atende")],
+        "Curadoria feita.",
+        [("registrar", {"tipo": "suposicao", "texto": "Supus RabbitMQ gerenciado."})],
+        QUEDA,
+        [*novos, pergunta],
+        novos,
+        "ADR entregue.",
+        [portao("atende")],
+        "Revisão feita.",
+    )
+    chamadas_antes = len(montagem.provedor.calls)
+
+    depois.retomar(id_)
+    fim = esperar(depois, id_)
+
+    assert [(r.codigo, r.texto) for r in fim.registros if r.tipo != "critica"] == [
+        ("S1", "Supus RabbitMQ gerenciado."),
+        ("P1", "Quem opera a fila?"),
+        ("S2", "O pico dura duas horas."),
+        ("S3", "A retenção é de sete dias."),
+    ]
+    # Sem item anterior do mesmo tipo não há o que comparar: a pergunta entra na primeira vez.
+    direta = montagem.provedor.calls[chamadas_antes + 1]["messages"][-1]["content"][2]
+    assert direta.texto.startswith("Registrado como P1.")
 
 
 def test_a_resumed_phase_cannot_deliver_the_same_artifact_as_a_new_one(tmp_path, atlassian):
