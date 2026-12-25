@@ -57,4 +57,25 @@ Medido com `--sem-modelo`:
 
 O detector acha o choque de número ou data só quando as duas regras citam o mesmo valor, como "até 256 KB" e "a partir de 256 KB". Valores diferentes para a mesma coisa, como 99,9% e 99,5%, dependem do modelo. O falso alarme é de duas regras com o mesmo número e assuntos diferentes: o envio de arquivos e o tamanho do log.
 
-A taxa com o modelo ainda não foi medida.
+## O resultado com o modelo
+
+Medido em 25/12/2026 com o `opus` do Claude Code 2.1.357, no commit `58246f7`, uma vez cada caso. Custo informado: US$ 1,74.
+
+| Tipo | Achadas | Falsos alarmes |
+| --- | --- | --- |
+| valor | 4/4 | 1/4 |
+| prazo | 4/4 | 0/4 |
+| papel | 6/6 | 0/6 |
+| condição | 6/6 | 0/6 |
+| ordem | 4/4 | 1/4 |
+| exceção | 4/4 | 0/4 |
+| estado | 4/4 | 0/4 |
+| termo | 6/6 | 0/6 |
+| Total | 38/38 | 2/38 |
+
+Nenhuma contradição passou. Isso não prova que nenhuma passa: os casos são curtos e diretos, e 38 acertos ainda são compatíveis com até uns 8% de contradições perdidas em casos do mesmo tipo.
+
+Os falsos alarmes:
+
+- `valor-4-sem`: vem do código. O modelo viu que os assuntos são diferentes, mas a plataforma deixa o item para o arquiteto confirmar.
+- `ordem-4-sem`: vem do modelo e é discutível. A migração roda antes da subida, e a versão anterior precisa estar pronta para voltar: se a migração não for compatível com ela, a volta falha. O caso tem uma tensão que não era para ter.
