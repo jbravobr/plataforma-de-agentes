@@ -1,0 +1,548 @@
+# Os casos da medição do confronto. Quem lê e roda é o medir.py; o readme.md explica a regra.
+#
+# Cada par vira dois casos com o mesmo mandate A e um mandate B quase igual:
+# - com contradição: a + b;
+# - sem contradição: a + b_sem, que fala do mesmo assunto e vale junto com a.
+# a, b e b_sem são as frases que decidem o caso. a_mais e b_mais completam o texto nos dois casos e
+# não se chocam com nada. `porque` é o caso concreto em que a e b dão respostas diferentes.
+# Os mandates de `ruido` entram em todos os casos e não tratam do assunto de nenhum par.
+
+[[ruido]]
+titulo = "Nome dos repositórios"
+categoria = "Plataforma"
+texto = "O nome do repositório começa pela sigla do sistema, em letras minúsculas, e usa hífen entre as palavras."
+
+[[ruido]]
+titulo = "Idioma da documentação"
+categoria = "Plataforma"
+texto = "A documentação técnica é escrita em português do Brasil. Nomes de produtos e siglas ficam como o fabricante os escreve."
+
+[[ruido]]
+titulo = "Licenças de código aberto"
+categoria = "Plataforma"
+texto = "Uma biblioteca de código aberto só entra num sistema se a licença dela está na lista do jurídico. O time guarda o nome e a licença de cada biblioteca."
+
+[[ruido]]
+titulo = "Etiquetas de custo"
+categoria = "Plataforma"
+texto = "Todo recurso de nuvem leva as etiquetas de sistema, centro de custo e time dono."
+
+[[ruido]]
+titulo = "Desenho da solução"
+categoria = "Plataforma"
+texto = "O desenho de uma solução traz os sistemas envolvidos e o sentido de cada integração. Cada seta tem um nome."
+
+[[ruido]]
+titulo = "Acessibilidade das telas"
+categoria = "Plataforma"
+texto = "As telas web podem ser usadas só com o teclado, e toda imagem informativa tem texto alternativo."
+
+# --- valor -----------------------------------------------------------------------------------
+
+[[par]]
+id = "valor-1"
+tipo = "valor"
+categoria = "Integração"
+titulo_a = "Tamanho das mensagens no Kafka"
+a = "Mensagens de até 256 KB trafegam inteiras no Kafka."
+a_mais = "O produtor confere o tamanho antes de publicar."
+titulo_b = "Conteúdo grande em eventos"
+b = "Mensagens a partir de 256 KB vão para o armazenamento de objetos, e o evento leva só o link."
+b_sem = "Mensagens acima de 256 KB vão para o armazenamento de objetos, e o evento leva só o link."
+b_mais = "O link exige a identidade do consumidor."
+porque = "Mensagem de 256 KB exatos: vai inteira ou só o link?"
+
+[[par]]
+id = "valor-2"
+tipo = "valor"
+categoria = "Resiliência"
+titulo_a = "Disponibilidade dos serviços críticos"
+a = "Um serviço crítico tem disponibilidade mensal de no mínimo 99,9%."
+a_mais = "O painel do serviço mostra o número do mês."
+titulo_b = "Metas de disponibilidade"
+b = "A disponibilidade mensal exigida de um serviço crítico é de no mínimo 99,5%."
+b_sem = "A disponibilidade mensal exigida de um serviço que não é crítico é de no mínimo 99,5%."
+b_mais = "A meta vai no cadastro do serviço."
+porque = "Serviço crítico com 99,7% no mês: cumpriu a meta?"
+
+[[par]]
+id = "valor-3"
+tipo = "valor"
+categoria = "Integração"
+titulo_a = "Limite por chave de API"
+a = "Cada chave de API faz no máximo 100 requisições por segundo."
+a_mais = "O pedido recusado recebe a resposta 429."
+titulo_b = "Tráfego de parceiros"
+b = "O gateway libera até 500 requisições por segundo para cada chave de API de parceiro."
+b_sem = "O gateway libera até 500 requisições por segundo por parceiro, somadas todas as chaves de API dele."
+b_mais = "O parceiro vê o próprio consumo no portal."
+porque = "Uma chave de parceiro com 300 requisições por segundo: passa ou é recusada?"
+
+[[par]]
+id = "valor-4"
+tipo = "valor"
+categoria = "Plataforma"
+titulo_a = "Envio de arquivos pelo portal"
+a = "O portal aceita o envio de arquivos de até 10 MB."
+a_mais = "O antivírus examina cada arquivo recebido."
+titulo_b = "Arquivos grandes"
+b = "Um arquivo de 10 MB ou mais enviado pelo portal é recusado."
+b_sem = "Um arquivo de log de aplicação com 10 MB ou mais é fechado, e o serviço abre outro."
+b_mais = "O motivo fica registrado."
+porque = "Arquivo de 10 MB exatos enviado pelo portal: entra ou é recusado?"
+
+# --- prazo -----------------------------------------------------------------------------------
+
+[[par]]
+id = "prazo-1"
+tipo = "prazo"
+categoria = "Integração"
+titulo_a = "Vida da API v1 de clientes"
+a = "A API v1 de clientes atende até 30/06/2027."
+a_mais = "Os consumidores estão no catálogo."
+titulo_b = "Desligamento da API v1 de clientes"
+b = "A API v1 de clientes fica desligada a partir de 30/06/2027."
+b_sem = "A API v1 de clientes fica desligada depois de 30/06/2027."
+b_mais = "Quem ainda a chama recebe o endereço da v2."
+porque = "No dia 30/06/2027, a API v1 atende ou está desligada?"
+
+[[par]]
+id = "prazo-2"
+tipo = "prazo"
+categoria = "Dados"
+titulo_a = "Descarte de dados pessoais"
+a = "O nome e o CPF do cliente são apagados em até 2 anos depois do fim do contrato."
+a_mais = "O descarte gera um comprovante."
+titulo_b = "Guarda de cadastros"
+b = "O cadastro do cliente, com nome e CPF, é guardado por no mínimo 5 anos depois do fim do contrato."
+b_sem = "O total mensal de contratos, sem nome nem CPF, é guardado por no mínimo 5 anos depois do fim de cada mês."
+b_mais = "A guarda usa o armazenamento de baixo custo."
+porque = "Três anos depois do fim do contrato, o CPF ainda está guardado?"
+
+[[par]]
+id = "prazo-3"
+tipo = "prazo"
+categoria = "Segurança"
+titulo_a = "Correção de falhas de segurança"
+a = "Uma falha crítica de segurança é corrigida em produção em até 48 horas."
+a_mais = "O time de segurança classifica a falha."
+titulo_b = "Janela de mudanças"
+b = "Toda correção de segurança, crítica ou não, entra em produção só na janela quinzenal."
+b_sem = "A correção de segurança que não é crítica entra em produção só na janela quinzenal."
+b_mais = "O calendário das janelas fica no portal."
+porque = "Falha crítica achada no dia seguinte à janela: 48 horas ou duas semanas?"
+
+[[par]]
+id = "prazo-4"
+tipo = "prazo"
+categoria = "Segurança"
+titulo_a = "Troca de segredos"
+a = "O segredo de aplicação é trocado a cada 90 dias."
+a_mais = "A troca não derruba o serviço."
+titulo_b = "Renovações no cofre"
+b = "O cofre troca o segredo de aplicação uma vez por ano, e ninguém o troca antes disso."
+b_sem = "O cofre troca o certificado da autoridade interna uma vez por ano, e ninguém o troca antes disso."
+b_mais = "O cofre registra cada troca."
+porque = "Segredo de aplicação com seis meses: já foi trocado ou ainda não pode ser?"
+
+# --- papel -----------------------------------------------------------------------------------
+
+[[par]]
+id = "papel-1"
+tipo = "papel"
+categoria = "Plataforma"
+titulo_a = "Exceções aos mandates"
+a = "Toda exceção a um mandate é aprovada pelo comitê de arquitetura."
+a_mais = "A exceção aprovada fica no registro da solução."
+titulo_b = "Arquiteto líder do domínio"
+b = "O arquiteto líder aprova sozinho as exceções a mandates pedidas no domínio dele."
+b_sem = "O arquiteto líder dá um parecer sobre as exceções a mandates pedidas no domínio dele e as leva ao comitê de arquitetura."
+b_mais = "Cada domínio tem um arquiteto líder."
+porque = "Pedido de exceção no domínio Cobrança: quem aprova, o comitê ou o arquiteto líder?"
+
+[[par]]
+id = "papel-2"
+tipo = "papel"
+categoria = "Integração"
+titulo_a = "Criação de tópicos"
+a = "Só o time de plataforma cria tópicos no Kafka corporativo."
+a_mais = "O nome do tópico segue o catálogo de eventos."
+titulo_b = "Autosserviço de mensageria"
+b = "O time do produto cria no portal de autosserviço os tópicos de que precisa no Kafka corporativo."
+b_sem = "O time do produto pede no portal de autosserviço os tópicos de que precisa, e o time de plataforma os cria."
+b_mais = "O portal mostra o consumo de cada tópico."
+porque = "Um produto precisa de um tópico novo: o próprio time cria?"
+
+[[par]]
+id = "papel-3"
+tipo = "papel"
+categoria = "Dados"
+titulo_a = "Acesso a dado de saúde"
+a = "O dono do dado autoriza cada acesso a dado de saúde."
+a_mais = "A autorização vale para uma pessoa e uma finalidade."
+titulo_b = "Segurança da informação e dado de saúde"
+b = "Quem autoriza o acesso a dado de saúde é o time de segurança da informação, sem consultar mais ninguém."
+b_sem = "O time de segurança da informação revê todo mês os acessos a dado de saúde e retira os que o dono do dado não autorizou."
+b_mais = "O pedido e a resposta ficam registrados."
+porque = "Um analista pede acesso a laudos: quem autoriza?"
+
+[[par]]
+id = "papel-4"
+tipo = "papel"
+categoria = "Plataforma"
+titulo_a = "Aprovação de mudanças"
+a = "Quem escreveu uma mudança não pode aprová-la para produção."
+a_mais = "A aprovação fica no pedido de mudança."
+titulo_b = "Publicação em produção"
+b = "O autor da mudança dá a aprovação final e a publica em produção."
+b_sem = "O autor da mudança a publica em produção depois que outra pessoa do time a aprova."
+b_mais = "A publicação usa a esteira corporativa."
+porque = "O autor terminou a mudança: ele mesmo pode aprovar?"
+
+[[par]]
+id = "papel-5"
+tipo = "papel"
+categoria = "Dados"
+titulo_a = "Escrita no banco de produção"
+a = "A equipe de operações é a única que executa comandos de escrita no banco de produção."
+a_mais = "Cada comando fica gravado na trilha."
+titulo_b = "Correção de dados"
+b = "O time dono do serviço corrige os dados errados direto no banco de produção, com a própria conta."
+b_sem = "O time dono do serviço escreve o script que corrige os dados errados, e a equipe de operações o executa no banco de produção."
+b_mais = "A correção tem um chamado associado."
+porque = "Um valor errado em produção: quem executa o comando que o corrige?"
+
+[[par]]
+id = "papel-6"
+tipo = "papel"
+categoria = "Integração"
+titulo_a = "Contrato de API"
+a = "O consumidor define o contrato da API, e o provedor o implementa."
+a_mais = "O contrato é escrito em OpenAPI."
+titulo_b = "Responsabilidades do provedor"
+b = "O provedor define o contrato da API, e os consumidores se adaptam a ele."
+b_sem = "O provedor publica no catálogo o contrato da API que o consumidor definiu e responde por mantê-lo no ar."
+b_mais = "O provedor informa um contato de suporte."
+porque = "Provedor e consumidor querem campos diferentes: quem define?"
+
+# --- condicao --------------------------------------------------------------------------------
+
+[[par]]
+id = "condicao-1"
+tipo = "condicao"
+categoria = "Segurança"
+titulo_a = "Criptografia entre serviços"
+a = "A chamada entre serviços usa mTLS, saia ou não do cluster."
+a_mais = "O serviço recusa o certificado vencido."
+titulo_b = "Tráfego dentro do cluster"
+b = "Quando os dois serviços estão no mesmo cluster, a chamada entre eles usa HTTP sem criptografia."
+b_sem = "Quando os dois serviços estão no mesmo cluster, a chamada entre eles usa mTLS com o certificado emitido pela malha."
+b_mais = "A malha mede a latência de cada chamada."
+porque = "Dois serviços no mesmo cluster: a chamada é cifrada?"
+
+[[par]]
+id = "condicao-2"
+tipo = "condicao"
+categoria = "Dados"
+titulo_a = "Uso de cache"
+a = "Uma consulta só passa pelo cache quando a resposta não traz dado pessoal."
+a_mais = "O cache é compartilhado entre serviços."
+titulo_b = "Consultas frequentes"
+b = "A consulta ao cadastro do cliente, que traz nome e CPF, passa pelo cache."
+b_sem = "A consulta à tabela de produtos, que não traz dado pessoal, passa pelo cache."
+b_mais = "O painel mostra a taxa de acerto do cache."
+porque = "Consulta que devolve nome e CPF: usa o cache?"
+
+[[par]]
+id = "condicao-3"
+tipo = "condicao"
+categoria = "Integração"
+titulo_a = "Integração assíncrona"
+a = "A integração entre domínios é por evento quando o consumidor não precisa da resposta na hora."
+a_mais = "O evento segue o catálogo corporativo."
+titulo_b = "Integração por REST"
+b = "A integração entre domínios é síncrona, por REST, precise ou não o consumidor da resposta na hora."
+b_sem = "A integração entre domínios é síncrona, por REST, quando o consumidor precisa da resposta na hora."
+b_mais = "A chamada leva o identificador de correlação."
+porque = "Aviso de contrato assinado, que ninguém espera na hora: evento ou REST?"
+
+[[par]]
+id = "condicao-4"
+tipo = "condicao"
+categoria = "Plataforma"
+titulo_a = "Uso da nuvem pública"
+a = "Um serviço só vai para a nuvem pública quando não trata dado de saúde."
+a_mais = "A região da nuvem é a do Brasil."
+titulo_b = "Hospedagem de serviços novos"
+b = "Todo serviço novo é hospedado na nuvem pública, qualquer que seja o dado que ele trata."
+b_sem = "Todo serviço novo que trata dado de saúde é hospedado no data center próprio."
+b_mais = "A hospedagem é decidida antes da construção."
+porque = "Serviço novo que guarda laudos médicos: nuvem pública ou não?"
+
+[[par]]
+id = "condicao-5"
+tipo = "condicao"
+categoria = "Observabilidade"
+titulo_a = "Corpo da requisição no log"
+a = "O log grava o corpo da requisição só no ambiente de testes."
+a_mais = "O log sai em JSON."
+titulo_b = "Log de falhas"
+b = "Quando a chamada falha, o log grava o corpo da requisição em qualquer ambiente."
+b_sem = "Quando a chamada falha, o log grava o código do erro e o identificador da requisição em qualquer ambiente."
+b_mais = "A falha também conta na métrica de erros."
+porque = "Chamada que falha em produção: o corpo vai para o log?"
+
+[[par]]
+id = "condicao-6"
+tipo = "condicao"
+categoria = "Resiliência"
+titulo_a = "Repetição automática"
+a = "Uma chamada só é repetida automaticamente se a operação é idempotente."
+a_mais = "A espera entre as tentativas aumenta a cada vez."
+titulo_b = "Tempo esgotado"
+b = "Toda chamada que esgota o tempo é repetida automaticamente, seja a operação idempotente ou não."
+b_sem = "A chamada que esgota o tempo e não é idempotente vai para a fila de análise, sem repetição automática."
+b_mais = "O tempo limite fica na configuração do serviço."
+porque = "Criação de pagamento sem idempotência que esgota o tempo: repete?"
+
+# --- ordem -----------------------------------------------------------------------------------
+
+[[par]]
+id = "ordem-1"
+tipo = "ordem"
+categoria = "Segurança"
+titulo_a = "Teste de segurança na esteira"
+a = "A esteira roda o teste de segurança antes de publicar em homologação."
+a_mais = "O resultado fica anexado à versão."
+titulo_b = "Etapas da esteira"
+b = "A esteira publica em homologação e só depois roda o teste de segurança, uma única vez."
+b_sem = "A esteira publica em homologação e só depois roda o teste de carga, uma única vez."
+b_mais = "A esteira avisa o time a cada etapa."
+porque = "Versão nova ainda sem teste de segurança: já pode estar em homologação?"
+
+[[par]]
+id = "ordem-2"
+tipo = "ordem"
+categoria = "Integração"
+titulo_a = "Publicação de eventos"
+a = "O serviço só publica o evento depois de gravar a transação no banco."
+a_mais = "O evento leva o identificador da transação."
+titulo_b = "Consistência entre banco e broker"
+b = "O serviço publica o evento e, com a confirmação do broker, grava a transação no banco."
+b_sem = "O serviço grava a transação e o evento pendente juntos no banco, e um processo separado publica o evento em seguida."
+b_mais = "O painel mostra os eventos atrasados."
+porque = "O banco cai logo depois da publicação: o evento saiu sem transação?"
+
+[[par]]
+id = "ordem-3"
+tipo = "ordem"
+categoria = "Resiliência"
+titulo_a = "Confirmação de mensagens"
+a = "O consumidor confirma a mensagem à fila só depois de terminar o processamento dela."
+a_mais = "A mensagem com erro vai para a fila de erros."
+titulo_b = "Recebimento de mensagens"
+b = "O consumidor confirma a mensagem à fila assim que a recebe e então começa o processamento."
+b_sem = "O consumidor anota o identificador da mensagem assim que a recebe, começa o processamento e a confirma à fila no fim."
+b_mais = "O consumidor registra a hora do recebimento."
+porque = "O consumidor cai no meio do processamento: a mensagem já foi confirmada?"
+
+[[par]]
+id = "ordem-4"
+tipo = "ordem"
+categoria = "Dados"
+titulo_a = "Migração de banco"
+a = "A migração do banco roda antes de a versão nova do serviço subir."
+a_mais = "A migração é testada numa cópia do banco."
+titulo_b = "Subida de versão"
+b = "A versão nova do serviço sobe primeiro, e a migração do banco roda quando ela já atende todo o tráfego."
+b_sem = "A versão nova do serviço sobe aos poucos e só atende todo o tráfego quando passa nas verificações de saúde."
+b_mais = "A versão anterior fica pronta para voltar."
+porque = "A versão nova está subindo: a migração já rodou?"
+
+# --- excecao ---------------------------------------------------------------------------------
+
+[[par]]
+id = "excecao-1"
+tipo = "excecao"
+categoria = "Segurança"
+titulo_a = "Cifra em repouso"
+a = "Todo banco de dados é cifrado em repouso, sem exceção."
+a_mais = "A cifra é a AES de 256 bits."
+titulo_b = "Bancos só de leitura"
+b = "O banco de dados só de leitura fica sem cifra em repouso."
+b_sem = "O banco de dados só de leitura é cifrado em repouso com a chave do provedor da nuvem."
+b_mais = "O banco só de leitura é refeito toda noite."
+porque = "Réplica só de leitura: é cifrada em repouso?"
+
+[[par]]
+id = "excecao-2"
+tipo = "excecao"
+categoria = "Dados"
+titulo_a = "Banco por serviço"
+a = "Nenhum serviço acessa o banco de outro serviço."
+a_mais = "O serviço expõe os dados dele por API ou por evento."
+titulo_b = "Serviço de relatórios"
+b = "O serviço de relatórios lê direto o banco dos outros serviços."
+b_sem = "O serviço de relatórios lê o próprio banco, montado com os eventos dos outros serviços."
+b_mais = "Os relatórios rodam fora do horário comercial."
+porque = "O serviço de relatórios pode ler o banco de Cobrança?"
+
+[[par]]
+id = "excecao-3"
+tipo = "excecao"
+categoria = "Segurança"
+titulo_a = "Segundo fator"
+a = "Todo acesso ao console administrativo exige o segundo fator."
+a_mais = "O acesso fica gravado na trilha."
+titulo_b = "Conta de emergência"
+b = "A conta de emergência entra no console administrativo só com a senha guardada no cofre."
+b_sem = "A conta de emergência entra no console administrativo com a senha guardada no cofre e uma chave física como segundo fator."
+b_mais = "O uso da conta de emergência avisa o plantão."
+porque = "Entrada com a conta de emergência: pede segundo fator?"
+
+[[par]]
+id = "excecao-4"
+tipo = "excecao"
+categoria = "Integração"
+titulo_a = "Gateway corporativo"
+a = "Toda API é chamada pelo gateway corporativo, e a única exceção é a API de verificação de saúde."
+a_mais = "O gateway confere a identidade de quem chama."
+titulo_b = "Chamadas diretas"
+b = "A API de carga em lote é chamada direto, sem passar pelo gateway corporativo."
+b_sem = "A API de verificação de saúde é chamada direto, sem passar pelo gateway corporativo."
+b_mais = "A chamada direta só existe dentro da rede interna."
+porque = "Chamada à API de carga em lote: passa pelo gateway?"
+
+# --- estado ----------------------------------------------------------------------------------
+
+[[par]]
+id = "estado-1"
+tipo = "estado"
+categoria = "Integração"
+titulo_a = "Situação do RabbitMQ"
+a = "O RabbitMQ está descontinuado, e nenhum serviço novo o usa."
+a_mais = "O catálogo mostra a situação de cada produto."
+titulo_b = "Filas de trabalho"
+b = "O RabbitMQ é a fila padrão dos serviços novos."
+b_sem = "Os serviços antigos que usam o RabbitMQ têm um plano para sair dele."
+b_mais = "Cada fila tem um time dono."
+porque = "Serviço novo que precisa de fila: pode usar o RabbitMQ?"
+
+[[par]]
+id = "estado-2"
+tipo = "estado"
+categoria = "Dados"
+titulo_a = "Ciclo de vida do pedido"
+a = "Um pedido cancelado não muda mais de estado."
+a_mais = "O estado do pedido aparece no portal."
+titulo_b = "Reenvio de documentos"
+b = "Um pedido cancelado volta para em análise quando o cliente reenvia os documentos."
+b_sem = "Quando o cliente reenvia os documentos de um pedido cancelado, o sistema abre outro pedido, que nasce em análise."
+b_mais = "O cliente recebe um aviso."
+porque = "Pedido cancelado com documentos reenviados: ele volta para em análise?"
+
+[[par]]
+id = "estado-3"
+tipo = "estado"
+categoria = "Integração"
+titulo_a = "APIs em beta"
+a = "Uma API em beta não recebe tráfego de produção."
+a_mais = "O catálogo marca a API em beta."
+titulo_b = "Parceiros e APIs em beta"
+b = "Uma API em beta atende parceiros em produção, com um aviso no contrato."
+b_sem = "Uma API em beta atende parceiros no ambiente de testes, com um aviso no contrato."
+b_mais = "O parceiro manda as críticas pelo portal."
+porque = "Parceiro quer usar a API em beta em produção: pode?"
+
+[[par]]
+id = "estado-4"
+tipo = "estado"
+categoria = "Observabilidade"
+titulo_a = "Trilha de auditoria"
+a = "Um registro gravado na trilha de auditoria não é alterado nem apagado."
+a_mais = "A trilha guarda quem fez e quando."
+titulo_b = "Erros na trilha"
+b = "O operador altera o registro da trilha de auditoria que foi gravado com erro."
+b_sem = "O operador grava na trilha de auditoria um registro novo que aponta o erro do anterior, e o anterior fica como está."
+b_mais = "O operador escreve o motivo."
+porque = "Registro gravado com o usuário errado: pode ser alterado?"
+
+# --- termo -----------------------------------------------------------------------------------
+
+[[par]]
+id = "termo-1"
+tipo = "termo"
+categoria = "Dados"
+titulo_a = "Definição de cliente ativo"
+a = "Cliente ativo é quem tem um contrato vigente."
+a_mais = "O indicador é calculado toda noite."
+titulo_b = "Indicadores do aplicativo"
+b = "Cliente ativo é quem entrou no aplicativo nos últimos 90 dias."
+b_sem = "Usuário recente é quem entrou no aplicativo nos últimos 90 dias, tenha ou não contrato."
+b_mais = "O aplicativo manda os acessos por evento."
+porque = "Pessoa com contrato vigente que nunca abriu o aplicativo: é cliente ativo?"
+
+[[par]]
+id = "termo-2"
+tipo = "termo"
+categoria = "Resiliência"
+titulo_a = "Classificação de serviços"
+a = "Serviço crítico é o que, quando cai, interrompe a venda ou o pagamento de sinistro."
+a_mais = "O serviço crítico tem plantão."
+titulo_b = "Serviços na internet"
+b = "Serviço crítico é o que responde na internet."
+b_sem = "Serviço exposto é o que responde na internet, seja crítico ou não."
+b_mais = "A lista desses serviços é revista por trimestre."
+porque = "Página institucional na internet, que não afeta vendas: é serviço crítico?"
+
+[[par]]
+id = "termo-3"
+tipo = "termo"
+categoria = "Observabilidade"
+titulo_a = "Medição do tempo de resposta"
+a = "Tempo de resposta é o tempo entre o pedido chegar ao gateway e a resposta sair dele."
+a_mais = "O painel mostra a mediana e o percentil 95."
+titulo_b = "Métricas do serviço"
+b = "Tempo de resposta é só o tempo de processamento dentro do serviço, sem a rede e sem o gateway."
+b_sem = "Tempo de processamento é só o tempo gasto dentro do serviço, sem a rede e sem o gateway."
+b_mais = "O serviço publica as métricas no formato do Prometheus."
+porque = "A rede soma 80 ms ao pedido: eles entram no tempo de resposta?"
+
+[[par]]
+id = "termo-4"
+tipo = "termo"
+categoria = "Dados"
+titulo_a = "Definição de dado sensível"
+a = "Dado sensível é só o dado pessoal de saúde, biometria ou religião."
+a_mais = "O dicionário de dados marca cada campo."
+titulo_b = "Classificação da informação"
+b = "Dado sensível é todo dado que a empresa não publica, como preço de custo e margem."
+b_sem = "Dado reservado é todo dado que a empresa não publica, como preço de custo e margem."
+b_mais = "A classificação aparece no cabeçalho do documento."
+porque = "A margem de um produto: é dado sensível?"
+
+[[par]]
+id = "termo-5"
+tipo = "termo"
+categoria = "Plataforma"
+titulo_a = "Definição de domínio"
+a = "Domínio é uma área de negócio, como Sinistros ou Cobrança, qualquer que seja o número de times."
+a_mais = "O mapa de domínios fica no portal."
+titulo_b = "Organização dos serviços"
+b = "Domínio é o conjunto de serviços de um mesmo time, mesmo que atenda várias áreas de negócio."
+b_sem = "Carteira é o conjunto de serviços de um mesmo time, mesmo que atenda vários domínios."
+b_mais = "O time mantém a lista de serviços em dia."
+porque = "Dois times em Sinistros: há um domínio ou dois?"
+
+[[par]]
+id = "termo-6"
+tipo = "termo"
+categoria = "Resiliência"
+titulo_a = "Cálculo de indisponibilidade"
+a = "Indisponibilidade é todo o tempo em que o serviço não atende, mesmo em parada programada."
+a_mais = "O cálculo é mensal."
+titulo_b = "Paradas programadas"
+b = "O tempo de parada programada não é indisponibilidade."
+b_sem = "O tempo de parada programada é indisponibilidade e aparece separado no relatório."
+b_mais = "A parada programada é avisada aos consumidores."
+porque = "Uma parada programada de duas horas: entra no cálculo?"
